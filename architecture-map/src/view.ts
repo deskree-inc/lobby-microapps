@@ -83,6 +83,8 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   };
   const lims = () => ({ x: span(bounds.x, bounds.w, box.w / v.s), y: span(bounds.y, bounds.h, box.h / v.s) });
   const page = () => ({ x: box.w / v.s, y: box.h / v.s });
+  // (how far past an edge the pan may stretch: half the page at most, so the stretch is firm)
+  const reach = () => ({ x: box.w / v.s / 2, y: box.h / v.s / 2 });
   // The whole map in view: the furthest out the zoom goes.
   const fitOf = () => Math.max(LEAST, Math.min(ROOMY, (Math.min(box.w / bounds.w, box.h / bounds.h) || 1) * 0.85));
   const zl = (): Range => [Math.log(fitOf()), Math.log(MOST)];
@@ -225,9 +227,9 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   };
   // One frame's share of the pan. False when a glide has just reached an edge and bounced off it.
   const applyPan = (dx: number, dy: number) => {
-    const r = lims(), d = page(), inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
-    v.cx = stepAxis(v.cx, dx, r.x, d.x);
-    v.cy = stepAxis(v.cy, dy, r.y, d.y);
+    const r = lims(), d = page(), b = reach(), inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
+    v.cx = stepAxis(v.cx, dx, r.x, b.x);
+    v.cy = stepAxis(v.cy, dy, r.y, b.y);
     const ox = past(v.cx, r.x), oy = past(v.cy, r.y), hitX = !!ox && inX, hitY = !!oy && inY;
     if (wp.gliding && (hitX || hitY)) {
       if (hitX) { v.cx -= ox; ax = springAxis(v.cx, 0, wp.vx, d.x); }
@@ -267,15 +269,18 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     wp.vx = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.x, 0) / span : dx / 0.016;
     wp.vy = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.y, 0) / span : dy / 0.016;
     const z = wp.sizes;
-    if (!wp.gliding && z.length >= 4 && z.every((q, i) => i === 0 || q <= z[i - 1]! + 0.01) && z[z.length - 1]! <= z[0]! * 0.85) {
+    const w4 = z.slice(-4);
+    if (!wp.gliding && w4.length === 4 && w4.every((q, i) => i === 0 || q <= w4[i - 1]! + 1) && w4[3]! <= w4[0]! * 0.92) {
       wp.gliding = true;
       // a glide starting while already past an edge springs back, carried on first if it is moving outward
-      const r = lims(), d = page(), ox = past(v.cx, r.x), oy = past(v.cy, r.y);
+      const r = lims(), d = page(), b = reach(), ox = past(v.cx, r.x), oy = past(v.cy, r.y);
+      // (in the stretch the view moves slower than the fingers: by the band's slope where it is)
+      const slow = (o: number, bb: number) => BAND * (1 - Math.min(1, Math.abs(o) / bb)) ** 2;
       if (ox || oy) {
         paceStop();
         wp.bounced = true;
-        if (ox) ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, Math.sign(wp.vx) === Math.sign(ox) ? wp.vx : 0, d.x);
-        if (oy) ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, Math.sign(wp.vy) === Math.sign(oy) ? wp.vy : 0, d.y);
+        if (ox) ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, Math.sign(wp.vx) === Math.sign(ox) ? wp.vx * slow(ox, b.x) : 0, d.x);
+        if (oy) ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, Math.sign(wp.vy) === Math.sign(oy) ? wp.vy * slow(oy, b.y) : 0, d.y);
         if (!ax && ox) v.cx -= ox;
         if (!ay && oy) v.cy -= oy;
         if (ax || ay) run(); else show();
@@ -305,16 +310,19 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     if (!last) return;
     const gap = now - last.t;
     if (gap >= clamp(zg.stepMs * 1.3, 10, 30)) {
-      const speed = pinchSpeed();
-      if (Math.abs(speed) >= 0.8 && !reduce.matches) {
-        const [lo, hi] = zl(), v0 = clamp(speed, -4, 4);
+      const speed = pinchSpeed(), [lo, hi] = zl(), l = Math.log(v.s);
+      // (no coast on outward past a limit: there it would turn straight round into the spring back)
+      const outward = (l >= hi && speed > 0) || (l <= lo && speed < 0);
+      if (Math.abs(speed) >= 0.8 && !outward && !reduce.matches) {
+        const v0 = clamp(speed, -4, 4);
         zg.samples = [];
         zm = { kind: 'coast', l0: unresist(Math.log(v.s), lo, hi), v0, tau: v0 > 0 ? COAST_IN : COAST_OUT, t0: now };
         run();
         return;
       }
     }
-    if (gap >= clamp(zg.stepMs * 2, 14, 40)) { zg.samples = []; settleZoom(); return; }
+    // (a slow pinch pauses between steps; only 120ms with none means the fingers let go)
+    if (gap >= 120) { zg.samples = []; settleZoom(); return; }
     watchFrame = requestAnimationFrame(watchPinch);
   };
   const zoomWheel = (k: number, x: number, y: number, pinch: boolean, now: number) => {
