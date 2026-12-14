@@ -3,7 +3,7 @@
 //   a block        a part; its footprint and height by how much of the code it is (1 to 3); shared code is small
 //   its column     what it is, left to right: what runs, what keeps state, what is outside, shared code. Within a
 //                  column, the parts in the order the flows reach them
-//   a ring         a run of blocks of one kind in one place, both engraved along it; a wider gap sets one ring apart
+//   a ring         a run of blocks of one kind in one place, both written along it; a wider gap sets one ring apart
 //                  from the next, down a column and across columns
 //   a line         a link, on the floor from the front of the part it starts at to the front of the part it reaches,
 //                  through the gaps between rows and columns only, its corners rounded; dashed when it is a guess
@@ -135,10 +135,11 @@ export function floorSvg(L: Layout, reach: number): string {
   const step = HATCH / ACTUAL, wide = HATCH_W / ACTUAL;
   out.push(`<defs>${KINDS.map((r) => `<pattern id="arch-hatch-${r}" data-kind="${r}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${step}" class="arch-hatch-line" stroke-width="${wide}"/></pattern>`).join('')}</defs>`);
   for (const g of groups) {
-    const role = KIND_NAME[g.kind].toUpperCase(), place = g.where?.toUpperCase(), where = place === role ? undefined : place;   // (not "SHARED CODE · SHARED CODE")
-    const one = !where || (role.length + where.length + 5) * 5.4 * 0.66 <= g.plan.d - 14;
-    const name = `${esc(role)}${where ? (one ? `<tspan class="is-where">  ·  ${esc(where)}</tspan>` : `<tspan class="is-where" x="0" dy="6.2" font-size="4.6">${esc(where)}</tspan>`) : ''}`;
-    out.push(`<g data-kind="${g.kind}"><path class="arch-group" d="${k.planOutline(g.plan, 0, L.P, 6)}"/><text class="arch-group-name" transform="${k.topMatrix([g.plan.x + g.plan.w - (one ? 5 : 10), g.plan.y + g.plan.d - 7], 0, L.P, 'y')}" font-size="5.4">${name}</text></g>`);
+    const role = KIND_NAME[g.kind], place = g.where && g.where[0]!.toUpperCase() + g.where.slice(1);
+    const where = place?.toLowerCase() === role.toLowerCase() ? undefined : place;   // (not "Shared code · Shared code")
+    const one = !where || (role.length + where.length + 5) * 6 * 0.56 <= g.plan.d - 14;
+    const name = `${esc(role)}${where ? (one ? `<tspan class="is-where">  ·  ${esc(where)}</tspan>` : `<tspan class="is-where" x="0" dy="6.8" font-size="5.2">${esc(where)}</tspan>`) : ''}`;
+    out.push(`<g data-kind="${g.kind}"><path class="arch-group" d="${k.planOutline(g.plan, 0, L.P, 6)}"/><text class="arch-group-name" transform="${k.topMatrix([g.plan.x + g.plan.w - (one ? 5 : 10), g.plan.y + g.plan.d - 7], 0, L.P, 'y')}" font-size="6">${name}</text></g>`);
   }
   return out.join('');
 }

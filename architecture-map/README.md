@@ -9,17 +9,19 @@ kept until you rebuild it.
 
 - **Projects** on the left lists every project Claude Code or Codex worked in. Filter it by agent at the top, and fold
   the panel away to give the map the full width.
-- **Build the map** has your agent read the project. It reads only; it never changes a file. It takes about a
-  minute, whatever the project's size.
+- **Build the map** has your agent read the project. It reads only; it never changes a file. It takes one to
+  four minutes.
 - **On the map**, each block is a part: something that runs, something that keeps state, something outside the
   project, or shared code. Blocks in the same place are ringed together. A line is a link, and says what passes and
   how; a dashed line is a guess, with no line of the project behind it.
   - Pinch, or hold ⌘ and scroll, to zoom round the pointer. Drag, or scroll with two fingers, to move.
   - Double-click the floor, or press 0, to fit it again. + and − zoom too.
   - Point at a block or a line to light its links.
-- **The panel on the right** lists the project's flows, decisions, weak spots and rules. Open a row to light its
-  place on the map and see the line of the project it stands on; a flow lights its path, numbered in order. Click a
-  block for the same rows for that part alone, what starts it, what it reaches, and what a change to it touches.
+- **The panel on the right** holds the project's name, folder and what it is, then its flows, decisions, weak spots
+  and rules. Each list folds under its title. Open a row to light its place on the map, move in on it, and see the
+  line of the project it stands on; a flow lights its path, numbered in order. Click a block for the same rows for
+  that part alone, what starts it, what it reaches, and what a change to it touches. Drag the panel's left edge to
+  resize it, and put it away with the button at its top.
 - **Rebuild** reads the project again. Parts already on the map keep their names, and the panel lists what changed
   since the last read.
 

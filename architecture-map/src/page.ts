@@ -16,7 +16,10 @@ const lobby = window.lobby;
 
 // ---- what is kept: the panel's state, and each project's map under a key of its own, with a short list of the
 // maps for the widget
-interface Ui { filter: Filter; selected: string | null; collapsed: boolean; brief: boolean }
+// (collapsed: the projects panel is folded; hidden, wide and shut: the panel at the right is put away, how wide it
+// is, and which of its lists are folded)
+interface Ui { filter: Filter; selected: string | null; collapsed: boolean; brief: boolean; hidden: boolean; wide: number; shut: string[] }
+const WIDE = { least: 260, most: 560, first: 320 };
 interface IndexEntry { v: 2; project: string; name: string; at: number; parts: number }
 const keyOf = (project: string) => {
   let h = 0x811c9dc5;
@@ -30,6 +33,9 @@ const uiOf = (raw: unknown): Ui => {
     selected: typeof o.selected === 'string' ? o.selected : null,
     collapsed: o.collapsed === true,
     brief: o.brief === true,
+    hidden: o.hidden === true,
+    wide: typeof o.wide === 'number' && o.wide >= WIDE.least && o.wide <= WIDE.most ? Math.round(o.wide) : WIDE.first,
+    shut: Array.isArray(o.shut) ? o.shut.filter((x): x is string => typeof x === 'string').slice(0, 16) : [],
   };
 };
 const indexOf = (raw: unknown): IndexEntry[] => (Array.isArray(raw) ? raw.filter((x): x is IndexEntry => !!x && typeof x === 'object' && x.v === 2 && typeof x.project === 'string' && typeof x.at === 'number') : []);
@@ -48,11 +54,10 @@ const acts = $<HTMLElement>('.acts'), hint = $<HTMLElement>('.hint');
 $<HTMLElement>('.fold').append(icon('panel'));
 $<HTMLElement>('.unfold').append(icon('panel'));
 
-let ui: Ui = { filter: 'all', selected: null, collapsed: false, brief: false };
+let ui: Ui = { filter: 'all', selected: null, collapsed: false, brief: false, hidden: false, wide: WIDE.first, shut: [] };
 let projects: Project[] = [];
 let index: IndexEntry[] = [];
 const saved = new Map<string, Saved | null>();         // a project's map, null when it has none; absent: not read yet
-const old = new Set<string>();                          // projects whose kept map is from the earlier read, of folders
 let building: { project: string; taskId?: string; at: number; text: string } | null = null;
 const problem = new Map<string, { text: string; allow: boolean }>();
 let layout: Layout | null = null, shownFor: string | null = null;
@@ -75,9 +80,8 @@ const ago = (at: number) => {
 
 async function mapFor(p: Project): Promise<Saved | null> {
   if (saved.has(p.id)) return saved.get(p.id) ?? null;
-  const raw = await lobby.state.get(keyOf(p.id)).catch(() => undefined), got = savedOf(raw);
+  const got = savedOf(await lobby.state.get(keyOf(p.id)).catch(() => undefined));
   const s = got && got.project === p.id ? got : null;
-  if (!s && raw && typeof raw === 'object' && 'map' in raw) old.add(p.id);
   saved.set(p.id, s);
   return s;
 }
@@ -180,6 +184,34 @@ function fold(collapsed: boolean) {
 $<HTMLElement>('.fold').addEventListener('click', () => fold(true));
 $<HTMLElement>('.unfold').addEventListener('click', () => fold(false));
 
+// The panel at the right: put away and brought back, and as wide as its left edge is dragged.
+const grip = $<HTMLElement>('.grip');
+function hidePanel(hidden: boolean) {
+  ui.hidden = hidden;
+  app.classList.toggle('is-bare', hidden);
+  saveUi();
+}
+function widen(px: number) {
+  ui.wide = Math.round(Math.max(WIDE.least, Math.min(WIDE.most, app.clientWidth - 360, px)));
+  app.style.setProperty('--card-w', `${ui.wide}px`);
+}
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  app.classList.add('is-sizing');
+  const move = (m: PointerEvent) => widen(app.getBoundingClientRect().right - m.clientX);
+  const up = () => {
+    grip.removeEventListener('pointermove', move);
+    app.classList.remove('is-sizing');
+    saveUi();
+  };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', up, { once: true });
+  grip.addEventListener('pointercancel', up, { once: true });
+});
+grip.addEventListener('dblclick', () => { widen(WIDE.first); saveUi(); });
+
 // ---- the main area: the map, or what stands in for it
 function button(text: string, cls: string, onClick: () => void) {
   const b = el('button', `c-btn ${cls}`, text);
@@ -227,12 +259,12 @@ async function drawMain() {
     clearMap(s);
     const row = el('div', 'reading');
     row.append(spinner(), el('span', 'tick', readingText(p)));
-    showEmpty([row, 'It takes about a minute, whatever the project\'s size.', button('Cancel', '', cancel)]);
+    showEmpty([row, 'It takes one to four minutes.', button('Cancel', '', cancel)]);
     return;
   }
   if (!s) {
     clearMap();
-    const parts: (HTMLElement | string)[] = [el('h2', '', 'No map yet'), lines(...(old.has(p.id) ? ['Its earlier map showed folders. Maps now show what runs, so this one is built again.'] : []), 'Build it now? It uses your default agent and only reads the project.')];
+    const parts: (HTMLElement | string)[] = [el('h2', '', 'No map yet'), 'Build it now? It uses your default agent and only reads the project.'];
     if (trouble) parts.push(el('p', 'trouble', trouble.text));
     parts.push(trouble?.allow ? button('Allow', 'primary', () => allow(p)) : button('Build map', 'primary', () => build(p)));
     showEmpty(parts);
@@ -244,6 +276,14 @@ async function drawMain() {
   re.prepend(icon('rebuild', 14));
   re.title = 'Read the project again';
   acts.append(re);
+  // (the panel's own button puts it away; this one, shown only then, brings it back)
+  const show = el('button', 'c-ibtn show');
+  show.type = 'button';
+  show.title = 'Show panel';
+  show.setAttribute('aria-label', 'Show panel');
+  show.append(icon('panel', 16));
+  show.addEventListener('click', () => hidePanel(false));
+  acts.append(show);
   if (trouble) acts.prepend(el('span', 'trouble', trouble.text));
   drawMap(p, s);
 }
@@ -253,13 +293,6 @@ setInterval(() => {
   const tick = document.querySelector('.reading .tick'), p = current();
   if (tick && p && building?.project === p.id) tick.textContent = readingText(p);
 }, 1000);
-
-// One paragraph, a line each.
-function lines(...text: string[]) {
-  const p = el('p', '');
-  text.forEach((t, i) => p.append(...(i ? [document.createElement('br'), t] : [t])));
-  return p;
-}
 
 async function noProjects(): Promise<(HTMLElement | string)[]> {
   return [
@@ -284,7 +317,9 @@ function clearMap(s?: Saved | null) {
   tags.replaceChildren();
   tagOf.clear();
   card.hidden = true;
+  app.classList.remove('has-card');
   cardFor = null;
+  framedFor = null;
   hint.hidden = true;
   stage.classList.toggle('is-faded', !!s);
 }
@@ -315,13 +350,29 @@ function drawMap(p: Project, s: Saved) {
     if (picked && !layout.byId.has(picked)) picked = null;
     if (open && !lightOf(s.map, open)) open = null;
   }
-  redraw(s);
   if (fresh) {
     // The pan and the fit keep to the blocks and links, with a little room round them, not the whole floor.
     const b = (svg.querySelector('g.parts') as SVGGElement).getBBox(), pad = 16;
     view.bound({ x: b.x - pad, y: b.y - pad, w: b.width + pad * 2, h: b.height + pad * 2 });
     view.fit(false);
+    framedFor = `${shownFor}||`;
   }
+  redraw(s);
+}
+
+// The view goes in on what a picked part or an open row lights: the part and what it is linked to, a flow's parts, a
+// decision's part. With neither, it goes back out to the whole map, unless the person has moved it since.
+let framedFor: string | null = null;
+function frame(parts: Iterable<string> | null) {
+  const want = parts ? new Set(parts) : null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const g of partsG.querySelectorAll<SVGGElement>('.arch-part')) {
+    if (!want?.has(g.dataset.part!)) continue;
+    const b = g.getBBox();
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+  }
+  if (x1 > x0) view.frame({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+  else view.unframe();
 }
 
 // What an open row lights on the map: a flow's links, each with the numbers of the steps along it, and its parts; a
@@ -403,8 +454,11 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
   }
   linkTag.classList.toggle('is-shown', !!(l && a && b));
   // The panel: the picked part's, else the project's. Drawn again only when what it shows changes, not on each hover.
-  const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined, key = `${shownFor}|${picked ?? ''}|${open ?? ''}`;
+  const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined, lighted = `${shownFor}|${picked ?? ''}|${open ?? ''}`;
+  if (lighted !== framedFor) { framedFor = lighted; frame(joined ?? lit?.parts ?? null); }
+  const key = `${lighted}|${ui.shut.join(',')}`;
   card.hidden = false;
+  app.classList.add('has-card');
   if (key === cardFor) return;
   const turned = cardFor?.split('|')[1] !== (picked ?? '');
   cardFor = key;
@@ -413,9 +467,13 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
     open,
     go: (id) => { picked = id; redraw(); },
     toggle: (k) => { open = open === k ? null : k; redraw(); },
+    shut: new Set(ui.shut),
+    fold: (k) => { ui.shut = ui.shut.includes(k) ? ui.shut.filter((x) => x !== k) : [...ui.shut, k]; saveUi(); redraw(); },
+    hide: () => hidePanel(true),
     ...(p ? { again: () => void build(p, judge(s.map).problems) } : {}),
   };
-  card.replaceChildren(...(part ? partCard(part, s.map, acts) : projectCard(s.map, acts, judge(s.map).problems, s.moved)));
+  const of = { name: p?.name ?? s.name, folder: p ? folderOf(p) : '', short: p ? shortPath(folderOf(p)) : '' };
+  card.replaceChildren(...(part ? partCard(part, s.map, acts) : projectCard(of, s.map, acts, judge(s.map).problems, s.moved)));
   if (turned) card.scrollTop = 0;
 }
 
@@ -480,7 +538,6 @@ async function finish(p: Project, text: string, outcome: 'completed' | 'failed' 
     const moved = before ? movedOf(before.map, map) : [];
     const s: Saved = { v: 2, project: p.id, name: p.name, at: Date.now(), map, ...(moved.length ? { moved } : {}) };
     saved.set(p.id, s);
-    old.delete(p.id);
     index = [{ v: 2, project: p.id, name: p.name, at: s.at, parts: map.parts.length }, ...index.filter((x) => x.project !== p.id)];
     try {
       await lobby.state.set(keyOf(p.id), s as unknown as JsonValue);
@@ -511,6 +568,8 @@ async function loadProjects() {
   ui = uiOf(await lobby.state.get('ui').catch(() => undefined));
   index = indexOf(await lobby.state.get('index').catch(() => undefined));
   app.classList.toggle('is-folded', ui.collapsed);
+  app.classList.toggle('is-bare', ui.hidden);
+  app.style.setProperty('--card-w', `${ui.wide}px`);
   await loadProjects();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !building) void loadProjects(); });
 })();

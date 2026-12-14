@@ -275,13 +275,20 @@ var fact = (label, text) => {
   p.append(el("i", "", label), document.createTextNode(text));
   return p;
 };
-function section(out, title, items, cls = "") {
+function section(out, a, key, title, items, cls = "") {
   if (!items.length) return;
-  const s = el("section");
-  s.append(el("h4", "", title));
-  const ul = el("ul", cls);
-  for (const li of items) ul.append(li);
-  s.append(ul);
+  const shut = a.shut.has(key), s = el("section", shut ? "is-shut" : ""), h = el("h4"), b = el("button");
+  b.type = "button";
+  b.setAttribute("aria-expanded", String(!shut));
+  b.append(el("span", "", title), el("em", "", String(items.length)), icon("chevron", 14));
+  b.addEventListener("click", () => a.fold(key));
+  h.append(b);
+  s.append(h);
+  if (!shut) {
+    const ul = el("ul", cls);
+    for (const li of items) ul.append(li);
+    s.append(ul);
+  }
   out.push(s);
 }
 function row(a, key, words2, under, inside) {
@@ -302,7 +309,7 @@ function row(a, key, words2, under, inside) {
 function rows(out, map, a, only) {
   const name = (id) => map.parts.find((p) => p.id === id)?.name ?? id;
   const flows = map.flows.filter((f) => !only || f.steps.some((s) => s.from === only || s.to === only));
-  section(out, only ? "Flows through it" : "Flows", flows.map((f) => row(a, `flow:${f.id}`, f.name, f.starts, () => {
+  section(out, a, "flows", only ? "Flows through it" : "Flows", flows.map((f) => row(a, `flow:${f.id}`, f.name, f.starts, () => {
     const ol = el("ol", "steps");
     for (const s of f.steps) {
       const li = el("li");
@@ -311,24 +318,36 @@ function rows(out, map, a, only) {
     }
     return [ol];
   })));
-  section(out, only ? "Decided here" : "Decisions", map.decisions.filter((d) => !only || d.part === only).map((d) => row(a, `decision:${d.id}`, d.what, only ? "" : name(d.part), () => [
+  section(out, a, "decisions", only ? "Decided here" : "Decisions", map.decisions.filter((d) => !only || d.part === only).map((d) => row(a, `decision:${d.id}`, d.what, only ? "" : name(d.part), () => [
     ...d.cost ? [fact("Costs", d.cost)] : [],
     ...d.why ? [fact(d.told ? "Why, as the project says" : "Why, as a guess", d.why)] : [],
     proof(d.at)
   ])));
-  section(out, "Weak spots", map.weak.filter((w) => !only || w.part === only).map((w) => row(a, `weak:${w.id}`, w.what, only ? WEAK_NAME[w.kind] : `${WEAK_NAME[w.kind]} \xB7 ${name(w.part)}`, () => [proof(w.at)])));
-  section(out, only ? "Rules it keeps" : "Rules", map.rules.filter((r) => !only || r.parts.includes(only)).map((r) => row(a, `rule:${r.id}`, r.what, HELD_NAME[r.held], () => [
+  section(out, a, "weak", "Weak spots", map.weak.filter((w) => !only || w.part === only).map((w) => row(a, `weak:${w.id}`, w.what, only ? WEAK_NAME[w.kind] : `${WEAK_NAME[w.kind]} \xB7 ${name(w.part)}`, () => [proof(w.at)])));
+  section(out, a, "rules", only ? "Rules it keeps" : "Rules", map.rules.filter((r) => !only || r.parts.includes(only)).map((r) => row(a, `rule:${r.id}`, r.what, HELD_NAME[r.held], () => [
     ...r.parts.length && !only ? [fact("On", r.parts.map(name).join(", "))] : [],
     proof(r.at)
   ])));
 }
-function projectCard(map, a, gaps, moved) {
+function projectCard(of, map, a, gaps, moved) {
   const out = [];
   const head2 = el("header");
-  head2.append(el("h3", "", "How it works"));
+  head2.append(el("h3", "", of.name));
+  const x = el("button", "c-ibtn hide");
+  x.type = "button";
+  x.title = "Hide panel";
+  x.setAttribute("aria-label", "Hide panel");
+  x.append(icon("panel", 16));
+  x.addEventListener("click", a.hide);
+  head2.append(x);
   out.push(head2);
-  const runs = map.parts.filter((p) => p.kind === "runs").length, guesses = map.links.filter((l) => !l.at).length;
-  out.push(el("p", "where", `${count(runs, "thing")} that ${runs === 1 ? "runs" : "run"} \xB7 ${count(map.links.length, "link")}${guesses ? `, ${guesses} a guess` : ""}`));
+  const folder = el("p", "folder");
+  folder.title = of.folder;
+  folder.append(icon("folder", 14), el("span", "", of.short));
+  out.push(folder);
+  if (map.summary) out.push(el("p", "summary", map.summary));
+  const guesses = map.links.filter((l) => !l.at).length;
+  out.push(el("p", "where", `${count(map.parts.length, "part")} \xB7 ${count(map.links.length, "link")}${guesses ? `, ${guesses} a guess` : ""}`));
   if (gaps.length) {
     const s = el("section", "gaps");
     s.append(el("h4", "", "Gaps in this map"));
@@ -347,7 +366,7 @@ function projectCard(map, a, gaps, moved) {
     }
     out.push(s);
   }
-  section(out, "Changed since the last read", (moved ?? []).map((m) => {
+  section(out, a, "moved", "Changed since the last read", (moved ?? []).map((m) => {
     const li = el("li");
     li.append(el("b", "", `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el("span", "", m.name));
     return li;
@@ -390,8 +409,8 @@ function partCard(part, map, a) {
     li.append(b, el("span", "", `${l.how}${l.what ? ` \xB7 ${l.what}` : ""}${l.at ? "" : " \xB7 a guess"}`));
     return [li];
   });
-  section(out, "Reaches", linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
-  section(out, "Reached by", linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
+  section(out, a, "reaches", "Reaches", linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
+  section(out, a, "reached", "Reached by", linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
   rows(out, map, a, part.id);
   const t = touches(map, part.id), names = (ids) => ids.map((id) => byId.get(id)?.name ?? id).join(", ");
   const reach = [];
@@ -404,7 +423,7 @@ function partCard(part, map, a) {
   };
   add("Linked to it", names(t.near));
   add("Lean on it through those", names(t.far));
-  section(out, "A change here touches", reach, "moved");
+  section(out, a, "touches", "A change here touches", reach, "moved");
   return out;
 }
 
@@ -743,10 +762,11 @@ function floorSvg(L, reach) {
   const step = HATCH / ACTUAL, wide = HATCH_W / ACTUAL;
   out.push(`<defs>${KINDS.map((r) => `<pattern id="arch-hatch-${r}" data-kind="${r}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${step}" class="arch-hatch-line" stroke-width="${wide}"/></pattern>`).join("")}</defs>`);
   for (const g of groups) {
-    const role = KIND_NAME[g.kind].toUpperCase(), place = g.where?.toUpperCase(), where = place === role ? void 0 : place;
-    const one2 = !where || (role.length + where.length + 5) * 5.4 * 0.66 <= g.plan.d - 14;
-    const name = `${esc(role)}${where ? one2 ? `<tspan class="is-where">  \xB7  ${esc(where)}</tspan>` : `<tspan class="is-where" x="0" dy="6.2" font-size="4.6">${esc(where)}</tspan>` : ""}`;
-    out.push(`<g data-kind="${g.kind}"><path class="arch-group" d="${planOutline(g.plan, 0, L.P, 6)}"/><text class="arch-group-name" transform="${topMatrix([g.plan.x + g.plan.w - (one2 ? 5 : 10), g.plan.y + g.plan.d - 7], 0, L.P, "y")}" font-size="5.4">${name}</text></g>`);
+    const role = KIND_NAME[g.kind], place = g.where && g.where[0].toUpperCase() + g.where.slice(1);
+    const where = place?.toLowerCase() === role.toLowerCase() ? void 0 : place;
+    const one2 = !where || (role.length + where.length + 5) * 6 * 0.56 <= g.plan.d - 14;
+    const name = `${esc(role)}${where ? one2 ? `<tspan class="is-where">  \xB7  ${esc(where)}</tspan>` : `<tspan class="is-where" x="0" dy="6.8" font-size="5.2">${esc(where)}</tspan>` : ""}`;
+    out.push(`<g data-kind="${g.kind}"><path class="arch-group" d="${planOutline(g.plan, 0, L.P, 6)}"/><text class="arch-group-name" transform="${topMatrix([g.plan.x + g.plan.w - (one2 ? 5 : 10), g.plan.y + g.plan.d - 7], 0, L.P, "y")}" font-size="6">${name}</text></g>`);
   }
   return out.join("");
 }
@@ -756,13 +776,13 @@ function partsSvg(L, map) {
     const a = L.byId.get(l.from), b = L.byId.get(l.to);
     if (!a || !b) return;
     const d = rounded(wireOf(a, b, i).map((p) => L.at(p)), 5);
-    const lines2 = [
+    const lines = [
       lineSvg(d, { tone: "mid", className: "arch-rest" }),
       lineSvg(d, { tone: "mid", dotted: true, className: "arch-rest is-used" }),
       lineSvg(d, { tone: "lit", className: "arch-lit" }),
       lineSvg(d, { tone: "lit", dotted: true, className: "arch-lit is-used" })
     ].join("");
-    out.push(`<g class="arch-link${l.at ? "" : " is-guess"}" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines2}</g>`);
+    out.push(`<g class="arch-link${l.at ? "" : " is-guess"}" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines}</g>`);
   });
   const order = [...L.boxes].sort((a, b) => depthOf([a.cx, a.cy, 0], L.P) - depthOf([b.cx, b.cy, 0], L.P));
   for (const b of order) {
@@ -796,6 +816,7 @@ function halfwayOf(L, a, b, n) {
 var LEAST = ACTUAL * 0.5;
 var MOST = ACTUAL * 4;
 var ROOMY = ACTUAL * 1.5;
+var CLOSE = ACTUAL * 2;
 var OMEGA = 13;
 var BAND = 0.55;
 var OVER = Math.log(1.2);
@@ -828,7 +849,7 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
   const v = { cx: W / 2, cy: H / 2, s: ACTUAL };
   let bounds = { x: 0, y: 0, w: W, h: H };
   const box = { w: 0, h: 0 };
-  let auto = true, dragged = false;
+  let auto = true, dragged = false, framed = false;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const show = () => {
     const x = v.cx - box.w / 2 / v.s, y = v.cy - box.h / 2 / v.s;
@@ -864,15 +885,15 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
     v.cx = keep(v.cx, r.x, wasX / s);
     v.cy = keep(v.cy, r.y, wasY / s);
   };
-  let ax = null, ay = null, zm = null, frame = 0, fitFrame = 0;
+  let ax = null, ay = null, zm = null, frame2 = 0, fitFrame = 0;
   const run = () => {
-    if (!frame) frame = requestAnimationFrame(tick);
+    if (!frame2) frame2 = requestAnimationFrame(tick);
   };
   const stopAll = () => {
     ax = ay = zm = null;
-    cancelAnimationFrame(frame);
+    cancelAnimationFrame(frame2);
     cancelAnimationFrame(fitFrame);
-    frame = fitFrame = 0;
+    frame2 = fitFrame = 0;
   };
   const springAxis = (to, p0, v0, d, t0 = performance.now()) => {
     if (reduce.matches) return null;
@@ -916,7 +937,7 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
     return z;
   };
   const tick = (now) => {
-    frame = 0;
+    frame2 = 0;
     if (zm) {
       zm = zoomFrame(zm, now);
       if (!zm) rest();
@@ -1131,6 +1152,7 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
   });
   const zoomWheel = (k, x, y, pinch, now) => {
     auto = false;
+    framed = false;
     paceStop();
     zm = ax = ay = null;
     clearTimeout(restTimer);
@@ -1160,6 +1182,7 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
     if (e.target.closest("[data-still]") && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     cancelAnimationFrame(fitFrame);
+    framed = false;
     const now = performance.now(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
     if (e.ctrlKey || e.metaKey) {
       const r = stage2.getBoundingClientRect(), pinch = e.ctrlKey && !e.metaKey;
@@ -1201,6 +1224,7 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     if (!drag.moved) {
       drag.moved = true;
+      framed = false;
       stage2.setPointerCapture(e.pointerId);
       stage2.classList.add("is-dragging");
     }
@@ -1223,10 +1247,8 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
     const speed = flung(trail, performance.now());
     launch(speed.x, speed.y);
   };
-  const fit = (animate) => {
-    auto = true;
+  const easeTo = (goal, animate, ms) => {
     stopAll();
-    const goal = { s: fitOf(), cx: bounds.x + bounds.w / 2, cy: bounds.y + bounds.h / 2 };
     if (!animate || reduce.matches) {
       Object.assign(v, goal);
       show();
@@ -1234,7 +1256,7 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
     }
     const from = { ...v }, t0 = performance.now();
     const step = (now) => {
-      const u = Math.min(1, (now - t0) / 320), e = 1 - (1 - u) ** 3;
+      const u = Math.min(1, (now - t0) / ms), e = 1 - (1 - u) ** 3;
       Object.assign(v, {
         s: Math.exp(Math.log(from.s) + (Math.log(goal.s) - Math.log(from.s)) * e),
         cx: from.cx + (goal.cx - from.cx) * e,
@@ -1245,8 +1267,22 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
     };
     fitFrame = requestAnimationFrame(step);
   };
+  const fit = (animate) => {
+    auto = true;
+    framed = false;
+    easeTo({ s: fitOf(), cx: bounds.x + bounds.w / 2, cy: bounds.y + bounds.h / 2 }, animate, 320);
+  };
+  const frameOn = (b) => {
+    if (!box.w || !box.h || b.w <= 0 || b.h <= 0) return;
+    const s = clamp(Math.min(box.w / b.w, box.h / b.h) * 0.72, fitOf(), CLOSE);
+    const rx = span(bounds.x, bounds.w, box.w / s), ry = span(bounds.y, bounds.h, box.h / s);
+    auto = false;
+    framed = true;
+    easeTo({ s, cx: clamp(b.x + b.w / 2, rx[0], rx[1]), cy: clamp(b.y + b.h / 2, ry[0], ry[1]) }, true, 420);
+  };
   const zoomKey = (factor) => {
     auto = false;
+    framed = false;
     stopAll();
     anchor = { x: box.w / 2, y: box.h / 2 };
     const [lo, hi] = zl(), l = Math.log(v.s), to = clamp(l + Math.log(factor), lo, hi);
@@ -1290,6 +1326,10 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
   window.addEventListener("keydown", key);
   return {
     fit,
+    frame: frameOn,
+    unframe() {
+      if (framed) fit(true);
+    },
     bound(b) {
       if (b.w > 0 && b.h > 0) bounds = b;
     },
@@ -1322,6 +1362,7 @@ var HARNESS_NAME = { "claude-code": "Claude Code", codex: "Codex", cursor: "Curs
 var FILTER_NAME = (f) => f === "all" ? "All agents" : HARNESS_NAME[f];
 var HARNESSES = ["claude-code", "codex", "cursor"];
 var lobby = window.lobby;
+var WIDE = { least: 260, most: 560, first: 320 };
 var keyOf = (project) => {
   let h = 2166136261;
   for (let i = 0; i < project.length; i++) h = Math.imul(h ^ project.charCodeAt(i), 16777619);
@@ -1333,7 +1374,10 @@ var uiOf = (raw) => {
     filter: o.filter === "all" || HARNESSES.includes(o.filter) ? o.filter : "all",
     selected: typeof o.selected === "string" ? o.selected : null,
     collapsed: o.collapsed === true,
-    brief: o.brief === true
+    brief: o.brief === true,
+    hidden: o.hidden === true,
+    wide: typeof o.wide === "number" && o.wide >= WIDE.least && o.wide <= WIDE.most ? Math.round(o.wide) : WIDE.first,
+    shut: Array.isArray(o.shut) ? o.shut.filter((x) => typeof x === "string").slice(0, 16) : []
   };
 };
 var indexOf = (raw) => Array.isArray(raw) ? raw.filter((x) => !!x && typeof x === "object" && x.v === 2 && typeof x.project === "string" && typeof x.at === "number") : [];
@@ -1364,11 +1408,10 @@ var acts = $(".acts");
 var hint = $(".hint");
 $(".fold").append(icon("panel"));
 $(".unfold").append(icon("panel"));
-var ui = { filter: "all", selected: null, collapsed: false, brief: false };
+var ui = { filter: "all", selected: null, collapsed: false, brief: false, hidden: false, wide: WIDE.first, shut: [] };
 var projects = [];
 var index = [];
 var saved = /* @__PURE__ */ new Map();
-var old = /* @__PURE__ */ new Set();
 var building = null;
 var problem = /* @__PURE__ */ new Map();
 var layout = null;
@@ -1388,9 +1431,8 @@ var ago = (at) => {
 };
 async function mapFor(p) {
   if (saved.has(p.id)) return saved.get(p.id) ?? null;
-  const raw = await lobby.state.get(keyOf(p.id)).catch(() => void 0), got = savedOf(raw);
+  const got = savedOf(await lobby.state.get(keyOf(p.id)).catch(() => void 0));
   const s = got && got.project === p.id ? got : null;
-  if (!s && raw && typeof raw === "object" && "map" in raw) old.add(p.id);
   saved.set(p.id, s);
   return s;
 }
@@ -1491,6 +1533,35 @@ function fold(collapsed) {
 }
 $(".fold").addEventListener("click", () => fold(true));
 $(".unfold").addEventListener("click", () => fold(false));
+var grip = $(".grip");
+function hidePanel(hidden) {
+  ui.hidden = hidden;
+  app.classList.toggle("is-bare", hidden);
+  saveUi();
+}
+function widen(px) {
+  ui.wide = Math.round(Math.max(WIDE.least, Math.min(WIDE.most, app.clientWidth - 360, px)));
+  app.style.setProperty("--card-w", `${ui.wide}px`);
+}
+grip.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  app.classList.add("is-sizing");
+  const move = (m) => widen(app.getBoundingClientRect().right - m.clientX);
+  const up = () => {
+    grip.removeEventListener("pointermove", move);
+    app.classList.remove("is-sizing");
+    saveUi();
+  };
+  grip.addEventListener("pointermove", move);
+  grip.addEventListener("pointerup", up, { once: true });
+  grip.addEventListener("pointercancel", up, { once: true });
+});
+grip.addEventListener("dblclick", () => {
+  widen(WIDE.first);
+  saveUi();
+});
 function button(text, cls, onClick) {
   const b = el("button", `c-btn ${cls}`, text);
   b.type = "button";
@@ -1538,12 +1609,12 @@ async function drawMain() {
     clearMap(s);
     const row2 = el("div", "reading");
     row2.append(spinner(), el("span", "tick", readingText(p)));
-    showEmpty([row2, "It takes about a minute, whatever the project's size.", button("Cancel", "", cancel)]);
+    showEmpty([row2, "It takes one to four minutes.", button("Cancel", "", cancel)]);
     return;
   }
   if (!s) {
     clearMap();
-    const parts = [el("h2", "", "No map yet"), lines(...old.has(p.id) ? ["Its earlier map showed folders. Maps now show what runs, so this one is built again."] : [], "Build it now? It uses your default agent and only reads the project.")];
+    const parts = [el("h2", "", "No map yet"), "Build it now? It uses your default agent and only reads the project."];
     if (trouble) parts.push(el("p", "trouble", trouble.text));
     parts.push(trouble?.allow ? button("Allow", "primary", () => allow(p)) : button("Build map", "primary", () => build(p)));
     showEmpty(parts);
@@ -1555,6 +1626,13 @@ async function drawMain() {
   re.prepend(icon("rebuild", 14));
   re.title = "Read the project again";
   acts.append(re);
+  const show = el("button", "c-ibtn show");
+  show.type = "button";
+  show.title = "Show panel";
+  show.setAttribute("aria-label", "Show panel");
+  show.append(icon("panel", 16));
+  show.addEventListener("click", () => hidePanel(false));
+  acts.append(show);
   if (trouble) acts.prepend(el("span", "trouble", trouble.text));
   drawMap(p, s);
 }
@@ -1563,11 +1641,6 @@ setInterval(() => {
   const tick = document.querySelector(".reading .tick"), p = current();
   if (tick && p && building?.project === p.id) tick.textContent = readingText(p);
 }, 1e3);
-function lines(...text) {
-  const p = el("p", "");
-  text.forEach((t, i) => p.append(...i ? [document.createElement("br"), t] : [t]));
-  return p;
-}
 async function noProjects() {
   return [
     el("h2", "", "See your projects"),
@@ -1589,7 +1662,9 @@ function clearMap(s) {
   tags.replaceChildren();
   tagOf.clear();
   card.hidden = true;
+  app.classList.remove("has-card");
   cardFor = null;
+  framedFor = null;
   hint.hidden = true;
   stage.classList.toggle("is-faded", !!s);
 }
@@ -1620,12 +1695,28 @@ function drawMap(p, s) {
     if (picked && !layout.byId.has(picked)) picked = null;
     if (open && !lightOf(s.map, open)) open = null;
   }
-  redraw(s);
   if (fresh) {
     const b = svg.querySelector("g.parts").getBBox(), pad = 16;
     view.bound({ x: b.x - pad, y: b.y - pad, w: b.width + pad * 2, h: b.height + pad * 2 });
     view.fit(false);
+    framedFor = `${shownFor}||`;
   }
+  redraw(s);
+}
+var framedFor = null;
+function frame(parts) {
+  const want = parts ? new Set(parts) : null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const g of partsG.querySelectorAll(".arch-part")) {
+    if (!want?.has(g.dataset.part)) continue;
+    const b = g.getBBox();
+    x0 = Math.min(x0, b.x);
+    y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.width);
+    y1 = Math.max(y1, b.y + b.height);
+  }
+  if (x1 > x0) view.frame({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+  else view.unframe();
 }
 function lightOf(map, key) {
   const at = key.indexOf(":"), what = key.slice(0, at), id = key.slice(at + 1);
@@ -1696,8 +1787,14 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
     linkTag.style.setProperty("--y", String(y));
   }
   linkTag.classList.toggle("is-shown", !!(l && a && b));
-  const part = picked ? s.map.parts.find((x) => x.id === picked) : void 0, key = `${shownFor}|${picked ?? ""}|${open ?? ""}`;
+  const part = picked ? s.map.parts.find((x) => x.id === picked) : void 0, lighted = `${shownFor}|${picked ?? ""}|${open ?? ""}`;
+  if (lighted !== framedFor) {
+    framedFor = lighted;
+    frame(joined ?? lit?.parts ?? null);
+  }
+  const key = `${lighted}|${ui.shut.join(",")}`;
   card.hidden = false;
+  app.classList.add("has-card");
   if (key === cardFor) return;
   const turned = cardFor?.split("|")[1] !== (picked ?? "");
   cardFor = key;
@@ -1712,9 +1809,17 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
       open = open === k ? null : k;
       redraw();
     },
+    shut: new Set(ui.shut),
+    fold: (k) => {
+      ui.shut = ui.shut.includes(k) ? ui.shut.filter((x) => x !== k) : [...ui.shut, k];
+      saveUi();
+      redraw();
+    },
+    hide: () => hidePanel(true),
     ...p ? { again: () => void build(p, judge(s.map).problems) } : {}
   };
-  card.replaceChildren(...part ? partCard(part, s.map, acts2) : projectCard(s.map, acts2, judge(s.map).problems, s.moved));
+  const of = { name: p?.name ?? s.name, folder: p ? folderOf(p) : "", short: p ? shortPath(folderOf(p)) : "" };
+  card.replaceChildren(...part ? partCard(part, s.map, acts2) : projectCard(of, s.map, acts2, judge(s.map).problems, s.moved));
   if (turned) card.scrollTop = 0;
 }
 svg.addEventListener("pointerover", (e) => {
@@ -1787,7 +1892,6 @@ async function finish(p, text, outcome, before) {
     const moved = before ? movedOf(before.map, map) : [];
     const s = { v: 2, project: p.id, name: p.name, at: Date.now(), map, ...moved.length ? { moved } : {} };
     saved.set(p.id, s);
-    old.delete(p.id);
     index = [{ v: 2, project: p.id, name: p.name, at: s.at, parts: map.parts.length }, ...index.filter((x) => x.project !== p.id)];
     try {
       await lobby.state.set(keyOf(p.id), s);
@@ -1814,6 +1918,8 @@ async function loadProjects() {
   ui = uiOf(await lobby.state.get("ui").catch(() => void 0));
   index = indexOf(await lobby.state.get("index").catch(() => void 0));
   app.classList.toggle("is-folded", ui.collapsed);
+  app.classList.toggle("is-bare", ui.hidden);
+  app.style.setProperty("--card-w", `${ui.wide}px`);
   await loadProjects();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && !building) void loadProjects();

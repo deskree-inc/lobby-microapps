@@ -1,7 +1,8 @@
-// The panel at the map's right. With no part picked it is the project's: its flows, the choices built into the code,
-// where it is weak and what must stay true, each a row that opens and lights its place on the map. With a part
-// picked it is that part's: what starts it, what it reaches and what reaches it, and the same rows for it alone,
-// then what a change to it touches. Everything in it is the agent's words, so it is set as text only.
+// The panel at the map's right. With no part picked it is the project's: its name, folder and what it is, then its
+// flows, the choices built into the code, where it is weak and what must stay true, each a row that opens and lights
+// its place on the map. With a part picked it is that part's: what starts it, what it reaches and what reaches it,
+// and the same rows for it alone, then what a change to it touches. Each list folds away under its title. Everything
+// in it is the agent's words, so it is set as text only.
 import { el, icon } from './icons';
 import { KIND_NAME, touches, type ArchMap, type At, type Link, type Moved, type Part } from './read';
 
@@ -11,8 +12,19 @@ const HELD_NAME = { code: 'A check in the code keeps it', test: 'Only a test kee
 const WAY_NAME = { new: 'New', gone: 'Gone', looser: 'Kept by less' } as const;
 const MOVED_NAME = { part: 'part', link: 'link', flow: 'flow', decision: 'decision', weak: 'weak spot', rule: 'rule' } as const;
 
-// What the panel can do to the page: go to a part, open or shut a row (its key is "flow:id" and the like), read again.
-export interface Acts { go(id: string | null): void; open: string | null; toggle(key: string): void; again?: () => void }
+// What the panel can do to the page: go to a part, open or shut a row (its key is "flow:id" and the like), fold a
+// list away (shut holds the folded lists' keys), put the panel itself away, read again.
+export interface Acts {
+  go(id: string | null): void;
+  open: string | null;
+  toggle(key: string): void;
+  shut: ReadonlySet<string>;
+  fold(key: string): void;
+  hide(): void;
+  again?: () => void;
+}
+// The project the panel is of: its name, and its folder in full and as shown.
+export interface Of { name: string; folder: string; short: string }
 
 // The line of the project a claim stands on: its file and number, and the line as it was read.
 function proof(at: At): HTMLElement {
@@ -23,13 +35,21 @@ function proof(at: At): HTMLElement {
 }
 const fact = (label: string, text: string) => { const p = el('p', 'fact'); p.append(el('i', '', label), document.createTextNode(text)); return p; };
 
-function section(out: HTMLElement[], title: string, items: HTMLElement[], cls = '') {
+// A list under its title, which folds it away and says how many it holds.
+function section(out: HTMLElement[], a: Acts, key: string, title: string, items: HTMLElement[], cls = '') {
   if (!items.length) return;
-  const s = el('section');
-  s.append(el('h4', '', title));
-  const ul = el('ul', cls);
-  for (const li of items) ul.append(li);
-  s.append(ul);
+  const shut = a.shut.has(key), s = el('section', shut ? 'is-shut' : ''), h = el('h4'), b = el('button');
+  b.type = 'button';
+  b.setAttribute('aria-expanded', String(!shut));
+  b.append(el('span', '', title), el('em', '', String(items.length)), icon('chevron', 14));
+  b.addEventListener('click', () => a.fold(key));
+  h.append(b);
+  s.append(h);
+  if (!shut) {
+    const ul = el('ul', cls);
+    for (const li of items) ul.append(li);
+    s.append(ul);
+  }
   out.push(s);
 }
 
@@ -50,31 +70,43 @@ function row(a: Acts, key: string, words: string, under: string, inside: () => H
 function rows(out: HTMLElement[], map: ArchMap, a: Acts, only?: string) {
   const name = (id: string) => map.parts.find((p) => p.id === id)?.name ?? id;
   const flows = map.flows.filter((f) => !only || f.steps.some((s) => s.from === only || s.to === only));
-  section(out, only ? 'Flows through it' : 'Flows', flows.map((f) => row(a, `flow:${f.id}`, f.name, f.starts, () => {
+  section(out, a, 'flows', only ? 'Flows through it' : 'Flows', flows.map((f) => row(a, `flow:${f.id}`, f.name, f.starts, () => {
     const ol = el('ol', 'steps');
     for (const s of f.steps) { const li = el('li'); li.append(el('b', '', `${name(s.from)} → ${name(s.to)}`), el('span', '', s.what)); ol.append(li); }
     return [ol];
   })));
-  section(out, only ? 'Decided here' : 'Decisions', map.decisions.filter((d) => !only || d.part === only).map((d) => row(a, `decision:${d.id}`, d.what, only ? '' : name(d.part), () => [
+  section(out, a, 'decisions', only ? 'Decided here' : 'Decisions', map.decisions.filter((d) => !only || d.part === only).map((d) => row(a, `decision:${d.id}`, d.what, only ? '' : name(d.part), () => [
     ...(d.cost ? [fact('Costs', d.cost)] : []),
     ...(d.why ? [fact(d.told ? 'Why, as the project says' : 'Why, as a guess', d.why)] : []),
     proof(d.at),
   ])));
-  section(out, 'Weak spots', map.weak.filter((w) => !only || w.part === only).map((w) => row(a, `weak:${w.id}`, w.what, only ? WEAK_NAME[w.kind] : `${WEAK_NAME[w.kind]} · ${name(w.part)}`, () => [proof(w.at)])));
-  section(out, only ? 'Rules it keeps' : 'Rules', map.rules.filter((r) => !only || r.parts.includes(only)).map((r) => row(a, `rule:${r.id}`, r.what, HELD_NAME[r.held], () => [
+  section(out, a, 'weak', 'Weak spots', map.weak.filter((w) => !only || w.part === only).map((w) => row(a, `weak:${w.id}`, w.what, only ? WEAK_NAME[w.kind] : `${WEAK_NAME[w.kind]} · ${name(w.part)}`, () => [proof(w.at)])));
+  section(out, a, 'rules', only ? 'Rules it keeps' : 'Rules', map.rules.filter((r) => !only || r.parts.includes(only)).map((r) => row(a, `rule:${r.id}`, r.what, HELD_NAME[r.held], () => [
     ...(r.parts.length && !only ? [fact('On', r.parts.map(name).join(', '))] : []),
     proof(r.at),
   ])));
 }
 
 // The project's panel.
-export function projectCard(map: ArchMap, a: Acts, gaps: string[], moved: Moved[] | undefined): HTMLElement[] {
+export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved: Moved[] | undefined): HTMLElement[] {
   const out: HTMLElement[] = [];
   const head = el('header');
-  head.append(el('h3', '', 'How it works'));
+  head.append(el('h3', '', of.name));
+  const x = el('button', 'c-ibtn hide');
+  x.type = 'button';
+  x.title = 'Hide panel';
+  x.setAttribute('aria-label', 'Hide panel');
+  x.append(icon('panel', 16));
+  x.addEventListener('click', a.hide);
+  head.append(x);
   out.push(head);
-  const runs = map.parts.filter((p) => p.kind === 'runs').length, guesses = map.links.filter((l) => !l.at).length;
-  out.push(el('p', 'where', `${count(runs, 'thing')} that ${runs === 1 ? 'runs' : 'run'} · ${count(map.links.length, 'link')}${guesses ? `, ${guesses} a guess` : ''}`));
+  const folder = el('p', 'folder');
+  folder.title = of.folder;
+  folder.append(icon('folder', 14), el('span', '', of.short));
+  out.push(folder);
+  if (map.summary) out.push(el('p', 'summary', map.summary));
+  const guesses = map.links.filter((l) => !l.at).length;
+  out.push(el('p', 'where', `${count(map.parts.length, 'part')} · ${count(map.links.length, 'link')}${guesses ? `, ${guesses} a guess` : ''}`));
   if (gaps.length) {
     const s = el('section', 'gaps');
     s.append(el('h4', '', 'Gaps in this map'));
@@ -84,7 +116,7 @@ export function projectCard(map: ArchMap, a: Acts, gaps: string[], moved: Moved[
     if (a.again) { const b = el('button', 'c-btn', 'Read again'); b.type = 'button'; b.addEventListener('click', a.again); s.append(b); }
     out.push(s);
   }
-  section(out, 'Changed since the last read', (moved ?? []).map((m) => { const li = el('li'); li.append(el('b', '', `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el('span', '', m.name)); return li; }), 'moved');
+  section(out, a, 'moved', 'Changed since the last read', (moved ?? []).map((m) => { const li = el('li'); li.append(el('b', '', `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el('span', '', m.name)); return li; }), 'moved');
   rows(out, map, a);
   return out;
 }
@@ -127,8 +159,8 @@ export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
     li.append(b, el('span', '', `${l.how}${l.what ? ` · ${l.what}` : ''}${l.at ? '' : ' · a guess'}`));
     return [li];
   });
-  section(out, 'Reaches', linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
-  section(out, 'Reached by', linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
+  section(out, a, 'reaches', 'Reaches', linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
+  section(out, a, 'reached', 'Reached by', linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
   rows(out, map, a, part.id);
 
   // What a change here touches, from the links alone.
@@ -137,6 +169,6 @@ export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
   const add = (label: string, text: string) => { if (text) { const li = el('li'); li.append(el('b', '', label), el('span', '', text)); reach.push(li); } };
   add('Linked to it', names(t.near));
   add('Lean on it through those', names(t.far));
-  section(out, 'A change here touches', reach, 'moved');
+  section(out, a, 'touches', 'A change here touches', reach, 'moved');
   return out;
 }

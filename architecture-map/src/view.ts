@@ -12,7 +12,7 @@
 // SVG's viewBox is set straight on the page and the names follow by three CSS variables, so nothing is laid out again.
 import { ACTUAL, H, W } from './draw';
 
-const LEAST = ACTUAL * 0.5, MOST = ACTUAL * 4, ROOMY = ACTUAL * 1.5;
+const LEAST = ACTUAL * 0.5, MOST = ACTUAL * 4, ROOMY = ACTUAL * 1.5, CLOSE = ACTUAL * 2;
 const OMEGA = 13;                          // a spring's rate, a second
 const BAND = 0.55;                         // past an edge, how hard the page holds back
 const OVER = Math.log(1.2);                // past a zoom limit, at most 20% further
@@ -21,6 +21,8 @@ const COAST_IN = 0.12, COAST_OUT = 0.06;   // seconds: how soon a pinch's coast 
 
 export interface View {
   fit(animate: boolean): void;
+  frame(b: { x: number; y: number; w: number; h: number }): void;   // eases in on that part of the drawing
+  unframe(): void;         // back to the whole map, unless the person moved the view since frame()
   bound(b: { x: number; y: number; w: number; h: number }): void;   // where the map's blocks are, in drawing units
   wasDrag(): boolean;      // true once after a drag: what it ended on is not clicked
   destroy(): void;
@@ -63,7 +65,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   // (the part of the drawing the map's blocks and links take up: the pan and the fit keep to it)
   let bounds = { x: 0, y: 0, w: W, h: H };
   const box = { w: 0, h: 0 };
-  let auto = true, dragged = false;
+  let auto = true, dragged = false, framed = false;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
   const show = () => {
@@ -387,6 +389,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   const offTrackpad = trackpad?.((moment) => { if (moment === 'pinch-end') pinchEnd(); else scrollPhase(moment); });
   const zoomWheel = (k: number, x: number, y: number, pinch: boolean, now: number) => {
     auto = false;
+    framed = false;
     paceStop();
     zm = ax = ay = null;   // a new step catches a coast or spring where it is
     clearTimeout(restTimer);
@@ -414,6 +417,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     if ((e.target as Element).closest('[data-still]') && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     cancelAnimationFrame(fitFrame);
+    framed = false;
     const now = performance.now(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
     if (e.ctrlKey || e.metaKey) {
       // (a trackpad pinch comes as the wheel with Ctrl held, in small steps; a mouse wheel with ⌘ in big ones)
@@ -458,7 +462,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-    if (!drag.moved) { drag.moved = true; stage.setPointerCapture(e.pointerId); stage.classList.add('is-dragging'); }
+    if (!drag.moved) { drag.moved = true; framed = false; stage.setPointerCapture(e.pointerId); stage.classList.add('is-dragging'); }
     drag.x = e.clientX;
     drag.y = e.clientY;
     const r = lims(), d = page(), now = performance.now();
@@ -481,14 +485,13 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   };
 
   // ---- fit, keys, resizing
-  const fit = (animate: boolean) => {
-    auto = true;
+  // (the view eased to a zoom and a middle: the whole map, or a part of it)
+  const easeTo = (goal: { s: number; cx: number; cy: number }, animate: boolean, ms: number) => {
     stopAll();
-    const goal = { s: fitOf(), cx: bounds.x + bounds.w / 2, cy: bounds.y + bounds.h / 2 };
     if (!animate || reduce.matches) { Object.assign(v, goal); show(); return; }
     const from = { ...v }, t0 = performance.now();
     const step = (now: number) => {
-      const u = Math.min(1, (now - t0) / 320), e = 1 - (1 - u) ** 3;
+      const u = Math.min(1, (now - t0) / ms), e = 1 - (1 - u) ** 3;
       Object.assign(v, {
         s: Math.exp(Math.log(from.s) + (Math.log(goal.s) - Math.log(from.s)) * e),
         cx: from.cx + (goal.cx - from.cx) * e,
@@ -499,9 +502,25 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     };
     fitFrame = requestAnimationFrame(step);
   };
+  const fit = (animate: boolean) => {
+    auto = true;
+    framed = false;
+    easeTo({ s: fitOf(), cx: bounds.x + bounds.w / 2, cy: bounds.y + bounds.h / 2 }, animate, 320);
+  };
+  // In on a part of the drawing: as close as shows all of it with room round it, never closer than CLOSE nor further
+  // out than the whole map, its middle kept where the map's edges allow.
+  const frameOn = (b: { x: number; y: number; w: number; h: number }) => {
+    if (!box.w || !box.h || b.w <= 0 || b.h <= 0) return;
+    const s = clamp(Math.min(box.w / b.w, box.h / b.h) * 0.72, fitOf(), CLOSE);
+    const rx = span(bounds.x, bounds.w, box.w / s), ry = span(bounds.y, bounds.h, box.h / s);
+    auto = false;
+    framed = true;
+    easeTo({ s, cx: clamp(b.x + b.w / 2, rx[0], rx[1]), cy: clamp(b.y + b.h / 2, ry[0], ry[1]) }, true, 420);
+  };
   // (+ and − zoom round the middle of the page, on the same spring as everything else)
   const zoomKey = (factor: number) => {
     auto = false;
+    framed = false;
     stopAll();
     anchor = { x: box.w / 2, y: box.h / 2 };
     const [lo, hi] = zl(), l = Math.log(v.s), to = clamp(l + Math.log(factor), lo, hi);
@@ -544,6 +563,8 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
 
   return {
     fit,
+    frame: frameOn,
+    unframe() { if (framed) fit(true); },
     bound(b) { if (b.w > 0 && b.h > 0) bounds = b; },
     wasDrag: () => { const d = dragged; dragged = false; return d; },
     destroy() {
