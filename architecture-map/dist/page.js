@@ -728,41 +728,121 @@ function createView(stage2, svg2, tags2, onMove) {
   };
   let restTimer = 0, zoomTimer = 0, watchFrame = 0;
   const zg = { t: 0, stepMs: 12, samples: [] };
-  const wp = { t: 0, sizes: [], trail: [], taken: false };
-  const panWheel = (dx, dy, size, now) => {
-    const gap = now - wp.t, lastSize = wp.sizes[wp.sizes.length - 1] ?? 0;
-    if (wp.taken && gap < 120 && size <= lastSize * 1.3 + 1) {
-      wp.t = now;
-      wp.sizes = [size];
+  const wp = { t: 0, sizes: [], trail: [], vx: 0, vy: 0, dx: 0, dy: 0, gliding: false, bounced: false, lifted: false };
+  const PACE_MS = 25;
+  const pace = { x: 0, y: 0, rate: null, last: 0, lastFrame: 0, frame: 0 };
+  const paceStop = () => {
+    cancelAnimationFrame(pace.frame);
+    Object.assign(pace, { x: 0, y: 0, rate: null, last: 0, lastFrame: 0, frame: 0 });
+  };
+  const paceFrame = (t) => {
+    pace.frame = 0;
+    const dt = pace.lastFrame ? Math.min(34, t - pace.lastFrame) : 8.3;
+    pace.lastFrame = t;
+    const left = Math.hypot(pace.x, pace.y);
+    if (left < 1e-6 || pace.rate === null) {
+      pace.x = pace.y = 0;
+      pace.lastFrame = 0;
+      if (wp.lifted) {
+        wp.lifted = false;
+        rest();
+      }
       return;
     }
-    const fresh = wp.taken || gap > 150;
-    wp.taken = false;
+    const want = pace.rate * dt, move2 = Math.min(left, want + Math.max(0, left - want * 1.5) * 0.15);
+    const mx = pace.x / left * move2, my = pace.y / left * move2;
+    pace.x -= mx;
+    pace.y -= my;
+    if (!applyPan(mx, my)) return;
+    pace.frame = requestAnimationFrame(paceFrame);
+  };
+  const paceStep = (dx, dy, now) => {
+    if (!pace.last || now - pace.last > 150) pace.rate = null;
+    const gap = pace.last && now - pace.last < 60 ? clamp(now - pace.last, 4, 34) : 8.3;
+    pace.last = now;
+    const speed = Math.hypot(dx, dy) / gap;
+    pace.rate = pace.rate === null ? speed : pace.rate + (speed - pace.rate) * (1 - Math.exp(-gap / PACE_MS));
+    pace.x += dx;
+    pace.y += dy;
+    if (!pace.frame) pace.frame = requestAnimationFrame(paceFrame);
+  };
+  const applyPan = (dx, dy) => {
+    const r = lims(), d = page(), inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
+    v.cx = stepAxis(v.cx, dx, r.x, d.x);
+    v.cy = stepAxis(v.cy, dy, r.y, d.y);
+    const ox = past(v.cx, r.x), oy = past(v.cy, r.y), hitX = !!ox && inX, hitY = !!oy && inY;
+    if (wp.gliding && (hitX || hitY)) {
+      if (hitX) {
+        v.cx -= ox;
+        ax = springAxis(v.cx, 0, wp.vx, d.x);
+      }
+      if (hitY) {
+        v.cy -= oy;
+        ay = springAxis(v.cy, 0, wp.vy, d.y);
+      }
+      wp.bounced = true;
+      paceStop();
+      run();
+      return false;
+    }
+    show();
+    return true;
+  };
+  const panWheel = (dx, dy, size, now) => {
+    const gap = now - wp.t, last = wp.sizes[wp.sizes.length - 1] ?? 0;
+    if (wp.bounced) {
+      const back = dx * wp.dx + dy * wp.dy < 0;
+      if (gap < 60 && size <= last * 2.5 + 2 && !back) {
+        wp.t = now;
+        wp.sizes = [size];
+        return;
+      }
+      wp.bounced = false;
+      wp.gliding = false;
+    }
+    const fresh = gap > 150;
     if (fresh) {
       wp.sizes = [];
       wp.trail = [];
+      wp.gliding = false;
     }
     if (zm?.kind === "coast") settleZoom();
-    ax = ay = null;
+    if (ax || ay) ax = ay = null;
     clearTimeout(restTimer);
-    const r = lims(), d = page();
-    v.cx = stepAxis(v.cx, dx, r.x, d.x);
-    v.cy = stepAxis(v.cy, dy, r.y, d.y);
+    wp.lifted = false;
     wp.t = now;
+    wp.dx = dx;
+    wp.dy = dy;
     wp.sizes.push(size);
     if (wp.sizes.length > 5) wp.sizes.shift();
     wp.trail.push({ t: now, x: dx, y: dy });
     while (wp.trail.length > 2 && now - wp.trail[0].t > 80) wp.trail.shift();
-    const z = wp.sizes, gliding = z.length >= 4 && z.every((q, i) => i === 0 || q <= z[i - 1] + 0.01) && z[z.length - 1] <= z[0] * 0.85;
-    if (gliding) {
-      const pts = wp.trail.filter((p) => now - p.t <= 60), span2 = Math.max(0.016, (now - pts[0].t) / 1e3);
-      const vx = pts.slice(1).reduce((a, p) => a + p.x, 0) / span2, vy = pts.slice(1).reduce((a, p) => a + p.y, 0) / span2;
-      wp.taken = true;
-      launch(vx, vy);
-      return;
+    const pts = wp.trail.filter((p) => now - p.t <= 60), span2 = Math.max(0.016, (now - pts[0].t) / 1e3);
+    wp.vx = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.x, 0) / span2 : dx / 0.016;
+    wp.vy = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.y, 0) / span2 : dy / 0.016;
+    const z = wp.sizes;
+    if (!wp.gliding && z.length >= 4 && z.every((q, i) => i === 0 || q <= z[i - 1] + 0.01) && z[z.length - 1] <= z[0] * 0.85) {
+      wp.gliding = true;
+      const r = lims(), d = page(), ox = past(v.cx, r.x), oy = past(v.cy, r.y);
+      if (ox || oy) {
+        paceStop();
+        wp.bounced = true;
+        if (ox) ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, Math.sign(wp.vx) === Math.sign(ox) ? wp.vx : 0, d.x);
+        if (oy) ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, Math.sign(wp.vy) === Math.sign(oy) ? wp.vy : 0, d.y);
+        if (!ax && ox) v.cx -= ox;
+        if (!ay && oy) v.cy -= oy;
+        if (ax || ay) run();
+        else show();
+        return;
+      }
+    } else if (wp.gliding && z.length >= 2 && size > z[z.length - 2] * 2.5 + 2) {
+      wp.gliding = false;
     }
-    show();
-    restTimer = window.setTimeout(() => rest(), 120);
+    paceStep(dx, dy, now);
+    restTimer = window.setTimeout(() => {
+      if (pace.frame) wp.lifted = true;
+      else rest();
+    }, 120);
   };
   const pinchSpeed = () => {
     const end = zg.samples[zg.samples.length - 1].t, pts = zg.samples.filter((p) => end - p.t <= 60);
@@ -799,6 +879,7 @@ function createView(stage2, svg2, tags2, onMove) {
   };
   const zoomWheel = (k, x, y, pinch, now) => {
     auto = false;
+    paceStop();
     zm = null;
     clearTimeout(restTimer);
     clearTimeout(zoomTimer);
@@ -852,6 +933,7 @@ function createView(stage2, svg2, tags2, onMove) {
   const down = (e) => {
     if (e.button !== 0 || e.target.closest("[data-still]")) return;
     stopAll();
+    paceStop();
     clearTimeout(restTimer);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, trail: [] };
   };
@@ -967,6 +1049,7 @@ function createView(stage2, svg2, tags2, onMove) {
     },
     destroy() {
       stopAll();
+      paceStop();
       cancelAnimationFrame(watchFrame);
       clearTimeout(restTimer);
       clearTimeout(zoomTimer);

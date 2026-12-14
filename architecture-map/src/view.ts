@@ -177,40 +177,116 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   let restTimer = 0, zoomTimer = 0, watchFrame = 0;
   const zg = { t: 0, stepMs: 12, samples: [] as { t: number; l: number }[] };
 
-  // Two fingers pan like a drag: 1:1, and through the band past an edge. A flick is a drag let go: once macOS's glide
-  // after it starts (its steps shrink, never grow: four of them, down by 15% or more), the view takes over with a
-  // glide of its own at the speed the steps were going, exactly as a flicked drag does, and lets the rest of macOS's
-  // glide go. Fingers lifted with no glide: the view springs back within its edges.
-  const wp = { t: 0, sizes: [] as number[], trail: [] as { t: number; x: number; y: number }[], taken: false };
-  const panWheel = (dx: number, dy: number, size: number, now: number) => {
-    const gap = now - wp.t, lastSize = wp.sizes[wp.sizes.length - 1] ?? 0;
-    // the rest of a glide the view has taken over (a pause, or a step bigger than the last, is a new push)
-    if (wp.taken && gap < 120 && size <= lastSize * 1.3 + 1) { wp.t = now; wp.sizes = [size]; return; }
-    const fresh = wp.taken || gap > 150;
-    wp.taken = false;
-    if (fresh) { wp.sizes = []; wp.trail = []; }
-    if (zm?.kind === 'coast') settleZoom();
-    ax = ay = null;   // fingers on the trackpad catch a glide or spring where it is
-    clearTimeout(restTimer);
-    const r = lims(), d = page();
+  // Two fingers pan as a page in Safari does, on the deepresearch canvas's rules:
+  // - with the fingers down, the view follows them 1:1, through the band past an edge;
+  // - after a flick, macOS's own glide is followed, inside the edges, just as it comes;
+  // - a glide that reaches an edge stops at it, moving at the glide's speed, carries on past it as far as that speed
+  //   takes it, and springs back; the rest of macOS's glide is let go. One that starts while already past an edge
+  //   springs back the same way at its speed;
+  // - fingers lifted past an edge with no glide: back within the edges.
+  // macOS's glide is told by its steps: they shrink, never grow (four of them, down by 15% or more). Some time into a
+  // glide macOS sends a step every other frame at twice the size, so only a pause, a step 2.5× the last, or one the
+  // other way is a new push.
+  const wp = { t: 0, sizes: [] as number[], trail: [] as { t: number; x: number; y: number }[], vx: 0, vy: 0, dx: 0, dy: 0, gliding: false, bounced: false, lifted: false };
+
+  // A pan is drawn once a frame, at the speed of its recent steps, not step by step as they come: macOS's steps aren't
+  // in time with the frames (one frame gets two, the next none), and the view would judder. It never goes past what
+  // macOS sent and catches up when behind, so it lands where macOS says, a few ms later.
+  const PACE_MS = 25;
+  const pace = { x: 0, y: 0, rate: null as number | null, last: 0, lastFrame: 0, frame: 0 };
+  const paceStop = () => { cancelAnimationFrame(pace.frame); Object.assign(pace, { x: 0, y: 0, rate: null, last: 0, lastFrame: 0, frame: 0 }); };
+  const paceFrame = (t: number) => {
+    pace.frame = 0;
+    const dt = pace.lastFrame ? Math.min(34, t - pace.lastFrame) : 8.3;
+    pace.lastFrame = t;
+    const left = Math.hypot(pace.x, pace.y);
+    if (left < 1e-6 || pace.rate === null) {
+      pace.x = pace.y = 0;
+      pace.lastFrame = 0;
+      if (wp.lifted) { wp.lifted = false; rest(); }
+      return;
+    }
+    const want = pace.rate * dt, move = Math.min(left, want + Math.max(0, left - want * 1.5) * 0.15);
+    const mx = (pace.x / left) * move, my = (pace.y / left) * move;
+    pace.x -= mx;
+    pace.y -= my;
+    if (!applyPan(mx, my)) return;
+    pace.frame = requestAnimationFrame(paceFrame);
+  };
+  const paceStep = (dx: number, dy: number, now: number) => {
+    if (!pace.last || now - pace.last > 150) pace.rate = null;
+    const gap = pace.last && now - pace.last < 60 ? clamp(now - pace.last, 4, 34) : 8.3;
+    pace.last = now;
+    const speed = Math.hypot(dx, dy) / gap;
+    pace.rate = pace.rate === null ? speed : pace.rate + (speed - pace.rate) * (1 - Math.exp(-gap / PACE_MS));
+    pace.x += dx;
+    pace.y += dy;
+    if (!pace.frame) pace.frame = requestAnimationFrame(paceFrame);
+  };
+  // One frame's share of the pan. False when a glide has just reached an edge and bounced off it.
+  const applyPan = (dx: number, dy: number) => {
+    const r = lims(), d = page(), inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
     v.cx = stepAxis(v.cx, dx, r.x, d.x);
     v.cy = stepAxis(v.cy, dy, r.y, d.y);
+    const ox = past(v.cx, r.x), oy = past(v.cy, r.y), hitX = !!ox && inX, hitY = !!oy && inY;
+    if (wp.gliding && (hitX || hitY)) {
+      if (hitX) { v.cx -= ox; ax = springAxis(v.cx, 0, wp.vx, d.x); }
+      if (hitY) { v.cy -= oy; ay = springAxis(v.cy, 0, wp.vy, d.y); }
+      wp.bounced = true;
+      paceStop();
+      run();
+      return false;
+    }
+    show();
+    return true;
+  };
+
+  const panWheel = (dx: number, dy: number, size: number, now: number) => {
+    const gap = now - wp.t, last = wp.sizes[wp.sizes.length - 1] ?? 0;
+    if (wp.bounced) {
+      const back = dx * wp.dx + dy * wp.dy < 0;
+      if (gap < 60 && size <= last * 2.5 + 2 && !back) { wp.t = now; wp.sizes = [size]; return; }
+      wp.bounced = false;
+      wp.gliding = false;
+    }
+    const fresh = gap > 150;
+    if (fresh) { wp.sizes = []; wp.trail = []; wp.gliding = false; }
+    if (zm?.kind === 'coast') settleZoom();
+    if (ax || ay) ax = ay = null;   // fingers on the trackpad catch a spring where it is
+    clearTimeout(restTimer);
+    wp.lifted = false;
     wp.t = now;
+    wp.dx = dx;
+    wp.dy = dy;
     wp.sizes.push(size);
     if (wp.sizes.length > 5) wp.sizes.shift();
     wp.trail.push({ t: now, x: dx, y: dy });
     while (wp.trail.length > 2 && now - wp.trail[0]!.t > 80) wp.trail.shift();
-    const z = wp.sizes, gliding = z.length >= 4 && z.every((q, i) => i === 0 || q <= z[i - 1]! + 0.01) && z[z.length - 1]! <= z[0]! * 0.85;
-    if (gliding) {
-      // (the steps' speed over their last 60ms: what they moved after the first, over the time since it)
-      const pts = wp.trail.filter((p) => now - p.t <= 60), span = Math.max(0.016, (now - pts[0]!.t) / 1000);
-      const vx = pts.slice(1).reduce((a, p) => a + p.x, 0) / span, vy = pts.slice(1).reduce((a, p) => a + p.y, 0) / span;
-      wp.taken = true;
-      launch(vx, vy);
-      return;
+    // (the steps' speed over their last 60ms: what they moved after the first, over the time since it)
+    const pts = wp.trail.filter((p) => now - p.t <= 60), span = Math.max(0.016, (now - pts[0]!.t) / 1000);
+    wp.vx = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.x, 0) / span : dx / 0.016;
+    wp.vy = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.y, 0) / span : dy / 0.016;
+    const z = wp.sizes;
+    if (!wp.gliding && z.length >= 4 && z.every((q, i) => i === 0 || q <= z[i - 1]! + 0.01) && z[z.length - 1]! <= z[0]! * 0.85) {
+      wp.gliding = true;
+      // a glide starting while already past an edge springs back, carried on first if it is moving outward
+      const r = lims(), d = page(), ox = past(v.cx, r.x), oy = past(v.cy, r.y);
+      if (ox || oy) {
+        paceStop();
+        wp.bounced = true;
+        if (ox) ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, Math.sign(wp.vx) === Math.sign(ox) ? wp.vx : 0, d.x);
+        if (oy) ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, Math.sign(wp.vy) === Math.sign(oy) ? wp.vy : 0, d.y);
+        if (!ax && ox) v.cx -= ox;
+        if (!ay && oy) v.cy -= oy;
+        if (ax || ay) run(); else show();
+        return;
+      }
+    } else if (wp.gliding && z.length >= 2 && size > z[z.length - 2]! * 2.5 + 2) {
+      wp.gliding = false;   // growing again: fingers on the trackpad
     }
-    show();
-    restTimer = window.setTimeout(() => rest(), 120);
+    paceStep(dx, dy, now);
+    // fingers lifted with no glide: back within the edges once the last steps are drawn
+    restTimer = window.setTimeout(() => { if (pace.frame) wp.lifted = true; else rest(); }, 120);
   };
 
   // (how fast the pinch was going over its last 60ms: a least-squares slope, in log zoom a second)
@@ -243,6 +319,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   };
   const zoomWheel = (k: number, x: number, y: number, pinch: boolean, now: number) => {
     auto = false;
+    paceStop();
     zm = null;             // a new step catches a coast or spring where it is
     clearTimeout(restTimer);
     clearTimeout(zoomTimer);
@@ -298,6 +375,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     if (e.button !== 0 || (e.target as Element).closest('[data-still]')) return;
     // a press catches a glide or spring where it is
     stopAll();
+    paceStop();
     clearTimeout(restTimer);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, trail: [] };
   };
@@ -398,6 +476,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     wasDrag: () => { const d = dragged; dragged = false; return d; },
     destroy() {
       stopAll();
+      paceStop();
       cancelAnimationFrame(watchFrame);
       clearTimeout(restTimer);
       clearTimeout(zoomTimer);
