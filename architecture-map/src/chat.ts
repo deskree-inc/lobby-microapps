@@ -99,7 +99,7 @@ export function chatPanel(acts: ChatActs) {
   ed.setAttribute('contenteditable', 'plaintext-only');
   ed.setAttribute('role', 'textbox');
   ed.setAttribute('aria-multiline', 'true');
-  ed.setAttribute('aria-label', 'Ask about this map');
+  ed.setAttribute('aria-label', 'Ask anything');
   grid.append(ed, go);
   form.append(grid);
   const written = () => ed.innerText.replace(/ /g, ' ').trim();
@@ -216,7 +216,7 @@ export function chatPanel(acts: ChatActs) {
       chip.append(el('span', '', 'About'), el('b', '', s.about.name), x);
       foot.append(chip);
     }
-    ed.dataset.ph = s.about ? `Ask about ${s.about.name}` : 'Ask about this map';
+    ed.dataset.ph = s.about ? `Ask about ${s.about.name}` : 'Ask anything';
     foot.append(form);
     size();
     button();
