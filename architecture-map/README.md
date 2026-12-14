@@ -25,6 +25,16 @@ kept until you rebuild it.
   button at its top. The project's name stays over the map.
 - **Rebuild** reads the project again. Parts already on the map keep their names, and the panel lists what changed
   since the last read.
+- **Chat**, the button at the map's top right, turns the panel into a conversation with your agent. Ask about
+  anything on the map; to ask about one part, flow, decision, weak spot or rule, pick it first and its name shows
+  over the box. Each question is one read-only task, and the answer cites the lines of the project it stands on.
+  Close the chat and the panel is as it was.
+- **Ask for another map** in the chat (one feature, one flow, the inside of a part) and your agent draws it in the
+  same way. The answer ends in a rectangle with the map's name; click it to put that map on the stage. **Maps**,
+  the button beside Chat, lists the project's own map and every map a conversation made. Click a block on a made
+  map and the panel shows that part, as on the project's map.
+- **Conversations**, the clock in the chat's header, lists the project's newest 20 conversations, each with the
+  maps it made.
 
 ## Install
 
@@ -48,12 +58,14 @@ npm run check       # build, then validate dist/ with Lobby's CLI
 
 | Path | Contents |
 | --- | --- |
-| `src/read.ts` | The map's shape, the agent's prompt, the check of its answer, and what a change touches |
+| `src/read.ts` | The map's shape, the agent's prompts, the check of its answers, and what a change touches |
 | `src/draw.ts` | The layout and the drawing: blocks, rings and links |
 | `src/iso-kit.ts` | Isometric geometry |
 | `src/view.ts` | Pan and zoom |
 | `src/card.ts` | The panel for the project, and for a part |
-| `src/page.ts` | The projects panel, building a map, and keeping it |
+| `src/chat.ts` | The chat in the panel's place, the list of conversations, and what is kept of them |
+| `src/said.ts` | An answer's Markdown set as text, as it comes in |
+| `src/page.ts` | The projects panel, building a map, asking a question, and keeping both |
 | `src/widget.ts` | Home screen widget |
 | `src/icons.ts` | The icons the page draws |
 | `src/lobby.d.ts` | Types for `window.lobby` |

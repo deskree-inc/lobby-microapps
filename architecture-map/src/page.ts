@@ -2,9 +2,10 @@
 // that worked in them; the picked project's map beside it, full width once the panel is folded. A map is built by the
 // person's agent, on their click, and kept until they rebuild it.
 import { count, partCard, projectCard, type Acts } from './card';
+import { chatPanel, keptOf, TALKS, type Kept, type Made, type Talk, type Turn } from './chat';
 import { floorSvg, halfwayOf, layoutOf, midOf, partsSvg, type Layout } from './draw';
 import { el, icon, spinner } from './icons';
-import { judge, keptForRead, movedOf, promptFor, readAnswer, savedOf, type ArchMap, type Saved } from './read';
+import { chatData, chatPrompt, judge, keptForRead, movedOf, promptFor, readAnswer, readReply, replyWords, savedOf, type About, type ArchMap, type Saved } from './read';
 import { createView, type View } from './view';
 
 type Harness = Project['harnesses'][number];
@@ -20,11 +21,13 @@ const lobby = window.lobby;
 interface Ui { filter: Filter; selected: string | null; collapsed: boolean; brief: boolean; hidden: boolean; wide: number }
 const WIDE = { least: 260, most: 560, first: 320 };
 interface IndexEntry { v: 2; project: string; name: string; at: number; parts: number }
-const keyOf = (project: string) => {
+const hashOf = (project: string) => {
   let h = 0x811c9dc5;
   for (let i = 0; i < project.length; i++) h = Math.imul(h ^ project.charCodeAt(i), 0x01000193);
-  return `map:${(h >>> 0).toString(16)}`;
+  return (h >>> 0).toString(16);
 };
+const keyOf = (project: string) => `map:${hashOf(project)}`;
+const chatKeyOf = (project: string) => `chat:${hashOf(project)}`;
 const uiOf = (raw: unknown): Ui => {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return {
@@ -57,6 +60,16 @@ let projects: Project[] = [];
 let index: IndexEntry[] = [];
 const saved = new Map<string, Saved | null>();         // a project's map, null when it has none; absent: not read yet
 let building: { project: string; taskId?: string; at: number; text: string } | null = null;
+// ---- chat: whether it has the panel, and per project its conversations and the maps they made (absent: not read
+// yet), the conversation that is open, and the made map on the stage in place of the project's own
+let chat = false, chatView: 'talk' | 'list' = 'talk', chatHid = false, chatFor: string | null = null;
+const kept = new Map<string, Kept>(), talkOf = new Map<string, string>(), shownOf = new Map<string, string>();
+// The question on its way: one at a time.
+// (shown: how much of the answer's text has been let out to the page; ended: how its task ended, once it has)
+interface Asking { project: string; talk: Talk; q: string; about?: About; text: string; shown: number; ended?: 'completed' | 'failed' | 'cancelled'; taskId?: string; at: number }
+let asking: Asking | null = null;
+const chatTrouble = new Map<string, { text: string; allow: boolean }>();
+let layersOpen = false;
 const problem = new Map<string, { text: string; allow: boolean }>();
 let layout: Layout | null = null, shownFor: string | null = null;
 let hover: string | null = null, hoverLink: number | null = null, picked: string | null = null;
@@ -93,11 +106,21 @@ const ago = (at: number) => {
 };
 
 async function mapFor(p: Project): Promise<Saved | null> {
+  if (!kept.has(p.id)) {
+    const k = keptOf(await lobby.state.get(chatKeyOf(p.id)).catch(() => undefined));
+    if (!kept.has(p.id)) kept.set(p.id, k);
+  }
   if (saved.has(p.id)) return saved.get(p.id) ?? null;
   const got = savedOf(await lobby.state.get(keyOf(p.id)).catch(() => undefined));
   const s = got && got.project === p.id ? got : null;
   saved.set(p.id, s);
   return s;
+}
+// The map a conversation made that is on the stage, if one is; and what the stage shows: that, or the project's own.
+const madeOn = (p: Project | null): Made | null => (p && kept.get(p.id)?.made.find((m) => m.id === shownOf.get(p.id))) || null;
+function onStage(): Saved | null {
+  const p = current(), m = madeOn(p);
+  return !p ? null : m ? { v: 2, project: p.id, name: m.name, at: m.at, map: m.map } : saved.get(p.id) ?? null;
 }
 
 // ---- the projects panel
@@ -187,6 +210,7 @@ async function select(id: string) {
   ui.selected = id;
   picked = null;
   open = null;
+  layersOpen = false;
   saveUi();
   drawList();
   await drawMain();
@@ -264,6 +288,9 @@ async function drawMain() {
     chev.setAttribute('aria-label', ui.brief ? 'Show details' : 'Hide details');
   });
   title.append(el('b', '', p.name), chev);
+  const layer = el('span', 'layer');   // (the name of a made map, while one is on the stage: drawActs)
+  layer.hidden = true;
+  title.append(layer);
   const where = el('div', 'where');
   where.title = folderOf(p);
   where.append(icon('folder', 14), el('span', '', shortPath(folderOf(p))));
@@ -288,15 +315,102 @@ async function drawMain() {
     showEmpty(parts);
     return;
   }
-  // (Rebuild is in the panel. The panel's own button puts it away; this one, shown only then, brings it back.)
+  drawActs();
+  drawMap(p, onStage() ?? s);
+}
+
+// Over the map's top right: the maps this project has (its own, and those its conversations made), the chat, and,
+// while the panel is put away, the button that brings it back. (Rebuild is in the panel.)
+function drawActs() {
+  const p = current(), made = p ? kept.get(p.id)?.made ?? [] : [], on = madeOn(p), s = p ? saved.get(p.id) : null;
+  const layer = head.querySelector<HTMLElement>('.layer');
+  if (layer) { layer.textContent = on?.name ?? ''; layer.hidden = !on; }
+  if (!p || !s || building?.project === p.id) { acts.replaceChildren(); return; }
+  const out: HTMLElement[] = [];
+  if (made.length) {
+    const wrap = el('div', 'layers'), b = el('button', `c-ibtn${layersOpen ? ' is-hover' : ''}`);
+    b.type = 'button';
+    b.title = 'Maps';
+    b.setAttribute('aria-label', 'Maps');
+    b.setAttribute('aria-haspopup', 'menu');
+    b.setAttribute('aria-expanded', String(layersOpen));
+    b.append(icon('layers', 16));
+    b.addEventListener('click', (e) => { e.stopPropagation(); layersOpen = !layersOpen; drawActs(); if (layersOpen) acts.querySelector<HTMLElement>('.mi.on')?.focus(); });
+    wrap.append(b);
+    if (layersOpen) {
+      const menu = el('div', 'c-menu');
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', 'Maps');
+      const item = (name: string, when: string, id: string | null) => {
+        const sel = (on?.id ?? null) === id, mi = el('button', `mi${sel ? ' on' : ''}`);
+        mi.type = 'button';
+        mi.setAttribute('role', 'menuitemradio');
+        mi.setAttribute('aria-checked', String(sel));
+        mi.append(sel ? icon('tick', 14) : el('span', 'tick-space'), el('span', 'name', name), el('span', 'k', when));
+        mi.addEventListener('click', () => { layersOpen = false; showMade(id); });
+        menu.append(mi);
+      };
+      item('Project map', ago(s.at), null);
+      menu.append(el('hr'));
+      for (const m of made) item(m.name, ago(m.at), m.id);
+      menu.addEventListener('click', (e) => e.stopPropagation());
+      menu.addEventListener('keydown', (e) => {
+        const all = [...menu.querySelectorAll<HTMLElement>('.mi')], at = all.indexOf(document.activeElement as HTMLElement);
+        const to = ({ ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 } as Record<string, number>)[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        all[(to + all.length) % all.length]?.focus();
+      });
+      wrap.append(menu);
+    }
+    out.push(wrap);
+  }
+  const talk = el('button', `c-ibtn${chat ? ' is-hover' : ''}`);
+  talk.type = 'button';
+  talk.title = chat ? 'Close chat' : 'Chat';
+  talk.setAttribute('aria-label', 'Chat');
+  talk.setAttribute('aria-pressed', String(chat));
+  talk.append(icon('chat', 16));
+  talk.addEventListener('click', () => setChat(!chat));
   const show = el('button', 'c-ibtn show');
   show.type = 'button';
   show.title = 'Show panel';
   show.setAttribute('aria-label', 'Show panel');
   show.append(icon('panel', 16));
   show.addEventListener('click', () => hidePanel(false));
-  acts.replaceChildren(show);   // (not append: two of these draws can overlap)
-  drawMap(p, s);
+  acts.replaceChildren(...out, talk, show);   // (not append: two of these draws can overlap)
+}
+function closeLayers() {
+  if (!layersOpen) return;
+  layersOpen = false;
+  drawActs();
+}
+document.addEventListener('click', () => closeLayers());
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLayers(); });
+
+// A made map on the stage, or (null) the project's own back on it.
+function showMade(id: string | null) {
+  const p = current();
+  if (!p) return;
+  if (id) shownOf.set(p.id, id); else shownOf.delete(p.id);
+  picked = null;
+  open = null;
+  drawActs();
+  const s = onStage();
+  if (s) drawMap(p, s);
+}
+
+// The chat takes the panel, bringing it back if it was put away; closed, the panel is as it was.
+function setChat(on: boolean, keep = false) {
+  if (chat === on) return;
+  chat = on;
+  if (on) { chatView = 'talk'; chatHid = ui.hidden; if (ui.hidden) hidePanel(false); }
+  else if (chatHid && !keep) hidePanel(true);
+  cardFor = null;
+  chatFor = null;
+  drawActs();
+  redraw();
+  if (on) panel.focus();
 }
 
 const readingText = () => `Building architecture map… ${building ? Math.round((Date.now() - building.at) / 1000) : 0}s`;
@@ -414,7 +528,7 @@ function lightOf(map: ArchMap, key: string): Light | null {
 const tagOf = new Map<string, HTMLElement>();
 const linkTag = el('span', 'is-link');
 let stepsFor: string | null = null, cardFor: string | null = null;
-function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null : null) {
+function redraw(s: Saved | null = onStage()) {
   if (!layout || !s) return;
   const L = layout, focus = picked ?? hover, links = s.map.links;
   const joined = picked ? new Set([picked, ...links.filter((l) => l.from === picked || l.to === picked).flatMap((l) => [l.from, l.to])]) : null;
@@ -470,14 +584,17 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
   if (lighted !== framedFor) { framedFor = lighted; frame(joined ?? lit?.parts ?? null); }
   const subject = `${shownFor}|${picked ?? ''}`;
   if (subject !== listsFor) { listsFor = subject; lists = new Set(); }
-  const p = current(), built = `Built ${ago(s.at)}`, trouble = p ? problem.get(p.id)?.text : undefined;
+  const p = current(), on = madeOn(p), built = `${on ? 'Drawn' : 'Built'} ${ago(s.at)}`, trouble = p ? problem.get(p.id)?.text : undefined;
   const key = `${lighted}|${[...lists].join(',')}|${built}|${trouble ?? ''}`;
   card.hidden = false;
   app.classList.add('has-card');
+  card.classList.toggle('is-chat', chat);
+  if (chat) { cardFor = null; drawChat(s); return; }
   if (key === cardFor) return;
   const turned = cardFor?.split('|')[1] !== (picked ?? '');
   cardFor = key;
-  const gaps = judge(s.map).problems;
+  // (a made map is of one thing, by request: it is not held to what a whole project's map must say, and not rebuilt)
+  const gaps = on ? [] : judge(s.map).problems;
   const acts: Acts = {
     open,
     go: (id) => { picked = id; redraw(); },
@@ -485,12 +602,12 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
     lists,
     fold: (k) => { lists = new Set(lists); if (!lists.delete(k)) lists.add(k); redraw(); },
     hide: () => hidePanel(true),
-    ...(p ? { again: () => void build(p, gaps), rebuild: () => void build(p) } : {}),
+    ...(p && !on ? { again: () => void build(p, gaps), rebuild: () => void build(p) } : {}),
   };
-  const of = { folder: p ? folderOf(p) : '', short: p ? shortPath(folderOf(p)) : '', built, ...(trouble ? { trouble } : {}) };
+  const of = { folder: p ? folderOf(p) : '', short: p ? shortPath(folderOf(p)) : '', built, ...(trouble && !on ? { trouble } : {}), ...(on ? { made: on.name } : {}) };
   // (the panel is drawn anew, so the button just pressed is gone: the one in its place takes the focus it had)
   const held = card.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : undefined;
-  card.replaceChildren(...(part ? partCard(part, s.map, acts) : projectCard(of, s.map, acts, gaps, s.moved)));
+  card.replaceChildren(...(part ? partCard(part, s.map, acts) : projectCard(of, s.map, acts, gaps, on ? undefined : s.moved)));
   if (held) card.querySelector<HTMLElement>(`[data-k="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
   if (turned) card.scrollTop = 0;
 }
@@ -512,13 +629,16 @@ stage.addEventListener('pointerdown', (e) => { pressed = ((e.target as Element).
 stage.addEventListener('click', (e) => {
   if (view.wasDrag()) return;
   const t = e.target as Element;
-  if (t.closest('[data-still]')) return;
+  // (a button over the map that its own click drew again is no longer in the page, and is not the floor)
+  if (!t.isConnected || t.closest('[data-still]')) return;
   const to = (t.closest('.arch-part') as SVGGElement | null)?.dataset.part ?? pressed;
   // (a click on the bare floor puts away the picked part, or with none picked, the open row's light)
   if (!to && !picked) open = null;
   picked = to;
   pressed = null;
-  redraw();
+  // (a part picked while the chat is open: its panel takes the chat's place, and the chat button brings the
+  // conversation back, to ask about that part)
+  if (to && chat) setChat(false, true); else redraw();
 });
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || (!picked && !open)) return;
@@ -578,6 +698,134 @@ async function finish(p: Project, text: string, outcome: 'completed' | 'failed' 
 
 async function cancel() {
   if (building?.taskId) await lobby.agent.cancel(building.taskId);
+}
+
+// ---- chat: each question is one read-only task on the person's agent, in the project, started by their Return
+// or click. The map on the stage, what is picked on it and the conversation so far go in the task's data.
+// (set by the question on its way: lets out at once what it was pacing, when the page goes out of sight)
+let unpaced = () => {};
+document.addEventListener('visibilitychange', () => { if (document.hidden) unpaced(); });
+const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+function aboutOf(map: ArchMap): About | null {
+  const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
+  if (picked) { const part = map.parts.find((x) => x.id === picked); return part ? { what: 'part', id: part.id, name: part.name } : null; }
+  if (!open) return null;
+  const at = open.indexOf(':'), what = open.slice(0, at) as About['what'], id = open.slice(at + 1);
+  const name = what === 'flow' ? map.flows.find((x) => x.id === id)?.name : what === 'decision' ? map.decisions.find((x) => x.id === id)?.what
+    : what === 'weak' ? map.weak.find((x) => x.id === id)?.what : what === 'rule' ? map.rules.find((x) => x.id === id)?.what : undefined;
+  return name ? { what, id, name: cut(name) } : null;
+}
+const openTalk = (p: Project): Talk | null => {
+  const id = talkOf.get(p.id);
+  return !id ? null : kept.get(p.id)?.talks.find((t) => t.id === id) ?? (asking?.project === p.id && asking.talk.id === id ? asking.talk : null);
+};
+
+const panel = chatPanel({
+  send: (words) => { const p = current(); if (p) void ask(p, words); },
+  stop: () => { if (asking?.taskId) void lobby.agent.cancel(asking.taskId); },
+  close: () => setChat(false),
+  fresh: () => { const p = current(); if (p) talkOf.delete(p.id); chatView = 'talk'; redraw(); panel.focus(); },
+  open: (id) => { const p = current(); if (p) talkOf.set(p.id, id); chatView = 'talk'; redraw(); },
+  list: (on) => { chatView = on ? 'list' : 'talk'; redraw(); },
+  show: (id) => showMade(id),
+  forget: () => { picked = null; open = null; redraw(); },
+});
+
+// The chat in the panel, drawn again only when what it shows changes (an answer on its way is put in by its own
+// events, not by a draw).
+function drawChat(s: Saved) {
+  const p = current(), k = p && kept.get(p.id);
+  if (!p || !k) return;
+  if (card.firstElementChild !== panel.root) card.replaceChildren(panel.root);
+  const talk = openTalk(p), running = asking && asking.project === p.id && asking.talk === talk ? asking : null;
+  const about = aboutOf(s.map), trouble = chatTrouble.get(p.id);
+  const key = [p.id, chatView, talk?.id, talk?.turns.length, !!running, about?.what, about?.id, shownOf.get(p.id), !!asking || !!building, trouble?.text, k.talks.length, k.made.length].join('|');
+  if (key === chatFor) return;
+  chatFor = key;
+  panel.draw({
+    view: chatView, talk, talks: k.talks, made: k.made,
+    running: running ? { q: running.q, ...(running.about ? { about: running.about } : {}), at: running.at } : null,
+    busy: !!asking || !!building, about, shown: shownOf.get(p.id) ?? null, ago,
+    ...(trouble ? { trouble: { text: trouble.text, ...(trouble.allow ? { allow: () => void allow(p).then(() => { chatTrouble.delete(p.id); redraw(); }) } : {}) } } : {}),
+  });
+  if (running) { const r = replyWords(running.text.slice(0, running.shown)); panel.stream(r.words, r.drawing); }
+}
+
+async function ask(p: Project, words: string) {
+  const k = kept.get(p.id), s = onStage();
+  if (!k || !s || asking || building) return;
+  chatTrouble.delete(p.id);
+  const talk = openTalk(p) ?? { id: uid(), at: Date.now(), turns: [] }, about = aboutOf(s.map), folder = folderOf(p);
+  const run: Asking = { project: p.id, talk, q: words, ...(about ? { about } : {}), text: '', shown: 0, at: Date.now() };
+  asking = run;
+  talkOf.set(p.id, talk.id);
+  redraw();
+  const said = talk.turns.map((t) => ({ asked: t.q, answered: t.a, ...(t.made ? { drew: k.made.find((m) => m.id === t.made)?.name ?? 'a map' } : {}) }));
+  // An answer is let out a little each frame, and only while its conversation is shown. Some agents send it in
+  // many small pieces and some a whole message at once: either way it comes in at a pace that can be read, about a
+  // second for a whole answer, and its end waits for the last of it.
+  let frame = 0;
+  unpaced = () => { if (frame) { cancelAnimationFrame(frame); step(); } };
+  const seen = () => asking === run && chat && chatView === 'talk' && !document.hidden && current()?.id === p.id && openTalk(p) === talk;
+  const step = () => {
+    frame = 0;
+    if (!seen()) run.shown = run.text.length;
+    else if (run.shown < run.text.length) {
+      run.shown = Math.min(run.text.length, run.shown + Math.max(4, Math.ceil((run.text.length - run.shown) / 24)));
+      const r = replyWords(run.text.slice(0, run.shown));
+      panel.stream(r.words, r.drawing);
+    }
+    if (run.shown < run.text.length) frame = requestAnimationFrame(step);
+    else if (run.ended) void answered(p, run, run.ended);
+  };
+  const started = await lobby.agent.run(
+    { prompt: chatPrompt(folder), data: chatData(s.map, madeOn(p)?.name ?? 'Project map', about, said, words), project: folder },
+    (e) => {
+      if (e.type === 'text') run.text += e.text; else run.ended = e.outcome;
+      // (a page that is not shown draws no frames: nothing is paced there)
+      if (document.hidden) { cancelAnimationFrame(frame); step(); } else frame ||= requestAnimationFrame(step);
+    },
+  ).catch((err: unknown) => ({ ok: false as const, reason: `The question could not be sent: ${(err as Error).message}` }));
+  if (!started.ok) {
+    if (asking === run) asking = null;
+    if (!talk.turns.length && talkOf.get(p.id) === talk.id) talkOf.delete(p.id);
+    chatTrouble.set(p.id, { text: started.reason, allow: /switched off/i.test(started.reason) });
+    redraw();
+  } else run.taskId = started.taskId;
+}
+
+// An answer's end: its words and its map are kept with the conversation, the newest conversations are kept, and
+// the maps of a conversation that is dropped go with it. A map just made goes on the stage.
+async function answered(p: Project, run: Asking, outcome: 'completed' | 'failed' | 'cancelled') {
+  const k = kept.get(p.id);
+  if (asking === run) asking = null;
+  if (!k) return;
+  const r = outcome === 'completed' ? readReply(run.text) : { words: replyWords(run.text).words };
+  const turn: Turn = { q: run.q, ...(run.about ? { about: run.about } : {}), a: r.words.trim(), at: Date.now() };
+  if (outcome === 'cancelled') turn.note = 'Stopped.';
+  else if (outcome === 'failed') turn.note = 'The agent stopped before it finished. Ask again.';
+  else if ('lost' in r && r.lost) turn.note = 'The map could not be drawn. Ask again.';
+  else if (!turn.a && !('made' in r && r.made)) turn.note = 'The agent gave no answer. Ask again.';
+  let made: Made | undefined;
+  if ('made' in r && r.made) {
+    made = { id: uid(), name: r.made.name, at: Date.now(), talk: run.talk.id, map: r.made.map };
+    turn.made = made.id;
+  }
+  run.talk.turns.push(turn);
+  run.talk.at = turn.at;
+  const talks = [run.talk, ...k.talks.filter((t) => t.id !== run.talk.id)].slice(0, TALKS);
+  const next: Kept = { v: 1, talks, made: [...(made ? [made] : []), ...k.made].filter((m) => talks.some((t) => t.id === m.talk)) };
+  kept.set(p.id, next);
+  if (shownOf.has(p.id) && !next.made.some((m) => m.id === shownOf.get(p.id))) shownOf.delete(p.id);
+  try {
+    await lobby.state.set(chatKeyOf(p.id), next as unknown as JsonValue);
+  } catch (err) {
+    chatTrouble.set(p.id, { text: `The conversation is shown but could not be kept: ${(err as Error).message}`, allow: false });
+  }
+  if (current()?.id !== p.id) return;
+  // (the map goes on the stage when the person is still in the conversation that asked for it)
+  if (made && chat && openTalk(p) === run.talk) showMade(made.id);
+  else { drawActs(); const s = onStage(); if (s && shownFor !== `${p.id}@${s.at}`) drawMap(p, s); else redraw(); }
 }
 
 // ---- start
