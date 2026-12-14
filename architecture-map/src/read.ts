@@ -36,6 +36,7 @@ export interface Weak { id: string; part: string; kind: WeakKind; what: string; 
 export interface Rule { id: string; what: string; parts: string[]; held: Held; at: At }
 export interface ArchMap {
   summary: string;
+  files?: number;           // the project's own code files, all of them: what the parts' files are held against
   parts: Part[];
   links: Link[];
   flows: Flow[];
@@ -45,7 +46,7 @@ export interface ArchMap {
 }
 
 const AT = '{"file": "<path relative to the project folder>", "line": <number>, "text": "<that line, as it is in the file>"}';
-const SHAPE = `{"summary": "<one plain sentence on what the project is>", "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "kind": "<${KINDS.join(' | ')}>", "where": "<1-3 words: the process, thread or machine it runs in or lives on>", "about": "<one plain sentence>", "starts": "<what starts it, a few words>", "paths": ["<path>"], "files": <code files>, "inside": <how many more things run inside it>, "at": ${AT}}], "links": [{"from": "<part id>", "to": "<part id>", "how": "<${HOWS.join(' | ')}>", "what": "<what passes, a few words>", "at": ${AT}}], "flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}], "decisions": [{"id": "<id>", "part": "<part id>", "what": "<what was chosen>", "cost": "<what it costs or rules out>", "why": "<the reason>", "told": <true when the project itself gives the reason>, "at": ${AT}}], "weak": [{"id": "<id>", "part": "<part id>", "kind": "<${WEAK.join(' | ')}>", "what": "<one plain sentence>", "at": ${AT}}], "rules": [{"id": "<id>", "what": "<what must stay true>", "parts": ["<part id>"], "held": "<${HELD.join(' | ')}>", "at": ${AT}}]}`;
+const SHAPE = `{"summary": "<one plain sentence on what the project is>", "files": <code files in the whole project>, "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "kind": "<${KINDS.join(' | ')}>", "where": "<1-3 words: the process, thread or machine it runs in or lives on>", "about": "<one plain sentence>", "starts": "<what starts it, a few words>", "paths": ["<path>"], "files": <code files>, "inside": <how many more things run inside it>, "at": ${AT}}], "links": [{"from": "<part id>", "to": "<part id>", "how": "<${HOWS.join(' | ')}>", "what": "<what passes, a few words>", "at": ${AT}}], "flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}], "decisions": [{"id": "<id>", "part": "<part id>", "what": "<what was chosen>", "cost": "<what it costs or rules out>", "why": "<the reason>", "told": <true when the project itself gives the reason>, "at": ${AT}}], "weak": [{"id": "<id>", "part": "<part id>", "kind": "<${WEAK.join(' | ')}>", "what": "<one plain sentence>", "at": ${AT}}], "rules": [{"id": "<id>", "what": "<what must stay true>", "parts": ["<part id>"], "held": "<${HELD.join(' | ')}>", "at": ${AT}}]}`;
 
 // One part to open: the same read, of what is inside it. The parts around it are given so its links out can name them.
 export interface Opened { part: Pick<Part, 'id' | 'name' | 'about' | 'paths'>; around: Pick<Part, 'id' | 'name' | 'about'>[] }
@@ -62,8 +63,8 @@ export function promptFor(folder: string, ask: Ask = {}): string {
       : []),
     'A list of folders is not a map: the person can already see the folders. Find what the folders do not say, in this order.',
     '',
-    '1. What starts work. Every trigger: a main or a launch, an HTTP route or a group of routes, a schedule or a timer, a hotkey, a click, a message on a queue, a file changing, a CLI command, a library\'s public functions.',
-    '2. The parts, 5 to 12. Follow each trigger to what it reaches. A part is something that runs (a process, a window, a worker, a timer loop, a handler: kind "runs", with what starts it in "starts"), something that keeps state (a database, a file, a cache, saved settings: kind "store"), something the project depends on and does not own (a hosted service, an operating-system permission or API, another program: kind "outside", no paths), or code many parts share that does not run on its own (types, helpers, a theme: kind "code", 2 such parts at most). Folders are only a label: "paths" says which code makes the part, one part may span several folders and two parts may share one. Leave out what is not the project\'s own code (node_modules, dist, build, vendor, .git and the like). Parts that run in the same process, thread or machine give exactly the same words in "where", so they are drawn together. A part with more running or kept inside it than you show says how many in "inside".',
+    '1. What starts work. Every trigger: a main or a launch, an HTTP route or a group of routes, a page or screen a person opens, a schedule or a timer, a hotkey, a click, a message on a queue, a file changing, a CLI command, a developer\'s or CI\'s command (build, test, deploy), a library\'s public functions.',
+    '2. The parts, 5 to 16. Follow each trigger to what it reaches. A part is something that runs (a process, a window, a worker, a timer loop, a handler: kind "runs", with what starts it in "starts"), something that keeps state (a database, a file, a cache, saved settings: kind "store"), something the project depends on and does not own (a hosted service, an operating-system permission or API, another program: kind "outside", no paths), or code many parts build on that does not run on its own (a design system or UI kit, a generated API client, shared types and helpers: kind "code", 3 such parts at most). Folders are only a label: "paths" says which code makes the part, one part may span several folders and two parts may share one. Leave out what is not the project\'s own code (node_modules, dist, build, vendor, .git and the like). Together the parts hold all of the project\'s own code: every package and top folder of it is in some part\'s "paths", each part says in "files" how many code files it holds, counted with Glob, and "files" at the top says how many the whole project has. No part holds more than about a third of the code when it can be split: split a big one by what a person does there (an app\'s pages by area, such as billing, settings and search; an API\'s routes by resource), each its own part that runs, started by its pages or routes. Splitting never costs a store: what keeps state stays a part of its own. Parts that run in the same process, thread or machine give exactly the same words in "where", so they are drawn together. A part with more running or kept inside it than you show says how many in "inside".',
     '3. The links: what passes between two parts, and how. "how" is calls (a direct call inside one process), event (a notification, a callback, a message, a queue), request (HTTP, IPC or RPC across a process line), reads or writes (a store), or starts (launches, schedules or registers it). "what" names what passes ("the copied item", "a paste request"), never "uses it" or "imports its code": an import alone is not a link.',
     '4. The flows, 3 to 6: one thing followed end to end, from a trigger to its last effect, as named steps in order. Every step goes along one of your links, in either direction.',
     '5. The decisions, 8 at most: choices built into the code that the person should know because each costs something or rules something out (polling where it could listen, one file as the database, an old API, no retry, a secret kept in a file). Say what was chosen, what it costs, and why. "told" is true only when the project itself gives the reason (a comment, a decision record, a document); otherwise give your best reason and leave "told" out.',
@@ -172,21 +173,76 @@ export function mapOf(raw: unknown): ArchMap | undefined {
     return what && at ? { id: slug(str(x.id, 40)) || slug(what), what, parts: on, held: one(x.held, HELD) ?? 'words', at } : undefined;
   }), 'rule');
 
-  return { summary: str(o.summary, 300), parts, links, flows, decisions, weak, rules };
+  const files = num(o.files);
+  return { summary: str(o.summary, 300), ...(files ? { files } : {}), parts, links, flows, decisions, weak, rules };
+}
+
+// JSON read with a slip forgiven: a bracket too many, a comma missing or left over, an end cut off. An answer of
+// 20,000 characters written by hand now and then has one, and the minutes it took are not thrown away for it.
+function loose(text: string): unknown {
+  let i = 0;
+  const ws = () => { while (i < text.length && /[\s,]/.test(text[i]!)) i++; };
+  const string = (): string => {
+    const from = i++;
+    while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
+    i++;
+    try { return JSON.parse(text.slice(from, i)) as string; } catch { return text.slice(from + 1, i - 1); }
+  };
+  const value = (): unknown => {
+    ws();
+    const c = text[i];
+    if (c === '{') {
+      i++;
+      const o: Record<string, unknown> = {};
+      for (;;) {
+        ws();
+        if (i >= text.length) return o;
+        if (text[i] === '}') { i++; return o; }
+        if (text[i] !== '"') { i++; continue; }   // (a bracket that closes nothing, or stray text: passed over)
+        const k = string();
+        ws();
+        if (text[i] === ':') i++;
+        o[k] = value();
+      }
+    }
+    if (c === '[') {
+      i++;
+      const a: unknown[] = [];
+      for (;;) {
+        ws();
+        if (i >= text.length) return a;
+        if (text[i] === ']') { i++; return a; }
+        if (text[i] === '}' || text[i] === ':') { i++; continue; }
+        a.push(value());
+      }
+    }
+    if (c === '"') return string();
+    const m = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(text.slice(i, i + 40));
+    if (!m) { i++; return null; }
+    i += m[0].length;
+    return JSON.parse(m[0]);
+  };
+  return value();
 }
 
 // The agent's answer as a map: the JSON object in it, checked. It may sit in a fence, be the whole answer, or come
-// after a first try the agent gave up on, so every object that starts a line is tried, the last first.
+// after a first try the agent gave up on, so every object that starts a line is tried, the last first; then again
+// with a slip forgiven.
 export function readAnswer(text: string): ArchMap | undefined {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/g, tries: string[] = [];
   for (let m = fenced.exec(text); m; m = fenced.exec(text)) tries.push(m[1]!);
   const b = text.lastIndexOf('}'), starts = /^[ \t]*\{/gm;
   for (let m = starts.exec(text); m && tries.length < 12; m = starts.exec(text)) if (b > m.index) tries.push(text.slice(m.index, b + 1));
-  for (const t of tries.reverse()) {
+  tries.reverse();
+  for (const t of tries) {
     try {
       const map = mapOf(JSON.parse(t));
       if (map) return map;
     } catch { /* the next */ }
+  }
+  for (const t of tries) {
+    const map = mapOf(loose(t));
+    if (map) return map;
   }
   return undefined;
 }
@@ -210,8 +266,16 @@ export function judge(m: ArchMap): Verdict {
   const unstarted = runs.filter((p) => !p.starts);
   if (unstarted.length) problems.push(`These run and do not say what starts them: ${names(unstarted)}.`);
   const shared = m.parts.filter((p) => p.kind === 'code');
-  if (shared.length > 2) problems.push(`${shared.length} parts are shared code that runs nowhere; 2 at most, and the rest belong to the parts that run them.`);
-  if (m.parts.length > 12) problems.push(`${m.parts.length} parts; 12 at most. Put together what runs together and say how many are inside.`);
+  if (shared.length > 3) problems.push(`${shared.length} parts are shared code that runs nowhere; 3 at most, and the rest belong to the parts that run them.`);
+  // Held against the project's whole count, where the read gave one (a read from before it was asked did not):
+  // code no part holds, and one part holding most of it.
+  const held = own.reduce((n, p) => n + (p.files ?? 0), 0), whole = Math.max(m.files ?? 0, held);
+  if (m.files && held < m.files * 0.7) problems.push(`The parts hold ${held} of the project's ${m.files} code files: say which part holds the rest (often a UI kit, a client package, tests or tooling).`);
+  const most = own.filter((p) => !!m.files && whole > 40 && (p.files ?? 0) > whole / 2);
+  if (most.length) problems.push(`${names(most)} holds over half of the code: split it by what a person does there.`);
+  const uncounted = own.filter((p) => !!m.files && !p.files && p.kind !== 'store' && p.paths.length);   // (a store is often one file, or none)
+  if (uncounted.length) problems.push(`These do not say how many files they hold: ${names(uncounted)}.`);
+  if (m.parts.length > 16) problems.push(`${m.parts.length} parts; 16 at most. Put together what runs together and say how many are inside.`);
   if (proof < 0.8) problems.push(`${claims - shown} of ${claims} parts and links carry no line of the project.`);
   const vague = m.links.filter((l) => !l.what || /^(uses|imports)\b/i.test(l.what));
   if (vague.length) problems.push(`${vague.length} links do not say what passes.`);

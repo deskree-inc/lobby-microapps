@@ -41,7 +41,7 @@ var HOWS = ["calls", "event", "request", "reads", "writes", "starts"];
 var WEAK = ["untested", "assumes", "twice", "big"];
 var HELD = ["code", "test", "words"];
 var AT = '{"file": "<path relative to the project folder>", "line": <number>, "text": "<that line, as it is in the file>"}';
-var SHAPE = `{"summary": "<one plain sentence on what the project is>", "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "kind": "<${KINDS.join(" | ")}>", "where": "<1-3 words: the process, thread or machine it runs in or lives on>", "about": "<one plain sentence>", "starts": "<what starts it, a few words>", "paths": ["<path>"], "files": <code files>, "inside": <how many more things run inside it>, "at": ${AT}}], "links": [{"from": "<part id>", "to": "<part id>", "how": "<${HOWS.join(" | ")}>", "what": "<what passes, a few words>", "at": ${AT}}], "flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}], "decisions": [{"id": "<id>", "part": "<part id>", "what": "<what was chosen>", "cost": "<what it costs or rules out>", "why": "<the reason>", "told": <true when the project itself gives the reason>, "at": ${AT}}], "weak": [{"id": "<id>", "part": "<part id>", "kind": "<${WEAK.join(" | ")}>", "what": "<one plain sentence>", "at": ${AT}}], "rules": [{"id": "<id>", "what": "<what must stay true>", "parts": ["<part id>"], "held": "<${HELD.join(" | ")}>", "at": ${AT}}]}`;
+var SHAPE = `{"summary": "<one plain sentence on what the project is>", "files": <code files in the whole project>, "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "kind": "<${KINDS.join(" | ")}>", "where": "<1-3 words: the process, thread or machine it runs in or lives on>", "about": "<one plain sentence>", "starts": "<what starts it, a few words>", "paths": ["<path>"], "files": <code files>, "inside": <how many more things run inside it>, "at": ${AT}}], "links": [{"from": "<part id>", "to": "<part id>", "how": "<${HOWS.join(" | ")}>", "what": "<what passes, a few words>", "at": ${AT}}], "flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}], "decisions": [{"id": "<id>", "part": "<part id>", "what": "<what was chosen>", "cost": "<what it costs or rules out>", "why": "<the reason>", "told": <true when the project itself gives the reason>, "at": ${AT}}], "weak": [{"id": "<id>", "part": "<part id>", "kind": "<${WEAK.join(" | ")}>", "what": "<one plain sentence>", "at": ${AT}}], "rules": [{"id": "<id>", "what": "<what must stay true>", "parts": ["<part id>"], "held": "<${HELD.join(" | ")}>", "at": ${AT}}]}`;
 function promptFor(folder, ask = {}) {
   const o = ask.open;
   return [
@@ -50,8 +50,8 @@ function promptFor(folder, ask = {}) {
     ...o ? [`This time map only the inside of one part of it: "${o.part.name}" (${o.part.about}), which is this code: ${o.part.paths.join(", ") || "."}. The parts around it are: ${o.around.map((p) => `${p.id} (${p.name}: ${p.about})`).join("; ") || "none"}. Show each of those it touches as a part of kind "outside" with that same id and no paths, and never look inside them.`, ""] : [],
     "A list of folders is not a map: the person can already see the folders. Find what the folders do not say, in this order.",
     "",
-    "1. What starts work. Every trigger: a main or a launch, an HTTP route or a group of routes, a schedule or a timer, a hotkey, a click, a message on a queue, a file changing, a CLI command, a library's public functions.",
-    `2. The parts, 5 to 12. Follow each trigger to what it reaches. A part is something that runs (a process, a window, a worker, a timer loop, a handler: kind "runs", with what starts it in "starts"), something that keeps state (a database, a file, a cache, saved settings: kind "store"), something the project depends on and does not own (a hosted service, an operating-system permission or API, another program: kind "outside", no paths), or code many parts share that does not run on its own (types, helpers, a theme: kind "code", 2 such parts at most). Folders are only a label: "paths" says which code makes the part, one part may span several folders and two parts may share one. Leave out what is not the project's own code (node_modules, dist, build, vendor, .git and the like). Parts that run in the same process, thread or machine give exactly the same words in "where", so they are drawn together. A part with more running or kept inside it than you show says how many in "inside".`,
+    "1. What starts work. Every trigger: a main or a launch, an HTTP route or a group of routes, a page or screen a person opens, a schedule or a timer, a hotkey, a click, a message on a queue, a file changing, a CLI command, a developer's or CI's command (build, test, deploy), a library's public functions.",
+    `2. The parts, 5 to 16. Follow each trigger to what it reaches. A part is something that runs (a process, a window, a worker, a timer loop, a handler: kind "runs", with what starts it in "starts"), something that keeps state (a database, a file, a cache, saved settings: kind "store"), something the project depends on and does not own (a hosted service, an operating-system permission or API, another program: kind "outside", no paths), or code many parts build on that does not run on its own (a design system or UI kit, a generated API client, shared types and helpers: kind "code", 3 such parts at most). Folders are only a label: "paths" says which code makes the part, one part may span several folders and two parts may share one. Leave out what is not the project's own code (node_modules, dist, build, vendor, .git and the like). Together the parts hold all of the project's own code: every package and top folder of it is in some part's "paths", each part says in "files" how many code files it holds, counted with Glob, and "files" at the top says how many the whole project has. No part holds more than about a third of the code when it can be split: split a big one by what a person does there (an app's pages by area, such as billing, settings and search; an API's routes by resource), each its own part that runs, started by its pages or routes. Splitting never costs a store: what keeps state stays a part of its own. Parts that run in the same process, thread or machine give exactly the same words in "where", so they are drawn together. A part with more running or kept inside it than you show says how many in "inside".`,
     '3. The links: what passes between two parts, and how. "how" is calls (a direct call inside one process), event (a notification, a callback, a message, a queue), request (HTTP, IPC or RPC across a process line), reads or writes (a store), or starts (launches, schedules or registers it). "what" names what passes ("the copied item", "a paste request"), never "uses it" or "imports its code": an import alone is not a link.',
     "4. The flows, 3 to 6: one thing followed end to end, from a trigger to its last effect, as named steps in order. Every step goes along one of your links, in either direction.",
     '5. The decisions, 8 at most: choices built into the code that the person should know because each costs something or rules something out (polling where it could listen, one file as the database, an old API, no retry, a secret kept in a file). Say what was chosen, what it costs, and why. "told" is true only when the project itself gives the reason (a comment, a decision record, a document); otherwise give your best reason and leave "told" out.',
@@ -103,11 +103,11 @@ function mapOf(raw) {
     if (!name) return void 0;
     const kind = one(x.kind, KINDS) ?? "code";
     const part = { id: slug(str(x.id, 40)) || slug(name), name, kind, about: str(x.about, 300), paths: kind === "outside" ? [] : words(x.paths, 24, 200).map(tidy) };
-    const where = str(x.where, 40), starts = str(x.starts, 80), at = atOf(x.at), files = num(x.files), inside = num(x.inside);
+    const where = str(x.where, 40), starts = str(x.starts, 80), at = atOf(x.at), files2 = num(x.files), inside = num(x.inside);
     if (where) part.where = where;
     if (starts && kind === "runs") part.starts = starts;
     if (at) part.at = at;
-    if (files) part.files = files;
+    if (files2) part.files = files2;
     if (inside) part.inside = inside;
     return part;
   }), "part");
@@ -146,19 +146,91 @@ function mapOf(raw) {
     const what = str(x.what, 200), at = atOf(x.at), on = words(x.parts, 8, 40).map(id).filter((p) => !!p);
     return what && at ? { id: slug(str(x.id, 40)) || slug(what), what, parts: on, held: one(x.held, HELD) ?? "words", at } : void 0;
   }), "rule");
-  return { summary: str(o.summary, 300), parts, links, flows, decisions, weak, rules };
+  const files = num(o.files);
+  return { summary: str(o.summary, 300), ...files ? { files } : {}, parts, links, flows, decisions, weak, rules };
+}
+function loose(text) {
+  let i = 0;
+  const ws = () => {
+    while (i < text.length && /[\s,]/.test(text[i])) i++;
+  };
+  const string = () => {
+    const from = i++;
+    while (i < text.length && text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+    i++;
+    try {
+      return JSON.parse(text.slice(from, i));
+    } catch {
+      return text.slice(from + 1, i - 1);
+    }
+  };
+  const value = () => {
+    ws();
+    const c = text[i];
+    if (c === "{") {
+      i++;
+      const o = {};
+      for (; ; ) {
+        ws();
+        if (i >= text.length) return o;
+        if (text[i] === "}") {
+          i++;
+          return o;
+        }
+        if (text[i] !== '"') {
+          i++;
+          continue;
+        }
+        const k = string();
+        ws();
+        if (text[i] === ":") i++;
+        o[k] = value();
+      }
+    }
+    if (c === "[") {
+      i++;
+      const a = [];
+      for (; ; ) {
+        ws();
+        if (i >= text.length) return a;
+        if (text[i] === "]") {
+          i++;
+          return a;
+        }
+        if (text[i] === "}" || text[i] === ":") {
+          i++;
+          continue;
+        }
+        a.push(value());
+      }
+    }
+    if (c === '"') return string();
+    const m = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(text.slice(i, i + 40));
+    if (!m) {
+      i++;
+      return null;
+    }
+    i += m[0].length;
+    return JSON.parse(m[0]);
+  };
+  return value();
 }
 function readAnswer(text) {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/g, tries = [];
   for (let m = fenced.exec(text); m; m = fenced.exec(text)) tries.push(m[1]);
   const b = text.lastIndexOf("}"), starts = /^[ \t]*\{/gm;
   for (let m = starts.exec(text); m && tries.length < 12; m = starts.exec(text)) if (b > m.index) tries.push(text.slice(m.index, b + 1));
-  for (const t of tries.reverse()) {
+  tries.reverse();
+  for (const t of tries) {
     try {
       const map = mapOf(JSON.parse(t));
       if (map) return map;
     } catch {
     }
+  }
+  for (const t of tries) {
+    const map = mapOf(loose(t));
+    if (map) return map;
   }
   return void 0;
 }
@@ -173,8 +245,14 @@ function judge(m) {
   const unstarted = runs.filter((p) => !p.starts);
   if (unstarted.length) problems.push(`These run and do not say what starts them: ${names(unstarted)}.`);
   const shared = m.parts.filter((p) => p.kind === "code");
-  if (shared.length > 2) problems.push(`${shared.length} parts are shared code that runs nowhere; 2 at most, and the rest belong to the parts that run them.`);
-  if (m.parts.length > 12) problems.push(`${m.parts.length} parts; 12 at most. Put together what runs together and say how many are inside.`);
+  if (shared.length > 3) problems.push(`${shared.length} parts are shared code that runs nowhere; 3 at most, and the rest belong to the parts that run them.`);
+  const held = own.reduce((n, p) => n + (p.files ?? 0), 0), whole = Math.max(m.files ?? 0, held);
+  if (m.files && held < m.files * 0.7) problems.push(`The parts hold ${held} of the project's ${m.files} code files: say which part holds the rest (often a UI kit, a client package, tests or tooling).`);
+  const most = own.filter((p) => !!m.files && whole > 40 && (p.files ?? 0) > whole / 2);
+  if (most.length) problems.push(`${names(most)} holds over half of the code: split it by what a person does there.`);
+  const uncounted = own.filter((p) => !!m.files && !p.files && p.kind !== "store" && p.paths.length);
+  if (uncounted.length) problems.push(`These do not say how many files they hold: ${names(uncounted)}.`);
+  if (m.parts.length > 16) problems.push(`${m.parts.length} parts; 16 at most. Put together what runs together and say how many are inside.`);
   if (proof2 < 0.8) problems.push(`${claims - shown} of ${claims} parts and links carry no line of the project.`);
   const vague = m.links.filter((l) => !l.what || /^(uses|imports)\b/i.test(l.what));
   if (vague.length) problems.push(`${vague.length} links do not say what passes.`);
@@ -275,13 +353,16 @@ var fact = (label, text) => {
   p.append(el("i", "", label), document.createTextNode(text));
   return p;
 };
-function section(out, a, key, title, items, cls = "") {
+var drawn = [];
+function section(out, a, key, title, items, cls = "", always = false) {
   if (!items.length) return;
-  const shut = a.shut.has(key), s = el("section", shut ? "is-shut" : ""), h = el("h4"), b = el("button");
+  const shut = a.lists ? !a.lists.has(key) : !always && drawn.some((d) => !d.always), s = el("section", shut ? "is-shut" : ""), h = el("h4"), b = el("button");
+  const mine = drawn;
+  mine.push({ key, open: !shut, always });
   b.type = "button";
   b.setAttribute("aria-expanded", String(!shut));
   b.append(el("span", "", title), el("em", "", String(items.length)), icon("chevron", 14));
-  b.addEventListener("click", () => a.fold(key));
+  b.addEventListener("click", () => a.fold(key, mine.filter((d) => d.open).map((d) => d.key)));
   h.append(b);
   s.append(h);
   if (!shut) {
@@ -331,6 +412,7 @@ function rows(out, map, a, only) {
 }
 function projectCard(of, map, a, gaps, moved) {
   const out = [];
+  drawn = [];
   const head2 = el("header");
   head2.append(el("h3", "", of.name));
   const x = el("button", "c-ibtn hide");
@@ -370,13 +452,14 @@ function projectCard(of, map, a, gaps, moved) {
     const li = el("li");
     li.append(el("b", "", `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el("span", "", m.name));
     return li;
-  }), "moved");
+  }), "moved", true);
   rows(out, map, a);
   return out;
 }
 function partCard(part, map, a) {
   const byId = new Map(map.parts.map((p) => [p.id, p]));
   const out = [];
+  drawn = [];
   const head2 = el("header");
   head2.append(el("h3", "", part.name));
   const x = el("button", "c-ibtn");
@@ -492,15 +575,15 @@ function convexHull(points) {
   if (sorted.length < 3) return sorted;
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lower = [];
-  for (const point of sorted) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) lower.pop();
-    lower.push(point);
+  for (const point2 of sorted) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point2) <= 0) lower.pop();
+    lower.push(point2);
   }
   const upper = [];
   for (let index2 = sorted.length - 1; index2 >= 0; index2--) {
-    const point = sorted[index2];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) upper.pop();
-    upper.push(point);
+    const point2 = sorted[index2];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point2) <= 0) upper.pop();
+    upper.push(point2);
   }
   return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 }
@@ -618,8 +701,8 @@ function boxCorners({ x, y, w, d }, z0, z1) {
 var thousandth = (value) => Math.round(value * 1e3) / 1e3;
 function axesAt(at, z, projection) {
   const origin = iso([at[0], at[1], z], projection);
-  const along = (point) => {
-    const [px, py] = iso(point, projection);
+  const along = (point2) => {
+    const [px, py] = iso(point2, projection);
     return [px - origin[0], py - origin[1]];
   };
   return { origin, x: along([at[0] + 1, at[1], z]), y: along([at[0], at[1] + 1, z]), z: along([at[0], at[1], z + 1]) };
@@ -631,7 +714,7 @@ function topMatrix(at, z, projection, along = "x") {
 }
 function fitProjection(points, width, height, { pad = 24, headroom = 0, azimuth = AZIMUTH, elevation = ELEVATION } = {}) {
   const unit = { origin: [0, 0], scale: 1, azimuth, elevation };
-  const flat = points.map((point) => iso(point, unit));
+  const flat = points.map((point2) => iso(point2, unit));
   const xs = flat.map(([x]) => x);
   const ys = flat.map(([, y]) => y);
   const left = Math.min(...xs);
@@ -845,7 +928,7 @@ var stepZoom = (l, k, lo, hi) => {
   if (over && Math.sign(k) !== Math.sign(over)) return l + k;
   return resist(unresist(l, lo, hi) + k, lo, hi);
 };
-function createView(stage2, svg2, tags2, onMove, trackpad) {
+function createView(stage2, svg2, tags2, onMove2, trackpad) {
   const v = { cx: W / 2, cy: H / 2, s: ACTUAL };
   let bounds = { x: 0, y: 0, w: W, h: H };
   const box = { w: 0, h: 0 };
@@ -859,7 +942,7 @@ function createView(stage2, svg2, tags2, onMove, trackpad) {
     tags2.style.setProperty("--vx", String(x));
     tags2.style.setProperty("--vy", String(y));
     tags2.style.setProperty("--s", String(v.s));
-    onMove?.();
+    onMove2?.();
   };
   const span = (lo, whole, shown) => shown >= whole ? [lo + whole / 2, lo + whole / 2] : [lo + shown / 2, lo + whole - shown / 2];
   const lims = () => ({ x: span(bounds.x, bounds.w, box.w / v.s), y: span(bounds.y, bounds.h, box.h / v.s) });
@@ -1376,8 +1459,7 @@ var uiOf = (raw) => {
     collapsed: o.collapsed === true,
     brief: o.brief === true,
     hidden: o.hidden === true,
-    wide: typeof o.wide === "number" && o.wide >= WIDE.least && o.wide <= WIDE.most ? Math.round(o.wide) : WIDE.first,
-    shut: Array.isArray(o.shut) ? o.shut.filter((x) => typeof x === "string").slice(0, 16) : []
+    wide: typeof o.wide === "number" && o.wide >= WIDE.least && o.wide <= WIDE.most ? Math.round(o.wide) : WIDE.first
   };
 };
 var indexOf = (raw) => Array.isArray(raw) ? raw.filter((x) => !!x && typeof x === "object" && x.v === 2 && typeof x.project === "string" && typeof x.at === "number") : [];
@@ -1408,7 +1490,7 @@ var acts = $(".acts");
 var hint = $(".hint");
 $(".fold").append(icon("panel"));
 $(".unfold").append(icon("panel"));
-var ui = { filter: "all", selected: null, collapsed: false, brief: false, hidden: false, wide: WIDE.first, shut: [] };
+var ui = { filter: "all", selected: null, collapsed: false, brief: false, hidden: false, wide: WIDE.first };
 var projects = [];
 var index = [];
 var saved = /* @__PURE__ */ new Map();
@@ -1420,7 +1502,20 @@ var hover = null;
 var hoverLink = null;
 var picked = null;
 var open = null;
-var view = createView(stage, svg, tags, void 0, typeof lobby.onTrackpad === "function" ? (cb) => lobby.onTrackpad(cb) : void 0);
+var lists = null;
+var listsFor = "";
+var moving = 0;
+var pointer = null;
+function onMove() {
+  if (!moving) stage.classList.add("is-moving");
+  clearTimeout(moving);
+  moving = window.setTimeout(() => {
+    moving = 0;
+    stage.classList.remove("is-moving");
+    if (pointer) point(document.elementFromPoint(pointer.x, pointer.y));
+  }, 140);
+}
+var view = createView(stage, svg, tags, onMove, typeof lobby.onTrackpad === "function" ? (cb) => lobby.onTrackpad(cb) : void 0);
 var saveUi = () => void lobby.state.set("ui", { ...ui }).catch(() => void 0);
 var current = () => projects.find((p) => p.id === ui.selected) ?? null;
 var folderOf = (p) => (p.places.find((x) => !x.worktree) ?? p.places[0])?.folder ?? p.id;
@@ -1620,7 +1715,6 @@ async function drawMain() {
     showEmpty(parts);
     return;
   }
-  if (s.map.summary) about.append(el("p", "summary", s.map.summary));
   acts.append(el("span", "built", `Built ${ago(s.at)}`));
   const re = button("Rebuild", "", () => build(p));
   re.prepend(icon("rebuild", 14));
@@ -1792,7 +1886,12 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
     framedFor = lighted;
     frame(joined ?? lit?.parts ?? null);
   }
-  const key = `${lighted}|${ui.shut.join(",")}`;
+  const subject = `${shownFor}|${picked ?? ""}`;
+  if (subject !== listsFor) {
+    listsFor = subject;
+    lists = null;
+  }
+  const key = `${lighted}|${lists ? [...lists].join(",") : "-"}`;
   card.hidden = false;
   app.classList.add("has-card");
   if (key === cardFor) return;
@@ -1809,10 +1908,10 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
       open = open === k ? null : k;
       redraw();
     },
-    shut: new Set(ui.shut),
-    fold: (k) => {
-      ui.shut = ui.shut.includes(k) ? ui.shut.filter((x) => x !== k) : [...ui.shut, k];
-      saveUi();
+    lists,
+    fold: (k, wasOpen) => {
+      lists = new Set(wasOpen);
+      if (!lists.delete(k)) lists.add(k);
       redraw();
     },
     hide: () => hidePanel(true),
@@ -1822,14 +1921,23 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
   card.replaceChildren(...part ? partCard(part, s.map, acts2) : projectCard(of, s.map, acts2, judge(s.map).problems, s.moved));
   if (turned) card.scrollTop = 0;
 }
-svg.addEventListener("pointerover", (e) => {
-  const t = e.target, part = t.closest(".arch-part"), hit = t.closest(".arch-hit");
+function point(t) {
+  const part = svg.contains(t) ? t.closest(".arch-part") : null, hit = svg.contains(t) ? t.closest(".arch-hit") : null;
   const h = part?.dataset.part ?? null, l = hit ? Number(hit.dataset.link) : null;
   if (h !== hover || l !== hoverLink) {
     hover = h;
     hoverLink = l;
     redraw();
   }
+}
+svg.addEventListener("pointerover", (e) => {
+  if (!moving) point(e.target);
+});
+stage.addEventListener("pointermove", (e) => {
+  pointer = { x: e.clientX, y: e.clientY };
+}, { passive: true });
+stage.addEventListener("pointerleave", () => {
+  pointer = null;
 });
 svg.addEventListener("pointerleave", () => {
   if (hover || hoverLink !== null) {

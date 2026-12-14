@@ -16,9 +16,8 @@ const lobby = window.lobby;
 
 // ---- what is kept: the panel's state, and each project's map under a key of its own, with a short list of the
 // maps for the widget
-// (collapsed: the projects panel is folded; hidden, wide and shut: the panel at the right is put away, how wide it
-// is, and which of its lists are folded)
-interface Ui { filter: Filter; selected: string | null; collapsed: boolean; brief: boolean; hidden: boolean; wide: number; shut: string[] }
+// (collapsed: the projects panel is folded; hidden and wide: the panel at the right is put away, and how wide it is)
+interface Ui { filter: Filter; selected: string | null; collapsed: boolean; brief: boolean; hidden: boolean; wide: number }
 const WIDE = { least: 260, most: 560, first: 320 };
 interface IndexEntry { v: 2; project: string; name: string; at: number; parts: number }
 const keyOf = (project: string) => {
@@ -35,7 +34,6 @@ const uiOf = (raw: unknown): Ui => {
     brief: o.brief === true,
     hidden: o.hidden === true,
     wide: typeof o.wide === 'number' && o.wide >= WIDE.least && o.wide <= WIDE.most ? Math.round(o.wide) : WIDE.first,
-    shut: Array.isArray(o.shut) ? o.shut.filter((x): x is string => typeof x === 'string').slice(0, 16) : [],
   };
 };
 const indexOf = (raw: unknown): IndexEntry[] => (Array.isArray(raw) ? raw.filter((x): x is IndexEntry => !!x && typeof x === 'object' && x.v === 2 && typeof x.project === 'string' && typeof x.at === 'number') : []);
@@ -54,7 +52,7 @@ const acts = $<HTMLElement>('.acts'), hint = $<HTMLElement>('.hint');
 $<HTMLElement>('.fold').append(icon('panel'));
 $<HTMLElement>('.unfold').append(icon('panel'));
 
-let ui: Ui = { filter: 'all', selected: null, collapsed: false, brief: false, hidden: false, wide: WIDE.first, shut: [] };
+let ui: Ui = { filter: 'all', selected: null, collapsed: false, brief: false, hidden: false, wide: WIDE.first };
 let projects: Project[] = [];
 let index: IndexEntry[] = [];
 const saved = new Map<string, Saved | null>();         // a project's map, null when it has none; absent: not read yet
@@ -65,8 +63,24 @@ let hover: string | null = null, hoverLink: number | null = null, picked: string
 // The row open in the panel, as "flow:id", "decision:id", "weak:id" or "rule:id": with no part picked it lights its
 // place on the map.
 let open: string | null = null;
+// The panel's lists that are open, once the person has folded or opened one; null: only the first is. It starts over
+// each time the panel turns to another project or part.
+let lists: Set<string> | null = null, listsFor = '';
 // (a Lobby from before onTrackpad has none: the view then takes a pause in the steps for the fingers lifting)
-const view: View = createView(stage, svg, tags, undefined, typeof lobby.onTrackpad === 'function' ? (cb) => lobby.onTrackpad(cb) : undefined);
+// While the map moves under the pointer, what slides under it is not pointed at, and nothing fades. (A fade on one
+// part of the drawing, while the whole drawing is drawn again each frame, leaves frames with the blocks, the names
+// and the bar over the map missing.) When it comes to rest, what the pointer is on is pointed at again.
+let moving = 0, pointer: { x: number; y: number } | null = null;
+function onMove() {
+  if (!moving) stage.classList.add('is-moving');
+  clearTimeout(moving);
+  moving = window.setTimeout(() => {
+    moving = 0;
+    stage.classList.remove('is-moving');
+    if (pointer) point(document.elementFromPoint(pointer.x, pointer.y));
+  }, 140);
+}
+const view: View = createView(stage, svg, tags, onMove, typeof lobby.onTrackpad === 'function' ? (cb) => lobby.onTrackpad(cb) : undefined);
 
 const saveUi = () => void lobby.state.set('ui', { ...ui }).catch(() => undefined);
 const current = () => projects.find((p) => p.id === ui.selected) ?? null;
@@ -270,7 +284,6 @@ async function drawMain() {
     showEmpty(parts);
     return;
   }
-  if (s.map.summary) about.append(el('p', 'summary', s.map.summary));
   acts.append(el('span', 'built', `Built ${ago(s.at)}`));
   const re = button('Rebuild', '', () => build(p));
   re.prepend(icon('rebuild', 14));
@@ -456,7 +469,9 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
   // The panel: the picked part's, else the project's. Drawn again only when what it shows changes, not on each hover.
   const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined, lighted = `${shownFor}|${picked ?? ''}|${open ?? ''}`;
   if (lighted !== framedFor) { framedFor = lighted; frame(joined ?? lit?.parts ?? null); }
-  const key = `${lighted}|${ui.shut.join(',')}`;
+  const subject = `${shownFor}|${picked ?? ''}`;
+  if (subject !== listsFor) { listsFor = subject; lists = null; }
+  const key = `${lighted}|${lists ? [...lists].join(',') : '-'}`;
   card.hidden = false;
   app.classList.add('has-card');
   if (key === cardFor) return;
@@ -467,8 +482,8 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
     open,
     go: (id) => { picked = id; redraw(); },
     toggle: (k) => { open = open === k ? null : k; redraw(); },
-    shut: new Set(ui.shut),
-    fold: (k) => { ui.shut = ui.shut.includes(k) ? ui.shut.filter((x) => x !== k) : [...ui.shut, k]; saveUi(); redraw(); },
+    lists,
+    fold: (k, wasOpen) => { lists = new Set(wasOpen); if (!lists.delete(k)) lists.add(k); redraw(); },
     hide: () => hidePanel(true),
     ...(p ? { again: () => void build(p, judge(s.map).problems) } : {}),
   };
@@ -478,11 +493,14 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
 }
 
 // What's pointed at and clicked, on the drawing.
-svg.addEventListener('pointerover', (e) => {
-  const t = e.target as Element, part = t.closest('.arch-part') as SVGGElement | null, hit = t.closest('.arch-hit') as SVGPathElement | null;
+function point(t: Element | null) {
+  const part = svg.contains(t) ? t!.closest('.arch-part') as SVGGElement | null : null, hit = svg.contains(t) ? t!.closest('.arch-hit') as SVGPathElement | null : null;
   const h = part?.dataset.part ?? null, l = hit ? Number(hit.dataset.link) : null;
   if (h !== hover || l !== hoverLink) { hover = h; hoverLink = l; redraw(); }
-});
+}
+svg.addEventListener('pointerover', (e) => { if (!moving) point(e.target as Element); });
+stage.addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY }; }, { passive: true });
+stage.addEventListener('pointerleave', () => { pointer = null; });
 svg.addEventListener('pointerleave', () => { if (hover || hoverLink !== null) { hover = null; hoverLink = null; redraw(); } });
 // (the part pressed on, kept from the press: a hover between the press and the release draws the blocks again, and
 // the click then lands on the layer above them)

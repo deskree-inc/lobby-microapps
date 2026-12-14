@@ -1,8 +1,9 @@
 // The panel at the map's right. With no part picked it is the project's: its name, folder and what it is, then its
 // flows, the choices built into the code, where it is weak and what must stay true, each a row that opens and lights
 // its place on the map. With a part picked it is that part's: what starts it, what it reaches and what reaches it,
-// and the same rows for it alone, then what a change to it touches. Each list folds away under its title. Everything
-// in it is the agent's words, so it is set as text only.
+// and the same rows for it alone, then what a change to it touches. Each list folds away under its title, and only
+// the first is open when the panel turns to a project or a part. Everything in it is the agent's words, so it is set
+// as text only.
 import { el, icon } from './icons';
 import { KIND_NAME, touches, type ArchMap, type At, type Link, type Moved, type Part } from './read';
 
@@ -13,13 +14,14 @@ const WAY_NAME = { new: 'New', gone: 'Gone', looser: 'Kept by less' } as const;
 const MOVED_NAME = { part: 'part', link: 'link', flow: 'flow', decision: 'decision', weak: 'weak spot', rule: 'rule' } as const;
 
 // What the panel can do to the page: go to a part, open or shut a row (its key is "flow:id" and the like), fold a
-// list away (shut holds the folded lists' keys), put the panel itself away, read again.
+// list away or open it, put the panel itself away, read again. lists holds the keys of the lists that are open, or
+// is null while the person has touched none: then the first list is open and the rest are folded.
 export interface Acts {
   go(id: string | null): void;
   open: string | null;
   toggle(key: string): void;
-  shut: ReadonlySet<string>;
-  fold(key: string): void;
+  lists: ReadonlySet<string> | null;
+  fold(key: string, wasOpen: string[]): void;   // wasOpen: the lists open as the panel was drawn
   hide(): void;
   again?: () => void;
 }
@@ -35,14 +37,18 @@ function proof(at: At): HTMLElement {
 }
 const fact = (label: string, text: string) => { const p = el('p', 'fact'); p.append(el('i', '', label), document.createTextNode(text)); return p; };
 
-// A list under its title, which folds it away and says how many it holds.
-function section(out: HTMLElement[], a: Acts, key: string, title: string, items: HTMLElement[], cls = '') {
+// A list under its title, which folds it away and says how many it holds. (drawn: the lists of the panel being
+// drawn, in order, each with whether it is open)
+let drawn: { key: string; open: boolean; always: boolean }[] = [];
+function section(out: HTMLElement[], a: Acts, key: string, title: string, items: HTMLElement[], cls = '', always = false) {
   if (!items.length) return;
-  const shut = a.shut.has(key), s = el('section', shut ? 'is-shut' : ''), h = el('h4'), b = el('button');
+  const shut = a.lists ? !a.lists.has(key) : !always && drawn.some((d) => !d.always), s = el('section', shut ? 'is-shut' : ''), h = el('h4'), b = el('button');
+  const mine = drawn;
+  mine.push({ key, open: !shut, always });
   b.type = 'button';
   b.setAttribute('aria-expanded', String(!shut));
   b.append(el('span', '', title), el('em', '', String(items.length)), icon('chevron', 14));
-  b.addEventListener('click', () => a.fold(key));
+  b.addEventListener('click', () => a.fold(key, mine.filter((d) => d.open).map((d) => d.key)));
   h.append(b);
   s.append(h);
   if (!shut) {
@@ -90,6 +96,7 @@ function rows(out: HTMLElement[], map: ArchMap, a: Acts, only?: string) {
 // The project's panel.
 export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved: Moved[] | undefined): HTMLElement[] {
   const out: HTMLElement[] = [];
+  drawn = [];
   const head = el('header');
   head.append(el('h3', '', of.name));
   const x = el('button', 'c-ibtn hide');
@@ -116,7 +123,7 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
     if (a.again) { const b = el('button', 'c-btn', 'Read again'); b.type = 'button'; b.addEventListener('click', a.again); s.append(b); }
     out.push(s);
   }
-  section(out, a, 'moved', 'Changed since the last read', (moved ?? []).map((m) => { const li = el('li'); li.append(el('b', '', `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el('span', '', m.name)); return li; }), 'moved');
+  section(out, a, 'moved', 'Changed since the last read', (moved ?? []).map((m) => { const li = el('li'); li.append(el('b', '', `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el('span', '', m.name)); return li; }), 'moved', true);   // (news: open beside the first list)
   rows(out, map, a);
   return out;
 }
@@ -125,6 +132,7 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
 export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
   const byId = new Map(map.parts.map((p) => [p.id, p]));
   const out: HTMLElement[] = [];
+  drawn = [];
   const head = el('header');
   head.append(el('h3', '', part.name));
   const x = el('button', 'c-ibtn');

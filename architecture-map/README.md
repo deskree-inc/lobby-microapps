@@ -18,7 +18,7 @@ kept until you rebuild it.
   - Double-click the floor, or press 0, to fit it again. + and − zoom too.
   - Point at a block or a line to light its links.
 - **The panel on the right** holds the project's name, folder and what it is, then its flows, decisions, weak spots
-  and rules. Each list folds under its title. Open a row to light its place on the map, move in on it, and see the
+  and rules. Each list folds under its title, and only the first is open to begin with. Open a row to light its place on the map, move in on it, and see the
   line of the project it stands on; a flow lights its path, numbered in order. Click a block for the same rows for
   that part alone, what starts it, what it reaches, and what a change to it touches. Drag the panel's left edge to
   resize it, and put it away with the button at its top.
