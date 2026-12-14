@@ -276,6 +276,7 @@ function clearMap(s?: Saved | null) {
   floor.replaceChildren();
   partsG.replaceChildren();
   tags.replaceChildren();
+  tagOf.clear();
   card.hidden = true;
   stage.classList.remove('has-card');
   hint.hidden = true;
@@ -290,6 +291,18 @@ function drawMap(p: Project, s: Saved) {
     layout = layoutOf(s.map);
     shownFor = `${p.id}@${s.at}`;
     floor.innerHTML = floorSvg(layout, 1600);
+    partsG.innerHTML = partsSvg(layout, s.map);
+    tagOf.clear();
+    tags.replaceChildren();
+    for (const b of layout.boxes) {
+      const t = el('span', '', b.name), [x, y] = layout.at([b.cx, b.cy, b.h]);
+      t.style.setProperty('--x', String(x));
+      t.style.setProperty('--y', String(y));
+      tagOf.set(b.id, t);
+      tags.append(t);
+    }
+    linkTag.className = 'is-link';
+    tags.append(linkTag);
     svg.setAttribute('aria-label', `${s.map.summary} ${s.map.parts.length} parts, ${s.map.links.length} links.`);
     hover = null; hoverLink = null;
     if (picked && !layout.byId.has(picked)) picked = null;
@@ -303,33 +316,44 @@ function drawMap(p: Project, s: Saved) {
   }
 }
 
-// The links, blocks, names and card, as what's pointed at and picked stand now.
+// The links, blocks, names and card, as what's pointed at and picked stand now: classes switched on what drawMap drew,
+// so each change fades (page.css).
+const tagOf = new Map<string, HTMLElement>();
+const linkTag = el('span', 'is-link');
 function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null : null) {
   if (!layout || !s) return;
-  const L = layout, focus = picked ?? hover;
-  partsG.innerHTML = partsSvg(L, s.map, focus, picked, hoverLink);
-  const joined = picked ? new Set([picked, ...s.map.links.filter((l) => l.from === picked || l.to === picked).flatMap((l) => [l.from, l.to])]) : null;
-  tags.replaceChildren();
-  for (const b of L.boxes) {
-    const t = el('span', b.id === picked ? 'is-on' : b.id === focus ? 'is-hot' : '', b.name);
-    if (joined && !joined.has(b.id)) t.classList.add('is-dim');
-    const [x, y] = L.at([b.cx, b.cy, b.h]);
-    t.style.setProperty('--x', String(x));
-    t.style.setProperty('--y', String(y));
-    tags.append(t);
+  const L = layout, focus = picked ?? hover, links = s.map.links;
+  const joined = picked ? new Set([picked, ...links.filter((l) => l.from === picked || l.to === picked).flatMap((l) => [l.from, l.to])]) : null;
+  const mine = (l: { from: string; to: string }) => !picked || l.from === picked || l.to === picked;
+  const anyFocus = hoverLink !== null || !!focus;
+  for (const g of partsG.querySelectorAll<SVGGElement>('.arch-link')) {
+    const i = Number(g.dataset.link), l = links[i]!;
+    const near = hoverLink !== null ? hoverLink === i : !!focus && (l.from === focus || l.to === focus), on = near && mine(l);
+    g.classList.toggle('is-on', on);
+    g.classList.toggle('is-dim', anyFocus && !on);
+    g.classList.toggle('is-used', !!focus && l.to === focus);
+    g.classList.toggle('is-off', !mine(l));   // (a link away from the picked part can't be pointed at)
   }
-  if (hoverLink !== null) {
-    const l = s.map.links[hoverLink], a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
-    if (l && a && b) {
-      const w = wireOf(a, b, hoverLink), [x, y] = L.at([(w[2]![0] + w[3]![0]) / 2, (w[2]![1] + w[3]![1]) / 2, 0]);
-      const t = el('span', 'is-link'), way = focus ? (l.to === focus ? 'Used by' : l.from === focus ? 'Uses' : null) : null;
-      if (way) t.append(el('i', '', way));
-      t.append(el('b', '', l.what), el('em', '', `${a.name} → ${b.name}`));
-      t.style.setProperty('--x', String(x));
-      t.style.setProperty('--y', String(y));
-      tags.append(t);
-    }
+  for (const g of partsG.querySelectorAll<SVGGElement>('.arch-part')) {
+    const id = g.dataset.part!;
+    g.classList.toggle('is-hot', id === focus || id === picked);
+    g.classList.toggle('is-dim', !!joined && !joined.has(id));
   }
+  for (const [id, t] of tagOf) {
+    t.classList.toggle('is-on', id === picked);
+    t.classList.toggle('is-hot', id === focus && id !== picked);
+    t.classList.toggle('is-dim', !!joined && !joined.has(id));
+  }
+  // The link's label: filled in and placed when a link is pointed at; when none is, it only fades, keeping its words.
+  const l = hoverLink !== null ? links[hoverLink] : undefined, a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
+  if (l && a && b) {
+    const w = wireOf(a, b, hoverLink!), [x, y] = L.at([(w[2]![0] + w[3]![0]) / 2, (w[2]![1] + w[3]![1]) / 2, 0]);
+    const way = focus ? (l.to === focus ? 'Used by' : l.from === focus ? 'Uses' : null) : null;
+    linkTag.replaceChildren(...(way ? [el('i', '', way)] : []), el('b', '', l.what), el('em', '', `${a.name} → ${b.name}`));
+    linkTag.style.setProperty('--x', String(x));
+    linkTag.style.setProperty('--y', String(y));
+  }
+  linkTag.classList.toggle('is-shown', !!(l && a && b));
   const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined;
   card.hidden = !part;
   stage.classList.toggle('has-card', !!part);

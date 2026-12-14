@@ -34,7 +34,7 @@ button { font: inherit; }
 .list .none { margin: var(--lobby-space-8) var(--lobby-space-10); font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-faint); }
 .unfold { display: none; }
 .app.is-folded .unfold { display: inline-grid; }
-@media (prefers-reduced-motion: reduce) { .side { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .side { transition: none; } .stage { --fade-in: 0s; --fade-out: 0s; } }
 
 /* The map's colours: the IDE's iso drawing, on Lobby's surfaces. */
 .iso {
@@ -78,7 +78,17 @@ button { font: inherit; }
 .arch-grid { opacity: .6; pointer-events: none; }
 .arch-group { fill: color-mix(in srgb, var(--role) 3%, transparent); stroke: color-mix(in srgb, var(--role) 24%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 .arch-group-name { fill: color-mix(in srgb, var(--role) 70%, #2a2a2a); font-family: var(--lobby-font-ui); font-weight: 600; letter-spacing: .08em; pointer-events: none; }
-.arch-part { cursor: pointer; transition: opacity .2s; }
+/* Pointing at a block or a link fades its light in, quickly, and out again, slowly; the rest fades back and forth
+   the same way. Each element carries the slow fade out; a state's class swaps in the quick fade in. */
+.stage { --fade-in: .22s cubic-bezier(.2, .7, .2, 1); --fade-out: .45s cubic-bezier(.3, .6, .2, 1); }
+.arch-part, .arch-link, .arch-lit, .arch-rest { transition: opacity var(--fade-out); }
+.arch-part { cursor: pointer; }
+/* (a link's resting line is solid, or dotted when it leads into what is pointed at; its lit line, likewise, shows
+   over it while it leads to or from what is pointed at) */
+.arch-lit, .arch-rest.is-used, .arch-link.is-used .arch-rest:not(.is-used) { opacity: 0; }
+.arch-link.is-used .arch-rest.is-used, .arch-part.is-hot .arch-lit,
+.arch-link.is-on:not(.is-used) .arch-lit:not(.is-used), .arch-link.is-on.is-used .arch-lit.is-used { opacity: 1; transition: opacity var(--fade-in); }
+.arch-link.is-off .arch-hit { pointer-events: none; }
 .arch-part[data-role] { --anatomy-mid: color-mix(in srgb, var(--role) 85%, #6a6a6a); --anatomy-hi: color-mix(in srgb, var(--role) 55%, #ffffff); }
 .arch-part[data-role] .iso-fill { fill: color-mix(in srgb, var(--role) 5%, var(--anatomy-paper)); }
 .arch-hatch { stroke: none; }
@@ -90,17 +100,20 @@ button { font: inherit; }
 .arch-part[data-role="infra"] .arch-hatch { fill: url(#arch-hatch-infra); }
 .arch-part[data-role="tooling"] .arch-hatch { fill: url(#arch-hatch-tooling); }
 .arch-hatch-line { stroke: color-mix(in srgb, var(--role) 80%, #5a5a5a); }
-.arch-part.is-dim { opacity: .25; }
-.arch-link { pointer-events: none; transition: opacity .2s; }
-.arch-link.is-dim { opacity: .15; }
+.arch-part.is-dim { opacity: .25; transition: opacity var(--fade-in); }
+.arch-link { pointer-events: none; }
+.arch-link.is-dim { opacity: .15; transition: opacity var(--fade-in); }
 .arch-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 
 /* Each block's name over it, in screen pixels, placed by the view's three variables. */
 .tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.tags span { --tx: calc((var(--x) - var(--vx)) * var(--s) * 1px); --ty: calc((var(--y) - var(--vy)) * var(--s) * 1px); position: absolute; left: 0; top: 0; padding: 1px 5px; border-radius: var(--lobby-radius-4); background: color-mix(in srgb, var(--lobby-color-bg) 72%, transparent); color: color-mix(in srgb, var(--lobby-color-text) 72%, transparent); font-size: clamp(9px, calc(9px + (var(--s, 1.6) / 1.6 - 1) * 3px), 12px); line-height: 1.45; white-space: nowrap; transform: translate(var(--tx), var(--ty)) translate(-50%, -50%); transition: opacity .2s; }
-.tags span.is-hot { color: var(--lobby-color-text); }
-.tags span.is-on { background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-weight: 600; }
-.tags span.is-dim { opacity: .25; }
+.tags span { --tx: calc((var(--x) - var(--vx)) * var(--s) * 1px); --ty: calc((var(--y) - var(--vy)) * var(--s) * 1px); position: absolute; left: 0; top: 0; padding: 1px 5px; border-radius: var(--lobby-radius-4); background: color-mix(in srgb, var(--lobby-color-bg) 72%, transparent); color: color-mix(in srgb, var(--lobby-color-text) 72%, transparent); font-size: clamp(9px, calc(9px + (var(--s, 1.6) / 1.6 - 1) * 3px), 12px); line-height: 1.45; white-space: nowrap; transform: translate(var(--tx), var(--ty)) translate(-50%, -50%); transition: opacity var(--fade-out), color var(--fade-out), background-color var(--fade-out); }
+.tags span.is-hot { color: var(--lobby-color-text); transition: opacity var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+.tags span.is-on { background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-weight: 600; transition: opacity var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+.tags span.is-dim { opacity: .25; transition: opacity var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+/* A link's label shows only while its link is pointed at, and keeps its words as it fades out. */
+.tags span.is-link:not(.is-shown) { opacity: 0; }
+.tags span.is-link.is-shown { transition: opacity var(--fade-in); }
 .tags span.is-link { z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 9px; border-radius: var(--lobby-radius-8); background: var(--lobby-color-popover); color: var(--lobby-color-text); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); transform: translate(var(--tx), var(--ty)) translate(-50%, calc(-100% - 6px)); box-shadow: var(--lobby-shadow-popover); }
 .tags span.is-link b { font-weight: var(--lobby-weight-550); }
 .tags span.is-link i { margin-bottom: 2px; color: var(--lobby-color-text-muted); font-size: var(--lobby-text-11); font-style: normal; letter-spacing: .06em; text-transform: uppercase; }

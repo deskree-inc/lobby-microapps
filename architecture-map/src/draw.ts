@@ -125,28 +125,31 @@ export function floorSvg(L: Layout, reach: number): string {
   return out.join('');
 }
 
-// The links and the blocks, drawn again whenever what's pointed at or picked changes. focus: the part pointed at or
-// picked; picked: the part whose card is open; hoverLink: the link pointed at.
-export function partsSvg(L: Layout, map: ArchMap, focus: string | null, picked: string | null, hoverLink: number | null): string {
+// The links and the blocks, drawn once for each map with every state each can be in already there: what is pointed
+// at or picked only switches classes on them (page.ts), so each change fades in and out instead of being drawn anew.
+// A link: the line it is at rest, the lit line it is when it leads to what is pointed at, and the same two dotted for
+// the links into it ("used by"). A block: its edge, and the lit edge it has when pointed at or picked.
+export function partsSvg(L: Layout, map: ArchMap): string {
   const out: string[] = [];
-  const joined = picked ? new Set([picked, ...map.links.filter((l) => l.from === picked || l.to === picked).flatMap((l) => [l.from, l.to])]) : null;
-  const mine = (l: { from: string; to: string }) => !picked || l.from === picked || l.to === picked;
-  const anyFocus = hoverLink !== null || !!focus;
   map.links.forEach((l, i) => {
     const a = L.byId.get(l.from), b = L.byId.get(l.to);
     if (!a || !b) return;
-    const near = hoverLink !== null ? hoverLink === i : !!focus && (l.from === focus || l.to === focus);
-    const on = near && mine(l), dim = anyFocus && !on, d = rounded(wireOf(a, b, i).map((p) => L.at(p)), 5);
-    const usedBy = !!focus && l.to === focus;
-    out.push(`<g class="arch-link${dim ? ' is-dim' : ''}">${mine(l) ? `<path class="arch-hit" data-link="${i}" d="${d}"/>` : ''}${k.lineSvg(d, { tone: on ? 'lit' : 'mid', dotted: usedBy })}</g>`);
+    const d = rounded(wireOf(a, b, i).map((p) => L.at(p)), 5);
+    const lines = [
+      k.lineSvg(d, { tone: 'mid', className: 'arch-rest' }),
+      k.lineSvg(d, { tone: 'mid', dotted: true, className: 'arch-rest is-used' }),
+      k.lineSvg(d, { tone: 'lit', className: 'arch-lit' }),
+      k.lineSvg(d, { tone: 'lit', dotted: true, className: 'arch-lit is-used' }),
+    ].join('');
+    out.push(`<g class="arch-link" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines}</g>`);
   });
   const order = [...L.boxes].sort((a, b) => k.depthOf([a.cx, a.cy, 0], L.P) - k.depthOf([b.cx, b.cy, 0], L.P));
   for (const b of order) {
-    const hot = focus === b.id || picked === b.id, paths = k.slabOf(b.plan, 0, b.h, L.P, 4);
+    const paths = k.slabOf(b.plan, 0, b.h, L.P, 4);
     const hatch = paths.shades.map((d, i) => (d && i < 2 ? `<path class="arch-hatch" d="${d}"/>` : '')).join('');
     const crease = paths.crease ? `<path class="iso-line iso-crease" data-tone="mid" d="${paths.crease}"/>` : '';
-    const lit = hot ? k.lineSvg(paths.outline, { tone: 'lit' }) : '';
-    out.push(`<g data-role="${b.role}" data-part="${esc(b.id)}" class="arch-part${joined && !joined.has(b.id) ? ' is-dim' : ''}"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="${hot ? 'hi' : 'mid'}" d="${paths.outline}"/>${lit}</g></g>`);
+    const lit = k.lineSvg(paths.outline, { tone: 'lit', className: 'arch-lit' });
+    out.push(`<g data-role="${b.role}" data-part="${esc(b.id)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
   }
   return out.join('');
 }

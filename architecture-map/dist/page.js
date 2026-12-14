@@ -549,26 +549,27 @@ function floorSvg(L, reach) {
   }
   return out.join("");
 }
-function partsSvg(L, map, focus, picked2, hoverLink2) {
+function partsSvg(L, map) {
   const out = [];
-  const joined = picked2 ? /* @__PURE__ */ new Set([picked2, ...map.links.filter((l) => l.from === picked2 || l.to === picked2).flatMap((l) => [l.from, l.to])]) : null;
-  const mine = (l) => !picked2 || l.from === picked2 || l.to === picked2;
-  const anyFocus = hoverLink2 !== null || !!focus;
   map.links.forEach((l, i) => {
     const a = L.byId.get(l.from), b = L.byId.get(l.to);
     if (!a || !b) return;
-    const near = hoverLink2 !== null ? hoverLink2 === i : !!focus && (l.from === focus || l.to === focus);
-    const on = near && mine(l), dim = anyFocus && !on, d = rounded(wireOf(a, b, i).map((p) => L.at(p)), 5);
-    const usedBy = !!focus && l.to === focus;
-    out.push(`<g class="arch-link${dim ? " is-dim" : ""}">${mine(l) ? `<path class="arch-hit" data-link="${i}" d="${d}"/>` : ""}${lineSvg(d, { tone: on ? "lit" : "mid", dotted: usedBy })}</g>`);
+    const d = rounded(wireOf(a, b, i).map((p) => L.at(p)), 5);
+    const lines2 = [
+      lineSvg(d, { tone: "mid", className: "arch-rest" }),
+      lineSvg(d, { tone: "mid", dotted: true, className: "arch-rest is-used" }),
+      lineSvg(d, { tone: "lit", className: "arch-lit" }),
+      lineSvg(d, { tone: "lit", dotted: true, className: "arch-lit is-used" })
+    ].join("");
+    out.push(`<g class="arch-link" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines2}</g>`);
   });
   const order = [...L.boxes].sort((a, b) => depthOf([a.cx, a.cy, 0], L.P) - depthOf([b.cx, b.cy, 0], L.P));
   for (const b of order) {
-    const hot = focus === b.id || picked2 === b.id, paths = slabOf(b.plan, 0, b.h, L.P, 4);
+    const paths = slabOf(b.plan, 0, b.h, L.P, 4);
     const hatch = paths.shades.map((d, i) => d && i < 2 ? `<path class="arch-hatch" d="${d}"/>` : "").join("");
     const crease = paths.crease ? `<path class="iso-line iso-crease" data-tone="mid" d="${paths.crease}"/>` : "";
-    const lit = hot ? lineSvg(paths.outline, { tone: "lit" }) : "";
-    out.push(`<g data-role="${b.role}" data-part="${esc(b.id)}" class="arch-part${joined && !joined.has(b.id) ? " is-dim" : ""}"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="${hot ? "hi" : "mid"}" d="${paths.outline}"/>${lit}</g></g>`);
+    const lit = lineSvg(paths.outline, { tone: "lit", className: "arch-lit" });
+    out.push(`<g data-role="${b.role}" data-part="${esc(b.id)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
   }
   return out.join("");
 }
@@ -1364,6 +1365,7 @@ function clearMap(s) {
   floor.replaceChildren();
   partsG.replaceChildren();
   tags.replaceChildren();
+  tagOf.clear();
   card.hidden = true;
   stage.classList.remove("has-card");
   hint.hidden = true;
@@ -1377,6 +1379,18 @@ function drawMap(p, s) {
     layout = layoutOf(s.map);
     shownFor = `${p.id}@${s.at}`;
     floor.innerHTML = floorSvg(layout, 1600);
+    partsG.innerHTML = partsSvg(layout, s.map);
+    tagOf.clear();
+    tags.replaceChildren();
+    for (const b of layout.boxes) {
+      const t = el("span", "", b.name), [x, y] = layout.at([b.cx, b.cy, b.h]);
+      t.style.setProperty("--x", String(x));
+      t.style.setProperty("--y", String(y));
+      tagOf.set(b.id, t);
+      tags.append(t);
+    }
+    linkTag.className = "is-link";
+    tags.append(linkTag);
     svg.setAttribute("aria-label", `${s.map.summary} ${s.map.parts.length} parts, ${s.map.links.length} links.`);
     hover = null;
     hoverLink = null;
@@ -1389,32 +1403,41 @@ function drawMap(p, s) {
     view.fit(false);
   }
 }
+var tagOf = /* @__PURE__ */ new Map();
+var linkTag = el("span", "is-link");
 function redraw(s = current() ? saved.get(current().id) ?? null : null) {
   if (!layout || !s) return;
-  const L = layout, focus = picked ?? hover;
-  partsG.innerHTML = partsSvg(L, s.map, focus, picked, hoverLink);
-  const joined = picked ? /* @__PURE__ */ new Set([picked, ...s.map.links.filter((l) => l.from === picked || l.to === picked).flatMap((l) => [l.from, l.to])]) : null;
-  tags.replaceChildren();
-  for (const b of L.boxes) {
-    const t = el("span", b.id === picked ? "is-on" : b.id === focus ? "is-hot" : "", b.name);
-    if (joined && !joined.has(b.id)) t.classList.add("is-dim");
-    const [x, y] = L.at([b.cx, b.cy, b.h]);
-    t.style.setProperty("--x", String(x));
-    t.style.setProperty("--y", String(y));
-    tags.append(t);
+  const L = layout, focus = picked ?? hover, links = s.map.links;
+  const joined = picked ? /* @__PURE__ */ new Set([picked, ...links.filter((l2) => l2.from === picked || l2.to === picked).flatMap((l2) => [l2.from, l2.to])]) : null;
+  const mine = (l2) => !picked || l2.from === picked || l2.to === picked;
+  const anyFocus = hoverLink !== null || !!focus;
+  for (const g of partsG.querySelectorAll(".arch-link")) {
+    const i = Number(g.dataset.link), l2 = links[i];
+    const near = hoverLink !== null ? hoverLink === i : !!focus && (l2.from === focus || l2.to === focus), on = near && mine(l2);
+    g.classList.toggle("is-on", on);
+    g.classList.toggle("is-dim", anyFocus && !on);
+    g.classList.toggle("is-used", !!focus && l2.to === focus);
+    g.classList.toggle("is-off", !mine(l2));
   }
-  if (hoverLink !== null) {
-    const l = s.map.links[hoverLink], a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
-    if (l && a && b) {
-      const w = wireOf(a, b, hoverLink), [x, y] = L.at([(w[2][0] + w[3][0]) / 2, (w[2][1] + w[3][1]) / 2, 0]);
-      const t = el("span", "is-link"), way = focus ? l.to === focus ? "Used by" : l.from === focus ? "Uses" : null : null;
-      if (way) t.append(el("i", "", way));
-      t.append(el("b", "", l.what), el("em", "", `${a.name} \u2192 ${b.name}`));
-      t.style.setProperty("--x", String(x));
-      t.style.setProperty("--y", String(y));
-      tags.append(t);
-    }
+  for (const g of partsG.querySelectorAll(".arch-part")) {
+    const id = g.dataset.part;
+    g.classList.toggle("is-hot", id === focus || id === picked);
+    g.classList.toggle("is-dim", !!joined && !joined.has(id));
   }
+  for (const [id, t] of tagOf) {
+    t.classList.toggle("is-on", id === picked);
+    t.classList.toggle("is-hot", id === focus && id !== picked);
+    t.classList.toggle("is-dim", !!joined && !joined.has(id));
+  }
+  const l = hoverLink !== null ? links[hoverLink] : void 0, a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
+  if (l && a && b) {
+    const w = wireOf(a, b, hoverLink), [x, y] = L.at([(w[2][0] + w[3][0]) / 2, (w[2][1] + w[3][1]) / 2, 0]);
+    const way = focus ? l.to === focus ? "Used by" : l.from === focus ? "Uses" : null : null;
+    linkTag.replaceChildren(...way ? [el("i", "", way)] : [], el("b", "", l.what), el("em", "", `${a.name} \u2192 ${b.name}`));
+    linkTag.style.setProperty("--x", String(x));
+    linkTag.style.setProperty("--y", String(y));
+  }
+  linkTag.classList.toggle("is-shown", !!(l && a && b));
   const part = picked ? s.map.parts.find((x) => x.id === picked) : void 0;
   card.hidden = !part;
   stage.classList.toggle("has-card", !!part);
