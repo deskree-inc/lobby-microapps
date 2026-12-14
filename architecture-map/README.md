@@ -25,6 +25,18 @@ kept until you rebuild it.
   button at its top. The project's name stays over the map.
 - **Rebuild** reads the project again. Parts already on the map keep their names, and the panel lists what changed
   since the last read.
+- **Chat**, the button at the map's top right, turns the panel into a chat with your agent. It opens on the
+  project's conversations, with the box to ask in under them: write a question to start a new one, or click one to
+  go on with it. Ask about anything on the map; to ask about one part, click it, and its name shows over the box
+  while the chat stays open. Each question is one read-only task, and the answer cites the lines of the project it
+  stands on. The reply comes in as your agent writes it: what it says on the way (what it is looking at, what it
+  found) stays above the answer, dimmed. Close the chat and the panel is back.
+- **Ask for another map** in the chat (one feature, one flow, the inside of a part) and your agent draws it in the
+  same way. The answer ends in a rectangle with the map's name; click it to put that map on the stage. **Maps**,
+  the button beside Chat, lists the project's own map and every map a conversation made. Click a block on a made
+  map and the panel shows that part, as on the project's map.
+- **History**, the clock in a conversation's header, goes back to the list: the project's newest 20, a line
+  each. A map a conversation made is in its answer, and in Maps.
 
 ## Install
 
@@ -48,12 +60,14 @@ npm run check       # build, then validate dist/ with Lobby's CLI
 
 | Path | Contents |
 | --- | --- |
-| `src/read.ts` | The map's shape, the agent's prompt, the check of its answer, and what a change touches |
+| `src/read.ts` | The map's shape, the agent's prompts, the check of its answers, and what a change touches |
 | `src/draw.ts` | The layout and the drawing: blocks, rings and links |
 | `src/iso-kit.ts` | Isometric geometry |
 | `src/view.ts` | Pan and zoom |
 | `src/card.ts` | The panel for the project, and for a part |
-| `src/page.ts` | The projects panel, building a map, and keeping it |
+| `src/chat.ts` | The chat in the panel's place, the list of conversations, and what is kept of them |
+| `src/said.ts` | An answer's Markdown set as text, as it comes in |
+| `src/page.ts` | The projects panel, building a map, asking a question, and keeping both |
 | `src/widget.ts` | Home screen widget |
 | `src/icons.ts` | The icons the page draws |
 | `src/lobby.d.ts` | Types for `window.lobby` |

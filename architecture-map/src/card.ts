@@ -28,7 +28,8 @@ export interface Acts {
 }
 // The project the panel is of: its folder in full and as shown, when its map was built ("Built 3m ago"), and what
 // went wrong with its last read, if anything did. (Its name is over the map.)
-export interface Of { folder: string; short: string; built: string; trouble?: string }
+// made: the name of a map a conversation made, when the panel is that map's and not the project's own.
+export interface Of { folder: string; short: string; built: string; trouble?: string; made?: string }
 
 // The line of the project a claim stands on: its file and number, and the line as it was read.
 function proof(at: At): HTMLElement {
@@ -97,10 +98,13 @@ function rows(out: HTMLElement[], map: ArchMap, a: Acts, only?: string) {
 export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved: Moved[] | undefined): HTMLElement[] {
   const out: HTMLElement[] = [];
   const head = el('header');
-  const folder = el('p', 'folder');
-  folder.title = of.folder;
-  folder.append(icon('folder', 14), el('span', '', of.short));
-  head.append(folder);
+  if (of.made) head.append(el('h3', '', of.made));
+  else {
+    const folder = el('p', 'folder');
+    folder.title = of.folder;
+    folder.append(icon('folder', 14), el('span', '', of.short));
+    head.append(folder);
+  }
   const x = el('button', 'c-ibtn hide');
   x.type = 'button';
   x.title = 'Hide panel';
@@ -111,7 +115,7 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
   out.push(head);
   if (map.summary) out.push(el('p', 'summary', map.summary));
   const guesses = map.links.filter((l) => !l.at).length;
-  out.push(el('p', 'where', `${count(map.parts.length, 'part')} · ${count(map.links.length, 'link')}${guesses ? `, ${guesses} a guess` : ''}`));
+  out.push(el('p', 'where', `${count(map.parts.length, 'part')} · ${count(map.links.length, 'link')}${guesses ? `, ${guesses} a guess` : ''}${of.made ? ` · ${of.built}` : ''}`));
   // What each colour on the map stands for, in the words on its rings; only the kinds this map has.
   const legend = el('div', 'legend');
   for (const k of KINDS) {
