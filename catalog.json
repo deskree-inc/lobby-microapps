@@ -1,5 +1,14 @@
 {
   "microapps": [
-    { "path": "rocket/dist" }
+    {
+      "path": "rocket/dist",
+      "featured": true,
+      "banner": "rocket/banner.jpg",
+      "about": "Land on one pad after another, some down in pits, some in the dark. At night, sonar pings show the ground and a readout gives your speed and height.\n\nPress H to host a game and share the invitation. Up to 6 people fly 10 pads; whoever lands first scores most."
+    }
+  ],
+  "soon": [
+    { "name": "Architecture map", "description": "A live map of your project's parts and how they connect." },
+    { "name": "Obysphere", "description": "Obysphere, from inside Lobby." }
   ]
 }
