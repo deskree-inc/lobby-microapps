@@ -169,12 +169,13 @@ button { font: inherit; }
 .grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
 .grip::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--lobby-color-primary); opacity: 0; transition: opacity .15s; }
 .grip:hover::before, .app.is-sizing .grip::before { opacity: 1; }
-.card { flex: none; width: var(--card-w, 320px); transition: margin-right .35s cubic-bezier(.2, .7, .2, 1); box-sizing: border-box; overflow-y: auto; padding: 18px 20px 28px; border-left: var(--lobby-border-1) solid var(--lobby-color-border); background: var(--lobby-color-bg); font-size: var(--lobby-text-13); line-height: 18px; cursor: default; overscroll-behavior: contain; scrollbar-width: none; animation: card-in .32s cubic-bezier(.2, .7, .2, 1) both; }
+.card { flex: none; width: var(--card-w, 320px); transition: margin-right .35s cubic-bezier(.2, .7, .2, 1); box-sizing: border-box; overflow-y: auto; padding: var(--lobby-space-12) 20px 28px; border-left: var(--lobby-border-1) solid var(--lobby-color-border); background: var(--lobby-color-bg); font-size: var(--lobby-text-13); line-height: 18px; cursor: default; overscroll-behavior: contain; scrollbar-width: none; animation: card-in .32s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes card-in { from { transform: translateX(12px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; transition: none; } }
 .card:not(.is-chat) header { display: flex; align-items: center; gap: var(--lobby-space-8); }
 .card:not(.is-chat) h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--lobby-text-16); line-height: 22px; font-weight: var(--lobby-weight-550); }
-.card:not(.is-chat) header .c-ibtn { margin-right: -6px; }
+/* (its close button 12px from the top and 16px from the side, as the buttons over the map and the chat's are) */
+.card:not(.is-chat) header .c-ibtn { margin-right: -4px; }
 .card:not(.is-chat) header .folder { flex: 1; margin: 0; }
 /* What each colour stands for, then the button that reads the project again and when it last was. */
 .card:not(.is-chat) .legend { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
@@ -242,7 +243,8 @@ button { font: inherit; }
    input, which set the type and the spacing. Here: how they sit in a panel this narrow. */
 .card.is-chat { display: flex; padding: 0; overflow: hidden; }
 .chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.chat .x-ph { flex: none; }
+/* (its buttons 12px from the top, in line with the buttons over the map) */
+.chat .x-ph { flex: none; padding-top: var(--lobby-space-12); padding-bottom: var(--lobby-space-12); }
 .chat .x-ph > div:first-child { min-width: 0; }
 .chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--lobby-space-16) var(--lobby-space-24) var(--lobby-space-48); }
 .chat .x-thread { max-width: none; }
