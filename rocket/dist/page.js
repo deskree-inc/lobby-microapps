@@ -3959,6 +3959,7 @@ function grainTile() {
   return c;
 }
 var LOOK = { ridgeTop: 0.81, ridgeFoot: 0.54, ridgeTopEnd: 0.97, ridgeFootEnd: 0.92, ridgeTopGrey: 15, ridgeFootGrey: 26, ridgeEdge: 0.07, caveDark: 0.87, caveFade: 60, grain: 2 };
+var RAYS = 360;
 var DARK = { all: 1, most: 1, dusk: 20, dawn: 20, reach: 124, every: 2, edge: 1.5, bright: 0.89, stays: 3.3, light: 99, warmth: 1.15 };
 var STARS = 0.25;
 var EDGE = "#c3cdd0";
@@ -5313,7 +5314,15 @@ var Painter = class {
       if (r >= 0 && r < p.reach) {
         g.strokeStyle = `rgba(195,205,208,${0.16 * (1 - r / p.reach) * D})`;
         g.beginPath();
-        g.arc(X(p.x), Y(p.y), r * k, 0, Math.PI * 2);
+        const n = p.stop.length, step2 = Math.PI * 2 / n, cx = X(p.x), cy = Y(p.y);
+        for (let i = 0; i < n; i++) {
+          if (p.stop[i] <= r) continue;
+          let j = i;
+          while (j + 1 < n && p.stop[j + 1] > r) j++;
+          g.moveTo(cx + Math.cos(-i * step2) * r * k, cy + Math.sin(-i * step2) * r * k);
+          g.arc(cx, cy, r * k, -i * step2, -(j + 1) * step2, true);
+          i = j;
+        }
         g.stroke();
       }
       const b = p.back;
@@ -5422,7 +5431,8 @@ var Painter = class {
     return out2;
   }
   // A ping from (x, y): points along the ground and cave rock, plus the pad's top, within reach and line of sight.
-  // Five numbers per point: x, y, arrival time, is-pad, kept-for-map.
+  // Five numbers per point: x, y, arrival time, is-pad, kept-for-map. Also how far the wave travels in each of
+  // RAYS directions before it meets ground, rock or a pad, so its ring stops there.
   ping(l, pad2, x, y, t2, reach, sound) {
     const k = l.k, n = l.top.length - 1, back = [], roof = l.roof, cap = l.cap;
     const col = (m) => Math.min(n, Math.max(0, Math.round(m * k)));
@@ -5461,7 +5471,25 @@ var Painter = class {
       line(cap);
     }
     if (pad2) for (let px = pad2.x - pad2.len / 2; px <= pad2.x + pad2.len / 2; px += 1.5) take(px, pad2.y, 1);
-    return { t: t2, x, y, reach, back };
+    const slabs = [pad2, l.launch].filter((b) => !!b);
+    const hits = (px, py) => {
+      if (py < heightAt(l, px)) return true;
+      if (roof && cap) {
+        const i = col(px), r = roof[i];
+        if (!Number.isNaN(r) && py > r && py < cap[i]) return true;
+      }
+      for (const b of slabs) if (Math.abs(px - b.x) <= b.len / 2 && py <= b.y && py >= b.y - b.thick) return true;
+      return false;
+    };
+    const stop = new Float32Array(RAYS).fill(reach);
+    for (let i = 0; i < RAYS; i++) {
+      const ux = Math.cos(i / RAYS * Math.PI * 2), uy = Math.sin(i / RAYS * Math.PI * 2);
+      for (let d = 0.5; d < reach; d += 0.5) if (hits(x + ux * d, y + uy * d)) {
+        stop[i] = d;
+        break;
+      }
+    }
+    return { t: t2, x, y, reach, back, stop };
   }
   // Windsock at a pad's left end: a 16 px pole (as tall as the lamp mast) and an 11 px sock in four red and white
   // bands, narrowing from 4 px to 2. Hangs down in still air, level at 7 m/s, flutters more in stronger wind.

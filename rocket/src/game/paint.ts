@@ -34,6 +34,7 @@ export const LOOK = { ridgeTop: 0.81, ridgeFoot: 0.54, ridgeTopEnd: 0.97, ridgeF
 // and to brighten after landing. reach: sonar range, m; every: seconds between pings; edge: dot size, px; bright:
 // dot brightness, 0 to 1; stays: seconds a dot stays lit. light: engine light radius on the ground, px; warmth: its
 // brightness, 0 to 1.5.
+const RAYS = 360;   // directions a sonar ring is traced in, one per degree
 export const DARK = { all: 1, most: 1, dusk: 20, dawn: 20, reach: 124, every: 2, edge: 1.5, bright: 0.89, stays: 3.3, light: 99, warmth: 1.15 };
 export const STARS = 0.25;   // star parallax, as a fraction of ground speed
 const EDGE = '#c3cdd0';   // silhouette edge, slightly lighter than LINE
@@ -88,7 +89,7 @@ export class Painter {
   ready = false;   // the local player pressed R; draws a check after their name
   deep = 0;   // progress through the course, 0 to 1; the far ridge changes with it
   dim = 0;    // darkness, 0 to 1, when flying to a night pad (eased by page.ts)
-  private pings: { t: number; x: number; y: number; reach: number; back: number[] }[] = []; private pinged = -Infinity;
+  private pings: { t: number; x: number; y: number; reach: number; back: number[]; stop: Float32Array }[] = []; private pinged = -Infinity;
   pingsMade = 0;   // sonar pings so far; the page plays a sound for each new one
   // Sonar dots found this flight (x, y, pad; three per dot), and the course map from every flight that landed on a
   // pad (x, y, pad, light-up time; four per dot), which stays lit.
@@ -947,7 +948,20 @@ export class Painter {
     for (const p of this.pings) {
       g.globalAlpha = 1;
       const r = (t - p.t) * SOUND;
-      if (r >= 0 && r < p.reach) { g.strokeStyle = `rgba(195,205,208,${0.16 * (1 - r / p.reach) * D})`; g.beginPath(); g.arc(X(p.x), Y(p.y), r * k, 0, Math.PI * 2); g.stroke(); }
+      // the ring, only along directions it hasn't yet hit ground, rock or a pad
+      if (r >= 0 && r < p.reach) {
+        g.strokeStyle = `rgba(195,205,208,${0.16 * (1 - r / p.reach) * D})`; g.beginPath();
+        const n = p.stop.length, step = (Math.PI * 2) / n, cx = X(p.x), cy = Y(p.y);
+        for (let i = 0; i < n; i++) {
+          if (p.stop[i] <= r) continue;
+          let j = i; while (j + 1 < n && p.stop[j + 1] > r) j++;
+          // canvas angles run clockwise with y down; ray i points at angle i·step with y up
+          g.moveTo(cx + Math.cos(-i * step) * r * k, cy + Math.sin(-i * step) * r * k);
+          g.arc(cx, cy, r * k, -i * step, -(j + 1) * step, true);
+          i = j;
+        }
+        g.stroke();
+      }
       const b = p.back;
       for (let i = 0; i < b.length; i += 5) {
         const when = b[i + 2]; if (t < when) continue;
@@ -1035,7 +1049,8 @@ export class Painter {
   }
 
   // A ping from (x, y): points along the ground and cave rock, plus the pad's top, within reach and line of sight.
-  // Five numbers per point: x, y, arrival time, is-pad, kept-for-map.
+  // Five numbers per point: x, y, arrival time, is-pad, kept-for-map. Also how far the wave travels in each of
+  // RAYS directions before it meets ground, rock or a pad, so its ring stops there.
   private ping(l: Land, pad: Pad | null, x: number, y: number, t: number, reach: number, sound: number) {
     const k = l.k, n = l.top.length - 1, back: number[] = [], roof = l.roof, cap = l.cap;
     const col = (m: number) => Math.min(n, Math.max(0, Math.round(m * k)));
@@ -1066,7 +1081,20 @@ export class Painter {
     line(l.top);
     if (roof && cap) { line(roof); line(cap); }
     if (pad) for (let px = pad.x - pad.len / 2; px <= pad.x + pad.len / 2; px += 1.5) take(px, pad.y, 1);
-    return { t, x, y, reach, back };
+    // Each ray marched 0.5 m at a time, about a pixel column, to the first solid point.
+    const slabs = [pad, l.launch as Pad | null].filter((b): b is Pad => !!b);
+    const hits = (px: number, py: number) => {
+      if (py < heightAt(l, px)) return true;
+      if (roof && cap) { const i = col(px), r = roof[i]; if (!Number.isNaN(r) && py > r && py < cap[i]) return true; }
+      for (const b of slabs) if (Math.abs(px - b.x) <= b.len / 2 && py <= b.y && py >= b.y - b.thick) return true;
+      return false;
+    };
+    const stop = new Float32Array(RAYS).fill(reach);
+    for (let i = 0; i < RAYS; i++) {
+      const ux = Math.cos((i / RAYS) * Math.PI * 2), uy = Math.sin((i / RAYS) * Math.PI * 2);
+      for (let d = 0.5; d < reach; d += 0.5) if (hits(x + ux * d, y + uy * d)) { stop[i] = d; break; }
+    }
+    return { t, x, y, reach, back, stop };
   }
 
   // Windsock at a pad's left end: a 16 px pole (as tall as the lamp mast) and an 11 px sock in four red and white
