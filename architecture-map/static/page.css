@@ -66,7 +66,6 @@ button { font: inherit; }
 @container (max-width: 520px) { .head .about, .head .chev, .hint { display: none; } }
 .stage.is-dragging { cursor: grabbing; }
 .arch-svg { position: absolute; left: 0; top: 0; }
-.stage.is-faded .arch-svg, .stage.is-faded .tags { opacity: .25; }
 
 /* A colour for what each part is: it runs, it keeps state, it is outside the project, or it is shared code. */
 .arch-svg { --role: #8a8a8a; }   /* (a ring of blocks of more than one kind has no colour of its own) */
@@ -76,7 +75,7 @@ button { font: inherit; }
 .arch-svg [data-kind="code"], .card [data-kind="code"] { --role: #7a7a7a; }
 .arch-grid { opacity: .6; pointer-events: none; }
 .arch-group { fill: color-mix(in srgb, var(--role) 3%, transparent); stroke: color-mix(in srgb, var(--role) 24%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
-.arch-group-name { fill: color-mix(in srgb, var(--role) 70%, #2a2a2a); font-family: var(--lobby-font-ui); font-weight: 550; letter-spacing: .01em; pointer-events: none; }
+.arch-group-name { fill: color-mix(in srgb, var(--role) 70%, #2a2a2a); font-family: var(--lobby-font-ui); font-weight: var(--lobby-weight-550); letter-spacing: .01em; pointer-events: none; }
 /* Pointing at a block or a link fades its light in, easing in and out so it does not jump, and out again; the rest
    fades back and forth the same way. Each element carries the fade out; a state's class swaps in the fade in. */
 .stage { --fade-in: .3s cubic-bezier(.4, 0, .2, 1); --fade-out: .45s cubic-bezier(.3, .6, .2, 1); }
@@ -125,16 +124,16 @@ button { font: inherit; }
 .tags span.is-on { background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-weight: 600; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
 .tags span.is-dim { --fo: .25; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
 /* What the map counts on its blocks: the number after a block's name. */
-.tags span > i.n { display: inline-block; min-width: 1.5em; margin-left: 5px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.tags span > i.n { display: inline-block; min-width: 1.5em; margin-left: 5px; padding: 0 4px; box-sizing: border-box; border-radius: var(--lobby-radius-full); background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 .tags span.is-on > i.n { background: var(--lobby-color-on-primary); color: var(--lobby-color-primary); }
 /* A flow drawn step by step: each part's lane, the steps across them, and over each step its number and its words. */
 .arch-lane, .arch-step { pointer-events: none; }
 .arch-lane { opacity: .45; }
 .tags span.is-note { display: flex; align-items: center; gap: 5px; color: var(--lobby-color-text); transform: translate(var(--tx), var(--ty)) translate(-50%, calc(-100% - 3px)); }
-.tags span.is-note i { min-width: 1.5em; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.tags span.is-note i { min-width: 1.5em; padding: 0 4px; box-sizing: border-box; border-radius: var(--lobby-radius-full); background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 /* An open flow's step numbers, each on the link its step goes along. */
-.tags span.is-step { z-index: 1; min-width: 14px; padding: 1px 5px; border-radius: 999px; background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-size: var(--lobby-text-11); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; animation: step-in var(--fade-in) both; }
-@keyframes step-in { from { opacity: 0; } }
+.tags span.is-step { z-index: 1; min-width: 14px; padding: 1px 5px; border-radius: var(--lobby-radius-full); background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-size: var(--lobby-text-11); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; animation: step-in var(--fade-in) both; }
+@keyframes step-in { from { --fo: 0; } }   /* (on --fo, as every fade here) */
 /* A link's label shows only while its link is pointed at, and keeps its words as it fades out. */
 .tags span.is-link:not(.is-shown) { --fo: 0; }
 .tags span.is-link.is-shown { transition: --fo var(--fade-in); }
@@ -188,7 +187,8 @@ button { font: inherit; }
 .app:not(.has-card) .grip, .app.is-bare .grip { display: none; }
 .grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
 .grip::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--lobby-color-primary); opacity: 0; transition: opacity .15s; }
-.grip:hover::before, .app.is-sizing .grip::before { opacity: 1; }
+.grip:hover::before, .grip:focus-visible::before, .app.is-sizing .grip::before { opacity: 1; }
+.grip:focus-visible { outline: none; }   /* (its line shows instead) */
 .card { flex: none; width: var(--card-w, 320px); transition: margin-right .35s cubic-bezier(.2, .7, .2, 1); box-sizing: border-box; overflow-y: auto; padding: var(--lobby-space-12) var(--lobby-space-24) 28px; border-left: var(--lobby-border-1) solid var(--lobby-color-border); background: var(--lobby-color-bg); font-size: var(--lobby-text-13); line-height: 18px; cursor: default; overscroll-behavior: contain; scrollbar-width: none; animation: card-in .32s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes card-in { from { transform: translateX(12px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; transition: none; } }
@@ -207,7 +207,7 @@ button { font: inherit; }
 .card .rebuild .built { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .card .trouble { margin: 10px 0 0; }
 .card .where { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--lobby-color-text-muted); }
-.card .folder { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; margin: 6px 0 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.card .folder { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .card .folder .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); }
 .card .folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .summary { margin: 10px 0 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
@@ -218,7 +218,7 @@ button { font: inherit; }
 /* A line of the project a claim stands on: its file and number, then the line as it was read. */
 .card .at { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .card .at code { color: var(--lobby-color-text-muted); }
-.card .at pre { margin: 0; padding: 6px 8px; border-radius: var(--lobby-radius-6, 6px); background: var(--lobby-color-hover); color: var(--lobby-color-text); font: 11.5px/17px var(--lobby-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.card .at pre { margin: 0; padding: 6px 8px; border-radius: var(--lobby-radius-6); background: var(--lobby-color-hover); color: var(--lobby-color-text); font: 11.5px/17px var(--lobby-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .card .fact { margin: 10px 0 0; }
 .card .fact i { display: block; color: var(--lobby-color-text-faint); font-style: normal; }
 .card .about { margin: 12px 0 0; font-size: var(--lobby-text-14); line-height: 20px; }
@@ -245,7 +245,7 @@ button { font: inherit; }
 .card li.item .more { margin-top: 2px; }
 .card ol.steps { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: step; }
 .card ol.steps li { position: relative; padding-left: 22px; counter-increment: step; }
-.card ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 1px; min-width: 16px; height: 16px; border-radius: 999px; background: var(--lobby-color-hover); color: var(--lobby-color-text-muted); font-size: var(--lobby-text-11); line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.card ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 1px; min-width: 16px; height: 16px; border-radius: var(--lobby-radius-full); background: var(--lobby-color-hover); color: var(--lobby-color-text-muted); font-size: var(--lobby-text-11); line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 .card ol.steps li b { font-weight: var(--lobby-weight-550); }
 .card ul.moved li b { display: block; color: var(--lobby-color-text-faint); font-weight: var(--lobby-weight-475); }
 .card ul.moved li span { margin-top: 0; color: var(--lobby-color-text); }

@@ -12,9 +12,9 @@ const SHAPES: Record<'panel' | 'close' | 'rebuild' | 'chevron' | 'tick' | 'searc
   tick: [['path', { d: 'M20 6 9 17l-5-5' }]],
 };
 
-export function icon(name: keyof typeof SHAPES, size = 16, stroke = 1.75): SVGSVGElement {
+export function icon(name: keyof typeof SHAPES, size = 16): SVGSVGElement {
   const svg = document.createElementNS(NS, 'svg');
-  for (const [k, v] of Object.entries({ class: 'ic', width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': stroke, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, String(v));
+  for (const [k, v] of Object.entries({ class: 'ic', width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.75, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, String(v));
   for (const [tag, attrs] of SHAPES[name]) {
     const el = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);

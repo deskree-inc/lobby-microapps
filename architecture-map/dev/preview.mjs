@@ -1,13 +1,15 @@
 // A preview of the page outside Lobby, for looking at a change in a browser: dist/ as Lobby serves it, Lobby's design
 // files under /_lobby/, and a stand-in for window.lobby that holds one project with a map already built (fixture.json).
-// Nothing here is built into dist/. Run `npm run build` first; LOBBY_DIR is the Lobby checkout (default ../../lobby).
+// Nothing here is built into dist/. Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run check`
+// (default ../../lobby/apps/lobby).
+// The pretend agent writes as Lobby passes a real one on: each message in pieces, with nothing between messages.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dist = path.join(here, "../dist");
-const design = path.join(process.env.LOBBY_DIR ?? path.join(here, "../../../lobby"), "design");
+const design = path.join(process.env.LOBBY_DIR ?? path.join(here, "../../../lobby/apps/lobby"), "../../design");
 const port = Number(process.env.PORT ?? process.argv[2] ?? 4378);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
@@ -32,9 +34,11 @@ window.lobby = {
       const leans = req.prompt.startsWith("You list what");
       const timer = setInterval(() => {
         if (leans) n = 8;
-        if (++n <= 7) return on({ type: "text", text: "step " + n + "\\n", message: n });
+        if (++n <= 7) return on({ type: "text", text: "step " + n, message: n });
         clearInterval(timer);
-        on({ type: "text", text: JSON.stringify(leans ? ${JSON.stringify(deps)} : ${JSON.stringify(map)}), message: 8 });
+        const answer = JSON.stringify(leans ? ${JSON.stringify(deps)} : ${JSON.stringify(map)});
+        on({ type: "text", text: answer.slice(0, 200), message: 8 });
+        on({ type: "text", text: answer.slice(200), message: 8 });
         on({ type: "done", outcome: "completed" });
       }, leans ? 3000 : 1500);
       stop = () => { clearInterval(timer); on({ type: "done", outcome: "cancelled" }); };

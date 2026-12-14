@@ -1,4 +1,4 @@
-// The map as an isometric drawing, in one of two shapes.
+// The map as an isometric drawing, in one of four shapes.
 // System: a project's parts as blocks on the floor, the links between them as lines along it.
 //   a block        a part; its footprint and height by how much of the code it is (1 to 3); shared code is small
 //   its column     what it is, left to right: what runs, what keeps state, what is outside, shared code. Within a
@@ -25,7 +25,7 @@
 //                  its number and its words on it; each step a row further from the blocks than the one before.
 //                  Before the first, a short line into its lane: what starts the flow
 import * as k from './iso-kit';
-import { KINDS, KIND_NAME, packagesOf, type ArchMap, type At, type Deps, type Flow, type Kind, type Part } from './read';
+import { cut, KINDS, KIND_NAME, outerPaths, packagesOf, type ArchMap, type At, type Deps, type Flow, type Kind, type Part } from './read';
 
 export const W = 560, H = 440;
 const PAD = 12, STRIP = 18;
@@ -40,19 +40,21 @@ export type Shape = (typeof SHAPES)[number];
 type Ring = { key: string; name: string; where?: string; kind?: Kind };
 // A block: its part, with a key of its own (a part may have several blocks), its name on the map and the line under
 // it, if any; dir: the folder or file it is, when it is one.
-export type Box = Part & { key: string; label: string; under?: string; dir?: string; ring: Ring; plan: k.Plan; h: number; cx: number; cy: number };
+type Box = Part & { key: string; label: string; under?: string; dir?: string; ring: Ring; plan: k.Plan; h: number; cx: number; cy: number };
 type Item = { part: Part; key: string; label: string; under?: string; dir?: string; size: number; ring: Ring };
 type Col = { set: string; items: Item[] };
 type Group = Ring & { plan: k.Plan };
 
 // (its size, 1 to 3: a third of the biggest part's files or more is 3, a tenth or more 2. What is outside and shared
 // code are 1)
+// A block's size, of three, by its share of the biggest.
+const sizeOf = (n: number, most: number) => (n >= most / 3 ? 3 : n >= most / 10 ? 2 : 1);
 function sizesOf(parts: Part[]): Map<string, number> {
   const small = (p: Part) => p.kind === 'outside' || p.kind === 'code';
   const weight = (p: Part) => (small(p) ? 0 : p.files ?? 0), most = Math.max(1, ...parts.map(weight));
   return new Map(parts.map((p) => {
     const h = weight(p);
-    return [p.id, small(p) ? 1 : h >= most / 3 ? 3 : h >= most / 10 ? 2 : 1];
+    return [p.id, small(p) ? 1 : sizeOf(h, most)];
   }));
 }
 
@@ -83,19 +85,19 @@ function systemCols(map: ArchMap): Col[] {
 const TOP = 'Top level', LONG = 26;
 function folderCols(map: ArchMap): Col[] {
   const all = map.parts.flatMap((part) => {
-    const outer = part.paths.filter((q, _, ps) => !ps.some((o) => o !== q && o !== '.' && q.startsWith(`${o}/`)));
+    const outer = outerPaths(part.paths);
     return outer.map((path) => ({ part, path, top: path === '.' || !path.includes('/') && /\.[a-z0-9]+$/i.test(path) ? '' : path.split('/')[0]!, files: (part.files ?? 0) / outer.length }));
   });
   const most = Math.max(1, ...all.map((e) => e.files)), sum = (es: typeof all) => es.reduce((n, e) => n + e.files, 0);
   const tops = [...new Set(all.map((e) => e.top))].filter((t) => t && all.filter((e) => e.top === t).length > 1).sort((a, b) => sum(all.filter((e) => e.top === b)) - sum(all.filter((e) => e.top === a)));
-  const short = (s: string) => (s.length > LONG ? `…/${s.split('/').pop()!.slice(-LONG)}` : s);
+  const short = (s: string) => { if (s.length <= LONG) return s; const end = s.split('/').pop()!; return `…/${end.length > LONG ? `…${end.slice(-(LONG - 1)).replace(/^[\uDC00-\uDFFF]/, '')}` : end}`; };
   return [...tops, ''].flatMap((top) => {
     const mine = all.filter((e) => (tops.includes(e.top) ? e.top : '') === top).sort((a, b) => b.files - a.files);
     const ring: Ring = { key: `dir|${top}`, name: top || TOP };
     return colsOf(ring.key, mine.map((e): Item => ({
       part: e.part, key: `${e.part.id}|${e.path}`, under: e.part.name, dir: e.path, ring,
       label: e.path === '.' ? 'Files at the top' : short(e.path),
-      size: e.files >= most / 3 ? 3 : e.files >= most / 10 ? 2 : 1,
+      size: sizeOf(e.files, most),
     })));
   });
 }
@@ -169,12 +171,12 @@ function gridOf(boxes: Box[], P: k.Projection, pad: number) {
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // A line between two blocks: a link of the map, or a part's import of a package.
-export interface Wire { from: string; to: string; how: string; what: string; at?: At }
+interface Wire { from: string; to: string; how: string; what: string; at?: At }
 // A map laid out once: its blocks, the lines drawn between them, the projection fitted to them, and where things
 // are on the drawing. wired: the lines are the map's own links, in their order, so a flow's steps can be numbered
 // along them. flow: a flow's lanes and steps, drawn, and the words
 // that go on them (n: a step's number; what starts the flow has none).
-export interface Note { at: k.Flat; n?: number; text: string }
+interface Note { at: k.Flat; n?: number; text: string }
 export interface Layout {
   wired: boolean;
   links: Wire[];
@@ -238,7 +240,7 @@ function depsCols(map: ArchMap, deps: Deps): { cols: Col[]; links: Wire[] } {
   return { cols: [...cols.filter((c) => c.set !== 'outside'), ...cols.filter((c) => c.set === 'outside'), ...packages], links };
 }
 
-export function layoutOf(map: ArchMap, shape: Shape = 'system', flowId?: string | null, deps?: Deps | null): Layout {
+export function layoutOf(map: ArchMap, shape: Shape, flowId: string | null, deps: Deps | null): Layout {
   const flow = shape === 'flow' ? map.flows.find((f) => f.id === flowId) : undefined;
   if (flow) return flowLayout(map, flow);
   const leans = shape === 'deps' && deps ? depsCols(map, deps) : undefined;
@@ -256,7 +258,7 @@ export function floorSvg(L: Layout, reach: number): string {
   for (const g of groups) {
     // (a name is cut to what its ring's side holds)
     const fits = Math.max(4, Math.floor((g.plan.d - 14) / (6 * 0.56)));
-    const role = g.name.length > fits ? `${g.name.slice(0, fits - 1)}…` : g.name, place = g.where && g.where[0]!.toUpperCase() + g.where.slice(1);
+    const role = g.name.length > fits ? `${cut(g.name, fits - 1)}…` : g.name, place = g.where && g.where[0]!.toUpperCase() + g.where.slice(1);
     const where = place?.toLowerCase() === role.toLowerCase() ? undefined : place;   // (not "Shared code · Shared code")
     const one = !where || (role.length + where.length + 5) * 6 * 0.56 <= g.plan.d - 14;
     const name = `${esc(role)}${where ? (one ? `<tspan class="is-where">  ·  ${esc(where)}</tspan>` : `<tspan class="is-where" x="0" dy="6.8" font-size="5.2">${esc(where)}</tspan>`) : ''}`;

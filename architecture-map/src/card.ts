@@ -2,11 +2,12 @@
 // on the map stands for and the button that reads the project again, then its
 // flows, the choices built into the code, where it is weak and what must stay true, each a row that opens and lights
 // its place on the map. With a part picked it is that part's: what starts it, what it reaches and what reaches it,
-// and the same rows for it alone, then what a change to it touches. Each list folds away under its title, and all
-// are folded when the panel turns to a project or a part. Everything in it is the agent's words, so it is set as
-// text only.
+// and the same rows for it alone, then what a change to it touches. On the map of what the project depends on, a
+// package picked has one of its own. Each list folds away under its title; when the panel turns to a project or a
+// part only the list of what the map counts is open (and a package's users). Everything in it is the agent's words,
+// so it is set as text only.
 import { el, icon } from './icons';
-import { KINDS, KIND_NAME, touches, type ArchMap, type At, type Link, type Moved, type Part, type Pkg } from './read';
+import { KINDS, KIND_NAME, outerPaths, touches, type ArchMap, type At, type Link, type Moved, type Part, type Pkg } from './read';
 
 export const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 const WEAK_NAME = { untested: 'No test', assumes: 'Taken for granted', twice: 'Done twice', big: 'Too big' } as const;
@@ -15,7 +16,8 @@ const WAY_NAME = { new: 'New', gone: 'Gone', looser: 'Kept by less' } as const;
 const MOVED_NAME = { part: 'part', link: 'link', flow: 'flow', decision: 'decision', weak: 'weak spot', rule: 'rule' } as const;
 
 // What the panel can do to the page: go to a part, open or shut a row (its key is "flow:id" and the like), fold a
-// list away or open it, put the panel itself away, read again. lists holds the keys of the lists that are open.
+// list away or open it, put the panel itself away, read again, and set what went wrong as an alert. lists holds the
+// keys of the lists that are open.
 export interface Acts {
   go(id: string | null): void;
   open: string | null;
@@ -23,12 +25,38 @@ export interface Acts {
   lists: ReadonlySet<string>;
   fold(key: string): void;
   hide(): void;
-  again?: () => void;     // read again, saying what the last read left out
-  rebuild?: () => void;   // read again
+  again(): void;     // read again, saying what the last read left out
+  rebuild(): void;   // read again
+  trouble(text: string): HTMLElement;
 }
 // The project the panel is of: its folder in full and as shown, when its map was built ("Built 3m ago"), and what
 // went wrong with its last read, if anything did. (Its name is over the map.)
-export interface Of { folder: string; short: string; built: string; trouble?: string }
+interface Of { folder: string; short: string; built: string; trouble?: string }
+
+// A panel's title, with the button that puts the part or package away. (Each button the page may draw again has a
+// data-k, by which the one in its place takes the focus.)
+function closeHead(title: string, a: Acts): HTMLElement {
+  const head = el('header'), x = el('button', 'c-ibtn');
+  head.append(el('h3', '', title));
+  head.querySelector('h3')!.tabIndex = -1;   // (it takes the focus when the panel turns to it)
+  x.type = 'button';
+  x.title = 'Close';
+  x.setAttribute('aria-label', 'Close');
+  x.dataset.k = 'close';
+  x.append(icon('close', 14));
+  x.addEventListener('click', () => a.go(null));
+  head.append(x);
+  return head;
+}
+// A part to go to, with a line beside it.
+function partItem(p: Part, text: string, a: Acts): HTMLElement {
+  const li = el('li'), b = el('button', '', p.name);
+  b.type = 'button';
+  b.dataset.k = `part:${p.id}`;
+  b.addEventListener('click', () => a.go(p.id));
+  li.append(b, el('span', '', text));
+  return li;
+}
 
 // The line of the project a claim stands on: its file and number, and the line as it was read.
 function proof(at: At): HTMLElement {
@@ -105,6 +133,7 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
   x.type = 'button';
   x.title = 'Hide panel';
   x.setAttribute('aria-label', 'Hide panel');
+  x.dataset.k = 'hide';
   x.append(icon('panel', 16));
   x.addEventListener('click', a.hide);
   head.append(x);
@@ -122,23 +151,26 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
     legend.append(item);
   }
   out.push(legend);
-  if (a.rebuild) {
-    const row = el('div', 'rebuild'), b = el('button', 'c-btn', 'Rebuild');
-    b.type = 'button';
-    b.title = 'Read the project again';
-    b.prepend(icon('rebuild', 14));
-    b.addEventListener('click', a.rebuild);
-    row.append(b, el('span', 'built', of.built));
-    out.push(row);
-  }
-  if (of.trouble) { const t = el('p', 'trouble', of.trouble); t.setAttribute('role', 'alert'); out.push(t); }
+  const again = el('div', 'rebuild'), b = el('button', 'c-btn', 'Rebuild');
+  b.type = 'button';
+  b.title = 'Read the project again';
+  b.dataset.k = 'rebuild';
+  b.prepend(icon('rebuild', 14));
+  b.addEventListener('click', a.rebuild);
+  again.append(b, el('span', 'built', of.built));
+  out.push(again);
+  if (of.trouble) out.push(a.trouble(of.trouble));
   if (gaps.length) {
     const s = el('section', 'gaps');
     s.append(el('h4', '', 'Gaps in this map'));
     const ul = el('ul');
     for (const g of gaps) { const li = el('li'); li.append(el('span', '', g)); ul.append(li); }
     s.append(ul);
-    if (a.again) { const b = el('button', 'c-btn', 'Read again'); b.type = 'button'; b.addEventListener('click', a.again); s.append(b); }
+    const b = el('button', 'c-btn', 'Read again');
+    b.type = 'button';
+    b.dataset.k = 'again';
+    b.addEventListener('click', a.again);
+    s.append(b);
     out.push(s);
   }
   section(out, a, 'moved', 'Changed since the last read', (moved ?? []).map((m) => { const li = el('li'); li.append(el('b', '', `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el('span', '', m.name)); return li; }), 'moved');
@@ -149,17 +181,7 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
 // One part's panel.
 export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
   const byId = new Map(map.parts.map((p) => [p.id, p]));
-  const out: HTMLElement[] = [];
-  const head = el('header');
-  head.append(el('h3', '', part.name));
-  const x = el('button', 'c-ibtn');
-  x.type = 'button';
-  x.title = 'Close';
-  x.setAttribute('aria-label', 'Close');
-  x.append(icon('close', 14));
-  x.addEventListener('click', () => a.go(null));
-  head.append(x);
-  out.push(head);
+  const out: HTMLElement[] = [closeHead(part.name, a)];
 
   const where = el('p', 'where');
   where.dataset.kind = part.kind;
@@ -169,7 +191,7 @@ export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
   if (part.starts) out.push(fact('Started by', part.starts));
   if (part.inside) out.push(fact('Inside', `${part.inside} more ${part.inside === 1 ? 'thing runs' : 'things run'} in it than the map shows.`));
   if (part.paths.length) {
-    const path = el('code', 'path', part.paths.filter((q, _, all) => !all.some((o) => o !== q && o !== '.' && q.startsWith(`${o}/`))).slice(0, 12).join('   '));
+    const path = el('code', 'path', outerPaths(part.paths).slice(0, 12).join('   '));
     if (part.files) path.append(el('em', '', count(part.files, 'file')));
     out.push(path);
   }
@@ -177,12 +199,7 @@ export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
 
   const linkItems = (links: Link[], other: (l: Link) => string) => links.flatMap((l) => {
     const p = byId.get(other(l));
-    if (!p) return [];
-    const li = el('li'), b = el('button', '', p.name);
-    b.type = 'button';
-    b.addEventListener('click', () => a.go(p.id));
-    li.append(b, el('span', '', `${l.how}${l.what ? ` · ${l.what}` : ''}${l.at ? '' : ' · a guess'}`));
-    return [li];
+    return p ? [partItem(p, `${l.how}${l.what ? ` · ${l.what}` : ''}${l.at ? '' : ' · a guess'}`, a)] : [];
   });
   section(out, a, 'reaches', 'Reaches', linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
   section(out, a, 'reached', 'Reached by', linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
@@ -201,17 +218,7 @@ export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
 // A package's panel, on the map of what the project depends on: the version asked for, what the project uses it
 // for, the manifest line that names it, and the parts that import it.
 export function packageCard(pkg: Pkg, map: ArchMap, a: Acts): HTMLElement[] {
-  const out: HTMLElement[] = [];
-  const head = el('header');
-  head.append(el('h3', '', pkg.name));
-  const x = el('button', 'c-ibtn');
-  x.type = 'button';
-  x.title = 'Close';
-  x.setAttribute('aria-label', 'Close');
-  x.append(icon('close', 14));
-  x.addEventListener('click', () => a.go(null));
-  head.append(x);
-  out.push(head);
+  const out: HTMLElement[] = [closeHead(pkg.name, a)];
   const where = el('p', 'where');
   where.dataset.kind = 'code';
   where.append(el('i'), document.createTextNode(`Package${pkg.v ? ` · ${pkg.v}` : ''}`));
@@ -220,12 +227,7 @@ export function packageCard(pkg: Pkg, map: ArchMap, a: Acts): HTMLElement[] {
   if (pkg.at) out.push(proof(pkg.at));
   section(out, a, 'used', 'Used by', pkg.parts.flatMap((id) => {
     const p = map.parts.find((q) => q.id === id);
-    if (!p) return [];
-    const li = el('li'), b = el('button', '', p.name);
-    b.type = 'button';
-    b.addEventListener('click', () => a.go(p.id));
-    li.append(b, el('span', '', p.about));
-    return [li];
+    return p ? [partItem(p, p.about, a)] : [];
   }));
   return out;
 }

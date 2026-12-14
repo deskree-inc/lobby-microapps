@@ -11,7 +11,7 @@ type Harness = Project['harnesses'][number];
 type Filter = 'all' | Harness;
 const HARNESS_NAME: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor' };
 const FILTER_NAME = (f: Filter) => (f === 'all' ? 'All agents' : HARNESS_NAME[f]);
-const HARNESSES: Harness[] = ['claude-code', 'codex', 'cursor'];
+const HARNESSES = Object.keys(HARNESS_NAME) as Harness[];
 const lobby = window.lobby;
 
 // ---- what is kept: the panel's state, and each project's map under a key of its own, with a short list of the
@@ -54,7 +54,7 @@ const acts = $<HTMLElement>('.acts'), hint = $<HTMLElement>('.hint');
 $<HTMLElement>('.fold').append(icon('panel'));
 $<HTMLElement>('.unfold').append(icon('panel'));
 
-let ui: Ui = { filter: 'all', selected: null, collapsed: false, brief: false, hidden: false, wide: WIDE.first };
+let ui: Ui = uiOf(null);
 let projects: Project[] = [];
 let index: IndexEntry[] = [];
 const saved = new Map<string, Saved | null>();         // a project's map, null when it has none; absent: not read yet
@@ -62,8 +62,13 @@ const saved = new Map<string, Saved | null>();         // a project's map, null 
 // yet; absent: not looked for yet)
 const deps = new Map<string, KeptDeps | null>();
 // The read on its way, one at a time: of a project's map, or of what it depends on.
-let building: { project: string; what: 'map' | 'deps'; taskId?: string; at: number; text: string } | null = null;
-const problem = new Map<string, { text: string; allow: boolean }>();
+// (said: the number of the agent's message the text last came from; stop: Cancel was pressed before the task had
+// an id to cancel by)
+interface Run { project: string; what: 'map' | 'deps'; taskId?: string; at: number; text: string; said?: number; stop?: boolean }
+let building: Run | null = null;
+// What went wrong for a project, shown on its screen. (wait: the read was refused while another ran, said until
+// that one ends)
+const problem = new Map<string, { text: string; allow: boolean; wait?: boolean }>();
 // The shape the map is drawn in: the system, until another is picked from the menu over the map. It is not kept:
 // the page always opens on the system.
 // (flowId: the flow drawn, while the shape is a flow)
@@ -111,23 +116,63 @@ const ago = (at: number) => {
   return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
 
+// (a storage read that fails is not kept as "none": it is tried again the next time the project is drawn)
+const FAILED = Symbol('failed');
+const stored = (key: string) => lobby.state.get(key).catch((): typeof FAILED => FAILED);
 async function mapFor(p: Project): Promise<Saved | null> {
-  if (!deps.has(p.id)) {
-    const got = keptDepsOf(await lobby.state.get(depsKeyOf(p.id)).catch(() => undefined));
-    if (!deps.has(p.id)) deps.set(p.id, got && got.project === p.id ? got : null);
+  if (!saved.has(p.id)) {
+    const raw = await stored(keyOf(p.id));
+    if (raw === FAILED) return null;
+    const got = savedOf(raw);
+    if (!saved.has(p.id)) saved.set(p.id, got && got.project === p.id ? got : null);
   }
-  if (saved.has(p.id)) return saved.get(p.id) ?? null;
-  const got = savedOf(await lobby.state.get(keyOf(p.id)).catch(() => undefined));
-  const s = got && got.project === p.id ? got : null;
-  saved.set(p.id, s);
+  const s = saved.get(p.id) ?? null;
+  if (s && !deps.has(p.id)) {
+    const raw = await stored(depsKeyOf(p.id));
+    const got = raw === FAILED ? undefined : keptDepsOf(raw);
+    // (kept for the map before this one: as if not read)
+    if (raw !== FAILED && !deps.has(p.id)) deps.set(p.id, got && got.project === p.id && got.map === s.at ? got : null);
+  }
   return s;
 }
 // The map on the stage: the picked project's.
 const onStage = (): Saved | null => { const p = current(); return (p && saved.get(p.id)) || null; };
 
+// ---- menus: a button that opens a list below it, as Lobby's settings pickers do. Arrows, Home and End move along
+// it; a click elsewhere, Escape or the focus leaving it puts it away.
+type MenuItem = { name: string; says?: string; on: boolean; go: () => void } | 'line';
+function menuEl(label: string, items: MenuItem[], close: () => void): HTMLElement {
+  const menu = el('div', 'c-menu');
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', label);
+  for (const it of items) {
+    if (it === 'line') { menu.append(el('hr')); continue; }
+    const mi = el('button', `mi${it.on ? ' on' : ''}`), name = el('span', 'name', it.name);
+    mi.type = 'button';
+    mi.tabIndex = -1;   // (one Tab stop: the arrows move along it)
+    mi.setAttribute('role', 'menuitemradio');
+    mi.setAttribute('aria-checked', String(it.on));
+    name.title = it.name;   // (a long one is cut short)
+    mi.append(name, ...(it.says !== undefined ? [el('span', 'k', it.says)] : []), it.on ? icon('tick', 14) : el('span', 'tick-space'));
+    mi.addEventListener('click', it.go);
+    menu.append(mi);
+  }
+  menu.addEventListener('click', (e) => e.stopPropagation());
+  menu.addEventListener('keydown', (e) => {
+    const all = [...menu.querySelectorAll<HTMLElement>('.mi')], at = all.indexOf(document.activeElement as HTMLElement);
+    const to = ({ ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    all[(to + all.length) % all.length]?.focus();
+  });
+  // (Tab out of it, or a click on something that takes the focus: the button that opened it is left alone, as its
+  // own click toggles it)
+  menu.addEventListener('focusout', (e) => { if (!menu.parentElement?.contains(e.relatedTarget as Node | null)) close(); });
+  return menu;
+}
+
 // ---- the projects panel
-// The agent filter: a button that opens a menu below it, as Lobby's settings pickers do; a click elsewhere or Escape
-// puts it away.
+// The agent filter: a menu under a button.
 let filterOpen = false;
 function drawFilter() {
   const present = HARNESSES.filter((h) => projects.some((p) => p.harnesses.includes(h)));
@@ -149,43 +194,28 @@ function drawFilter() {
   });
   seg.append(b);
   if (!filterOpen) return;
-  const menu = el('div', 'c-menu');
-  menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Agent');
-  for (const f of ['all', ...present] as Filter[]) {
-    const on = f === ui.filter, mi = el('button', `mi${on ? ' on' : ''}`);
-    mi.type = 'button';
-    mi.setAttribute('role', 'menuitemradio');
-    mi.setAttribute('aria-checked', String(on));
-    mi.append(el('span', 'name', FILTER_NAME(f)), on ? icon('tick', 14) : el('span', 'tick-space'));
-    mi.addEventListener('click', () => { ui.filter = f; saveUi(); closeFilter(); drawList(); });
-    menu.append(mi);
-  }
-  menu.addEventListener('click', (e) => e.stopPropagation());
-  menu.addEventListener('keydown', (e) => {
-    const all = [...menu.querySelectorAll<HTMLElement>('.mi')], at = all.indexOf(document.activeElement as HTMLElement);
-    const to = ({ ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 } as Record<string, number>)[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    all[(to + all.length) % all.length]?.focus();
-  });
-  seg.append(menu);
+  seg.append(menuEl('Agent', (['all', ...present] as Filter[]).map((f) => ({ name: FILTER_NAME(f), on: f === ui.filter, go: () => { ui.filter = f; saveUi(); closeFilter(); drawList(); } })), () => closeFilter()));
 }
-function closeFilter() {
-  if (!filterOpen) return;
+// (true when it was open)
+function closeFilter(): boolean {
+  if (!filterOpen) return false;
   filterOpen = false;
   const within = seg.contains(document.activeElement);   // (a click elsewhere keeps the focus it took)
   drawFilter();
   if (within) seg.querySelector<HTMLElement>('.c-selector')?.focus();
+  return true;
 }
 document.addEventListener('click', () => closeFilter());
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFilter(); });
+// (an Escape that puts a menu away does nothing else: the map's own Escape skips it)
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && closeFilter()) e.preventDefault(); });
 
 function drawList() {
   const q = search.value.trim().toLowerCase();
   const byAgent = projects.filter((p) => ui.filter === 'all' || p.harnesses.includes(ui.filter));
   const shown = q ? byAgent.filter((p) => p.name.toLowerCase().includes(q)) : byAgent;
   find.hidden = projects.length === 0;
+  // (the rows are drawn anew: the one that had the focus gives it to the one in its place)
+  const held = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
   list.replaceChildren();
   if (!shown.length) {
     list.append(el('p', 'none', q && byAgent.length ? `No projects match “${search.value.trim()}”.`
@@ -194,6 +224,7 @@ function drawList() {
   for (const p of shown) {
     const row = el('button', `c-row${p.id === ui.selected ? ' on' : ''}`);
     row.type = 'button';
+    row.dataset.id = p.id;
     if (p.id === ui.selected) row.setAttribute('aria-current', 'true');
     row.title = folderOf(p);
     row.append(el('span', 'grow', p.name));
@@ -205,6 +236,7 @@ function drawList() {
     row.addEventListener('click', () => select(p.id));
     list.append(row);
   }
+  if (held) list.querySelector<HTMLElement>(`[data-id="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
 }
 
 async function select(id: string) {
@@ -219,11 +251,20 @@ async function select(id: string) {
   await drawMain();
 }
 
+// The two panels, folded or shown and as wide as kept. (A panel out of sight is out of the Tab order too.)
+function applyUi() {
+  app.classList.toggle('is-folded', ui.collapsed);
+  app.classList.toggle('is-bare', ui.hidden);
+  side.inert = ui.collapsed;
+  card.inert = ui.hidden;
+  app.style.setProperty('--card-w', `${ui.wide}px`);
+}
+// (the button pressed goes out of sight: the one that undoes it takes the focus)
 function fold(collapsed: boolean) {
   ui.collapsed = collapsed;
-  app.classList.toggle('is-folded', collapsed);
-  side.inert = collapsed;   // (slid out of sight, it is out of the Tab order too)
+  applyUi();
   saveUi();
+  $<HTMLElement>(collapsed ? '.unfold' : '.fold').focus({ preventScroll: true });
 }
 $<HTMLElement>('.fold').addEventListener('click', () => fold(true));
 $<HTMLElement>('.unfold').addEventListener('click', () => fold(false));
@@ -233,13 +274,14 @@ const grip = $<HTMLElement>('.grip');
 function hidePanel(hidden: boolean) {
   ui.hidden = hidden;
   if (!hidden && lists.size) { lists = new Set(); redraw(); }   // (brought back, it opens with every list folded)
-  app.classList.toggle('is-bare', hidden);
-  card.inert = hidden;
+  applyUi();
   saveUi();
+  (hidden ? acts.querySelector<HTMLElement>('.show') : card.querySelector<HTMLElement>('.hide'))?.focus({ preventScroll: true });
 }
 function widen(px: number) {
   ui.wide = Math.round(Math.max(WIDE.least, Math.min(WIDE.most, app.clientWidth - 360, px)));
   app.style.setProperty('--card-w', `${ui.wide}px`);
+  grip.setAttribute('aria-valuenow', String(ui.wide));
 }
 grip.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
@@ -256,6 +298,14 @@ grip.addEventListener('pointerdown', (e) => {
   grip.addEventListener('lostpointercapture', up, { once: true });   // (lifting and a cancelled press both end in it)
 });
 grip.addEventListener('dblclick', () => { widen(WIDE.first); saveUi(); });
+// (and from the keyboard: the arrows move its edge, Home puts it back)
+grip.addEventListener('keydown', (e) => {
+  const to = ({ ArrowLeft: ui.wide + 20, ArrowRight: ui.wide - 20, Home: WIDE.first } as Record<string, number>)[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  widen(to);
+  saveUi();
+});
 
 // ---- the main area: the map, or what stands in for it
 function button(text: string, cls: string, onClick: () => void) {
@@ -280,15 +330,14 @@ async function drawMain() {
   const title = el('div', 'title'), about = el('div', 'about');
   const chev = el('button', 'c-ibtn chev');
   chev.type = 'button';
-  chev.setAttribute('aria-expanded', String(!ui.brief));
-  chev.setAttribute('aria-label', ui.brief ? 'Show details' : 'Hide details');
+  const says = () => { chev.setAttribute('aria-expanded', String(!ui.brief)); chev.setAttribute('aria-label', ui.brief ? 'Show details' : 'Hide details'); };
+  says();
   chev.append(icon('chevron', 14));
   chev.addEventListener('click', () => {
     ui.brief = !ui.brief;
     saveUi();
     head.classList.toggle('is-brief', ui.brief);
-    chev.setAttribute('aria-expanded', String(!ui.brief));
-    chev.setAttribute('aria-label', ui.brief ? 'Show details' : 'Hide details');
+    says();
   });
   title.append(el('b', '', p.name), chev);
   const layer = el('span', 'layer');   // (the shape the map is in, when it is not the system: drawActs)
@@ -304,17 +353,21 @@ async function drawMain() {
   if (current() !== p) return;
   const trouble = problem.get(p.id);
   if (building?.project === p.id) {
-    clearMap(s);
-    const row = el('div', 'reading');
+    clearMap();
+    const row = el('div', 'reading'), step = el('p', 'step'), stop = button('Cancel', '', cancel);
     const [doing, under] = readingText();
     row.append(spinner(), el('span', 'tick', doing));
-    showEmpty([row, el('p', 'step', under), button('Cancel', '', cancel)]);
+    step.textContent = under;
+    step.setAttribute('role', 'status');   // (the step is said as it changes; the seconds beside it are not)
+    showEmpty([row, step, stop]);
+    // (the button that started it is gone: Cancel takes the focus it had)
+    if (document.activeElement === document.body) stop.focus({ preventScroll: true });
     return;
   }
   if (!s) {
     clearMap();
     const parts: (HTMLElement | string)[] = [el('h2', '', 'No map yet'), 'Build it now? It uses your default agent and only reads the project.'];
-    if (trouble) { const t = el('p', 'trouble', trouble.text); t.setAttribute('role', 'alert'); parts.push(t); }
+    if (trouble) parts.push(troubleEl(trouble.text));
     parts.push(trouble?.allow ? button('Allow', 'primary', () => allow(p)) : button('Build map', 'primary', () => build(p)));
     showEmpty(parts);
     return;
@@ -326,7 +379,6 @@ async function drawMain() {
 // Over the map's top right: the shapes the map can be drawn in and what it can count on its blocks, each in a menu
 // under its button, and, while the panel is put away, the button that brings it back. (Rebuild is in the panel.)
 // Beside the project's name, the shape the map is in when it is not the system, and what it counts.
-type MenuItem = { name: string; says: string; on: boolean; go: () => void } | 'line';
 function menuOf(key: 'maps' | 'show', glyph: 'layers' | 'eye', title: string, label: string, lit: boolean, items: MenuItem[]): HTMLElement {
   const isOpen = menuOpen === key, wrap = el('div', 'layers'), b = el('button', `c-ibtn${isOpen || lit ? ' is-hover' : ''}`);
   b.type = 'button';
@@ -338,42 +390,23 @@ function menuOf(key: 'maps' | 'show', glyph: 'layers' | 'eye', title: string, la
   b.append(icon(glyph, 16));
   b.addEventListener('click', (e) => { e.stopPropagation(); menuOpen = isOpen ? null : key; drawActs(); if (menuOpen) acts.querySelector<HTMLElement>('.mi.on')?.focus(); });
   wrap.append(b);
-  if (!isOpen) return wrap;
-  const menu = el('div', 'c-menu');
-  menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', title);
-  for (const it of items) {
-    if (it === 'line') { menu.append(el('hr')); continue; }
-    const mi = el('button', `mi${it.on ? ' on' : ''}`);
-    mi.type = 'button';
-    mi.setAttribute('role', 'menuitemradio');
-    mi.setAttribute('aria-checked', String(it.on));
-    mi.append(el('span', 'name', it.name), el('span', 'k', it.says), it.on ? icon('tick', 14) : el('span', 'tick-space'));
-    mi.addEventListener('click', it.go);
-    menu.append(mi);
-  }
-  menu.addEventListener('click', (e) => e.stopPropagation());
-  menu.addEventListener('keydown', (e) => {
-    const all = [...menu.querySelectorAll<HTMLElement>('.mi')], at = all.indexOf(document.activeElement as HTMLElement);
-    const to = ({ ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 } as Record<string, number>)[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    all[(to + all.length) % all.length]?.focus();
-  });
-  wrap.append(menu);
+  if (isOpen) wrap.append(menuEl(title, items, () => closeMenu()));
   return wrap;
 }
+// The shape to draw: the one picked, unless what it needs is gone. (A flow the read no longer has, after a rebuild,
+// and what it depends on, not read and with no read on its way: back to the system.)
+function shapeNow(p: Project | null, s: Saved | null) {
+  if (shape === 'flow' && s && !s.map.flows.some((f) => f.id === flowId)) shape = 'system';
+  if (shape === 'deps' && !(p && deps.get(p.id)) && building?.project !== p?.id) shape = 'system';
+}
 function drawActs() {
-  const p = current(), s = p ? saved.get(p.id) : null, there = !!p && !!s && building?.project !== p.id;
-  // (a flow the read no longer has, after a rebuild: back to the system)
-  const flow = s && shape === 'flow' ? s.map.flows.find((f) => f.id === flowId) : undefined;
-  if (shape === 'flow' && s && !flow) shape = 'system';
-  // (what it depends on, not read, and no read on its way: the same)
-  const leans = p ? deps.get(p.id) : null;
-  if (shape === 'deps' && !leans && building?.project !== p?.id) shape = 'system';
+  const p = current(), s = onStage(), there = !!p && !!s && building?.project !== p.id;
+  shapeNow(p, s);
+  const flow = s && shape === 'flow' ? s.map.flows.find((f) => f.id === flowId) : undefined, leans = depsOn();
   const layer = head.querySelector<HTMLElement>('.layer');
   if (layer) {
     layer.textContent = [shape === 'system' ? '' : flow ? `Flow · ${flow.name}` : SHAPE_NAME[shape][0], show ? MARK_NAME[show] : ''].filter(Boolean).join(' · ');
+    layer.title = layer.textContent;   // (a long flow's name is cut short)
     layer.hidden = !there || !layer.textContent;
   }
   if (!there || !s) { acts.replaceChildren(); return; }
@@ -398,15 +431,17 @@ function drawActs() {
   panel.addEventListener('click', () => hidePanel(false));
   acts.replaceChildren(counts, maps, panel);   // (not append: two of these draws can overlap)
 }
-function closeMenu(focus = false) {
+// (true when one was open)
+function closeMenu(focus = false): boolean {
   const was = menuOpen;
-  if (!was) return;
+  if (!was) return false;
   menuOpen = null;
   drawActs();
   if (focus) acts.querySelector<HTMLElement>(`[data-menu="${was}"]`)?.focus();
+  return true;
 }
 document.addEventListener('click', () => closeMenu());
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(acts.contains(document.activeElement)); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && closeMenu(acts.contains(document.activeElement))) e.preventDefault(); });
 
 // What the map counts on its blocks, or nothing. Its list opens in the panel, the project's or a part's.
 function showMarks(to: Mark | null) {
@@ -447,13 +482,27 @@ const readingText = (): [string, string] => {
   const doing = writing ? 'Writing the map' : step ? STEPS[step - 1]! : 'Reading the project';
   return [`${doing}… ${secs}s`, writing ? 'Almost done.' : step ? `Step ${step} of ${STEPS.length} · this usually takes a few minutes.` : 'This usually takes a few minutes.'];
 };
-setInterval(() => {
-  const tick = document.querySelector('.reading .tick'), under = document.querySelector('.empty .step'), p = current();
-  if (!tick || !p || building?.project !== p.id) return;
-  const [doing, says] = readingText();
-  tick.textContent = doing;
-  if (under && under.textContent !== says) under.textContent = says;
-}, 1000);
+// (once a second while a read runs, and not at all after)
+let ticking = 0;
+function tickReading() {
+  if (ticking) return;
+  ticking = window.setInterval(() => {
+    if (!building) { clearInterval(ticking); ticking = 0; return; }
+    const tick = document.querySelector('.reading .tick'), under = document.querySelector('.empty .step'), p = current();
+    if (!tick || !p || building.project !== p.id) return;
+    const [doing, says] = readingText();
+    tick.textContent = doing;
+    if (under && under.textContent !== says) under.textContent = says;
+  }, 1000);
+}
+
+// What went wrong, as an alert: said when it is new, not each time the screen is drawn again.
+let alerted = '';
+function troubleEl(text: string): HTMLElement {
+  const t = el('p', 'trouble', text);
+  if (text !== alerted) { alerted = text; t.setAttribute('role', 'alert'); }
+  return t;
+}
 
 function noProjects(): (HTMLElement | string)[] {
   return [
@@ -470,7 +519,7 @@ async function allow(p: Project | null) {
   await loadProjects();
 }
 
-function clearMap(s?: Saved | null) {
+function clearMap() {
   layout = null;
   readFor = null;
   shownFor = null;
@@ -485,11 +534,9 @@ function clearMap(s?: Saved | null) {
   cardFor = null;
   framedFor = null;
   hint.hidden = true;
-  stage.classList.toggle('is-faded', !!s);
 }
 
 function drawMap(p: Project, s: Saved) {
-  stage.classList.remove('is-faded');
   hint.hidden = false;
   readFor = `${p.id}@${s.at}`;
   const fresh = shownFor !== `${readFor}@${shapeKey()}`;
@@ -524,13 +571,11 @@ function drawMap(p: Project, s: Saved) {
     hover = null; hoverLink = null;
     if (picked && !layout.byId.has(picked) && !s.map.parts.some((x) => x.id === picked)) picked = null;
     if (open && !lightOf(s.map, open)) open = null;
-  }
-  if (fresh) {
     // The pan and the fit keep to the blocks and links, with a little room round them, not the whole floor.
     const b = partsG.getBBox(), pad = 16;
     view.bound({ x: b.x - pad, y: b.y - pad, w: b.width + pad * 2, h: b.height + pad * 2 });
     view.fit(false);
-    framedFor = `${shownFor}||`;
+    framedFor = framedKey(null, null);
   }
   redraw(s);
 }
@@ -538,6 +583,7 @@ function drawMap(p: Project, s: Saved) {
 // The view goes in on what a picked part or an open row lights: the part and what it is linked to, a flow's parts, a
 // decision's part. With neither, it goes back out to the whole map, unless the person has moved it since.
 let framedFor: string | null = null;
+const framedKey = (pick: string | null, row: string | null) => `${shownFor}|${pick ?? ''}|${row ?? ''}`;
 function frame(parts: Iterable<string> | null) {
   const want = parts ? new Set(parts) : null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -561,7 +607,7 @@ function lightOf(map: ArchMap, key: string): Light | null {
     const links = new Map<number, number[]>(), parts = new Set<string>();
     f.steps.forEach((s, n) => {
       const along = (a: string, b: string) => map.links.findIndex((l) => l.from === a && l.to === b);
-      const i = along(s.from, s.to) >= 0 ? along(s.from, s.to) : along(s.to, s.from);
+      const ahead = along(s.from, s.to), i = ahead >= 0 ? ahead : along(s.to, s.from);
       if (i >= 0) links.set(i, [...(links.get(i) ?? []), n + 1]);
       parts.add(s.from).add(s.to);
     });
@@ -646,12 +692,12 @@ function redraw(s: Saved | null = onStage()) {
   linkTag.classList.toggle('is-shown', !!(l && a && b));
   // The panel: the picked part's, else the project's. Drawn again only when what it shows changes, not on each hover.
   const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined, leans = depsOn();
-  const pkg = picked?.startsWith(PKG) && leans ? packagesOf(leans, s.map).find((x) => x.id === picked) : undefined, lighted = `${shownFor}|${picked ?? ''}|${open ?? ''}`;
+  const pkg = picked?.startsWith(PKG) && leans ? packagesOf(leans, s.map).find((x) => x.id === picked) : undefined, lighted = framedKey(picked, open);
   // (a flow drawn step by step is already all in view: its own row open moves nothing)
   if (lighted !== framedFor) { framedFor = lighted; frame(shape === 'flow' && !picked && open === `flow:${flowId}` ? null : joined ?? lit?.parts ?? null); }
   const subject = `${readFor}|${picked ?? ''}`;
   if (subject !== listsFor) { listsFor = subject; lists = new Set([...(show ? [show] : []), ...(pkg ? ['used'] : [])]); }   // (what the map counts is open in the panel, and a package's users)
-  const p = current(), built = `Built ${ago(s.at)}`, trouble = p ? problem.get(p.id)?.text : undefined;
+  const p = current()!, built = `Built ${ago(s.at)}`, trouble = problem.get(p.id)?.text;   // (a map is on the stage: a project is picked)
   const key = `${lighted}|${[...lists].join(',')}|${built}|${trouble ?? ''}`;
   card.hidden = false;
   app.classList.add('has-card');
@@ -665,7 +711,7 @@ function redraw(s: Saved | null = onStage()) {
     // (while a flow is drawn, opening another flow's row draws that one)
     toggle: (k) => {
       open = open === k ? null : k;
-      if (shape !== 'flow' || !open?.startsWith('flow:') || open === `flow:${flowId}` || !p) { redraw(); return; }
+      if (shape !== 'flow' || !open?.startsWith('flow:') || open === `flow:${flowId}`) { redraw(); return; }
       flowId = open.slice(5);
       drawActs();
       drawMap(p, s);
@@ -673,13 +719,18 @@ function redraw(s: Saved | null = onStage()) {
     lists,
     fold: (k) => { lists = new Set(lists); if (!lists.delete(k)) lists.add(k); redraw(); },
     hide: () => hidePanel(true),
-    ...(p ? { again: () => void build(p, gaps), rebuild: () => void build(p) } : {}),
+    again: () => void build(p, gaps),
+    rebuild: () => void build(p),
+    trouble: troubleEl,
   };
-  const of = { folder: p ? folderOf(p) : '', short: p ? shortPath(folderOf(p)) : '', built, ...(trouble ? { trouble } : {}) };
+  const of = { folder: folderOf(p), short: shortPath(folderOf(p)), built, ...(trouble ? { trouble } : {}) };
   // (the panel is drawn anew, so the button just pressed is gone: the one in its place takes the focus it had)
   const held = card.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : undefined;
   card.replaceChildren(...(part ? partCard(part, s.map, acts) : pkg ? packageCard(pkg, s.map, acts) : projectCard(of, s.map, acts, gaps, s.moved)));
-  if (held) card.querySelector<HTMLElement>(`[data-k="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
+  const same = held ? card.querySelector<HTMLElement>(`[data-k="${CSS.escape(held)}"]`) : null;
+  if (same) same.focus({ preventScroll: true });
+  // (the panel turned under the focus, to a part or back: its title, or the first thing in it, takes it)
+  else if (document.activeElement === document.body && turned) card.querySelector<HTMLElement>('h3, button')?.focus({ preventScroll: true });
   if (turned) card.scrollTop = 0;
 }
 
@@ -710,38 +761,63 @@ stage.addEventListener('click', (e) => {
   redraw();
 });
 window.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || (!picked && !open)) return;
+  if (e.key !== 'Escape' || e.defaultPrevented || (!picked && !open)) return;
   if (picked) picked = null; else open = null;
   redraw();
 });
 
-// ---- building a map: one read-only task on the person's agent, in the project they picked, started by their click
-async function build(p: Project, refused?: string[]) {
-  if (building?.project === p.id) return;   // (a second click on the button while the first is starting)
-  if (building) {
-    problem.set(p.id, { text: `Wait for ${projects.find((x) => x.id === building!.project)?.name ?? 'the other'} map to finish.`, allow: false });
-    await drawMain();
-    return;
-  }
-  const folder = folderOf(p), before = saved.get(p.id) ?? null;
+// ---- reading: one read-only task on the person's agent, in the project they picked, started by their click, one
+// at a time. It is a project's map, or what the project depends on.
+// (a read asked for while another runs is refused, saying which, until that one ends)
+function busy(p: Project): boolean {
+  if (!building) return false;
+  problem.set(p.id, { text: `Wait for ${building.project === p.id ? 'this' : projects.find((x) => x.id === building!.project)?.name ?? 'the other'} read to finish.`, allow: false, wait: true });
+  return true;
+}
+async function startRead(p: Project, what: Run['what'], req: Parameters<typeof lobby.agent.run>[0], ended: (text: string, outcome: 'completed' | 'failed' | 'cancelled') => Promise<void>) {
   problem.delete(p.id);
-  building = { project: p.id, what: 'map', at: Date.now(), text: '' };
-  const run = building;
-  const started = await lobby.agent.run(
-    { prompt: promptFor(folder, { again: !!before, ...(refused?.length ? { refused } : {}) }), ...(before ? { data: keptForRead(before.map) } : {}), project: folder },
-    (e) => {
-      if (e.type === 'text') { run.text += e.text; return; }
-      if (building === run) building = null;
-      // (whatever goes wrong reading the answer, the Building screen is left)
-      void finish(p, run.text, e.outcome, before).catch(() => { problem.set(p.id, { text: 'The agent\'s answer could not be read as a map. Try again.', allow: false }); drawList(); void drawMain(); });
-    },
-  ).catch((err: unknown) => ({ ok: false as const, reason: `The build could not start: ${(err as Error).message}` }));
+  const run: Run = { project: p.id, what, at: Date.now(), text: '' };
+  building = run;
+  tickReading();
+  const unread = what === 'map' ? 'The agent\'s answer could not be read as a map. Try again.' : 'The agent\'s answer could not be read. Pick Dependencies to try again.';
+  const started = await lobby.agent.run(req, (e) => {
+    if (e.type === 'text') {
+      // (Lobby sends each of the agent's messages in pieces, with nothing between one message and the next: a new
+      // message starts a new line, as each "step n" and the answer must)
+      if (run.said !== undefined && e.message !== run.said) run.text += '\n';
+      run.said = e.message;
+      run.text += e.text;
+      return;
+    }
+    if (building === run) building = null;
+    for (const [id, t] of problem) if (t.wait) problem.delete(id);
+    // (whatever goes wrong reading the answer, the reading screen is left)
+    void ended(run.text, e.outcome).catch(() => { problem.set(p.id, { text: unread, allow: false }); drawList(); void drawMain(); });
+  }).catch((err: unknown) => ({ ok: false as const, reason: `The read could not start: ${(err as Error).message}` }));
   if (!started.ok) {
     if (building === run) building = null;
     problem.set(p.id, { text: started.reason, allow: /switched off/i.test(started.reason) });
-  } else run.taskId = started.taskId;
+  } else {
+    run.taskId = started.taskId;
+    if (run.stop) void lobby.agent.cancel(started.taskId).catch(() => undefined);   // (Cancel was pressed while it started)
+  }
   drawList();
   await drawMain();
+}
+
+async function cancel() {
+  if (!building) return;
+  if (building.taskId) await lobby.agent.cancel(building.taskId).catch(() => undefined);
+  else building.stop = true;
+}
+
+// The map.
+async function build(p: Project, refused?: string[]) {
+  if (building?.project === p.id && building.what === 'map') return;   // (a second click on the button while the first is starting)
+  if (busy(p)) { await drawMain(); return; }
+  const folder = folderOf(p), before = saved.get(p.id) ?? null;
+  await startRead(p, 'map', { prompt: promptFor(folder, { again: !!before, ...(refused?.length ? { refused } : {}) }), ...(before ? { data: keptForRead(before.map) } : {}), project: folder },
+    (text, outcome) => finish(p, text, outcome, before));
 }
 
 async function finish(p: Project, text: string, outcome: 'completed' | 'failed' | 'cancelled', before: Saved | null) {
@@ -767,24 +843,15 @@ async function finish(p: Project, text: string, outcome: 'completed' | 'failed' 
   if (current()?.id === p.id) await drawMain();
 }
 
-// ---- what a project depends on: a second, shorter read-only task, started by the person's click on that map the
-// first time, and kept until the project is read again
+// What a project depends on: a second, shorter read, started by the person's click on that map the first time, and
+// kept until the project is read again.
 async function readLeans(p: Project, s: Saved) {
-  if (building) {
-    shape = 'system';
-    problem.set(p.id, { text: `Wait for ${building.project === p.id ? 'this' : projects.find((x) => x.id === building!.project)?.name ?? 'the other'} read to finish.`, allow: false });
-    await drawMain();
-    return;
-  }
+  if (busy(p)) { shape = 'system'; await drawMain(); return; }
   const folder = folderOf(p);
-  problem.delete(p.id);
-  building = { project: p.id, what: 'deps', at: Date.now(), text: '' };
-  const run = building;
-  const ended = async (outcome: 'completed' | 'failed' | 'cancelled') => {
-    if (building === run) building = null;
-    const got = outcome === 'completed' ? readDeps(run.text) : undefined;
+  await startRead(p, 'deps', { prompt: depsPrompt(folder), data: depsData(s.map), project: folder }, async (text, outcome) => {
+    const got = outcome === 'completed' ? readDeps(text) : undefined;
     if (got) {
-      const kept: KeptDeps = { v: 1, project: p.id, at: Date.now(), ...got };
+      const kept: KeptDeps = { v: 1, project: p.id, map: s.at, at: Date.now(), ...got };
       deps.set(p.id, kept);
       await lobby.state.set(depsKeyOf(p.id), kept as unknown as JsonValue).catch((err: unknown) => { problem.set(p.id, { text: `What it depends on is shown but could not be kept: ${(err as Error).message}`, allow: false }); });
     } else if (outcome !== 'cancelled') {
@@ -792,21 +859,7 @@ async function readLeans(p: Project, s: Saved) {
     }
     drawList();
     if (current()?.id === p.id) await drawMain();
-  };
-  const started = await lobby.agent.run({ prompt: depsPrompt(folder), data: depsData(s.map), project: folder }, (e) => {
-    if (e.type === 'text') { run.text += e.text; return; }
-    void ended(e.outcome);
-  }).catch((err: unknown) => ({ ok: false as const, reason: `The read could not start: ${(err as Error).message}` }));
-  if (!started.ok) {
-    if (building === run) building = null;
-    problem.set(p.id, { text: started.reason, allow: /switched off/i.test(started.reason) });
-  } else run.taskId = started.taskId;
-  drawList();
-  await drawMain();
-}
-
-async function cancel() {
-  if (building?.taskId) await lobby.agent.cancel(building.taskId);
+  });
 }
 
 // ---- start
@@ -820,11 +873,8 @@ async function loadProjects() {
 (async () => {
   ui = uiOf(await lobby.state.get('ui').catch(() => undefined));
   index = indexOf(await lobby.state.get('index').catch(() => undefined));
-  app.classList.toggle('is-folded', ui.collapsed);
-  app.classList.toggle('is-bare', ui.hidden);
-  side.inert = ui.collapsed;
-  card.inert = ui.hidden;
-  app.style.setProperty('--card-w', `${ui.wide}px`);
+  applyUi();
+  grip.setAttribute('aria-valuenow', String(ui.wide));
   await loadProjects();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !building) void loadProjects(); });
 })();
