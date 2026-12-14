@@ -143,7 +143,10 @@ export function chatPanel(acts: ChatActs) {
     state = s;
     live = null;
     const listing = s.view === 'list', names = el('div'), btns = el('div', 'acts');
-    names.append(el('div', 't', listing ? (s.talks.length ? 'Conversations' : 'Chat') : s.talk?.turns.length ? titleOf(s.talk) : s.running ? plain(s.running.q, 60) : 'New conversation'));
+    // (over the list, the header holds only Close, with no line under it)
+    if (!listing) names.append(el('div', 't', s.talk?.turns.length ? titleOf(s.talk) : s.running ? plain(s.running.q, 60) : 'New conversation'));
+    head.classList.toggle('bare', listing);
+    log.classList.toggle('is-list', listing);
     if (!listing) btns.append(ibtn('history', 'Conversations', () => acts.list(true)));
     if (!listing && s.talk) btns.append(ibtn('plus', 'New conversation', acts.fresh));
     btns.append(ibtn('close', 'Close chat', acts.close));
@@ -160,8 +163,9 @@ export function chatPanel(acts: ChatActs) {
     };
     const thread = el('div', 'x-thread');
     if (listing) {
-      // A conversation a line: its first question, and when it was last asked in.
-      const ul = el('ul', 'talks');
+      // Under a History label (Lobby's Section header), a conversation a line: its first question, and when it was
+      // last asked in.
+      const ul = el('ul', 'talks'), label = el('div', 'c-sh normal', 'History');
       for (const t of s.talks) {
         const li = el('li'), b = el('button', `c-item${t.id === s.talk?.id ? ' on' : ''}`);
         b.type = 'button';
@@ -170,7 +174,7 @@ export function chatPanel(acts: ChatActs) {
         li.append(b);
         ul.append(li);
       }
-      log.replaceChildren(s.talks.length ? ul : none());
+      if (s.talks.length) log.replaceChildren(label, ul); else log.replaceChildren(none());
       log.scrollTop = Math.max(at, 0);
     } else {
       for (const t of s.talk?.turns ?? []) {

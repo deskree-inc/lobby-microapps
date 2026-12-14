@@ -286,9 +286,16 @@ button { font: inherit; }
 .chat .x-chip button .ic { width: 12px; height: 12px; }
 .chat .x-composer .send:disabled { cursor: default; }
 .chat .x-composer .send:disabled:hover { background: transparent; }
-/* The list of conversations, a line each: its name, and when on the right. The names stand where a message's
-   words do; a row's own edge is outside them. */
-.chat .talks { display: flex; flex-direction: column; gap: var(--lobby-space-4); margin: 0 calc(-1 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); padding: 0; list-style: none; }
+/* The list of conversations, 48px under the header: a History label, then a line each, its name and when on the
+   right, with a line between. The names stand where a message's words do; a row's own edge is outside them. */
+.chat .x-ph.bare { border-bottom-color: transparent; }
+.chat-log.is-list { padding-top: var(--lobby-space-48); }
+/* (dimmed as the home panel's own section labels are) */
+.chat-log.is-list .c-sh { height: auto; margin-bottom: var(--lobby-space-8); padding: 0; color: var(--lobby-color-text-faint); }
+.chat .talks { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.chat .talks li { padding: var(--lobby-space-4) 0; }
+.chat .talks li + li { border-top: var(--lobby-separator-width) solid var(--lobby-separator-color); }
+.chat .talks .c-item { margin: 0 calc(-1 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); width: calc(100% + 2 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); }
 .chat .talks .c-item .t { flex: 1; min-width: 0; }
 .chat .talks .c-item .d { flex: none; font-variant-numeric: tabular-nums; }
 .chat .talks .c-item { box-sizing: border-box; background: transparent; font: inherit; color: inherit; text-align: left; transition: background-color .15s; }

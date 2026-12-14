@@ -35,7 +35,7 @@ kept until you rebuild it.
   same way. The answer ends in a rectangle with the map's name; click it to put that map on the stage. **Maps**,
   the button beside Chat, lists the project's own map and every map a conversation made. Click a block on a made
   map and the panel shows that part, as on the project's map.
-- **Conversations**, the clock in a conversation's header, goes back to the list: the project's newest 20, a line
+- **History**, the clock in a conversation's header, goes back to the list: the project's newest 20, a line
   each. A map a conversation made is in its answer, and in Maps.
 
 ## Install

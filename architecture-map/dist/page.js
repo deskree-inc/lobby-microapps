@@ -920,7 +920,9 @@ function chatPanel(acts2) {
     state = s;
     live = null;
     const listing = s.view === "list", names = el("div"), btns = el("div", "acts");
-    names.append(el("div", "t", listing ? s.talks.length ? "Conversations" : "Chat" : s.talk?.turns.length ? titleOf(s.talk) : s.running ? plain(s.running.q, 60) : "New conversation"));
+    if (!listing) names.append(el("div", "t", s.talk?.turns.length ? titleOf(s.talk) : s.running ? plain(s.running.q, 60) : "New conversation"));
+    head2.classList.toggle("bare", listing);
+    log.classList.toggle("is-list", listing);
     if (!listing) btns.append(ibtn("history", "Conversations", () => acts2.list(true)));
     if (!listing && s.talk) btns.append(ibtn("plus", "New conversation", acts2.fresh));
     btns.append(ibtn("close", "Close chat", acts2.close));
@@ -934,7 +936,7 @@ function chatPanel(acts2) {
     };
     const thread = el("div", "x-thread");
     if (listing) {
-      const ul = el("ul", "talks");
+      const ul = el("ul", "talks"), label = el("div", "c-sh normal", "History");
       for (const t of s.talks) {
         const li = el("li"), b = el("button", `c-item${t.id === s.talk?.id ? " on" : ""}`);
         b.type = "button";
@@ -943,7 +945,8 @@ function chatPanel(acts2) {
         li.append(b);
         ul.append(li);
       }
-      log.replaceChildren(s.talks.length ? ul : none());
+      if (s.talks.length) log.replaceChildren(label, ul);
+      else log.replaceChildren(none());
       log.scrollTop = Math.max(at, 0);
     } else {
       for (const t of s.talk?.turns ?? []) {
