@@ -1,10 +1,10 @@
 // The architecture map's page: the person's projects on the left, in a panel that folds away, filtered by the agent
 // that worked in them; the picked project's map beside it, full width once the panel is folded. A map is built by the
 // person's agent, on their click, and kept until they rebuild it.
-import { cardOf } from './card';
-import { floorSvg, layoutOf, partsSvg, wireOf, type Layout } from './draw';
+import { partCard, projectCard, type Acts } from './card';
+import { floorSvg, halfwayOf, layoutOf, midOf, partsSvg, type Layout } from './draw';
 import { el, icon, spinner } from './icons';
-import { keptForRead, promptFor, readAnswer, savedOf, type Saved } from './map';
+import { judge, keptForRead, movedOf, promptFor, readAnswer, savedOf, type ArchMap, type Saved } from './read';
 import { createView, type View } from './view';
 
 type Harness = Project['harnesses'][number];
@@ -17,7 +17,7 @@ const lobby = window.lobby;
 // ---- what is kept: the panel's state, and each project's map under a key of its own, with a short list of the
 // maps for the widget
 interface Ui { filter: Filter; selected: string | null; collapsed: boolean; brief: boolean }
-interface IndexEntry { project: string; name: string; at: number; parts: number }
+interface IndexEntry { v: 2; project: string; name: string; at: number; parts: number }
 const keyOf = (project: string) => {
   let h = 0x811c9dc5;
   for (let i = 0; i < project.length; i++) h = Math.imul(h ^ project.charCodeAt(i), 0x01000193);
@@ -32,7 +32,7 @@ const uiOf = (raw: unknown): Ui => {
     brief: o.brief === true,
   };
 };
-const indexOf = (raw: unknown): IndexEntry[] => (Array.isArray(raw) ? raw.filter((x): x is IndexEntry => !!x && typeof x === 'object' && typeof x.project === 'string' && typeof x.at === 'number') : []);
+const indexOf = (raw: unknown): IndexEntry[] => (Array.isArray(raw) ? raw.filter((x): x is IndexEntry => !!x && typeof x === 'object' && x.v === 2 && typeof x.project === 'string' && typeof x.at === 'number') : []);
 
 // ---- the page's parts
 const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
@@ -52,10 +52,14 @@ let ui: Ui = { filter: 'all', selected: null, collapsed: false, brief: false };
 let projects: Project[] = [];
 let index: IndexEntry[] = [];
 const saved = new Map<string, Saved | null>();         // a project's map, null when it has none; absent: not read yet
+const old = new Set<string>();                          // projects whose kept map is from the earlier read, of folders
 let building: { project: string; taskId?: string; at: number; text: string } | null = null;
 const problem = new Map<string, { text: string; allow: boolean }>();
 let layout: Layout | null = null, shownFor: string | null = null;
 let hover: string | null = null, hoverLink: number | null = null, picked: string | null = null;
+// The row open in the panel, as "flow:id", "decision:id", "weak:id" or "rule:id": with no part picked it lights its
+// place on the map.
+let open: string | null = null;
 // (a Lobby from before onTrackpad has none: the view then takes a pause in the steps for the fingers lifting)
 const view: View = createView(stage, svg, tags, undefined, typeof lobby.onTrackpad === 'function' ? (cb) => lobby.onTrackpad(cb) : undefined);
 
@@ -71,8 +75,9 @@ const ago = (at: number) => {
 
 async function mapFor(p: Project): Promise<Saved | null> {
   if (saved.has(p.id)) return saved.get(p.id) ?? null;
-  const got = savedOf(await lobby.state.get(keyOf(p.id)).catch(() => undefined));
+  const raw = await lobby.state.get(keyOf(p.id)).catch(() => undefined), got = savedOf(raw);
   const s = got && got.project === p.id ? got : null;
+  if (!s && raw && typeof raw === 'object' && 'map' in raw) old.add(p.id);
   saved.set(p.id, s);
   return s;
 }
@@ -161,6 +166,7 @@ async function select(id: string) {
   if (ui.selected === id) return;
   ui.selected = id;
   picked = null;
+  open = null;
   saveUi();
   drawList();
   await drawMain();
@@ -221,12 +227,12 @@ async function drawMain() {
     clearMap(s);
     const row = el('div', 'reading');
     row.append(spinner(), el('span', 'tick', readingText(p)));
-    showEmpty([row, 'A big project takes a few minutes.', button('Cancel', '', cancel)]);
+    showEmpty([row, 'It takes about a minute, whatever the project\'s size.', button('Cancel', '', cancel)]);
     return;
   }
   if (!s) {
     clearMap();
-    const parts: (HTMLElement | string)[] = [el('h2', '', 'No map yet'), lines('Build it now? It uses your default agent and only reads the project.', 'Works best with Claude Opus at medium effort.')];
+    const parts: (HTMLElement | string)[] = [el('h2', '', 'No map yet'), lines(...(old.has(p.id) ? ['Its earlier map showed folders. Maps now show what runs, so this one is built again.'] : []), 'Build it now? It uses your default agent and only reads the project.')];
     if (trouble) parts.push(el('p', 'trouble', trouble.text));
     parts.push(trouble?.allow ? button('Allow', 'primary', () => allow(p)) : button('Build map', 'primary', () => build(p)));
     showEmpty(parts);
@@ -278,7 +284,7 @@ function clearMap(s?: Saved | null) {
   tags.replaceChildren();
   tagOf.clear();
   card.hidden = true;
-  stage.classList.remove('has-card');
+  cardFor = null;
   hint.hidden = true;
   stage.classList.toggle('is-faded', !!s);
 }
@@ -303,9 +309,11 @@ function drawMap(p: Project, s: Saved) {
     }
     linkTag.className = 'is-link';
     tags.append(linkTag);
+    stepsFor = null;
     svg.setAttribute('aria-label', `${s.map.summary} ${s.map.parts.length} parts, ${s.map.links.length} links.`);
     hover = null; hoverLink = null;
     if (picked && !layout.byId.has(picked)) picked = null;
+    if (open && !lightOf(s.map, open)) open = null;
   }
   redraw(s);
   if (fresh) {
@@ -316,48 +324,99 @@ function drawMap(p: Project, s: Saved) {
   }
 }
 
-// The links, blocks, names and card, as what's pointed at and picked stand now: classes switched on what drawMap drew,
-// so each change fades (page.css).
+// What an open row lights on the map: a flow's links, each with the numbers of the steps along it, and its parts; a
+// decision's or a weak spot's part; a rule's parts. Nothing for a row that is no longer in the map.
+interface Light { links: Map<number, number[]>; parts: Set<string>; hot: boolean }
+function lightOf(map: ArchMap, key: string): Light | null {
+  const at = key.indexOf(':'), what = key.slice(0, at), id = key.slice(at + 1);
+  if (what === 'flow') {
+    const f = map.flows.find((x) => x.id === id);
+    if (!f) return null;
+    const links = new Map<number, number[]>(), parts = new Set<string>();
+    f.steps.forEach((s, n) => {
+      const along = (a: string, b: string) => map.links.findIndex((l) => l.from === a && l.to === b);
+      const i = along(s.from, s.to) >= 0 ? along(s.from, s.to) : along(s.to, s.from);
+      if (i >= 0) links.set(i, [...(links.get(i) ?? []), n + 1]);
+      parts.add(s.from).add(s.to);
+    });
+    return { links, parts, hot: false };
+  }
+  const on = what === 'decision' ? map.decisions.find((x) => x.id === id)?.part : what === 'weak' ? map.weak.find((x) => x.id === id)?.part : undefined;
+  const parts = what === 'rule' ? map.rules.find((x) => x.id === id)?.parts : on ? [on] : undefined;
+  return parts ? { links: new Map(), parts: new Set(parts), hot: true } : null;
+}
+
+// The links, blocks, names and panel, as what's pointed at, picked and open stand now: classes switched on what
+// drawMap drew, so each change fades (page.css).
 const tagOf = new Map<string, HTMLElement>();
 const linkTag = el('span', 'is-link');
+let stepsFor: string | null = null, cardFor: string | null = null;
 function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null : null) {
   if (!layout || !s) return;
   const L = layout, focus = picked ?? hover, links = s.map.links;
   const joined = picked ? new Set([picked, ...links.filter((l) => l.from === picked || l.to === picked).flatMap((l) => [l.from, l.to])]) : null;
   const mine = (l: { from: string; to: string }) => !picked || l.from === picked || l.to === picked;
-  const anyFocus = hoverLink !== null || !!focus;
+  // (an open row lights the map while no part is picked, and stays lit as the pointer moves over the map: pointing
+  // at a block or a link then only adds that one to what is lit)
+  const lit = !picked && open ? lightOf(s.map, open) : null;
+  const anyFocus = hoverLink !== null || !!focus || !!lit;
   for (const g of partsG.querySelectorAll<SVGGElement>('.arch-link')) {
     const i = Number(g.dataset.link), l = links[i]!;
-    const near = hoverLink !== null ? hoverLink === i : !!focus && (l.from === focus || l.to === focus), on = near && mine(l);
+    const near = lit ? lit.links.has(i) || hoverLink === i : hoverLink !== null ? hoverLink === i : !!focus && (l.from === focus || l.to === focus), on = near && mine(l);
     g.classList.toggle('is-on', on);
     g.classList.toggle('is-dim', anyFocus && !on);
-    g.classList.toggle('is-used', !!focus && l.to === focus);
+    g.classList.toggle('is-used', !lit && !!focus && l.to === focus);
     g.classList.toggle('is-off', !mine(l));   // (a link away from the picked part can't be pointed at)
   }
+  const kept = joined ?? lit?.parts ?? null;
   for (const g of partsG.querySelectorAll<SVGGElement>('.arch-part')) {
     const id = g.dataset.part!;
-    g.classList.toggle('is-hot', id === focus || id === picked);
-    g.classList.toggle('is-dim', !!joined && !joined.has(id));
+    g.classList.toggle('is-hot', id === focus || id === picked || (!!lit?.hot && lit.parts.has(id)));
+    g.classList.toggle('is-dim', !!kept && !kept.has(id));
   }
   for (const [id, t] of tagOf) {
     t.classList.toggle('is-on', id === picked);
-    t.classList.toggle('is-hot', id === focus && id !== picked);
-    t.classList.toggle('is-dim', !!joined && !joined.has(id));
+    t.classList.toggle('is-hot', (id === focus && id !== picked) || (!!lit?.hot && lit.parts.has(id)));
+    t.classList.toggle('is-dim', !!kept && !kept.has(id));
+  }
+  // An open flow's step numbers, each on the link its step goes along; drawn when the flow changes.
+  const stepKey = lit?.links.size ? open : null;
+  if (stepKey !== stepsFor) {
+    stepsFor = stepKey;
+    for (const t of tags.querySelectorAll('.is-step')) t.remove();
+    for (const [i, ns] of lit?.links ?? []) {
+      const l = links[i]!, a = L.byId.get(l.from), b = L.byId.get(l.to);
+      if (!a || !b) continue;
+      const t = el('span', 'is-step', ns.join(' · ')), [x, y] = halfwayOf(L, a, b, i);
+      t.style.setProperty('--x', String(x));
+      t.style.setProperty('--y', String(y));
+      tags.append(t);
+    }
   }
   // The link's label: filled in and placed when a link is pointed at; when none is, it only fades, keeping its words.
   const l = hoverLink !== null ? links[hoverLink] : undefined, a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
   if (l && a && b) {
-    const w = wireOf(a, b, hoverLink!), [x, y] = L.at([(w[2]![0] + w[3]![0]) / 2, (w[2]![1] + w[3]![1]) / 2, 0]);
-    const way = focus ? (l.to === focus ? 'Used by' : l.from === focus ? 'Uses' : null) : null;
-    linkTag.replaceChildren(...(way ? [el('i', '', way)] : []), el('b', '', l.what), el('em', '', `${a.name} → ${b.name}`));
+    const [x, y] = midOf(L, a, b, hoverLink!);
+    linkTag.replaceChildren(el('i', '', `${l.how}${l.at ? '' : ' · a guess'}`), el('b', '', l.what || l.how), el('em', '', `${a.name} → ${b.name}`));
     linkTag.style.setProperty('--x', String(x));
     linkTag.style.setProperty('--y', String(y));
   }
   linkTag.classList.toggle('is-shown', !!(l && a && b));
-  const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined;
-  card.hidden = !part;
-  stage.classList.toggle('has-card', !!part);
-  if (part) card.replaceChildren(...cardOf(part, s.map, (id) => { picked = id; redraw(); }, () => { picked = null; redraw(); }));
+  // The panel: the picked part's, else the project's. Drawn again only when what it shows changes, not on each hover.
+  const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined, key = `${shownFor}|${picked ?? ''}|${open ?? ''}`;
+  card.hidden = false;
+  if (key === cardFor) return;
+  const turned = cardFor?.split('|')[1] !== (picked ?? '');
+  cardFor = key;
+  const p = current();
+  const acts: Acts = {
+    open,
+    go: (id) => { picked = id; redraw(); },
+    toggle: (k) => { open = open === k ? null : k; redraw(); },
+    ...(p ? { again: () => void build(p, judge(s.map).problems) } : {}),
+  };
+  card.replaceChildren(...(part ? partCard(part, s.map, acts) : projectCard(s.map, acts, judge(s.map).problems, s.moved)));
+  if (turned) card.scrollTop = 0;
 }
 
 // What's pointed at and clicked, on the drawing.
@@ -375,14 +434,21 @@ stage.addEventListener('click', (e) => {
   if (view.wasDrag()) return;
   const t = e.target as Element;
   if (t.closest('[data-still]')) return;
-  picked = (t.closest('.arch-part') as SVGGElement | null)?.dataset.part ?? pressed;
+  const to = (t.closest('.arch-part') as SVGGElement | null)?.dataset.part ?? pressed;
+  // (a click on the bare floor puts away the picked part, or with none picked, the open row's light)
+  if (!to && !picked) open = null;
+  picked = to;
   pressed = null;
   redraw();
 });
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked) { picked = null; redraw(); } });
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || (!picked && !open)) return;
+  if (picked) picked = null; else open = null;
+  redraw();
+});
 
 // ---- building a map: one read-only task on the person's agent, in the project they picked, started by their click
-async function build(p: Project) {
+async function build(p: Project, refused?: string[]) {
   if (building) {
     problem.set(p.id, { text: `Wait for ${projects.find((x) => x.id === building!.project)?.name ?? 'the other'} map to finish.`, allow: false });
     await drawMain();
@@ -393,11 +459,11 @@ async function build(p: Project) {
   building = { project: p.id, at: Date.now(), text: '' };
   const run = building;
   const started = await lobby.agent.run(
-    { prompt: promptFor(folder, !!before), ...(before ? { data: keptForRead(before.map) } : {}), project: folder },
+    { prompt: promptFor(folder, { again: !!before, ...(refused?.length ? { refused } : {}) }), ...(before ? { data: keptForRead(before.map) } : {}), project: folder },
     (e) => {
       if (e.type === 'text') { run.text += e.text; return; }
       if (building === run) building = null;
-      void finish(p, run.text, e.outcome);
+      void finish(p, run.text, e.outcome, before);
     },
   );
   if (!started.ok) {
@@ -408,12 +474,14 @@ async function build(p: Project) {
   await drawMain();
 }
 
-async function finish(p: Project, text: string, outcome: 'completed' | 'failed' | 'cancelled') {
+async function finish(p: Project, text: string, outcome: 'completed' | 'failed' | 'cancelled', before: Saved | null) {
   const map = outcome === 'completed' ? readAnswer(text) : undefined;
   if (map) {
-    const s: Saved = { project: p.id, name: p.name, at: Date.now(), map };
+    const moved = before ? movedOf(before.map, map) : [];
+    const s: Saved = { v: 2, project: p.id, name: p.name, at: Date.now(), map, ...(moved.length ? { moved } : {}) };
     saved.set(p.id, s);
-    index = [{ project: p.id, name: p.name, at: s.at, parts: map.parts.length }, ...index.filter((x) => x.project !== p.id)];
+    old.delete(p.id);
+    index = [{ v: 2, project: p.id, name: p.name, at: s.at, parts: map.parts.length }, ...index.filter((x) => x.project !== p.id)];
     try {
       await lobby.state.set(keyOf(p.id), s as unknown as JsonValue);
       await lobby.state.set('index', index as unknown as JsonValue);

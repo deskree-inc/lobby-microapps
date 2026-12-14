@@ -4,7 +4,8 @@ const name = document.querySelector('.project') as HTMLElement, sub = document.q
 
 async function draw() {
   const raw = await window.lobby.state.get('index').catch(() => undefined);
-  const last = Array.isArray(raw) ? raw[0] : undefined;
+  // (a map from the earlier read, of folders, has no v and is not shown)
+  const last = Array.isArray(raw) ? raw.find((x) => !!x && typeof x === 'object' && !Array.isArray(x) && x.v === 2) : undefined;
   if (last && typeof last === 'object' && !Array.isArray(last) && typeof last.name === 'string' && typeof last.parts === 'number') {
     name.textContent = last.name;
     sub.textContent = `${last.parts} parts`;

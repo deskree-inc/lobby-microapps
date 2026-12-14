@@ -1,14 +1,96 @@
-// The part clicked, in a card at the map's right: what it is, where, what it does; what it uses and what uses it, each
-// a click to go there; the routes it serves, the tables it makes, the settings it reads, its biggest files and the
-// packages it uses. Everything in it is the agent's words, so it is set as text only.
+// The panel at the map's right. With no part picked it is the project's: its flows, the choices built into the code,
+// where it is weak and what must stay true, each a row that opens and lights its place on the map. With a part
+// picked it is that part's: what starts it, what it reaches and what reaches it, and the same rows for it alone,
+// then what a change to it touches. Everything in it is the agent's words, so it is set as text only.
 import { el, icon } from './icons';
-import { ROLE_NAME, type ArchMap, type Link, type Part } from './map';
+import { KIND_NAME, touches, type ArchMap, type At, type Link, type Moved, type Part } from './read';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const tail = (path: string) => path.split('/').slice(-2).join('/');
-const said = (l: Link) => (l.what === 'imports its code' ? `imports its code${(l.n ?? 0) > 1 ? ` in ${l.n} places` : ''}` : l.what);
+const WEAK_NAME = { untested: 'No test', assumes: 'Taken for granted', twice: 'Done twice', big: 'Too big' } as const;
+const HELD_NAME = { code: 'A check in the code keeps it', test: 'Only a test keeps it', words: 'Only words keep it' } as const;
+const WAY_NAME = { new: 'New', gone: 'Gone', looser: 'Kept by less' } as const;
+const MOVED_NAME = { part: 'part', link: 'link', flow: 'flow', decision: 'decision', weak: 'weak spot', rule: 'rule' } as const;
 
-export function cardOf(part: Part, map: ArchMap, go: (id: string) => void, close: () => void): HTMLElement[] {
+// What the panel can do to the page: go to a part, open or shut a row (its key is "flow:id" and the like), read again.
+export interface Acts { go(id: string | null): void; open: string | null; toggle(key: string): void; again?: () => void }
+
+// The line of the project a claim stands on: its file and number, and the line as it was read.
+function proof(at: At): HTMLElement {
+  const d = el('div', 'at');
+  d.append(el('code', '', `${at.file}:${at.line}`));
+  if (at.text) d.append(el('pre', '', at.text));
+  return d;
+}
+const fact = (label: string, text: string) => { const p = el('p', 'fact'); p.append(el('i', '', label), document.createTextNode(text)); return p; };
+
+function section(out: HTMLElement[], title: string, items: HTMLElement[], cls = '') {
+  if (!items.length) return;
+  const s = el('section');
+  s.append(el('h4', '', title));
+  const ul = el('ul', cls);
+  for (const li of items) ul.append(li);
+  s.append(ul);
+  out.push(s);
+}
+
+// A row that opens: its words, a line under them, and what shows once it is open.
+function row(a: Acts, key: string, words: string, under: string, inside: () => HTMLElement[]): HTMLElement {
+  const on = a.open === key, li = el('li', `item${on ? ' is-open' : ''}`), b = el('button');
+  b.type = 'button';
+  b.setAttribute('aria-expanded', String(on));
+  b.append(el('b', '', words));
+  if (under) b.append(el('span', '', under));
+  b.addEventListener('click', () => a.toggle(key));
+  li.append(b);
+  if (on) { const d = el('div', 'more'); d.append(...inside()); li.append(d); }
+  return li;
+}
+
+// The rows for the flows, decisions, weak spots and rules given: the whole project's, or one part's.
+function rows(out: HTMLElement[], map: ArchMap, a: Acts, only?: string) {
+  const name = (id: string) => map.parts.find((p) => p.id === id)?.name ?? id;
+  const flows = map.flows.filter((f) => !only || f.steps.some((s) => s.from === only || s.to === only));
+  section(out, only ? 'Flows through it' : 'Flows', flows.map((f) => row(a, `flow:${f.id}`, f.name, f.starts, () => {
+    const ol = el('ol', 'steps');
+    for (const s of f.steps) { const li = el('li'); li.append(el('b', '', `${name(s.from)} → ${name(s.to)}`), el('span', '', s.what)); ol.append(li); }
+    return [ol];
+  })));
+  section(out, only ? 'Decided here' : 'Decisions', map.decisions.filter((d) => !only || d.part === only).map((d) => row(a, `decision:${d.id}`, d.what, only ? '' : name(d.part), () => [
+    ...(d.cost ? [fact('Costs', d.cost)] : []),
+    ...(d.why ? [fact(d.told ? 'Why, as the project says' : 'Why, as a guess', d.why)] : []),
+    proof(d.at),
+  ])));
+  section(out, 'Weak spots', map.weak.filter((w) => !only || w.part === only).map((w) => row(a, `weak:${w.id}`, w.what, only ? WEAK_NAME[w.kind] : `${WEAK_NAME[w.kind]} · ${name(w.part)}`, () => [proof(w.at)])));
+  section(out, only ? 'Rules it keeps' : 'Rules', map.rules.filter((r) => !only || r.parts.includes(only)).map((r) => row(a, `rule:${r.id}`, r.what, HELD_NAME[r.held], () => [
+    ...(r.parts.length && !only ? [fact('On', r.parts.map(name).join(', '))] : []),
+    proof(r.at),
+  ])));
+}
+
+// The project's panel.
+export function projectCard(map: ArchMap, a: Acts, gaps: string[], moved: Moved[] | undefined): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const head = el('header');
+  head.append(el('h3', '', 'How it works'));
+  out.push(head);
+  const runs = map.parts.filter((p) => p.kind === 'runs').length, guesses = map.links.filter((l) => !l.at).length;
+  out.push(el('p', 'where', `${count(runs, 'thing')} that ${runs === 1 ? 'runs' : 'run'} · ${count(map.links.length, 'link')}${guesses ? `, ${guesses} a guess` : ''}`));
+  if (gaps.length) {
+    const s = el('section', 'gaps');
+    s.append(el('h4', '', 'Gaps in this map'));
+    const ul = el('ul');
+    for (const g of gaps) { const li = el('li'); li.append(el('span', '', g)); ul.append(li); }
+    s.append(ul);
+    if (a.again) { const b = el('button', 'c-btn', 'Read again'); b.type = 'button'; b.addEventListener('click', a.again); s.append(b); }
+    out.push(s);
+  }
+  section(out, 'Changed since the last read', (moved ?? []).map((m) => { const li = el('li'); li.append(el('b', '', `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el('span', '', m.name)); return li; }), 'moved');
+  rows(out, map, a);
+  return out;
+}
+
+// One part's panel.
+export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
   const byId = new Map(map.parts.map((p) => [p.id, p]));
   const out: HTMLElement[] = [];
   const head = el('header');
@@ -18,60 +100,43 @@ export function cardOf(part: Part, map: ArchMap, go: (id: string) => void, close
   x.title = 'Close';
   x.setAttribute('aria-label', 'Close');
   x.append(icon('close', 14));
-  x.addEventListener('click', close);
+  x.addEventListener('click', () => a.go(null));
   head.append(x);
   out.push(head);
 
   const where = el('p', 'where');
-  where.dataset.role = part.role;
-  where.append(el('i'), document.createTextNode(`${ROLE_NAME[part.role]}${part.where ? ` · ${part.where}` : ''}`));
+  where.dataset.kind = part.kind;
+  where.append(el('i'), document.createTextNode(`${KIND_NAME[part.kind]}${part.where ? ` · ${part.where}` : ''}`));
   out.push(where);
-
-  if (part.outside) out.push(el('p', 'path is-note', 'An outside service the code talks to.'));
-  else if (part.paths.length) {
+  if (part.about) out.push(el('p', 'about', part.about));
+  if (part.starts) out.push(fact('Started by', part.starts));
+  if (part.inside) out.push(fact('Inside', `${part.inside} more ${part.inside === 1 ? 'thing runs' : 'things run'} in it than the map shows.`));
+  if (part.paths.length) {
     const path = el('code', 'path', part.paths.filter((q, _, all) => !all.some((o) => o !== q && o !== '.' && q.startsWith(`${o}/`))).slice(0, 12).join('   '));
-    const size = [part.files ? count(part.files, 'file') : '', part.kb ? `${Math.round(part.kb)} KB` : ''].filter(Boolean).join(' · ');
-    if (size) path.append(el('em', '', size));
+    if (part.files) path.append(el('em', '', count(part.files, 'file')));
     out.push(path);
   }
-  if (part.about) out.push(el('p', 'about', part.about));
+  if (part.at) out.push(proof(part.at));
 
-  const section = (title: string, items: HTMLElement[], cls = '') => {
-    if (!items.length) return;
-    const s = el('section');
-    s.append(el('h4', '', title));
-    const ul = el('ul', cls);
-    for (const li of items) ul.append(li);
-    s.append(ul);
-    out.push(s);
-  };
   const linkItems = (links: Link[], other: (l: Link) => string) => links.flatMap((l) => {
     const p = byId.get(other(l));
     if (!p) return [];
     const li = el('li'), b = el('button', '', p.name);
     b.type = 'button';
-    b.addEventListener('click', () => go(p.id));
-    li.append(b, el('span', '', said(l)));
+    b.addEventListener('click', () => a.go(p.id));
+    li.append(b, el('span', '', `${l.how}${l.what ? ` · ${l.what}` : ''}${l.at ? '' : ' · a guess'}`));
     return [li];
   });
-  section('Uses', linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
-  section('Used by', linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
-  const lines = (xs?: string[]) => (xs ?? []).map((t) => { const li = el('li'); li.append(el('code', '', t)); return li; });
-  section('Routes it serves', lines(part.routes), 'lines');
-  section('Database tables', lines(part.tables), 'lines');
-  section('Environment variables it reads', lines(part.env), 'lines');
-  section('Biggest files', (part.top ?? []).map((f) => {
-    const li = el('li'), c = el('code', '', tail(f.path));
-    c.title = f.path;
-    li.append(c, el('span', '', `${Math.round(f.kb)} KB`));
-    return li;
-  }), 'files');
-  section('Packages it uses', (part.deps ?? []).map((d) => {
-    const li = el('li');
-    li.append(el('code', '', d.name));
-    if (d.v) li.append(el('em', '', d.v));
-    if (d.files) li.append(el('span', '', `in ${count(d.files, 'file')}`));
-    return li;
-  }), 'files');
+  section(out, 'Reaches', linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
+  section(out, 'Reached by', linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
+  rows(out, map, a, part.id);
+
+  // What a change here touches, from the links alone.
+  const t = touches(map, part.id), names = (ids: string[]) => ids.map((id) => byId.get(id)?.name ?? id).join(', ');
+  const reach: HTMLElement[] = [];
+  const add = (label: string, text: string) => { if (text) { const li = el('li'); li.append(el('b', '', label), el('span', '', text)); reach.push(li); } };
+  add('Linked to it', names(t.near));
+  add('Lean on it through those', names(t.far));
+  section(out, 'A change here touches', reach, 'moved');
   return out;
 }

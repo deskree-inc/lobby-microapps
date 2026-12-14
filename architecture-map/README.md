@@ -1,23 +1,27 @@
 # Architecture map
 
-A map of a project's parts and how they connect, for Lobby. Pick a project, and your agent reads it and names its
-parts: the apps, APIs, services, libraries, data, outside services and tooling, with what each uses and what uses it.
-The map is kept until you rebuild it.
+A map of how a project works, for Lobby: what the folders don't say. Pick a project, and your agent reads it and
+names what runs, what keeps state and what is outside, what passes between them, the choices built into the code,
+where it is weak and what must stay true. Each of those carries the line of the project that shows it. The map is
+kept until you rebuild it.
 
 ## How to use it
 
 - **Projects** on the left lists every project Claude Code or Codex worked in. Filter it by agent at the top, and fold
   the panel away to give the map the full width.
-- **Build the map** has your agent read the project. It reads only; it never changes a file. A big project takes a few
-  minutes.
-- **On the map**, each block is a part, in a column by its role, its size by how much of the code it holds. Lines are
-  the links between parts.
+- **Build the map** has your agent read the project. It reads only; it never changes a file. It takes about a
+  minute, whatever the project's size.
+- **On the map**, each block is a part: something that runs, something that keeps state, something outside the
+  project, or shared code. Blocks in the same place are ringed together. A line is a link, and says what passes and
+  how; a dashed line is a guess, with no line of the project behind it.
   - Pinch, or hold ⌘ and scroll, to zoom round the pointer. Drag, or scroll with two fingers, to move.
   - Double-click the floor, or press 0, to fit it again. + and − zoom too.
-  - Point at a block or a line to light its links. Click a block for its card: where it lives, what it does, what it
-    uses and what uses it, the routes it serves, the tables it makes, the settings it reads, its biggest files and its
-    packages.
-- **Rebuild** reads the project again. Parts already on the map keep their names.
+  - Point at a block or a line to light its links.
+- **The panel on the right** lists the project's flows, decisions, weak spots and rules. Open a row to light its
+  place on the map and see the line of the project it stands on; a flow lights its path, numbered in order. Click a
+  block for the same rows for that part alone, what starts it, what it reaches, and what a change to it touches.
+- **Rebuild** reads the project again. Parts already on the map keep their names, and the panel lists what changed
+  since the last read.
 
 ## Install
 
@@ -41,11 +45,11 @@ npm run check       # build, then validate dist/ with Lobby's CLI
 
 | Path | Contents |
 | --- | --- |
-| `src/map.ts` | The map's shape, the agent's prompt, and the check of its answer |
+| `src/read.ts` | The map's shape, the agent's prompt, the check of its answer, and what a change touches |
 | `src/draw.ts` | The layout and the drawing: blocks, rings and links |
 | `src/iso-kit.ts` | Isometric geometry |
 | `src/view.ts` | Pan and zoom |
-| `src/card.ts` | The card for a part |
+| `src/card.ts` | The panel for the project, and for a part |
 | `src/page.ts` | The projects panel, building a map, and keeping it |
 | `src/widget.ts` | Home screen widget |
 | `static/` | Manifest (`lobby.json`), HTML, CSS and icon |

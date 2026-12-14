@@ -34,100 +34,125 @@ function el(tag, cls, text) {
   return e;
 }
 
-// src/map.ts
-var ROLES = ["app", "api", "service", "library", "data", "infra", "tooling"];
-var ROLE_NAME = {
-  app: "App",
-  api: "API",
-  service: "Services",
-  library: "Libraries",
-  data: "Data",
-  infra: "Infrastructure",
-  tooling: "Tooling"
-};
-var SHAPE = `{"summary": "<one plain sentence on what the project is>", "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "role": "<one of ${ROLES.join(", ")}>", "where": "<1 or 2 words: where it runs or lives>", "about": "<one plain sentence on what it does>", "paths": ["<path relative to the project folder>"], "files": <code files>, "kb": <their total size in KB>, "deps": [{"name": "<package>", "files": <files importing it>, "v": "<version its manifest asks for>"}], "routes": ["<METHOD /path>"], "env": ["<VARIABLE>"], "tables": ["<table>"], "top": [{"path": "<file>", "kb": <size>}]}, {"id": "<id>", "name": "<service>", "role": "infra", "where": "<who runs it>", "about": "<what the project uses it for>", "paths": [], "outside": true}], "links": [{"from": "<part id>", "to": "<part id>", "what": "<a few words, or: imports its code>", "n": <how many imports, for imports>}]}`;
-function promptFor(folder, again) {
+// src/read.ts
+var KINDS = ["runs", "store", "outside", "code"];
+var KIND_NAME = { runs: "Runs", store: "Keeps state", outside: "Outside", code: "Shared code" };
+var HOWS = ["calls", "event", "request", "reads", "writes", "starts"];
+var WEAK = ["untested", "assumes", "twice", "big"];
+var HELD = ["code", "test", "words"];
+var AT = '{"file": "<path relative to the project folder>", "line": <number>, "text": "<that line, as it is in the file>"}';
+var SHAPE = `{"summary": "<one plain sentence on what the project is>", "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "kind": "<${KINDS.join(" | ")}>", "where": "<1-3 words: the process, thread or machine it runs in or lives on>", "about": "<one plain sentence>", "starts": "<what starts it, a few words>", "paths": ["<path>"], "files": <code files>, "inside": <how many more things run inside it>, "at": ${AT}}], "links": [{"from": "<part id>", "to": "<part id>", "how": "<${HOWS.join(" | ")}>", "what": "<what passes, a few words>", "at": ${AT}}], "flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}], "decisions": [{"id": "<id>", "part": "<part id>", "what": "<what was chosen>", "cost": "<what it costs or rules out>", "why": "<the reason>", "told": <true when the project itself gives the reason>, "at": ${AT}}], "weak": [{"id": "<id>", "part": "<part id>", "kind": "<${WEAK.join(" | ")}>", "what": "<one plain sentence>", "at": ${AT}}], "rules": [{"id": "<id>", "what": "<what must stay true>", "parts": ["<part id>"], "held": "<${HELD.join(" | ")}>", "at": ${AT}}]}`;
+function promptFor(folder, ask = {}) {
+  const o = ask.open;
   return [
-    `You map a software project for its architecture diagram. The project is the folder ${folder}. Read only inside that folder, with your Glob, Grep and Read tools; never your own working folder.`,
+    `You map a software project for a person who did not write its code and has to direct the work on it. The project is the folder ${folder}. Read only inside that folder, with your Glob, Grep and Read tools; never your own working folder.`,
     "",
-    "Work out:",
-    `1. Its parts: the 4 to 14 pieces a newcomer must know, split by what they do (an app's screens, a backend API, a worker, a shared library, the data layer, tooling), not by how much code each is. No part may hold more than about a third of the code when the folders under it can split it. Each part is one or more folders or files of the project, as paths relative to the project folder ("." for the files at its top); a path covers everything under it. Leave out what is not the project's own code: dependencies, generated and built output, vendored copies (node_modules, dist, build, out, .git, vendor and the like).`,
-    '2. For each part, from the code: how many code files it holds and their total size in KB (count them with Glob), the packages its files import most (up to 8, each with how many of its files import it, and the version its manifest asks for), the HTTP routes it serves (up to 12, as "GET /api/users"), the environment variables it reads (up to 12), the database tables it makes (up to 12), and its biggest files (up to 5, each with its size in KB).',
-    '3. The outside services the code talks to (a hosted database, a payments API, an AI API, a cloud it deploys to): each one a part with role "infra", "outside": true and no paths.',
-    '4. The links: which part uses which, one link for each pair. Imports between parts are "imports its code", with "n", how many imports. Add how parts talk that imports cannot show (an app calling an API over HTTP, a job reading a queue, a script deploying something), in a few words.',
+    ...o ? [`This time map only the inside of one part of it: "${o.part.name}" (${o.part.about}), which is this code: ${o.part.paths.join(", ") || "."}. The parts around it are: ${o.around.map((p) => `${p.id} (${p.name}: ${p.about})`).join("; ") || "none"}. Show each of those it touches as a part of kind "outside" with that same id and no paths, and never look inside them.`, ""] : [],
+    "A list of folders is not a map: the person can already see the folders. Find what the folders do not say, in this order.",
     "",
-    "Roles: app (what people open: an app, an extension, a website, a desktop window and its screens), api (the endpoints other parts call: an HTTP API, a worker's routes, an IPC bridge), service (logic the project runs: a backend's core, a worker, a job), library (code other parts import), data (schemas, migrations, stores), infra (outside services and what the project runs on), tooling (build scripts, tests, CI, developer tools).",
+    "1. What starts work. Every trigger: a main or a launch, an HTTP route or a group of routes, a schedule or a timer, a hotkey, a click, a message on a queue, a file changing, a CLI command, a library's public functions.",
+    `2. The parts, 5 to 12. Follow each trigger to what it reaches. A part is something that runs (a process, a window, a worker, a timer loop, a handler: kind "runs", with what starts it in "starts"), something that keeps state (a database, a file, a cache, saved settings: kind "store"), something the project depends on and does not own (a hosted service, an operating-system permission or API, another program: kind "outside", no paths), or code many parts share that does not run on its own (types, helpers, a theme: kind "code", 2 such parts at most). Folders are only a label: "paths" says which code makes the part, one part may span several folders and two parts may share one. Leave out what is not the project's own code (node_modules, dist, build, vendor, .git and the like). Parts that run in the same process, thread or machine give exactly the same words in "where", so they are drawn together. A part with more running or kept inside it than you show says how many in "inside".`,
+    '3. The links: what passes between two parts, and how. "how" is calls (a direct call inside one process), event (a notification, a callback, a message, a queue), request (HTTP, IPC or RPC across a process line), reads or writes (a store), or starts (launches, schedules or registers it). "what" names what passes ("the copied item", "a paste request"), never "uses it" or "imports its code": an import alone is not a link.',
+    "4. The flows, 3 to 6: one thing followed end to end, from a trigger to its last effect, as named steps in order. Every step goes along one of your links, in either direction.",
+    '5. The decisions, 8 at most: choices built into the code that the person should know because each costs something or rules something out (polling where it could listen, one file as the database, an old API, no retry, a secret kept in a file). Say what was chosen, what it costs, and why. "told" is true only when the project itself gives the reason (a comment, a decision record, a document); otherwise give your best reason and leave "told" out.',
+    "6. The weak spots, 8 at most. untested: code no test touches (find the tests first). assumes: something the code takes for granted without checking (one user, the network is up, a file is there). twice: one job done two ways, or copies that drifted apart. big: a file doing too much.",
+    '7. The rules, 6 at most: what must stay true and a change could break without anyone noticing (who may call what, what never leaves the machine, what is always checked before a write). "held" is code when a check in the code keeps it, test when only a test does, words when only a comment or a document says so.',
     "",
-    ...again ? ["A map of this project was made before. It is in the data below. Keep each of its parts that still exists with the same id and name; bring its paths, numbers and links up to date with the code as it is now; add parts for code no part holds; drop a part whose folders are gone.", ""] : [],
+    'Proof. Every part, link, decision, weak spot and rule carries "at": the one line of the project that shows it, with its file, its line number and its text copied from the file as you read it, never from memory. For a part that runs, the line that starts it; for a store, the line that opens it; for an outside part, the line that reaches it. A link you believe and cannot show: leave its "at" out, and it is drawn as a guess. A decision, weak spot or rule without a line: leave it out. A line shows that something is there, never that something is missing: before you say nothing calls it, nothing checks it or no test touches it, Grep the whole project for it, and say only what that search showed.',
+    "",
+    "Size. Read first what declares the system (manifests, entry points, deploy and CI config, route tables), then follow each trigger with Grep only as far as naming what it reaches. Do not read every file. About 60 tool calls, however big the project is.",
+    "",
+    ...ask.again ? ["A map of this was made before. It is in the data below. Keep the id of every part, decision, weak spot and rule that is still true, change what the code changed, and drop what is gone.", ""] : [],
+    ...ask.refused?.length ? [`Your last answer was refused for these reasons. Put them right: ${ask.refused.join(" ")}`, ""] : [],
     "Answer with one JSON object and nothing else, in this shape:",
     SHAPE,
-    'Words are plain and short: a name 2 or 3 words, "about" one sentence, "where" 1 or 2 words (browser, server, desktop, CI, this Mac, or the company that runs it). Leave out a list that would be empty.'
+    "Words are plain and short. Leave out a field or a list that would be empty."
   ].join("\n");
 }
 var str = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
-var num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v * 10) / 10 : void 0;
-var list = (v, max, each) => Array.isArray(v) ? v.map(each).filter((x) => x !== void 0).slice(0, max) : [];
-var words = (v, max, len = 120) => [...new Set(list(v, max, (x) => str(x, len) || void 0))];
+var num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : void 0;
+var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : void 0;
+var list = (v, max, each) => Array.isArray(v) ? v.map((x) => {
+  const o = obj(x);
+  return o && each(o);
+}).filter((x) => x !== void 0).slice(0, max) : [];
+var words = (v, max, len) => Array.isArray(v) ? [...new Set(v.map((x) => str(x, len)).filter(Boolean))].slice(0, max) : [];
 var slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-function partOf(raw) {
-  if (!raw || typeof raw !== "object") return void 0;
-  const o = raw;
-  const name = str(o.name, 40);
-  if (!name) return void 0;
-  const role = ROLES.includes(o.role) ? o.role : "library";
-  const outside = o.outside === true;
-  const paths = outside ? [] : words(o.paths, 24, 200).map((p) => p.replace(/^\.\//, "").replace(/\/+$/, "") || ".");
-  const part = { id: slug(str(o.id, 40)) || slug(name), name, role, about: str(o.about, 300), paths };
-  const where = str(o.where, 30);
-  if (where) part.where = where;
-  if (outside) part.outside = true;
-  const files = num(o.files), kb = num(o.kb);
-  if (files !== void 0) part.files = Math.round(files);
-  if (kb !== void 0) part.kb = kb;
-  const deps = list(o.deps, 8, (d) => {
-    if (!d || typeof d !== "object") return void 0;
-    const x = d, n = str(x.name, 80), v = str(x.v, 30);
-    return n ? { name: n, files: Math.round(num(x.files) ?? 0), ...v ? { v } : {} } : void 0;
-  });
-  if (deps.length) part.deps = deps;
-  for (const key of ["routes", "env", "tables"]) {
-    const got = words(o[key], 12);
-    if (got.length) part[key] = got;
+var one = (v, of) => of.includes(v) ? v : void 0;
+var tidy = (p) => p.replace(/^\.\//, "").replace(/\/+$/, "") || ".";
+function atOf(raw) {
+  const o = obj(raw), file = o && tidy(str(o.file, 200)), line = o && num(o.line);
+  if (!o || !file || file === "." || file.startsWith("/") || file.split("/").includes("..") || !line) return void 0;
+  return { file, line, text: str(o.text, 200) };
+}
+function named(items, fallback) {
+  const out = [];
+  for (const it of items) {
+    const base = it.id || fallback;
+    let id = base, n = 2;
+    while (out.some((q) => q.id === id)) id = `${base}-${n++}`;
+    out.push({ ...it, id });
   }
-  const top = list(o.top, 5, (t) => {
-    if (!t || typeof t !== "object") return void 0;
-    const x = t, path = str(x.path, 200);
-    return path ? { path, kb: num(x.kb) ?? 0 } : void 0;
-  });
-  if (top.length) part.top = top;
-  return part;
+  return out;
 }
 function mapOf(raw) {
-  if (!raw || typeof raw !== "object") return void 0;
-  const o = raw;
-  const parts = [];
-  for (const p of list(o.parts, 40, partOf)) {
-    let id = p.id || "part", n = 2;
-    while (parts.some((q) => q.id === id)) id = `${p.id}-${n++}`;
-    parts.push({ ...p, id });
-  }
+  const o = obj(raw);
+  if (!o) return void 0;
+  const parts = named(list(o.parts, 16, (x) => {
+    const name = str(x.name, 40);
+    if (!name) return void 0;
+    const kind = one(x.kind, KINDS) ?? "code";
+    const part = { id: slug(str(x.id, 40)) || slug(name), name, kind, about: str(x.about, 300), paths: kind === "outside" ? [] : words(x.paths, 24, 200).map(tidy) };
+    const where = str(x.where, 40), starts = str(x.starts, 80), at = atOf(x.at), files = num(x.files), inside = num(x.inside);
+    if (where) part.where = where;
+    if (starts && kind === "runs") part.starts = starts;
+    if (at) part.at = at;
+    if (files) part.files = files;
+    if (inside) part.inside = inside;
+    return part;
+  }), "part");
   if (!parts.length) return void 0;
-  const ids = new Set(parts.map((p) => p.id)), seen = /* @__PURE__ */ new Set();
-  const links = list(o.links, 120, (l) => {
-    if (!l || typeof l !== "object") return void 0;
-    const x = l, from = slug(str(x.from, 40)), to = slug(str(x.to, 40));
-    if (!ids.has(from) || !ids.has(to) || from === to || seen.has(`${from}>${to}`)) return void 0;
-    seen.add(`${from}>${to}`);
-    const n = num(x.n);
-    return { from, to, what: str(x.what, 80) || "uses it", ...n ? { n: Math.round(n) } : {} };
+  const ids = new Set(parts.map((p) => p.id)), id = (v) => {
+    const s = slug(str(v, 40));
+    return ids.has(s) ? s : void 0;
+  };
+  const seen = /* @__PURE__ */ new Set();
+  const links = list(o.links, 120, (x) => {
+    const from = id(x.from), to = id(x.to), how = one(x.how, HOWS) ?? "calls", key = `${from}>${to}>${how}`;
+    if (!from || !to || from === to || seen.has(key)) return void 0;
+    seen.add(key);
+    const at = atOf(x.at);
+    return { from, to, how, what: str(x.what, 80), ...at ? { at } : {} };
   });
-  return { summary: str(o.summary, 300), parts, links };
+  const joined = new Set(links.flatMap((l) => [`${l.from}>${l.to}`, `${l.to}>${l.from}`]));
+  const flows = named(list(o.flows, 8, (x) => {
+    const name = str(x.name, 40);
+    const steps = list(x.steps, 16, (s) => {
+      const from = id(s.from), to = id(s.to);
+      return from && to && joined.has(`${from}>${to}`) ? { from, to, what: str(s.what, 100) } : void 0;
+    });
+    return name && steps.length >= 2 ? { id: slug(str(x.id, 40)) || slug(name), name, starts: str(x.starts, 80), steps } : void 0;
+  }), "flow");
+  const decisions = named(list(o.decisions, 8, (x) => {
+    const part = id(x.part), what = str(x.what, 160), at = atOf(x.at), why = str(x.why, 200);
+    if (!part || !what || !at) return void 0;
+    return { id: slug(str(x.id, 40)) || slug(what), part, what, cost: str(x.cost, 200), ...why ? { why } : {}, ...why && x.told === true ? { told: true } : {}, at };
+  }), "decision");
+  const weak = named(list(o.weak, 8, (x) => {
+    const part = id(x.part), kind = one(x.kind, WEAK), what = str(x.what, 200), at = atOf(x.at);
+    return part && kind && what && at ? { id: slug(str(x.id, 40)) || slug(what), part, kind, what, at } : void 0;
+  }), "weak");
+  const rules = named(list(o.rules, 6, (x) => {
+    const what = str(x.what, 200), at = atOf(x.at), on = words(x.parts, 8, 40).map(id).filter((p) => !!p);
+    return what && at ? { id: slug(str(x.id, 40)) || slug(what), what, parts: on, held: one(x.held, HELD) ?? "words", at } : void 0;
+  }), "rule");
+  return { summary: str(o.summary, 300), parts, links, flows, decisions, weak, rules };
 }
 function readAnswer(text) {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/g, tries = [];
   for (let m = fenced.exec(text); m; m = fenced.exec(text)) tries.push(m[1]);
-  const a = text.indexOf("{"), b = text.lastIndexOf("}");
-  if (a >= 0 && b > a) tries.push(text.slice(a, b + 1));
+  const b = text.lastIndexOf("}"), starts = /^[ \t]*\{/gm;
+  for (let m = starts.exec(text); m && tries.length < 12; m = starts.exec(text)) if (b > m.index) tries.push(text.slice(m.index, b + 1));
   for (const t of tries.reverse()) {
     try {
       const map = mapOf(JSON.parse(t));
@@ -137,23 +162,200 @@ function readAnswer(text) {
   }
   return void 0;
 }
+function judge(m) {
+  const own = m.parts.filter((p) => p.kind !== "outside"), runs = m.parts.filter((p) => p.kind === "runs");
+  const claims = m.parts.length + m.links.length, shown = m.parts.filter((p) => p.at).length + m.links.filter((l) => l.at).length;
+  const proof2 = claims ? shown / claims : 0;
+  const folders = own.length ? own.filter((p) => p.paths.length === 1 && !/\.[a-z0-9]+$/i.test(p.paths[0])).length / own.length : 0;
+  const names = (ps) => ps.map((p) => p.name).join(", ");
+  const problems = [];
+  if (!runs.length) problems.push("Nothing in the map runs: name what starts work and what it starts.");
+  const unstarted = runs.filter((p) => !p.starts);
+  if (unstarted.length) problems.push(`These run and do not say what starts them: ${names(unstarted)}.`);
+  const shared = m.parts.filter((p) => p.kind === "code");
+  if (shared.length > 2) problems.push(`${shared.length} parts are shared code that runs nowhere; 2 at most, and the rest belong to the parts that run them.`);
+  if (m.parts.length > 12) problems.push(`${m.parts.length} parts; 12 at most. Put together what runs together and say how many are inside.`);
+  if (proof2 < 0.8) problems.push(`${claims - shown} of ${claims} parts and links carry no line of the project.`);
+  const vague = m.links.filter((l) => !l.what || /^(uses|imports)\b/i.test(l.what));
+  if (vague.length) problems.push(`${vague.length} links do not say what passes.`);
+  const linked = new Set(m.links.flatMap((l) => [l.from, l.to]));
+  const alone = m.parts.filter((p) => p.kind !== "code" && !linked.has(p.id));
+  if (m.parts.length > 1 && alone.length) problems.push(`Nothing links to these: ${names(alone)}.`);
+  if (!m.flows.some((f) => f.steps.length >= 3)) problems.push("No flow follows one thing through three steps or more along the links.");
+  return { proof: proof2, folders, problems };
+}
+function touches(m, part) {
+  const leans = (l) => l.how === "event" || l.how === "writes" ? [l.to, l.from] : [l.from, l.to];
+  const near = new Set(m.links.flatMap((l) => l.from === part ? [l.to] : l.to === part ? [l.from] : []));
+  const far = /* @__PURE__ */ new Set(), queue = [part];
+  for (let at = queue.shift(); at; at = queue.shift()) {
+    for (const l of m.links) {
+      const [who, on] = leans(l);
+      if (on === at && who !== part && !far.has(who)) {
+        far.add(who);
+        queue.push(who);
+      }
+    }
+  }
+  return {
+    near: [...near],
+    far: [...far].filter((p) => !near.has(p)),
+    flows: m.flows.filter((f) => f.steps.some((s) => s.from === part || s.to === part)).map((f) => f.id),
+    rules: m.rules.filter((r) => r.parts.includes(part)).map((r) => r.id),
+    decisions: m.decisions.filter((d) => d.part === part).map((d) => d.id),
+    weak: m.weak.filter((w) => w.part === part).map((w) => w.id)
+  };
+}
+function changes(before, after) {
+  const moved = (a, b, key) => {
+    const was = new Set(a.map(key)), is = new Set(b.map(key));
+    return { added: b.filter((x) => !was.has(key(x))), gone: a.filter((x) => !is.has(key(x))) };
+  };
+  const byId = (x) => x.id, strength = (h) => HELD.length - HELD.indexOf(h);
+  return {
+    parts: moved(before.parts, after.parts, byId),
+    links: moved(before.links, after.links, (l) => `${l.from}>${l.to}>${l.how}`),
+    flows: moved(before.flows, after.flows, byId),
+    decisions: moved(before.decisions, after.decisions, byId),
+    weak: moved(before.weak, after.weak, byId),
+    rules: moved(before.rules, after.rules, byId),
+    loosened: after.rules.filter((r) => {
+      const was = before.rules.find((q) => q.id === r.id);
+      return !!was && strength(r.held) < strength(was.held);
+    })
+  };
+}
+function movedOf(before, after) {
+  const c = changes(before, after), out = [];
+  const name = (m, id) => m.parts.find((p) => p.id === id)?.name ?? id;
+  const each = (what, d, say) => {
+    for (const x of d.added) out.push({ what, way: "new", name: say(x, after) });
+    for (const x of d.gone) out.push({ what, way: "gone", name: say(x, before) });
+  };
+  each("part", c.parts, (p) => p.name);
+  each("link", c.links, (l, m) => `${name(m, l.from)} \u2192 ${name(m, l.to)}: ${l.what || l.how}`);
+  each("flow", c.flows, (f) => f.name);
+  each("decision", c.decisions, (d) => d.what);
+  each("weak", c.weak, (w) => w.what);
+  each("rule", c.rules, (r) => r.what);
+  for (const r of c.loosened) out.push({ what: "rule", way: "looser", name: r.what });
+  return out.slice(0, 40);
+}
 function savedOf(raw) {
-  if (!raw || typeof raw !== "object") return void 0;
-  const o = raw, map = mapOf(o.map);
-  if (!map || typeof o.project !== "string" || typeof o.at !== "number") return void 0;
-  return { project: o.project, name: str(o.name, 120), at: o.at, map };
+  const o = obj(raw), map = o?.v === 2 ? mapOf(o.map) : void 0;
+  if (!o || !map || typeof o.project !== "string" || typeof o.at !== "number") return void 0;
+  const moved = list(o.moved, 40, (x) => {
+    const what = one(x.what, ["part", "link", "flow", "decision", "weak", "rule"]), way = one(x.way, ["new", "gone", "looser"]), name = str(x.name, 200);
+    return what && way && name ? { what, way, name } : void 0;
+  });
+  return { v: 2, project: o.project, name: str(o.name, 120), at: o.at, map, ...moved.length ? { moved } : {} };
 }
 var keptForRead = (m) => JSON.stringify({
   summary: m.summary,
-  parts: m.parts.map(({ id, name, role, where, about, paths, outside }) => ({ id, name, role, where, about, paths, ...outside ? { outside } : {} })),
-  links: m.links.filter((l) => l.what !== "imports its code")
+  parts: m.parts.map(({ id, name, kind, about, paths }) => ({ id, name, kind, about, paths })),
+  decisions: m.decisions.map(({ id, part, what }) => ({ id, part, what })),
+  weak: m.weak.map(({ id, part, kind, what }) => ({ id, part, kind, what })),
+  rules: m.rules.map(({ id, what, held }) => ({ id, what, held }))
 });
 
 // src/card.ts
-var count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-var tail = (path) => path.split("/").slice(-2).join("/");
-var said = (l) => l.what === "imports its code" ? `imports its code${(l.n ?? 0) > 1 ? ` in ${l.n} places` : ""}` : l.what;
-function cardOf(part, map, go, close) {
+var count = (n, one2, many = `${one2}s`) => `${n} ${n === 1 ? one2 : many}`;
+var WEAK_NAME = { untested: "No test", assumes: "Taken for granted", twice: "Done twice", big: "Too big" };
+var HELD_NAME = { code: "A check in the code keeps it", test: "Only a test keeps it", words: "Only words keep it" };
+var WAY_NAME = { new: "New", gone: "Gone", looser: "Kept by less" };
+var MOVED_NAME = { part: "part", link: "link", flow: "flow", decision: "decision", weak: "weak spot", rule: "rule" };
+function proof(at) {
+  const d = el("div", "at");
+  d.append(el("code", "", `${at.file}:${at.line}`));
+  if (at.text) d.append(el("pre", "", at.text));
+  return d;
+}
+var fact = (label, text) => {
+  const p = el("p", "fact");
+  p.append(el("i", "", label), document.createTextNode(text));
+  return p;
+};
+function section(out, title, items, cls = "") {
+  if (!items.length) return;
+  const s = el("section");
+  s.append(el("h4", "", title));
+  const ul = el("ul", cls);
+  for (const li of items) ul.append(li);
+  s.append(ul);
+  out.push(s);
+}
+function row(a, key, words2, under, inside) {
+  const on = a.open === key, li = el("li", `item${on ? " is-open" : ""}`), b = el("button");
+  b.type = "button";
+  b.setAttribute("aria-expanded", String(on));
+  b.append(el("b", "", words2));
+  if (under) b.append(el("span", "", under));
+  b.addEventListener("click", () => a.toggle(key));
+  li.append(b);
+  if (on) {
+    const d = el("div", "more");
+    d.append(...inside());
+    li.append(d);
+  }
+  return li;
+}
+function rows(out, map, a, only) {
+  const name = (id) => map.parts.find((p) => p.id === id)?.name ?? id;
+  const flows = map.flows.filter((f) => !only || f.steps.some((s) => s.from === only || s.to === only));
+  section(out, only ? "Flows through it" : "Flows", flows.map((f) => row(a, `flow:${f.id}`, f.name, f.starts, () => {
+    const ol = el("ol", "steps");
+    for (const s of f.steps) {
+      const li = el("li");
+      li.append(el("b", "", `${name(s.from)} \u2192 ${name(s.to)}`), el("span", "", s.what));
+      ol.append(li);
+    }
+    return [ol];
+  })));
+  section(out, only ? "Decided here" : "Decisions", map.decisions.filter((d) => !only || d.part === only).map((d) => row(a, `decision:${d.id}`, d.what, only ? "" : name(d.part), () => [
+    ...d.cost ? [fact("Costs", d.cost)] : [],
+    ...d.why ? [fact(d.told ? "Why, as the project says" : "Why, as a guess", d.why)] : [],
+    proof(d.at)
+  ])));
+  section(out, "Weak spots", map.weak.filter((w) => !only || w.part === only).map((w) => row(a, `weak:${w.id}`, w.what, only ? WEAK_NAME[w.kind] : `${WEAK_NAME[w.kind]} \xB7 ${name(w.part)}`, () => [proof(w.at)])));
+  section(out, only ? "Rules it keeps" : "Rules", map.rules.filter((r) => !only || r.parts.includes(only)).map((r) => row(a, `rule:${r.id}`, r.what, HELD_NAME[r.held], () => [
+    ...r.parts.length && !only ? [fact("On", r.parts.map(name).join(", "))] : [],
+    proof(r.at)
+  ])));
+}
+function projectCard(map, a, gaps, moved) {
+  const out = [];
+  const head2 = el("header");
+  head2.append(el("h3", "", "How it works"));
+  out.push(head2);
+  const runs = map.parts.filter((p) => p.kind === "runs").length, guesses = map.links.filter((l) => !l.at).length;
+  out.push(el("p", "where", `${count(runs, "thing")} that ${runs === 1 ? "runs" : "run"} \xB7 ${count(map.links.length, "link")}${guesses ? `, ${guesses} a guess` : ""}`));
+  if (gaps.length) {
+    const s = el("section", "gaps");
+    s.append(el("h4", "", "Gaps in this map"));
+    const ul = el("ul");
+    for (const g of gaps) {
+      const li = el("li");
+      li.append(el("span", "", g));
+      ul.append(li);
+    }
+    s.append(ul);
+    if (a.again) {
+      const b = el("button", "c-btn", "Read again");
+      b.type = "button";
+      b.addEventListener("click", a.again);
+      s.append(b);
+    }
+    out.push(s);
+  }
+  section(out, "Changed since the last read", (moved ?? []).map((m) => {
+    const li = el("li");
+    li.append(el("b", "", `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el("span", "", m.name));
+    return li;
+  }), "moved");
+  rows(out, map, a);
+  return out;
+}
+function partCard(part, map, a) {
   const byId = new Map(map.parts.map((p) => [p.id, p]));
   const out = [];
   const head2 = el("header");
@@ -163,62 +365,46 @@ function cardOf(part, map, go, close) {
   x.title = "Close";
   x.setAttribute("aria-label", "Close");
   x.append(icon("close", 14));
-  x.addEventListener("click", close);
+  x.addEventListener("click", () => a.go(null));
   head2.append(x);
   out.push(head2);
   const where = el("p", "where");
-  where.dataset.role = part.role;
-  where.append(el("i"), document.createTextNode(`${ROLE_NAME[part.role]}${part.where ? ` \xB7 ${part.where}` : ""}`));
+  where.dataset.kind = part.kind;
+  where.append(el("i"), document.createTextNode(`${KIND_NAME[part.kind]}${part.where ? ` \xB7 ${part.where}` : ""}`));
   out.push(where);
-  if (part.outside) out.push(el("p", "path is-note", "An outside service the code talks to."));
-  else if (part.paths.length) {
+  if (part.about) out.push(el("p", "about", part.about));
+  if (part.starts) out.push(fact("Started by", part.starts));
+  if (part.inside) out.push(fact("Inside", `${part.inside} more ${part.inside === 1 ? "thing runs" : "things run"} in it than the map shows.`));
+  if (part.paths.length) {
     const path = el("code", "path", part.paths.filter((q, _, all) => !all.some((o) => o !== q && o !== "." && q.startsWith(`${o}/`))).slice(0, 12).join("   "));
-    const size = [part.files ? count(part.files, "file") : "", part.kb ? `${Math.round(part.kb)} KB` : ""].filter(Boolean).join(" \xB7 ");
-    if (size) path.append(el("em", "", size));
+    if (part.files) path.append(el("em", "", count(part.files, "file")));
     out.push(path);
   }
-  if (part.about) out.push(el("p", "about", part.about));
-  const section = (title, items, cls = "") => {
-    if (!items.length) return;
-    const s = el("section");
-    s.append(el("h4", "", title));
-    const ul = el("ul", cls);
-    for (const li of items) ul.append(li);
-    s.append(ul);
-    out.push(s);
-  };
+  if (part.at) out.push(proof(part.at));
   const linkItems = (links, other) => links.flatMap((l) => {
     const p = byId.get(other(l));
     if (!p) return [];
     const li = el("li"), b = el("button", "", p.name);
     b.type = "button";
-    b.addEventListener("click", () => go(p.id));
-    li.append(b, el("span", "", said(l)));
+    b.addEventListener("click", () => a.go(p.id));
+    li.append(b, el("span", "", `${l.how}${l.what ? ` \xB7 ${l.what}` : ""}${l.at ? "" : " \xB7 a guess"}`));
     return [li];
   });
-  section("Uses", linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
-  section("Used by", linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
-  const lines2 = (xs) => (xs ?? []).map((t) => {
-    const li = el("li");
-    li.append(el("code", "", t));
-    return li;
-  });
-  section("Routes it serves", lines2(part.routes), "lines");
-  section("Database tables", lines2(part.tables), "lines");
-  section("Environment variables it reads", lines2(part.env), "lines");
-  section("Biggest files", (part.top ?? []).map((f) => {
-    const li = el("li"), c = el("code", "", tail(f.path));
-    c.title = f.path;
-    li.append(c, el("span", "", `${Math.round(f.kb)} KB`));
-    return li;
-  }), "files");
-  section("Packages it uses", (part.deps ?? []).map((d) => {
-    const li = el("li");
-    li.append(el("code", "", d.name));
-    if (d.v) li.append(el("em", "", d.v));
-    if (d.files) li.append(el("span", "", `in ${count(d.files, "file")}`));
-    return li;
-  }), "files");
+  section(out, "Reaches", linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
+  section(out, "Reached by", linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
+  rows(out, map, a, part.id);
+  const t = touches(map, part.id), names = (ids) => ids.map((id) => byId.get(id)?.name ?? id).join(", ");
+  const reach = [];
+  const add = (label, text) => {
+    if (text) {
+      const li = el("li");
+      li.append(el("b", "", label), el("span", "", text));
+      reach.push(li);
+    }
+  };
+  add("Linked to it", names(t.near));
+  add("Lean on it through those", names(t.far));
+  section(out, "A change here touches", reach, "moved");
   return out;
 }
 
@@ -465,37 +651,52 @@ var SIDE = [0, 58, 70, 82];
 var TALL = [0, 12, 20, 30];
 var COL = 156;
 var ROW = 132;
+var GAP = 44;
 var HATCH = 3;
 var HATCH_W = 0.6;
 var ACTUAL = 1.6;
 function sizesOf(parts) {
-  const weight = (p) => p.outside ? 0 : p.kb ?? p.files ?? 0, most = Math.max(1, ...parts.map(weight));
+  const small = (p) => p.kind === "outside" || p.kind === "code";
+  const weight = (p) => small(p) ? 0 : p.files ?? 0, most = Math.max(1, ...parts.map(weight));
   return new Map(parts.map((p) => {
     const h = weight(p);
-    return [p.id, p.outside ? 1 : h >= most / 3 ? 3 : h >= most / 10 ? 2 : 1];
+    return [p.id, small(p) ? 1 : h >= most / 3 ? 3 : h >= most / 10 ? 2 : 1];
   }));
 }
-function boxesOf(parts) {
-  const sizes = sizesOf(parts);
-  const cols = ROLES.filter((r) => parts.some((p) => p.role === r)).flatMap((role) => {
-    const all = parts.filter((p) => p.role === role), places = [...new Set(all.map((p) => p.where ?? ""))];
+function boxesOf(map) {
+  const sizes = sizesOf(map.parts), reached = /* @__PURE__ */ new Map();
+  for (const f of map.flows) for (const s of f.steps) for (const id of [s.from, s.to]) if (!reached.has(id)) reached.set(id, reached.size);
+  const rank = (p) => reached.get(p.id) ?? Infinity;
+  const cols = KINDS.filter((kind) => map.parts.some((p) => p.kind === kind)).flatMap((kind) => {
+    const all = map.parts.filter((p) => p.kind === kind).sort((a, b) => rank(a) === rank(b) ? 0 : rank(a) - rank(b));
+    const places = [...new Set(all.map((p) => p.where ?? ""))];
     const mine = places.flatMap((w) => all.filter((p) => (p.where ?? "") === w));
     const per = mine.length > 6 ? Math.ceil(mine.length / Math.ceil(mine.length / 5)) : mine.length;
     const out = [];
-    for (let i = 0; i < mine.length; i += per) out.push({ parts: mine.slice(i, i + per) });
+    for (let i = 0; i < mine.length; i += per) out.push({ kind, parts: mine.slice(i, i + per) });
     return out;
   });
-  return cols.flatMap((col, c) => col.parts.map((p, r) => {
-    const size = sizes.get(p.id) ?? 1, s = SIDE[size], cx = (c - (cols.length - 1) / 2) * COL, cy = (r - (col.parts.length - 1) / 2) * ROW;
-    return { ...p, size, plan: { x: cx - s / 2, y: cy - s / 2, w: s, d: s, r: 5 }, h: TALL[size], cx, cy };
-  }));
+  const run = (items, step, apart) => {
+    const at = items.map(() => 0);
+    for (let i = 1; i < items.length; i++) at[i] = at[i - 1] + step + (apart(items[i - 1], items[i]) ? GAP : 0);
+    const mid = (at[0] + at[at.length - 1]) / 2;
+    return at.map((v) => v - mid);
+  };
+  const xs = run(cols, COL, (a, b) => a.kind !== b.kind);
+  return cols.flatMap((col, c) => {
+    const ys = run(col.parts, ROW, (a, b) => (a.where ?? "") !== (b.where ?? ""));
+    return col.parts.map((p, r) => {
+      const size = sizes.get(p.id) ?? 1, s = SIDE[size], cx = xs[c], cy = ys[r];
+      return { ...p, size, plan: { x: cx - s / 2, y: cy - s / 2, w: s, d: s, r: 5 }, h: TALL[size], cx, cy };
+    });
+  });
 }
 function groupsOf(boxes) {
   const out = [];
   for (const b of boxes) {
     const g = out[out.length - 1];
-    if (g && g.role === b.role && g.where === b.where && g.boxes[0].cx === b.cx) g.boxes.push(b);
-    else out.push({ key: `${b.role}:${b.where ?? ""}:${b.cx}`, role: b.role, where: b.where, plan: b.plan, boxes: [b] });
+    if (g && g.kind === b.kind && g.where === b.where && g.boxes[0].cx === b.cx) g.boxes.push(b);
+    else out.push({ key: `${b.kind}:${b.where ?? ""}:${b.cx}`, kind: b.kind, where: b.where, plan: b.plan, boxes: [b] });
   }
   return out.map(({ boxes: bs, ...g }) => {
     const x0 = Math.min(...bs.map((b) => b.plan.x)) - PAD, x1 = Math.max(...bs.map((b) => b.plan.x + b.plan.w)) + PAD + STRIP;
@@ -531,7 +732,7 @@ function gridOf(boxes, P, pad) {
 }
 var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function layoutOf(map) {
-  const boxes = boxesOf(map.parts);
+  const boxes = boxesOf(map);
   const P = fitProjection(boxes.length ? boxes.flatMap((b2) => [...boxCorners(b2.plan, 0, b2.h), [b2.cx, b2.cy + ROW / 2 + 10, 0]]) : [[0, 0, 0]], W, H, { pad: 30, azimuth: 40 });
   const a = iso([0, 0, 0], P), b = iso([40, 0, 0], P);
   return { boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => iso(p, P), unit: Math.hypot(b[0] - a[0], b[1] - a[1]) / 40 || 1 };
@@ -540,12 +741,12 @@ function floorSvg(L, reach) {
   const groups = groupsOf(L.boxes), out = [];
   out.push(lineSvg(gridOf(L.boxes, L.P, reach), { tone: "faint", className: "arch-grid" }));
   const step = HATCH / ACTUAL, wide = HATCH_W / ACTUAL;
-  out.push(`<defs>${ROLES.map((r) => `<pattern id="arch-hatch-${r}" data-role="${r}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${step}" class="arch-hatch-line" stroke-width="${wide}"/></pattern>`).join("")}</defs>`);
+  out.push(`<defs>${KINDS.map((r) => `<pattern id="arch-hatch-${r}" data-kind="${r}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${step}" class="arch-hatch-line" stroke-width="${wide}"/></pattern>`).join("")}</defs>`);
   for (const g of groups) {
-    const role = ROLE_NAME[g.role].toUpperCase(), where = g.where?.toUpperCase();
-    const one = !where || (role.length + where.length + 5) * 5.4 * 0.66 <= g.plan.d - 14;
-    const name = `${esc(role)}${where ? one ? `<tspan class="is-where">  \xB7  ${esc(where)}</tspan>` : `<tspan class="is-where" x="0" dy="6.2" font-size="4.6">${esc(where)}</tspan>` : ""}`;
-    out.push(`<g data-role="${g.role}"><path class="arch-group" d="${planOutline(g.plan, 0, L.P, 6)}"/><text class="arch-group-name" transform="${topMatrix([g.plan.x + g.plan.w - (one ? 5 : 10), g.plan.y + g.plan.d - 7], 0, L.P, "y")}" font-size="5.4">${name}</text></g>`);
+    const role = KIND_NAME[g.kind].toUpperCase(), place = g.where?.toUpperCase(), where = place === role ? void 0 : place;
+    const one2 = !where || (role.length + where.length + 5) * 5.4 * 0.66 <= g.plan.d - 14;
+    const name = `${esc(role)}${where ? one2 ? `<tspan class="is-where">  \xB7  ${esc(where)}</tspan>` : `<tspan class="is-where" x="0" dy="6.2" font-size="4.6">${esc(where)}</tspan>` : ""}`;
+    out.push(`<g data-kind="${g.kind}"><path class="arch-group" d="${planOutline(g.plan, 0, L.P, 6)}"/><text class="arch-group-name" transform="${topMatrix([g.plan.x + g.plan.w - (one2 ? 5 : 10), g.plan.y + g.plan.d - 7], 0, L.P, "y")}" font-size="5.4">${name}</text></g>`);
   }
   return out.join("");
 }
@@ -561,7 +762,7 @@ function partsSvg(L, map) {
       lineSvg(d, { tone: "lit", className: "arch-lit" }),
       lineSvg(d, { tone: "lit", dotted: true, className: "arch-lit is-used" })
     ].join("");
-    out.push(`<g class="arch-link" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines2}</g>`);
+    out.push(`<g class="arch-link${l.at ? "" : " is-guess"}" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines2}</g>`);
   });
   const order = [...L.boxes].sort((a, b) => depthOf([a.cx, a.cy, 0], L.P) - depthOf([b.cx, b.cy, 0], L.P));
   for (const b of order) {
@@ -569,9 +770,26 @@ function partsSvg(L, map) {
     const hatch = paths.shades.map((d, i) => d && i < 2 ? `<path class="arch-hatch" d="${d}"/>` : "").join("");
     const crease = paths.crease ? `<path class="iso-line iso-crease" data-tone="mid" d="${paths.crease}"/>` : "";
     const lit = lineSvg(paths.outline, { tone: "lit", className: "arch-lit" });
-    out.push(`<g data-role="${b.role}" data-part="${esc(b.id)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
+    out.push(`<g data-kind="${b.kind}" data-part="${esc(b.id)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
   }
   return out.join("");
+}
+function midOf(L, a, b, n) {
+  const w = wireOf(a, b, n);
+  return L.at([(w[2][0] + w[3][0]) / 2, (w[2][1] + w[3][1]) / 2, 0]);
+}
+function halfwayOf(L, a, b, n) {
+  const w = wireOf(a, b, n), len = (i) => Math.hypot(w[i + 1][0] - w[i][0], w[i + 1][1] - w[i][1]);
+  let left = w.slice(1).reduce((sum, _, i) => sum + len(i), 0) / 2;
+  for (let i = 0; i < w.length - 1; i++) {
+    const l = len(i);
+    if (left <= l && l > 0) {
+      const u = left / l;
+      return L.at([w[i][0] + (w[i + 1][0] - w[i][0]) * u, w[i][1] + (w[i + 1][1] - w[i][1]) * u, 0]);
+    }
+    left -= l;
+  }
+  return midOf(L, a, b, n);
 }
 
 // src/view.ts
@@ -1118,7 +1336,7 @@ var uiOf = (raw) => {
     brief: o.brief === true
   };
 };
-var indexOf = (raw) => Array.isArray(raw) ? raw.filter((x) => !!x && typeof x === "object" && typeof x.project === "string" && typeof x.at === "number") : [];
+var indexOf = (raw) => Array.isArray(raw) ? raw.filter((x) => !!x && typeof x === "object" && x.v === 2 && typeof x.project === "string" && typeof x.at === "number") : [];
 var $ = (sel) => document.querySelector(sel);
 var app = $(".app");
 var list2 = $(".list");
@@ -1150,6 +1368,7 @@ var ui = { filter: "all", selected: null, collapsed: false, brief: false };
 var projects = [];
 var index = [];
 var saved = /* @__PURE__ */ new Map();
+var old = /* @__PURE__ */ new Set();
 var building = null;
 var problem = /* @__PURE__ */ new Map();
 var layout = null;
@@ -1157,6 +1376,7 @@ var shownFor = null;
 var hover = null;
 var hoverLink = null;
 var picked = null;
+var open = null;
 var view = createView(stage, svg, tags, void 0, typeof lobby.onTrackpad === "function" ? (cb) => lobby.onTrackpad(cb) : void 0);
 var saveUi = () => void lobby.state.set("ui", { ...ui }).catch(() => void 0);
 var current = () => projects.find((p) => p.id === ui.selected) ?? null;
@@ -1168,8 +1388,9 @@ var ago = (at) => {
 };
 async function mapFor(p) {
   if (saved.has(p.id)) return saved.get(p.id) ?? null;
-  const got = savedOf(await lobby.state.get(keyOf(p.id)).catch(() => void 0));
+  const raw = await lobby.state.get(keyOf(p.id)).catch(() => void 0), got = savedOf(raw);
   const s = got && got.project === p.id ? got : null;
+  if (!s && raw && typeof raw === "object" && "map" in raw) old.add(p.id);
   saved.set(p.id, s);
   return s;
 }
@@ -1241,23 +1462,24 @@ function drawList() {
     list2.append(el("p", "none", q && byAgent.length ? `No projects match \u201C${search.value.trim()}\u201D.` : projects.length ? `No projects ${HARNESS_NAME[ui.filter]} worked in.` : "No projects yet."));
   }
   for (const p of shown) {
-    const row = el("button", `c-row${p.id === ui.selected ? " on" : ""}`);
-    row.type = "button";
-    row.title = folderOf(p);
-    row.append(el("span", "grow", p.name));
-    if (building?.project === p.id) row.append(spinner());
+    const row2 = el("button", `c-row${p.id === ui.selected ? " on" : ""}`);
+    row2.type = "button";
+    row2.title = folderOf(p);
+    row2.append(el("span", "grow", p.name));
+    if (building?.project === p.id) row2.append(spinner());
     else {
       const kept = index.find((x) => x.project === p.id);
-      if (kept) row.append(el("span", "trail", `${kept.parts} parts`));
+      if (kept) row2.append(el("span", "trail", `${kept.parts} parts`));
     }
-    row.addEventListener("click", () => select(p.id));
-    list2.append(row);
+    row2.addEventListener("click", () => select(p.id));
+    list2.append(row2);
   }
 }
 async function select(id) {
   if (ui.selected === id) return;
   ui.selected = id;
   picked = null;
+  open = null;
   saveUi();
   drawList();
   await drawMain();
@@ -1314,14 +1536,14 @@ async function drawMain() {
   const trouble = problem.get(p.id);
   if (building?.project === p.id) {
     clearMap(s);
-    const row = el("div", "reading");
-    row.append(spinner(), el("span", "tick", readingText(p)));
-    showEmpty([row, "A big project takes a few minutes.", button("Cancel", "", cancel)]);
+    const row2 = el("div", "reading");
+    row2.append(spinner(), el("span", "tick", readingText(p)));
+    showEmpty([row2, "It takes about a minute, whatever the project's size.", button("Cancel", "", cancel)]);
     return;
   }
   if (!s) {
     clearMap();
-    const parts = [el("h2", "", "No map yet"), lines("Build it now? It uses your default agent and only reads the project.", "Works best with Claude Opus at medium effort.")];
+    const parts = [el("h2", "", "No map yet"), lines(...old.has(p.id) ? ["Its earlier map showed folders. Maps now show what runs, so this one is built again."] : [], "Build it now? It uses your default agent and only reads the project.")];
     if (trouble) parts.push(el("p", "trouble", trouble.text));
     parts.push(trouble?.allow ? button("Allow", "primary", () => allow(p)) : button("Build map", "primary", () => build(p)));
     showEmpty(parts);
@@ -1367,7 +1589,7 @@ function clearMap(s) {
   tags.replaceChildren();
   tagOf.clear();
   card.hidden = true;
-  stage.classList.remove("has-card");
+  cardFor = null;
   hint.hidden = true;
   stage.classList.toggle("is-faded", !!s);
 }
@@ -1391,10 +1613,12 @@ function drawMap(p, s) {
     }
     linkTag.className = "is-link";
     tags.append(linkTag);
+    stepsFor = null;
     svg.setAttribute("aria-label", `${s.map.summary} ${s.map.parts.length} parts, ${s.map.links.length} links.`);
     hover = null;
     hoverLink = null;
     if (picked && !layout.byId.has(picked)) picked = null;
+    if (open && !lightOf(s.map, open)) open = null;
   }
   redraw(s);
   if (fresh) {
@@ -1403,51 +1627,95 @@ function drawMap(p, s) {
     view.fit(false);
   }
 }
+function lightOf(map, key) {
+  const at = key.indexOf(":"), what = key.slice(0, at), id = key.slice(at + 1);
+  if (what === "flow") {
+    const f = map.flows.find((x) => x.id === id);
+    if (!f) return null;
+    const links = /* @__PURE__ */ new Map(), parts2 = /* @__PURE__ */ new Set();
+    f.steps.forEach((s, n) => {
+      const along = (a, b) => map.links.findIndex((l) => l.from === a && l.to === b);
+      const i = along(s.from, s.to) >= 0 ? along(s.from, s.to) : along(s.to, s.from);
+      if (i >= 0) links.set(i, [...links.get(i) ?? [], n + 1]);
+      parts2.add(s.from).add(s.to);
+    });
+    return { links, parts: parts2, hot: false };
+  }
+  const on = what === "decision" ? map.decisions.find((x) => x.id === id)?.part : what === "weak" ? map.weak.find((x) => x.id === id)?.part : void 0;
+  const parts = what === "rule" ? map.rules.find((x) => x.id === id)?.parts : on ? [on] : void 0;
+  return parts ? { links: /* @__PURE__ */ new Map(), parts: new Set(parts), hot: true } : null;
+}
 var tagOf = /* @__PURE__ */ new Map();
 var linkTag = el("span", "is-link");
+var stepsFor = null;
+var cardFor = null;
 function redraw(s = current() ? saved.get(current().id) ?? null : null) {
   if (!layout || !s) return;
   const L = layout, focus = picked ?? hover, links = s.map.links;
   const joined = picked ? /* @__PURE__ */ new Set([picked, ...links.filter((l2) => l2.from === picked || l2.to === picked).flatMap((l2) => [l2.from, l2.to])]) : null;
   const mine = (l2) => !picked || l2.from === picked || l2.to === picked;
-  const anyFocus = hoverLink !== null || !!focus;
+  const lit = !picked && open ? lightOf(s.map, open) : null;
+  const anyFocus = hoverLink !== null || !!focus || !!lit;
   for (const g of partsG.querySelectorAll(".arch-link")) {
     const i = Number(g.dataset.link), l2 = links[i];
-    const near = hoverLink !== null ? hoverLink === i : !!focus && (l2.from === focus || l2.to === focus), on = near && mine(l2);
+    const near = lit ? lit.links.has(i) || hoverLink === i : hoverLink !== null ? hoverLink === i : !!focus && (l2.from === focus || l2.to === focus), on = near && mine(l2);
     g.classList.toggle("is-on", on);
     g.classList.toggle("is-dim", anyFocus && !on);
-    g.classList.toggle("is-used", !!focus && l2.to === focus);
+    g.classList.toggle("is-used", !lit && !!focus && l2.to === focus);
     g.classList.toggle("is-off", !mine(l2));
   }
+  const kept = joined ?? lit?.parts ?? null;
   for (const g of partsG.querySelectorAll(".arch-part")) {
     const id = g.dataset.part;
-    g.classList.toggle("is-hot", id === focus || id === picked);
-    g.classList.toggle("is-dim", !!joined && !joined.has(id));
+    g.classList.toggle("is-hot", id === focus || id === picked || !!lit?.hot && lit.parts.has(id));
+    g.classList.toggle("is-dim", !!kept && !kept.has(id));
   }
   for (const [id, t] of tagOf) {
     t.classList.toggle("is-on", id === picked);
-    t.classList.toggle("is-hot", id === focus && id !== picked);
-    t.classList.toggle("is-dim", !!joined && !joined.has(id));
+    t.classList.toggle("is-hot", id === focus && id !== picked || !!lit?.hot && lit.parts.has(id));
+    t.classList.toggle("is-dim", !!kept && !kept.has(id));
+  }
+  const stepKey = lit?.links.size ? open : null;
+  if (stepKey !== stepsFor) {
+    stepsFor = stepKey;
+    for (const t of tags.querySelectorAll(".is-step")) t.remove();
+    for (const [i, ns] of lit?.links ?? []) {
+      const l2 = links[i], a2 = L.byId.get(l2.from), b2 = L.byId.get(l2.to);
+      if (!a2 || !b2) continue;
+      const t = el("span", "is-step", ns.join(" \xB7 ")), [x, y] = halfwayOf(L, a2, b2, i);
+      t.style.setProperty("--x", String(x));
+      t.style.setProperty("--y", String(y));
+      tags.append(t);
+    }
   }
   const l = hoverLink !== null ? links[hoverLink] : void 0, a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
   if (l && a && b) {
-    const w = wireOf(a, b, hoverLink), [x, y] = L.at([(w[2][0] + w[3][0]) / 2, (w[2][1] + w[3][1]) / 2, 0]);
-    const way = focus ? l.to === focus ? "Used by" : l.from === focus ? "Uses" : null : null;
-    linkTag.replaceChildren(...way ? [el("i", "", way)] : [], el("b", "", l.what), el("em", "", `${a.name} \u2192 ${b.name}`));
+    const [x, y] = midOf(L, a, b, hoverLink);
+    linkTag.replaceChildren(el("i", "", `${l.how}${l.at ? "" : " \xB7 a guess"}`), el("b", "", l.what || l.how), el("em", "", `${a.name} \u2192 ${b.name}`));
     linkTag.style.setProperty("--x", String(x));
     linkTag.style.setProperty("--y", String(y));
   }
   linkTag.classList.toggle("is-shown", !!(l && a && b));
-  const part = picked ? s.map.parts.find((x) => x.id === picked) : void 0;
-  card.hidden = !part;
-  stage.classList.toggle("has-card", !!part);
-  if (part) card.replaceChildren(...cardOf(part, s.map, (id) => {
-    picked = id;
-    redraw();
-  }, () => {
-    picked = null;
-    redraw();
-  }));
+  const part = picked ? s.map.parts.find((x) => x.id === picked) : void 0, key = `${shownFor}|${picked ?? ""}|${open ?? ""}`;
+  card.hidden = false;
+  if (key === cardFor) return;
+  const turned = cardFor?.split("|")[1] !== (picked ?? "");
+  cardFor = key;
+  const p = current();
+  const acts2 = {
+    open,
+    go: (id) => {
+      picked = id;
+      redraw();
+    },
+    toggle: (k) => {
+      open = open === k ? null : k;
+      redraw();
+    },
+    ...p ? { again: () => void build(p, judge(s.map).problems) } : {}
+  };
+  card.replaceChildren(...part ? partCard(part, s.map, acts2) : projectCard(s.map, acts2, judge(s.map).problems, s.moved));
+  if (turned) card.scrollTop = 0;
 }
 svg.addEventListener("pointerover", (e) => {
   const t = e.target, part = t.closest(".arch-part"), hit = t.closest(".arch-hit");
@@ -1473,17 +1741,19 @@ stage.addEventListener("click", (e) => {
   if (view.wasDrag()) return;
   const t = e.target;
   if (t.closest("[data-still]")) return;
-  picked = t.closest(".arch-part")?.dataset.part ?? pressed;
+  const to = t.closest(".arch-part")?.dataset.part ?? pressed;
+  if (!to && !picked) open = null;
+  picked = to;
   pressed = null;
   redraw();
 });
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && picked) {
-    picked = null;
-    redraw();
-  }
+  if (e.key !== "Escape" || !picked && !open) return;
+  if (picked) picked = null;
+  else open = null;
+  redraw();
 });
-async function build(p) {
+async function build(p, refused) {
   if (building) {
     problem.set(p.id, { text: `Wait for ${projects.find((x) => x.id === building.project)?.name ?? "the other"} map to finish.`, allow: false });
     await drawMain();
@@ -1494,14 +1764,14 @@ async function build(p) {
   building = { project: p.id, at: Date.now(), text: "" };
   const run = building;
   const started = await lobby.agent.run(
-    { prompt: promptFor(folder, !!before), ...before ? { data: keptForRead(before.map) } : {}, project: folder },
+    { prompt: promptFor(folder, { again: !!before, ...refused?.length ? { refused } : {} }), ...before ? { data: keptForRead(before.map) } : {}, project: folder },
     (e) => {
       if (e.type === "text") {
         run.text += e.text;
         return;
       }
       if (building === run) building = null;
-      void finish(p, run.text, e.outcome);
+      void finish(p, run.text, e.outcome, before);
     }
   );
   if (!started.ok) {
@@ -1511,12 +1781,14 @@ async function build(p) {
   drawList();
   await drawMain();
 }
-async function finish(p, text, outcome) {
+async function finish(p, text, outcome, before) {
   const map = outcome === "completed" ? readAnswer(text) : void 0;
   if (map) {
-    const s = { project: p.id, name: p.name, at: Date.now(), map };
+    const moved = before ? movedOf(before.map, map) : [];
+    const s = { v: 2, project: p.id, name: p.name, at: Date.now(), map, ...moved.length ? { moved } : {} };
     saved.set(p.id, s);
-    index = [{ project: p.id, name: p.name, at: s.at, parts: map.parts.length }, ...index.filter((x) => x.project !== p.id)];
+    old.delete(p.id);
+    index = [{ v: 2, project: p.id, name: p.name, at: s.at, parts: map.parts.length }, ...index.filter((x) => x.project !== p.id)];
     try {
       await lobby.state.set(keyOf(p.id), s);
       await lobby.state.set("index", index);

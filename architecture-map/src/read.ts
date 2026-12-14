@@ -6,6 +6,7 @@
 
 export const KINDS = ['runs', 'store', 'outside', 'code'] as const;
 export type Kind = (typeof KINDS)[number];
+export const KIND_NAME: Record<Kind, string> = { runs: 'Runs', store: 'Keeps state', outside: 'Outside', code: 'Shared code' };
 export const HOWS = ['calls', 'event', 'request', 'reads', 'writes', 'starts'] as const;
 export type How = (typeof HOWS)[number];
 export const WEAK = ['untested', 'assumes', 'twice', 'big'] as const;
@@ -44,7 +45,7 @@ export interface ArchMap {
 }
 
 const AT = '{"file": "<path relative to the project folder>", "line": <number>, "text": "<that line, as it is in the file>"}';
-const SHAPE = `{"summary": "<one plain sentence on what the project is>", "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "kind": "<${KINDS.join(' | ')}>", "where": "<1-3 words: where it runs or lives>", "about": "<one plain sentence>", "starts": "<what starts it, a few words>", "paths": ["<path>"], "files": <code files>, "inside": <how many more things run inside it>, "at": ${AT}}], "links": [{"from": "<part id>", "to": "<part id>", "how": "<${HOWS.join(' | ')}>", "what": "<what passes, a few words>", "at": ${AT}}], "flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}], "decisions": [{"id": "<id>", "part": "<part id>", "what": "<what was chosen>", "cost": "<what it costs or rules out>", "why": "<the reason>", "told": <true when the project itself gives the reason>, "at": ${AT}}], "weak": [{"id": "<id>", "part": "<part id>", "kind": "<${WEAK.join(' | ')}>", "what": "<one plain sentence>", "at": ${AT}}], "rules": [{"id": "<id>", "what": "<what must stay true>", "parts": ["<part id>"], "held": "<${HELD.join(' | ')}>", "at": ${AT}}]}`;
+const SHAPE = `{"summary": "<one plain sentence on what the project is>", "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "kind": "<${KINDS.join(' | ')}>", "where": "<1-3 words: the process, thread or machine it runs in or lives on>", "about": "<one plain sentence>", "starts": "<what starts it, a few words>", "paths": ["<path>"], "files": <code files>, "inside": <how many more things run inside it>, "at": ${AT}}], "links": [{"from": "<part id>", "to": "<part id>", "how": "<${HOWS.join(' | ')}>", "what": "<what passes, a few words>", "at": ${AT}}], "flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}], "decisions": [{"id": "<id>", "part": "<part id>", "what": "<what was chosen>", "cost": "<what it costs or rules out>", "why": "<the reason>", "told": <true when the project itself gives the reason>, "at": ${AT}}], "weak": [{"id": "<id>", "part": "<part id>", "kind": "<${WEAK.join(' | ')}>", "what": "<one plain sentence>", "at": ${AT}}], "rules": [{"id": "<id>", "what": "<what must stay true>", "parts": ["<part id>"], "held": "<${HELD.join(' | ')}>", "at": ${AT}}]}`;
 
 // One part to open: the same read, of what is inside it. The parts around it are given so its links out can name them.
 export interface Opened { part: Pick<Part, 'id' | 'name' | 'about' | 'paths'>; around: Pick<Part, 'id' | 'name' | 'about'>[] }
@@ -62,7 +63,7 @@ export function promptFor(folder: string, ask: Ask = {}): string {
     'A list of folders is not a map: the person can already see the folders. Find what the folders do not say, in this order.',
     '',
     '1. What starts work. Every trigger: a main or a launch, an HTTP route or a group of routes, a schedule or a timer, a hotkey, a click, a message on a queue, a file changing, a CLI command, a library\'s public functions.',
-    '2. The parts, 5 to 12. Follow each trigger to what it reaches. A part is something that runs (a process, a window, a worker, a timer loop, a handler: kind "runs", with what starts it in "starts"), something that keeps state (a database, a file, a cache, saved settings: kind "store"), something the project depends on and does not own (a hosted service, an operating-system permission or API, another program: kind "outside", no paths), or code many parts share that does not run on its own (types, helpers, a theme: kind "code", 2 such parts at most). Folders are only a label: "paths" says which code makes the part, one part may span several folders and two parts may share one. Leave out what is not the project\'s own code (node_modules, dist, build, vendor, .git and the like). A part with more running or kept inside it than you show says how many in "inside".',
+    '2. The parts, 5 to 12. Follow each trigger to what it reaches. A part is something that runs (a process, a window, a worker, a timer loop, a handler: kind "runs", with what starts it in "starts"), something that keeps state (a database, a file, a cache, saved settings: kind "store"), something the project depends on and does not own (a hosted service, an operating-system permission or API, another program: kind "outside", no paths), or code many parts share that does not run on its own (types, helpers, a theme: kind "code", 2 such parts at most). Folders are only a label: "paths" says which code makes the part, one part may span several folders and two parts may share one. Leave out what is not the project\'s own code (node_modules, dist, build, vendor, .git and the like). Parts that run in the same process, thread or machine give exactly the same words in "where", so they are drawn together. A part with more running or kept inside it than you show says how many in "inside".',
     '3. The links: what passes between two parts, and how. "how" is calls (a direct call inside one process), event (a notification, a callback, a message, a queue), request (HTTP, IPC or RPC across a process line), reads or writes (a store), or starts (launches, schedules or registers it). "what" names what passes ("the copied item", "a paste request"), never "uses it" or "imports its code": an import alone is not a link.',
     '4. The flows, 3 to 6: one thing followed end to end, from a trigger to its last effect, as named steps in order. Every step goes along one of your links, in either direction.',
     '5. The decisions, 8 at most: choices built into the code that the person should know because each costs something or rules something out (polling where it could listen, one file as the database, an old API, no retry, a secret kept in a file). Say what was chosen, what it costs, and why. "told" is true only when the project itself gives the reason (a comment, a decision record, a document); otherwise give your best reason and leave "told" out.',
@@ -263,6 +264,38 @@ export function changes(before: ArchMap, after: ArchMap) {
     rules: moved(before.rules, after.rules, byId),
     loosened: after.rules.filter((r) => { const was = before.rules.find((q) => q.id === r.id); return !!was && strength(r.held) < strength(was.held); }),
   };
+}
+
+// What moved since the read before, as it is kept and shown: the thing, which way it moved, and its words.
+export interface Moved { what: 'part' | 'link' | 'flow' | 'decision' | 'weak' | 'rule'; way: 'new' | 'gone' | 'looser'; name: string }
+export function movedOf(before: ArchMap, after: ArchMap): Moved[] {
+  const c = changes(before, after), out: Moved[] = [];
+  const name = (m: ArchMap, id: string) => m.parts.find((p) => p.id === id)?.name ?? id;
+  const each = <T>(what: Moved['what'], d: { added: T[]; gone: T[] }, say: (x: T, m: ArchMap) => string) => {
+    for (const x of d.added) out.push({ what, way: 'new', name: say(x, after) });
+    for (const x of d.gone) out.push({ what, way: 'gone', name: say(x, before) });
+  };
+  each('part', c.parts, (p) => p.name);
+  each('link', c.links, (l, m) => `${name(m, l.from)} → ${name(m, l.to)}: ${l.what || l.how}`);
+  each('flow', c.flows, (f) => f.name);
+  each('decision', c.decisions, (d) => d.what);
+  each('weak', c.weak, (w) => w.what);
+  each('rule', c.rules, (r) => r.what);
+  for (const r of c.loosened) out.push({ what: 'rule', way: 'looser', name: r.what });
+  return out.slice(0, 40);
+}
+
+// A map as it is kept, one per project: which project, its name then, when it was read, and what moved since the
+// read before. v says how it was read: a map from the earlier read, of folders, is not one of these.
+export interface Saved { v: 2; project: string; name: string; at: number; map: ArchMap; moved?: Moved[] }
+export function savedOf(raw: unknown): Saved | undefined {
+  const o = obj(raw), map = o?.v === 2 ? mapOf(o.map) : undefined;
+  if (!o || !map || typeof o.project !== 'string' || typeof o.at !== 'number') return undefined;
+  const moved = list(o.moved, 40, (x): Moved | undefined => {
+    const what = one(x.what, ['part', 'link', 'flow', 'decision', 'weak', 'rule'] as const), way = one(x.way, ['new', 'gone', 'looser'] as const), name = str(x.name, 200);
+    return what && way && name ? { what, way, name } : undefined;
+  });
+  return { v: 2, project: o.project, name: str(o.name, 120), at: o.at, map, ...(moved.length ? { moved } : {}) };
 }
 
 // The map as the next read is given it: what was said, without the lines, which are copied again from the code.

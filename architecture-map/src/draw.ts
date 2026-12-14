@@ -1,57 +1,75 @@
 // The map drawn as the IDE drew it: a project's parts as blocks on the floor, the links between them as lines along
 // it, ported from its architecture view.
-//   a block        a part; its footprint and height by how much of the code it is (1 to 3)
-//   its column     its role, left to right in the order a request travels: app, API, services, libraries, data,
-//                  infrastructure, tooling
-//   a ring         a run of blocks of one role in one place, its role and place engraved along it
-//   a line         a link, on the floor from the front of the part that uses to the front of the part used, through
-//                  the gaps between rows and columns only, its corners rounded
+//   a block        a part; its footprint and height by how much of the code it is (1 to 3); shared code is small
+//   its column     what it is, left to right: what runs, what keeps state, what is outside, shared code. Within a
+//                  column, the parts in the order the flows reach them
+//   a ring         a run of blocks of one kind in one place, both engraved along it; a wider gap sets one ring apart
+//                  from the next, down a column and across columns
+//   a line         a link, on the floor from the front of the part it starts at to the front of the part it reaches,
+//                  through the gaps between rows and columns only, its corners rounded; dashed when it is a guess
 import * as k from './iso-kit';
-import { ROLES, ROLE_NAME, type ArchMap, type Part, type Role } from './map';
+import { KINDS, KIND_NAME, type ArchMap, type Kind, type Part } from './read';
 
 export const W = 560, H = 440;
 const PAD = 12, STRIP = 18;
 const SIDE = [0, 58, 70, 82], TALL = [0, 12, 20, 30];
-const COL = 156, ROW = 132;
+const COL = 156, ROW = 132, GAP = 44;
 export const HATCH = 3, HATCH_W = 0.6, ACTUAL = 1.6;
 
 export type Box = Part & { size: number; plan: k.Plan; h: number; cx: number; cy: number };
-type Group = { key: string; role: Role; where?: string; plan: k.Plan };
+type Group = { key: string; kind: Kind; where?: string; plan: k.Plan };
 
-// (its size, 1 to 3: a third of the biggest part's code or more is 3, a tenth or more 2. An outside service is 1)
+// (its size, 1 to 3: a third of the biggest part's files or more is 3, a tenth or more 2. What is outside and shared
+// code are 1)
 function sizesOf(parts: Part[]): Map<string, number> {
-  const weight = (p: Part) => (p.outside ? 0 : p.kb ?? p.files ?? 0), most = Math.max(1, ...parts.map(weight));
+  const small = (p: Part) => p.kind === 'outside' || p.kind === 'code';
+  const weight = (p: Part) => (small(p) ? 0 : p.files ?? 0), most = Math.max(1, ...parts.map(weight));
   return new Map(parts.map((p) => {
     const h = weight(p);
-    return [p.id, p.outside ? 1 : h >= most / 3 ? 3 : h >= most / 10 ? 2 : 1];
+    return [p.id, small(p) ? 1 : h >= most / 3 ? 3 : h >= most / 10 ? 2 : 1];
   }));
 }
 
-// the blocks: a column per role present, the parts in it one behind another, those that run in the same place next
-// to each other; a role with more than 6 parts takes columns of 5 at most, side by side
-export function boxesOf(parts: Part[]): Box[] {
-  const sizes = sizesOf(parts);
-  const cols = ROLES.filter((r) => parts.some((p) => p.role === r)).flatMap((role) => {
-    const all = parts.filter((p) => p.role === role), places = [...new Set(all.map((p) => p.where ?? ''))];
+// the blocks: a column per kind present, the parts in it one behind another in the order the flows reach them, those
+// in the same place next to each other; a kind with more than 6 parts takes columns of 5 at most, side by side. GAP
+// more floor sets apart two columns of different kinds, and two places down one column.
+export function boxesOf(map: ArchMap): Box[] {
+  const sizes = sizesOf(map.parts), reached = new Map<string, number>();
+  for (const f of map.flows) for (const s of f.steps) for (const id of [s.from, s.to]) if (!reached.has(id)) reached.set(id, reached.size);
+  const rank = (p: Part) => reached.get(p.id) ?? Infinity;
+  const cols = KINDS.filter((kind) => map.parts.some((p) => p.kind === kind)).flatMap((kind) => {
+    const all = map.parts.filter((p) => p.kind === kind).sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)));
+    const places = [...new Set(all.map((p) => p.where ?? ''))];
     const mine = places.flatMap((w) => all.filter((p) => (p.where ?? '') === w));
     const per = mine.length > 6 ? Math.ceil(mine.length / Math.ceil(mine.length / 5)) : mine.length;
-    const out: { parts: Part[] }[] = [];
-    for (let i = 0; i < mine.length; i += per) out.push({ parts: mine.slice(i, i + per) });
+    const out: { kind: Kind; parts: Part[] }[] = [];
+    for (let i = 0; i < mine.length; i += per) out.push({ kind, parts: mine.slice(i, i + per) });
     return out;
   });
-  return cols.flatMap((col, c) => col.parts.map((p, r) => {
-    const size = sizes.get(p.id) ?? 1, s = SIDE[size]!, cx = (c - (cols.length - 1) / 2) * COL, cy = (r - (col.parts.length - 1) / 2) * ROW;
-    return { ...p, size, plan: { x: cx - s / 2, y: cy - s / 2, w: s, d: s, r: 5 }, h: TALL[size]!, cx, cy };
-  }));
+  // each column's x and each block's y run on from the one before, then both are centred
+  const run = <T>(items: T[], step: number, apart: (a: T, b: T) => boolean) => {
+    const at = items.map(() => 0);
+    for (let i = 1; i < items.length; i++) at[i] = at[i - 1]! + step + (apart(items[i - 1]!, items[i]!) ? GAP : 0);
+    const mid = (at[0]! + at[at.length - 1]!) / 2;
+    return at.map((v) => v - mid);
+  };
+  const xs = run(cols, COL, (a, b) => a.kind !== b.kind);
+  return cols.flatMap((col, c) => {
+    const ys = run(col.parts, ROW, (a, b) => (a.where ?? '') !== (b.where ?? ''));
+    return col.parts.map((p, r) => {
+      const size = sizes.get(p.id) ?? 1, s = SIDE[size]!, cx = xs[c]!, cy = ys[r]!;
+      return { ...p, size, plan: { x: cx - s / 2, y: cy - s / 2, w: s, d: s, r: 5 }, h: TALL[size]!, cx, cy };
+    });
+  });
 }
 
-// the groups: in each column, a run of blocks of one role in one place, ringed on the floor
+// the groups: in each column, a run of blocks of one kind in one place, ringed on the floor
 function groupsOf(boxes: Box[]): Group[] {
   const out: (Group & { boxes: Box[] })[] = [];
   for (const b of boxes) {
     const g = out[out.length - 1];
-    if (g && g.role === b.role && g.where === b.where && g.boxes[0]!.cx === b.cx) g.boxes.push(b);
-    else out.push({ key: `${b.role}:${b.where ?? ''}:${b.cx}`, role: b.role, where: b.where, plan: b.plan, boxes: [b] });
+    if (g && g.kind === b.kind && g.where === b.where && g.boxes[0]!.cx === b.cx) g.boxes.push(b);
+    else out.push({ key: `${b.kind}:${b.where ?? ''}:${b.cx}`, kind: b.kind, where: b.where, plan: b.plan, boxes: [b] });
   }
   return out.map(({ boxes: bs, ...g }) => {
     const x0 = Math.min(...bs.map((b) => b.plan.x)) - PAD, x1 = Math.max(...bs.map((b) => b.plan.x + b.plan.w)) + PAD + STRIP;
@@ -104,7 +122,7 @@ export interface Layout {
 }
 
 export function layoutOf(map: ArchMap): Layout {
-  const boxes = boxesOf(map.parts);
+  const boxes = boxesOf(map);
   const P = k.fitProjection(boxes.length ? boxes.flatMap((b) => [...k.boxCorners(b.plan, 0, b.h), [b.cx, b.cy + ROW / 2 + 10, 0] as k.Point3]) : [[0, 0, 0]], W, H, { pad: 30, azimuth: 40 });
   const a = k.iso([0, 0, 0], P), b = k.iso([40, 0, 0], P);
   return { boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => k.iso(p, P), unit: Math.hypot(b[0] - a[0], b[1] - a[1]) / 40 || 1 };
@@ -115,12 +133,12 @@ export function floorSvg(L: Layout, reach: number): string {
   const groups = groupsOf(L.boxes), out: string[] = [];
   out.push(k.lineSvg(gridOf(L.boxes, L.P, reach), { tone: 'faint', className: 'arch-grid' }));
   const step = HATCH / ACTUAL, wide = HATCH_W / ACTUAL;
-  out.push(`<defs>${ROLES.map((r) => `<pattern id="arch-hatch-${r}" data-role="${r}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${step}" class="arch-hatch-line" stroke-width="${wide}"/></pattern>`).join('')}</defs>`);
+  out.push(`<defs>${KINDS.map((r) => `<pattern id="arch-hatch-${r}" data-kind="${r}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${step}" class="arch-hatch-line" stroke-width="${wide}"/></pattern>`).join('')}</defs>`);
   for (const g of groups) {
-    const role = ROLE_NAME[g.role].toUpperCase(), where = g.where?.toUpperCase();
+    const role = KIND_NAME[g.kind].toUpperCase(), place = g.where?.toUpperCase(), where = place === role ? undefined : place;   // (not "SHARED CODE · SHARED CODE")
     const one = !where || (role.length + where.length + 5) * 5.4 * 0.66 <= g.plan.d - 14;
     const name = `${esc(role)}${where ? (one ? `<tspan class="is-where">  ·  ${esc(where)}</tspan>` : `<tspan class="is-where" x="0" dy="6.2" font-size="4.6">${esc(where)}</tspan>`) : ''}`;
-    out.push(`<g data-role="${g.role}"><path class="arch-group" d="${k.planOutline(g.plan, 0, L.P, 6)}"/><text class="arch-group-name" transform="${k.topMatrix([g.plan.x + g.plan.w - (one ? 5 : 10), g.plan.y + g.plan.d - 7], 0, L.P, 'y')}" font-size="5.4">${name}</text></g>`);
+    out.push(`<g data-kind="${g.kind}"><path class="arch-group" d="${k.planOutline(g.plan, 0, L.P, 6)}"/><text class="arch-group-name" transform="${k.topMatrix([g.plan.x + g.plan.w - (one ? 5 : 10), g.plan.y + g.plan.d - 7], 0, L.P, 'y')}" font-size="5.4">${name}</text></g>`);
   }
   return out.join('');
 }
@@ -128,7 +146,8 @@ export function floorSvg(L: Layout, reach: number): string {
 // The links and the blocks, drawn once for each map with every state each can be in already there: what is pointed
 // at or picked only switches classes on them (page.ts), so each change fades in and out instead of being drawn anew.
 // A link: the line it is at rest, the lit line it is when it leads to what is pointed at, and the same two dotted for
-// the links into it ("used by"). A block: its edge, and the lit edge it has when pointed at or picked.
+// the links into it; a link with no line of the project behind it is a guess, and dashed. A block: its edge, and the
+// lit edge it has when pointed at or picked.
 export function partsSvg(L: Layout, map: ArchMap): string {
   const out: string[] = [];
   map.links.forEach((l, i) => {
@@ -141,7 +160,7 @@ export function partsSvg(L: Layout, map: ArchMap): string {
       k.lineSvg(d, { tone: 'lit', className: 'arch-lit' }),
       k.lineSvg(d, { tone: 'lit', dotted: true, className: 'arch-lit is-used' }),
     ].join('');
-    out.push(`<g class="arch-link" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines}</g>`);
+    out.push(`<g class="arch-link${l.at ? '' : ' is-guess'}" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines}</g>`);
   });
   const order = [...L.boxes].sort((a, b) => k.depthOf([a.cx, a.cy, 0], L.P) - k.depthOf([b.cx, b.cy, 0], L.P));
   for (const b of order) {
@@ -149,7 +168,26 @@ export function partsSvg(L: Layout, map: ArchMap): string {
     const hatch = paths.shades.map((d, i) => (d && i < 2 ? `<path class="arch-hatch" d="${d}"/>` : '')).join('');
     const crease = paths.crease ? `<path class="iso-line iso-crease" data-tone="mid" d="${paths.crease}"/>` : '';
     const lit = k.lineSvg(paths.outline, { tone: 'lit', className: 'arch-lit' });
-    out.push(`<g data-role="${b.role}" data-part="${esc(b.id)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
+    out.push(`<g data-kind="${b.kind}" data-part="${esc(b.id)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
   }
   return out.join('');
+}
+
+// Where a link's words sit: the middle of the stretch its line runs between two columns.
+export function midOf(L: Layout, a: Box, b: Box, n: number): k.Flat {
+  const w = wireOf(a, b, n);
+  return L.at([(w[2]![0] + w[3]![0]) / 2, (w[2]![1] + w[3]![1]) / 2, 0]);
+}
+
+// Where a flow's step number sits: halfway along its link's whole line, so the links out of one block, which share
+// their first stretch, carry their numbers apart.
+export function halfwayOf(L: Layout, a: Box, b: Box, n: number): k.Flat {
+  const w = wireOf(a, b, n), len = (i: number) => Math.hypot(w[i + 1]![0] - w[i]![0], w[i + 1]![1] - w[i]![1]);
+  let left = w.slice(1).reduce((sum, _, i) => sum + len(i), 0) / 2;
+  for (let i = 0; i < w.length - 1; i++) {
+    const l = len(i);
+    if (left <= l && l > 0) { const u = left / l; return L.at([w[i]![0] + (w[i + 1]![0] - w[i]![0]) * u, w[i]![1] + (w[i + 1]![1] - w[i]![1]) * u, 0]); }
+    left -= l;
+  }
+  return midOf(L, a, b, n);
 }
