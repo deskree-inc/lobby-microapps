@@ -1,0 +1,671 @@
+// The rocket: land the Apollo on one pad after another. Up (or W) fires its engine, left and right (or A and D)
+// turn it, M mutes it, N is night or day. Each pad you land on is a run; a crash ends the run, and it stands on the
+// last pad it landed on again 2.5 seconds later with a full tank. Your best run, the sound and night are kept in
+// Lobby (state.ts). A new page is a new game: new hills, on the deck with a full tank.
+
+import { flightSound, type Heard } from './game/audio';
+import { CRAFTS, FLY, K, KINDS, RHO, WIND, blowUpOn, fuelOf, resize, shipAt, step, worldX, worldY, type Kind, type Ship } from './game/flight';
+import { clamp } from './game/math';
+import { PAD_THICK, courseOf, crater, heightAt, nightPad, surfaceAt, type Land, type Pad, type Surf } from './game/land';
+import { DARK, FOG, LOOK, Painter, STARS, outlineSpan } from './game/paint';
+import { hold, setSound, soundOn } from './game/sound';
+import { icon } from './icons';
+import { keepBest, keepNight, keepSound, readBest, readNight, readSound } from './state';
+
+const TIME = 1.5;             // how fast the game's clock runs next to the wall's: at 2 px a metre, real time is a crawl
+const H = 1 / 120;            // the flight's step, seconds at most
+const AGAIN = 2.5;            // seconds from blowing up to standing at the start again
+const FUEL_TICKS = 28;
+const KEY: Record<string, 'up' | 'left' | 'right'> = { ArrowUp: 'up', KeyW: 'up', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+
+const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
+const box = $<HTMLElement>('.game'), sky = $<HTMLCanvasElement>('.sky'), stars = $<HTMLCanvasElement>('.stars'), ground = $<HTMLCanvasElement>('.ground'), wake = $<HTMLDivElement>('.wake');
+const meter = $<HTMLElement>('.fuel'), track = $<HTMLElement>('.fuel-track'), bestBox = $<HTMLElement>('.best'), bestNum = $<HTMLElement>('.best b');
+const mute = $<HTMLButtonElement>('.mute'), quit = $<HTMLButtonElement>('.quit'), copy = $<HTMLButtonElement>('.copy'), live = $<HTMLElement>('.live'), hint = $<HTMLElement>('.hint'), readBox = $<HTMLElement>('.read');
+const board = $<HTMLElement>('.board'), say = $<HTMLElement>('.say'), arrow = $<HTMLElement>('.arrow');
+
+for (let i = 0; i < FUEL_TICKS; i++) track.append(Object.assign(document.createElement('i'), { className: 'is-lit' }));
+
+// (the best shown, and said, as it is)
+const showBest = (n: number) => {
+  bestNum.textContent = String(n);
+  bestBox.setAttribute('aria-label', `Your best: ${n} ${n === 1 ? 'pad' : 'pads'} landed in a row`);
+};
+const showSound = () => {
+  const on = soundOn();
+  mute.replaceChildren(icon(on ? 'sound' : 'muted', 15, 1.7));
+  mute.setAttribute('aria-pressed', String(!on));
+  mute.setAttribute('aria-label', on ? 'Mute the game' : 'Turn the sound back on');
+  mute.title = on ? 'Mute (M)' : 'Sound on (M)';
+};
+const toggleSound = () => { setSound(!soundOn()); showSound(); void keepSound(soundOn()); };
+// (night, beside it: every pad in the dark; auto, only the pads the course has dark. The moon when it's night, the
+// sun and moon when it's auto. In a game together it's the host's, for everyone: a guest's button shows the host's)
+const nightBox = $<HTMLButtonElement>('.night');
+const isNight = () => (together?.game ? together.game.night === true : DARK.all > 0);
+const showNight = () => {
+  const on = isNight(), guest = together?.role === 'guest';
+  nightBox.disabled = guest;
+  if (guest) { nightBox.title = on ? 'Night: the host’s choice' : 'Auto: the host’s choice'; }
+  nightBox.replaceChildren(icon(on ? 'night' : 'auto', 15, 1.7));
+  nightBox.setAttribute('aria-pressed', String(on));
+  nightBox.setAttribute('aria-label', on ? 'Night: every pad in the dark. Switch to auto' : 'Auto: some pads in the dark. Switch to night');
+  if (!guest) nightBox.title = on ? 'Night (N)' : 'Auto (N)';
+};
+const nightRead = readNight();
+const toggleNight = () => {
+  if (together?.role === 'guest') return;
+  // (in a game, from what the game has: that's what's shown)
+  DARK.all = (together?.game ? together.game.night : DARK.all > 0) ? 0 : 1; showNight(); void keepNight(DARK.all > 0);
+  if (together) void lobby()?.send({ t: 'night', on: DARK.all > 0 });
+};
+
+let seed = Math.floor(Math.random() * 0x7fffffff);
+const paint = new Painter(sky, ground, wake, stars), voice = flightSound();
+const keys = { up: false, left: false, right: false }, S: Surf = { d: 0, nx: 0, ny: 1, pad: false };
+let land: Land | null = null, ship: Ship | null = null, pad: Pad | null = null;
+let t = 0, last = performance.now(), again = 0, fitting = 0, fitted = [0, 0];
+let displayedPercent = -1, litTicks = -1;
+const kind: Kind = 'apollo';   // (what you fly: the Apollo, on your own as in a game together. The other rockets stay built in flight.ts, unflown)
+// On your own, the same kind of course as a game together: WORLD of your window across, the view following you, its
+// pads one after another along it (SOLO_PADS of them, each SOLO_PAD px long); off the end of it, a new one
+type World = { w: number; h: number };
+let solo: World | null = null, at = 0, anew = 0;   // (your course; the pad you're making for, from 0; when the next course comes)
+let view = 0, viewDpr = 0, scroll = 0;                          // (px of the course the view shows across; how far along it the view is)
+const SOLO_PAD = 120, SOLO_PADS = 10;
+let run = 0, most = 0;   // (pads landed on since the last crash; the best run there's been with what you fly)
+// (the best with what you fly, as Lobby has it: shown once it's read, if you're still flying that)
+const fetchBest = (k: Kind) => void readBest(k).then((n) => { if (k === kind && n > most) { most = n; showBest(most); } });
+
+const landed = () => {
+  run += 1;
+  if (run <= most) return;
+  most = run; showBest(most);
+  const k = kind;
+  void keepBest(k, run).then((kept) => { if (k === kind && kept > most) { most = kept; showBest(most); } });
+};
+
+// (the view's size, or a new one: the same hills refitted, the rocket back at the start with what it had, a new pad)
+const fit = () => {
+  if (together?.game) { build(); return; }
+  box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = '';
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return;
+  fitted = [w, h];
+  solo = { w: Math.round(w * WORLD), h };
+  land = courseOf(seed, solo.w, h, K, SOLO_PAD, SOLO_PADS);
+  const L = land.launch, floor = L.y - 32 / K;
+  const start: Pad = { x: L.x, y: floor + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: 0, gone: 0, used: true, ground: true };
+  land.launch = start;
+  view = 0; scale();
+  ship = shipAt(land, kind, ship && !ship.dead ? fuelOf(ship) : 1);
+  at = 0; pad = soloPad(0); paint.walls(pad);
+  scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, solo.w - view));
+};
+// (a pad of your course, the same place as a game's would be)
+const soloPad = (i: number): Pad | null => {
+  const c = land?.course?.[i];
+  return c ? { x: c.x, y: c.y + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: t, gone: 0, used: false, ground: true, night: nightPad(seed, i, SOLO_PADS) } : null;
+};
+// (down on the pad you made for: it's where you take off from now, and the next one along is lit. Past the last, a new course)
+const nextPad = () => {
+  if (!land || !pad) return;
+  land.launch = pad; at += 1;
+  pad = soloPad(at);
+  if (!pad) anew = t + 1.5;
+  paint.walls(pad);
+};
+// (resized: once it's stopped being, for 150 ms. The air's made again each time, and that's not for every frame of a drag)
+const refit = () => { if (together?.game || (solo && land)) { scale(); return; } if (!land) { fit(); return; } if (box.clientWidth === fitted[0] && box.clientHeight === fitted[1]) return; window.clearTimeout(fitting); fitting = window.setTimeout(fit, 150); };
+
+// what the sound goes by: this much of the rocket's flight, as it is now
+const heard: Heard = { body: null!, lvl: [0, 0, 0], thr: 0, stage: 1, big: true, t: 0, over: false, resting: true, crashed: false, landed: true, dud: 0, booster: null, rho: RHO, alt: 0, q: 0, speed: 0, vv: 0, heat: 0, a: 0, pro: 0, legs: 1, gearCmd: true };
+const hear = (s: Ship, l: Land, there: Pad | null) => {
+  const sp = Math.hypot(s.vx, s.vy);
+  let alt = Infinity;
+  for (let i = 0; i < s.craft.legs.length; i++) {
+    const bx = s.points[2 * i], by = s.points[2 * i + 1];
+    alt = Math.min(alt, surfaceAt(l, there, worldX(s, bx, by), worldY(s, bx, by), S).d);
+  }
+  heard.body = s.craft.body; heard.stage = s.craft.body.stage; heard.big = s.craft.kind === 'booster'; heard.legs = s.legs; heard.gearCmd = s.down; heard.lvl = s.lvl; heard.thr = s.thr; heard.t = t; heard.over = heard.crashed = s.dead; heard.resting = heard.landed = !!s.on;
+  heard.alt = Math.max(0, alt); heard.speed = sp; heard.q = 0.5 * RHO * sp * sp; heard.vv = s.vy; heard.heat = Math.sqrt(RHO) * (sp / 100) ** 3; heard.a = s.a; if (sp > 0.5) heard.pro = Math.atan2(s.vx, s.vy);
+  return heard;
+};
+
+// (making for a pad in the dark: it gets dark as the sun goes down, over DARK.dusk seconds, slow, then quicker, then
+// slow again; and light again the same way over DARK.dawn once you're down on it or it's another pad. The sky's haze
+// fades out, so only the stars are left, and the ground shows only where they stop. On your own, DARK.all: every pad)
+// (night switched on or off, by you or the host: over 1.2 s, to see it's done, not over dusk's 20)
+let skyShown = 1, sun = 1, pingsHeard = 0, wasNight = true, quick = false;   // (night to begin with: day's the toggle)
+const night = (real: number) => {
+  // (night: dark all the time, wherever you are. Auto: dark while you make for a dark pad, light again once you're down)
+  const making = !!pad && !pad.used && !pad.dark && ship?.on !== 'pad';
+  const dark = isNight() || (making && !!pad!.night);
+  if (isNight() !== wasNight) { wasNight = isNight(); quick = true; }
+  const dusk = quick ? 1.2 : DARK.dusk, dawn = quick ? 1.2 : DARK.dawn;
+  sun = clamp(sun + (dark ? real / Math.max(0.1, dusk) : -real / Math.max(0.1, dawn)), 0, 1);
+  if (sun === 0 || sun === 1) quick = false;
+  paint.dim = DARK.most * sun * sun * (3 - 2 * sun);
+  const shown = 1 - paint.dim;
+  // (and again whenever entering or leaving a game set the sky's style afresh: that took its fade with it)
+  if (Math.abs(shown - skyShown) > 0.004 || (shown !== skyShown && (shown === 0 || shown === 1)) || !sky.style.opacity) { skyShown = shown; sky.style.opacity = shown.toFixed(3); }
+};
+// (in the dark, flying: how fast down and across and how high your feet are over the ground, beside your rocket, past
+// the pad pointer)
+const readout = (s: Ship) => {
+  const on = (paint.dim > 0.5 || paint.cave > 0.05) && !s.dead && !s.on;
+  readBox.classList.toggle('is-on', on);
+  if (!on || !land) return;
+  const [down, across, high] = readBox.children as unknown as HTMLElement[], safe = s.craft.safe;
+  const num = (v: number, over: boolean) => `<b class="${over ? 'is-over' : ''}">${Math.abs(v).toFixed(1)}</b> <i>m/s</i>`;
+  const put = (el: HTMLElement, html: string) => { if (el.innerHTML !== html) el.innerHTML = html; }, feet = worldY(s, 0, s.craft.legs[0].foot[1]);
+  put(down, `${s.vy <= 0 ? '↓' : '↑'} ${num(s.vy, -s.vy > safe.vn)}`);
+  put(across, `${s.vx >= 0 ? '→' : '←'} ${num(s.vx, Math.abs(s.vx) > safe.vt)}`);
+  put(high, `<i>${Math.max(0, feet - heightAt(land, s.x)).toFixed(0)} m up</i>`);
+  const b = s.craft.body, x = s.x * K - paint.scroll, y = box.clientHeight - s.y * K, out = b.core / 2 * K + 30, w = box.clientWidth, left = x > w * 0.7;
+  readBox.style.left = left ? '' : `${Math.round(x + out)}px`;
+  readBox.style.right = left ? `${Math.round(w - x + out)}px` : '';
+  readBox.style.top = `${Math.round(y)}px`;
+};
+
+// The wind at the pad you're making for: the same on every screen, from the course's seed, which pad it is and the
+// wall's clock. A steady part, either way, stronger the further along (1 m/s at the start to 9 at the end), and
+// gusts over it, a new one every 1.6 s, eased into (to ±0.8 m/s at the start, ±4.3 at the end)
+const hash = (sd: number, n: number) => { let x = (sd ^ Math.imul(n, 0x9e3779b1)) >>> 0; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0; x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0; return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
+const windFor = (sd: number, i: number, of: number, now: number) => {
+  const far = i / Math.max(1, of), steady = (hash(sd, i * 7 + 1) * 2 - 1) * (1 + 8 * far);
+  const u = now / 1.6, j = Math.floor(u), f = u - j, e = f * f * (3 - 2 * f), a = hash(sd, 1000 + i * 97 + j), b = hash(sd, 1001 + i * 97 + j);
+  return steady + ((a + (b - a) * e) * 2 - 1) * (0.8 + 3.5 * far);
+};
+// (a rocket blown up on the ground leaves a crater: 10 m across either way and 5 m deep at size 1, a booster's 1.6
+// times that. Everyone's screen digs the same one, from where its rocket blew up)
+const dig = (s: Ship) => {
+  if (!land || !s.hit) return;
+  const f = FLY.size * (s.craft.kind === 'booster' ? 1.6 : 1);
+  if (crater(land, s.hit.x, s.hit.y, 10 * f, 5 * f)) paint.dent(land);
+};
+// (so much of the wall's time gone by: the flight stepped through it, what happened given its look and its sound, the tank's line set)
+const advance = (real: number) => {
+  if (!land || !ship) return;
+  t += real;
+  const there = pad && !pad.gone ? pad : null;
+  // (together: the controls are yours only while the game's on and you fly in it; once the takeoff window's shut, only
+  // while you're in the air)
+  const hands = !together?.game || (together.game.phase === 'play' && mine()?.flying === true && !(together.game.closed && ship.on));
+  ship.steer = hands ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : 0;
+  ship.thr += clamp((hands && keys.up ? 1 : 0) - ship.thr, -real * 8, real * 3.2);
+  const g = together?.game, clock = Date.now() / 1000;
+  WIND.now = g ? (g.phase === 'play' || g.phase === 'between' ? windFor(g.seed, g.round, g.pads, clock) : 0) : solo ? windFor(seed, at + 1, SOLO_PADS, clock) : 0;
+  // (how far into the course: the far ridge goes from how it starts to how it ends, eased there over 3 s)
+  const deep = g ? (g.phase === 'play' || g.phase === 'between' ? (g.round - 1) / Math.max(1, g.pads - 1) : 0) : solo ? at / (SOLO_PADS - 1) : 0;
+  paint.deep += (clamp(deep, 0, 1) - paint.deep) * (1 - Math.exp(-real / 3));
+  const was = ship.on;   // (lifted off the launch deck: its clamps are heard letting it go)
+  for (let left = real * TIME; left > 1e-6; left -= H) step(ship, land, there, Math.min(H, left));
+  if (together?.game) touching(ship);
+  const now = hear(ship, land, there);
+  for (const e of ship.ev) {
+    if (e === 'touchdown') {
+      voice?.event('touchdown', now); paint.gas('land');
+      if (together?.game) { if (ship.on === 'pad' && pad) { pad.used = true; landedOn(); } else if (ship.on === 'hill') paint.grit(ship); }
+      else if (ship.on === 'pad' && pad) { if (!pad.used) { landed(); pad.used = true; nextPad(); } } else if (ship.on === 'hill') paint.grit(ship);
+    }
+    else if (e === 'liftoff') { if (was === 'launch') voice?.event('liftoff', now); }
+    else if (e === 'gear') voice?.event('gear', now);
+    else if (e === 'crash') { paint.explode(ship); dig(ship); voice?.event('crash', now); again = t + (together?.game ? 2 : AGAIN); run = 0; }
+  }
+  ship.ev.length = 0;
+  if (!together?.game && anew && t >= anew) { anew = 0; seed = Math.floor(Math.random() * 0x7fffffff); fit(); return; }
+  if (ship.dead && t >= again) { if (!together?.game) ship = shipAt(land, kind); else if (mine()?.flying && together.game.phase !== 'over') { const s = placeMe(); if (s) ship = s; else again = t + 0.3; } }
+  paint.step(real * TIME);
+  voice?.frame(now, real);
+  const fuel = ship.dead ? 0 : clamp(fuelOf(ship), 0, 1);
+  const percent = Math.round(fuel * 100);
+  if (percent !== displayedPercent) { displayedPercent = percent; meter.setAttribute('aria-valuenow', String(percent)); }
+  meter.classList.toggle('is-low', fuel < 0.2);
+  const filled = Math.ceil(fuel * FUEL_TICKS);
+  if (filled !== litTicks) { litTicks = filled; Array.from(track.children).forEach((tick, i) => tick.classList.toggle('is-lit', i < filled)); }
+};
+// The readout (P): over the last second, frames a second; the frame's work on this side, ms, on average and at worst;
+// and the air's step and its drawing on the GPU, timed there, the same. Shown only while it's on.
+const perf = $<HTMLPreElement>('.perf');
+const fresh = () => ({ frames: 0, cpu: 0, cpuMax: 0, step: [] as number[], draw: [] as number[], since: performance.now() });
+let seen = fresh();
+// The tuning panel (T): the sky's haze, the far ridge, a cave's dark and grain against banding, moved live; what
+// they're at, under them, to copy out (a page in Lobby keeps nothing of its own)
+const tune = $<HTMLDivElement>('.tune');
+tune.addEventListener('keydown', (e) => e.stopPropagation());   // (arrows move a slider, not the rocket)
+const KNOBS: [string, Record<string, number>, string, number, number, number][] = [
+  ['Dark', DARK, 'most', 0, 1, 0.01], ['', DARK, 'dusk', 0.5, 20, 0.5], ['', DARK, 'dawn', 0.5, 20, 0.5],
+  ['Sonar', DARK, 'reach', 30, 260, 1], ['', DARK, 'every', 0.4, 4, 0.1], ['', DARK, 'edge', 0.5, 6, 0.1], ['', DARK, 'bright', 0.05, 1, 0.01], ['', DARK, 'stays', 0.3, 8, 0.1],
+  ['Engine light', DARK, 'light', 20, 300, 1], ['', DARK, 'warmth', 0, 1.5, 0.05],
+  ['Flight', FLY, 'g', 2, 25, 0.5], ['', FLY, 'thrust', 0.5, 2.5, 0.05], ['', FLY, 'turn', 0.3, 3, 0.05], ['', FLY, 'size', 0.5, 2, 0.05], ['', FLY, 'wind', 0, 3, 0.1], ['', FLY, 'hold', 0, 4, 0.05], ['', FLY, 'vane', 0, 3, 0.05],
+  ['Sky haze', FOG, 'height', 0, 400, 1], ['', FOG, 'base', 0, 40, 1], ['', FOG, 'upper', 0, 40, 1], ['', FOG, 'middle', 0, 100, 1], ['', FOG, 'remaining', 0, 100, 1], ['', FOG, 'soft', 0, 100, 1],
+  ['Glow over hills', FOG, 'glow', 0, 60, 1], ['', FOG, 'lift', 0, 200, 1], ['', FOG, 'blur', 0, 150, 1],
+  ['Far ridge', LOOK, 'ridgeTop', 0, 1, 0.01], ['', LOOK, 'ridgeFoot', 0, 1, 0.01], ['', LOOK, 'ridgeTopEnd', 0, 1, 0.01], ['', LOOK, 'ridgeFootEnd', 0, 1, 0.01], ['', LOOK, 'ridgeTopGrey', 0, 80, 1], ['', LOOK, 'ridgeFootGrey', 0, 80, 1], ['', LOOK, 'ridgeEdge', 0, 0.4, 0.01],
+  ['Cave', LOOK, 'caveDark', 0, 1, 0.01], ['', LOOK, 'caveFade', 0, 200, 1],
+  ['Grain', LOOK, 'grain', 0, 6, 1],
+];
+const NAMES: Record<string, string> = { most: 'how dark', dusk: 'gets dark in s', dawn: 'gets light in s', reach: 'reach m', every: 'ping every s', edge: 'edge width px', bright: 'edge brightness', stays: 'edge stays s', light: 'reach px', warmth: 'brightness', g: 'gravity m/s²', thrust: 'thrust ×', turn: 'turning ×', size: 'size ×', wind: 'wind ×', hold: 'stops turning ×', vane: 'air turns it ×', height: 'how high', base: 'at the ground', upper: 'higher up', middle: 'turns at %', remaining: 'left at top %', soft: 'top fades %', glow: 'how bright', lift: 'raised by px', blur: 'softness px', ridgeTop: 'top solid', ridgeFoot: 'foot solid', ridgeTopEnd: 'top solid, last pad', ridgeFootEnd: 'foot solid, last pad', ridgeTopGrey: 'top grey', ridgeFootGrey: 'foot grey', ridgeEdge: 'edge line', caveDark: 'how dark', caveFade: 'fades in px', grain: 'grain' };
+// (every rocket built again at a new size: yours made again where it is, going as it was; standing, it stands where
+// it stood; everyone else's made again, their places coming as they always do)
+const sized = (f: number) => {
+  resize(f);
+  if (!land || !ship) return;
+  const old = ship, fuel = fuelOf(old), k = old.craft.kind;
+  if (old.on || old.dead) ship = shipAt(land, k, fuel, old.on === 'pad' && pad ? old.x : land.launch.x, old.on === 'pad' && pad ? pad : land.launch);
+  else { ship = shipAt(land, k, fuel); Object.assign(ship, { x: old.x, y: old.y, vx: old.vx, vy: old.vy, a: old.a, w: old.w, on: null }); }
+  ship.dead = old.dead;
+  for (const o of people.values()) o.s = shipAt(land, o.s.craft.kind);
+};
+const buildTune = () => {
+  const values = document.createElement('pre'), say = () => { values.textContent = JSON.stringify({ dark: DARK, fly: FLY, fog: FOG, look: LOOK }); };
+  for (const [head, o, key, min, max, step] of KNOBS) {
+    if (head) { const h = document.createElement('h3'); h.textContent = head; tune.append(h); }
+    const row = document.createElement('label'), name = document.createElement('span'), input = document.createElement('input'), out = document.createElement('output');
+    name.textContent = NAMES[key] ?? key; input.type = 'range'; input.min = String(min); input.max = String(max); input.step = String(step); input.value = String(o[key]); out.textContent = String(o[key]);
+    // (size: only once it's let go, as everything's built again for it)
+    if (o === FLY && key === 'size') {
+      input.addEventListener('input', () => { out.textContent = input.value; });
+      input.addEventListener('change', () => { sized(Number(input.value)); say(); });
+    } else input.addEventListener('input', () => { o[key] = Number(input.value); out.textContent = input.value; if (o !== FLY && o !== DARK) paint.relook(); say(); });
+    row.append(name, input, out); tune.append(row);
+  }
+  const reset = document.createElement('button'); reset.textContent = 'Back to how it was'; reset.className = 'tune-reset';
+  const was = JSON.stringify({ dark: DARK, fly: FLY, fog: FOG, look: LOOK });
+  reset.addEventListener('click', () => { const w = JSON.parse(was); if (w.fly.size !== FLY.size) sized(w.fly.size); Object.assign(FLY, w.fly); Object.assign(DARK, w.dark); Object.assign(FOG, w.fog); Object.assign(LOOK, w.look); tune.replaceChildren(); buildTune(); paint.relook(); });
+  tune.append(values, reset); say();
+};
+const showPerf = (on: boolean) => { perf.hidden = !on; paint.timing(on); seen = fresh(); };
+const notePerf = (at: number, cpu: number) => {
+  const air = paint.airMs();
+  seen.frames++; seen.cpu += cpu; seen.cpuMax = Math.max(seen.cpuMax, cpu); seen.step.push(...air.step); seen.draw.push(...air.draw);
+  if (at - seen.since < 1000) return;
+  const f = (n: number) => n.toFixed(2).padStart(6);
+  const line = (name: string, l: number[]) => `${name} ${l.length ? f(l.reduce((a, b) => a + b, 0) / l.length) : '     –'} ms  worst ${l.length ? f(Math.max(...l)) : '     –'}`;
+  perf.textContent = `${Math.round((seen.frames * 1000) / (at - seen.since))} fps\n${line('frame', [seen.cpu / seen.frames]).replace(/worst.*/, `worst ${f(seen.cpuMax)}`)}\n${line('air  ', seen.step)}\n${line('drawn', seen.draw)}`;
+  seen = fresh(); seen.since = at;
+};
+const frame = (at: number) => {
+  requestAnimationFrame(frame);
+  const real = clamp((at - last) / 1000, 0, 0.05), began = performance.now();
+  last = at;
+  advance(real);
+  if (together?.game || solo) follow(real);
+  if (together?.game) { others(real); tellWhere(at); talk(at); }
+  if (land && ship) { night(real); paint.frame(real * TIME, land, pad, ship, t); readout(ship); if (paint.pingsMade !== pingsHeard) { pingsHeard = paint.pingsMade; voice?.ping(); } }
+  if (!perf.hidden) notePerf(at, performance.now() - began);
+};
+
+// ---- A game together, through Lobby's shared sessions: host.js on the host's Mac decides; this page flies its own
+// rocket, says where it is ten times a second, and draws everyone else where they were last heard to be. ----
+
+type Now = { role: 'host' | 'guest'; you: number; state?: string };
+type Shared = {
+  open(): Promise<{ ok: true } | { ok: false; reason: string }>;
+  current(): Promise<Now | undefined>;
+  copyInvitation?(): Promise<{ ok: true } | { ok: false; reason: string }>;   // (a Lobby that has it: the invitation onto the clipboard, on the host's click)
+  send(data: unknown, opts?: { fast?: boolean }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  onMessage(cb: (data: unknown) => void): () => void;
+  onChange(cb: (now: Now | undefined) => void): () => void;
+  leave(): Promise<void>;
+};
+type Player = { p: number; name: string; kind: Kind; ready: boolean; flying: boolean; spot: number; points: number; landed: number };
+type Game = { seed: number; w: number; h: number; phase: 'waiting' | 'count' | 'play' | 'between' | 'over'; spots: number; round: number; pads: number; left: number; closed?: boolean; night?: boolean; players: Player[] };
+const TOGETHER: Kind = 'apollo';   // (everyone flies the Apollo in a game together)
+type Other = { s: Ship; name: string; x: number; y: number; a: number; vx: number; vy: number; w: number; lv: number; on: boolean; dead: boolean; hx: number; hy: number; seen: number; was: boolean };
+const lobby = () => (window as unknown as { lobby?: { shared?: Shared } }).lobby?.shared;
+const SPOT = 60;                                   // px: a rocket's place on a pad
+const WORLD = 7.5;                                 // the world together: a course 7.5 of the host's windows across, the view following you
+const padSize = (g: Game) => Math.min(g.w * 0.25, Math.max(180, g.spots * SPOT + 40));   // px: a spot for each, and a rocket's more
+let together: { role: 'host' | 'guest'; you: number; game: Game | null; built: string; round: number; ends: number; told: number; sent: number; pads: Pad[]; lag: number; pinged: number; said: string; saidAt: number; start?: Pad } | null = null;
+const people = new Map<number, Other>();
+const mine = () => together?.game?.players.find((x) => x.p === together!.you);
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+
+// (the world is a course 7.5 of the host’s windows across, as tall: this page shows it at its own window's height, as much of
+// it across as fits, sliding along after you; the sky slides with it)
+const scale = () => {
+  const g: World | null = together?.game ?? solo;
+  if (!g) { box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; return; }
+  if (innerWidth < 1 || innerHeight < 1) return;   // (a window of no size, while it's hidden: kept as it was till it has one)
+  const k = innerHeight / g.h, wide = Math.min(g.w, Math.ceil(innerWidth / k));
+  box.style.cssText = `position:absolute;width:${wide}px;height:${g.h}px;left:${(innerWidth - wide * k) / 2}px;top:0;transform:scale(${k});transform-origin:0 0`;
+  const dpr = window.devicePixelRatio || 1;
+  if ((view !== wide || dpr !== viewDpr) && land) {
+    view = wide; viewDpr = dpr;   // (and another screen's scale: on one sharper, it'd be blurred)
+    paint.resize(view, g.h, dpr, g.w);
+    sky.style.cssText = `width:${g.w}px;transition:opacity 500ms ease-out`;
+    stars.style.cssText = `width:${view + (g.w - view) * STARS}px;transition:opacity 500ms ease-out`;
+    paint.backdrop(land); paint.walls(pad);
+  }
+};
+// (where the view is: after your rocket, staying where it blew up till it's back; or, while you watch, after the
+// pad; at the world's ends, no further)
+const follow = (real: number) => {
+  const game = together?.game, g: World | null = game ?? solo, v = view;
+  if (!land || !v || !g) return;
+  const x = (game ? mine()?.flying : true) && ship ? ship.x : (pad ?? land.launch).x;
+  const want = clamp(x * K - v / 2, 0, Math.max(0, g.w - v));
+  scroll += (want - scroll) * (1 - Math.pow(0.03, real));
+  if (Math.abs(want - scroll) < 0.2) scroll = want;
+  paint.scroll = Math.round(scroll * 2) / 2;
+  sky.style.transform = `translateX(${-paint.scroll}px)`; stars.style.transform = `translateX(${-paint.scroll * STARS}px)`;
+  // (the pad out of sight: an arrow at that side, at its height)
+  const px = pad && (!game || game.phase === 'play') ? pad.x * K - paint.scroll : NaN, off = px < -8 ? -1 : px > v + 8 ? 1 : 0;
+  arrow.hidden = !off;
+  if (off) { arrow.classList.toggle('is-left', off < 0); arrow.style.top = `${Math.round(g.h - pad!.y * K - 18)}px`; }
+};
+// (where you stand on the pad everyone takes off from: your own spot along it, the same every pad, so no two stand
+// in one place. Someone who landed stands where they came down: if that's your spot, the free one nearest it)
+// (where you stand on the pad everyone takes off from: your own spot if it's clear, else the nearest place on the pad
+// that is. Clear: a rocket's width and 2 m from every other rocket there, standing, taking off or coming down (within
+// 30 m over it). None anywhere: null, and you're placed a moment later, once there is)
+const placeMe = (): Ship | null => {
+  const g = together!.game!, me = mine(), l = land!, d = l.launch, wide = widthOf(TOGETHER);
+  const n = Math.max(1, g.spots), each = d.len / n, spot = Math.min(n - 1, Math.max(0, me?.spot ?? 0));
+  const lo = d.x - d.len / 2 + wide / 2, hi = d.x + d.len / 2 - wide / 2, want = clamp(d.x - d.len / 2 + each * (spot + 0.5), lo, hi);
+  const there = [...people].filter(([p, o]) => counts(p, o)).map(([, o]) => o).filter((o) => !o.dead && Math.abs(o.x - d.x) <= d.len / 2 + wide && o.y - d.y < 30).map((o) => o.x);
+  const clear = (x: number) => there.every((o) => Math.abs(o - x) >= wide * GAP);
+  for (let k = 0; k <= Math.ceil(hi - lo); k++) for (const x of [want + k, want - k]) if (x >= lo && x <= hi && clear(x)) return shipAt(l, TOGETHER, 1, x, d);
+  return null;
+};
+// (how wide a rocket is, standing: from its left foot's outside to its right's)
+const GAP = 1.5;   // rockets' middles on a pad at least this many rocket widths apart: half a rocket between their feet
+const widthOf = (k: Kind) => { const p = CRAFTS[k].pts; let a = Infinity, b = -Infinity; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); } return b - a; };
+// (the ground for this game: built again when the seed, the world or the start pad's spots change. It starts on a pad
+// on the ground, where on your own the deck stands)
+const build = () => {
+  const g = together!.game!, key = `${g.seed}:${g.w}:${g.h}:${g.spots}`;
+  if (g.w === 0) return;
+  if (key === together!.built && land) { scale(); return; }
+  together!.built = key;
+  fitted = [g.w, g.h];
+  land = courseOf(g.seed, g.w, g.h, K, padSize(g), g.pads);
+  const L = land.launch, floor = L.y - 32 / K;
+  const start: Pad = { x: L.x, y: floor + PAD_THICK / K, len: padSize(g) / K, thick: PAD_THICK / K, born: 0, gone: 0, used: true, ground: true };
+  land.launch = together!.start = start;
+  solo = null; view = 0; scale();
+  together!.round = -1;
+  pads(g);
+  ship = mine()?.flying ? placeMe() ?? shipAt(land!, TOGETHER, 1, land!.launch.x, land!.launch) : null;
+  if (!ship) { ship = shipAt(land, TOGETHER); ship.dead = true; }
+  for (const o of people.values()) o.s = shipAt(land, o.s.craft.kind);
+  scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, g.w - view));
+};
+// (the pad the game's on, the same on every Mac; and the one before it, which everyone takes off from)
+const pads = (g: Game) => {
+  // (not till the game's course is built: before the host's size comes, the land is still your own, a course too)
+  if (!land?.course || !together!.start || g.round === together!.round) return;
+  together!.round = g.round;
+  const list: Pad[] = [];
+  // (along the course, left to right: the same on every screen)
+  const len = padSize(g) / K, thick = PAD_THICK / K;
+  (land.course ?? []).slice(0, g.round).forEach((c, i) => list.push({ x: c.x, y: c.y + thick, len, thick, born: 0, gone: 0, used: false, ground: true, night: nightPad(g.seed, i, g.pads) }));
+  together!.pads = list;
+  // (you landed on the pad that's now the one everyone takes off from: you stay where you came down)
+  // (unless they came down too near someone else there: then whichever of the two joined later moves, the same on both pages)
+  const near = (x: number) => [...people.entries()].some(([p, o]) => p < together!.you && !o.dead && Math.abs(o.x - x) < widthOf(TOGETHER) * GAP && Math.abs(o.y - (ship?.y ?? 0)) < 5);
+  const stays = !!ship && !ship.dead && ship.on === 'pad' && !!pad && g.round >= 2 && Math.abs(pad.x - list[g.round - 2].x) < 1e-6 && !near(ship.x);
+  pad = g.phase === 'play' || g.phase === 'between' ? list[g.round - 1] ?? null : null;
+  if (pad) pad.used = false;
+  // (the pad before this one is what everyone takes off from now: the start pad and any older one are gone)
+  land.launch = g.round >= 2 ? list[g.round - 2] : together!.start!;
+  paint.walls(pad);
+  // (a full tank for everyone: where they stand if they landed on it, else on their own spot)
+  if (mine()?.flying && ship) ship = stays ? shipAt(land, TOGETHER, 1, ship.x, land.launch) : placeMe() ?? shipAt(land, TOGETHER, 1, land.launch.x, land.launch);
+};
+const landedOn = () => {
+  const g = together?.game;
+  if (g?.phase === 'play' && mine()?.landed === 0) void lobby()?.send({ t: 'landed', round: g.round });
+  // (down on it: its lamp goes out for you, your part done till the next pad)
+  if (pad) pad.dark = true;
+};
+// (flying into a rocket that stands on a pad or the deck: the end of it. In the air, they pass through each other)
+const touching = (s: Ship) => {
+  if (s.dead || s.on) return;
+  for (const [p, o] of people) {
+    if (!o.on || o.dead || !counts(p, o)) continue;
+    // (as tall as it's drawn: standing, it's upright)
+    const pts = o.s.points, high = outlineSpan(o.s.craft).top;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) { if (pts[i + 1] > high) continue; const x = worldX(o.s, pts[i], pts[i + 1]), y = worldY(o.s, pts[i], pts[i + 1]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    y1 = Math.max(y1, worldY(o.s, 0, high));
+    for (let i = 0; i < s.points.length; i += 2) {
+      const x = worldX(s, s.points[i], s.points[i + 1]), y = worldY(s, s.points[i], s.points[i + 1]);
+      if (x > x0 - 0.3 && x < x1 + 0.3 && y > y0 - 0.3 && y < y1 + 0.3) { blowUpOn(s); return; }
+    }
+  }
+};
+// (someone else's rocket is there to fly into or stand clear of only while they're flying in this game and heard from
+// in the last 3 s: one who's gone, or whose page has, is drawn by no one, so it isn't in anyone's way either)
+const counts = (p: number, o: { seen: number }) => performance.now() - o.seen <= 3000 && !!together?.game?.players.some((x) => x.p === p && x.flying);
+// (everyone else where they were last heard to be, carried on as they were going for as long as that took to come and
+// a frame's drawing, and eased there. One that's blown up goes up as yours would; back, it's there at once)
+const others = (real: number) => {
+  const g = together!.game!, list: { s: Ship; name: string; ready: boolean }[] = [], now = performance.now(), waiting = g.phase === 'waiting' || g.phase === 'count';
+  const ease = 1 - Math.pow(0.55, real * 60);
+  for (const [p, o] of people) {
+    const who = g.players.find((x) => x.p === p);
+    if (!who?.flying || now - o.seen > 3000) continue;
+    const s = o.s;
+    if (o.dead && !o.was) { o.was = true; s.x = o.x; s.y = o.y; s.a = o.a; s.vx = o.vx; s.vy = o.vy; s.hit = { x: o.hx, y: o.hy, side: 0 }; s.dead = true; paint.explode(s); dig(s); }
+    if (!o.dead && o.was) { o.was = false; s.dead = false; s.x = o.x; s.y = o.y; s.a = o.a; }
+    if (o.dead) continue;
+    const ahead = o.on ? 0 : Math.min(0.5, (now - o.seen) / 1000 + together!.lag) * TIME;
+    const x = o.x + o.vx * ahead, y = o.y + o.vy * ahead, a = o.a + o.w * ahead;
+    s.x += (x - s.x) * ease; s.y += (y - s.y) * ease; s.a += (a - s.a) * ease;
+    if (Math.hypot(x - s.x, y - s.y) > 40) { s.x = x; s.y = y; s.a = a; }
+    s.vx = o.vx; s.vy = o.vy; s.w = o.w; s.on = o.on ? 'pad' : null;
+    const T = s.craft.body.thrusters;
+    for (let i = 0; i < T.length; i++) s.lvl[i] = T[i].side ? 0 : o.lv;
+    list.push({ s, name: who.name, ready: waiting && who.ready });
+  }
+  paint.others = list;
+  paint.ready = waiting && mine()?.ready === true;
+};
+// (where yours is and how it's going, to host.js twenty times a second: fast, so a lost one is covered by the next;
+// and every two seconds a ping, for how long a message takes to come)
+const tellWhere = (now: number) => {
+  if (!ship || !together || now - together.sent < 50 || !mine()?.flying) return;
+  together.sent = now;
+  if (now - together.pinged > 2000) { together.pinged = now; void lobby()?.send({ t: 'ping', n: now }, { fast: true }); }
+  let lv = 0;
+  ship.craft.body.thrusters.forEach((T, i) => { if (!T.side) lv = Math.max(lv, ship!.lvl[i]); });
+  const r = (v: number, d: number) => +v.toFixed(d);
+  const at = { t: 'at', x: r(ship.x, 2), y: r(ship.y, 2), a: r(ship.a, 3), vx: r(ship.vx, 2), vy: r(ship.vy, 2), w: r(ship.w, 3), lv: r(lv, 2), l: ship.legs, on: ship.on && !ship.dead ? 1 : 0, d: ship.dead ? 1 : 0, hx: r(ship.hit?.x ?? ship.x, 2), hy: r(ship.hit?.y ?? ship.y, 2) };
+  // (standing or wrecked, and just as it was: twice a second, not twenty times, so it's still heard well inside the
+  // 3 s after which others take it for gone. Anything changed, at once)
+  const same = `${at.x} ${at.y} ${at.a} ${at.lv} ${at.l} ${at.on} ${at.d}`;
+  if ((at.on || at.d) && same === together.said && now - together.saidAt < 500) return;
+  together.said = same; together.saidAt = now;
+  void lobby()?.send(at, { fast: true });
+};
+// (what the game's at, said in the middle and listed in the corner: redrawn a few times a second)
+const talk = (now: number) => {
+  if (!together?.game || now - together.told < 200) return;
+  together.told = now;
+  const g = together.game, me = mine(), left = Math.max(0, together.ends - now), secs = Math.ceil(left / 1000);
+  const ready = g.players.filter((x) => x.flying && x.ready).length, flying = g.players.filter((x) => x.flying);
+  let main = '', sub = '', dim = false;
+  if (!me?.flying && g.phase !== 'waiting') { main = 'Watching'; sub = "You'll fly in the next game."; }
+  else if (me && !me.flying) { main = 'Watching'; sub = 'Six fly at once: you’ll fly when a place comes free.'; }
+  else if (g.phase === 'waiting') {
+    if (g.players.length === 1) main = 'Waiting for others';
+    else if (me?.ready) { const wait = flying.filter((x) => !x.ready).map((x) => x.name); main = wait.length ? `Waiting for ${wait.join(', ')}` : 'Starting'; }
+    else main = 'Press R when you’re ready';
+    // (the keys are in the line above and the buttons top right: under it, only what isn't)
+    sub = g.players.length === 1 ? (together.role === 'host' ? 'Invite them with the copy button, top right' : '') : together.role === 'host' && ready >= 2 && !me?.ready ? '' : together.role === 'host' && ready >= 2 ? 'S starts now' : '';
+  } else if (g.phase === 'count') main = String(Math.max(1, secs));
+  else if (g.phase === 'play') {
+    if (me && me.landed > 0) { main = `Landed ${ordinal(me.landed)}`; sub = together.ends ? 'Waiting for the rest' : ''; }
+    else if (g.closed) { const up = ship && !ship.dead && !ship.on; main = up ? 'Time’s up · land now' : 'You missed this pad'; sub = up ? 'Miss, and you start the next pad with everyone' : 'You’ll start the next one with everyone'; }
+    // (the time left to lift off again, should you blow up: faint while you're up, full once you're down and waiting)
+    else if (together.ends) { main = `0:${String(secs).padStart(2, '0')}`; sub = 'to lift off'; dim = !!ship && !ship.dead && !ship.on; }
+  } else if (g.phase === 'between') main = g.round >= g.pads ? '' : 'Next pad';
+  else if (g.phase === 'over') {
+    const top = [...g.players].sort((a, b) => b.points - a.points)[0];
+    main = top ? `${top.p === together.you ? 'You win' : `${top.name} wins`} · ${top.points} points` : 'Game over';
+    sub = together.role === 'host' ? 'S plays again' : 'Waiting for the host';
+  }
+  say.children[0].textContent = main; say.children[1].textContent = sub; say.classList.toggle('is-dim', dim);
+  // the corner: everyone, with a tick or their points
+  const rows = [...g.players].sort((a, b) => (g.phase === 'waiting' ? a.spot - b.spot : b.points - a.points));
+  board.replaceChildren(...rows.map((x) => {
+    const row = document.createElement('p'), who = document.createElement('span'), what = document.createElement('b');
+    who.textContent = x.p === together!.you ? 'You' : x.name;
+    what.textContent = !x.flying ? 'watching' : g.phase === 'waiting' || g.phase === 'count' ? (x.ready ? '✓' : '–') : String(x.points);
+    row.classList.toggle('is-you', x.p === together!.you); row.classList.toggle('is-ok', (g.phase === 'waiting' && x.ready) || (g.phase === 'play' && x.landed > 0));
+    row.append(who, what);
+    return row;
+  }));
+};
+
+// One message from host.js: the game as it stands (reliable), or where everyone is (fast). Each checked; the names in
+// it are other people's words, put on the page only as text.
+const fromHost = (data: unknown) => {
+  if (!together || typeof data !== 'object' || data === null) return;
+  const m = data as { t?: unknown };
+  if (m.t === 'game') {
+    const g = data as Game;
+    if (![g.seed, g.w, g.h, g.spots, g.round, g.pads, g.left].every(Number.isFinite) || !Array.isArray(g.players)) return;
+    g.players = g.players.filter((x) => x && Number.isFinite(x.p) && KINDS.includes(x.kind)).map((x) => ({ ...x, name: String(x.name ?? '').slice(0, 32) }));
+    const first = !together.game;
+    together.game = g; showNight();
+    together.ends = g.left >= 0 ? performance.now() + g.left : 0;
+    for (const p of [...people.keys()]) if (!g.players.some((x) => x.p === p)) people.delete(p);
+    if (first) { paint.simple = true; hint.classList.add('is-gone'); box.classList.add('is-together'); }
+    build();
+    if (land) pads(g);
+    const me = mine();
+    if (me && !me.flying && ship && !ship.dead) ship.dead = true;
+    if (me?.flying && ship?.dead && g.phase === 'waiting') ship = placeMe() ?? ship;   // (no clear spot yet: tried again in 0.3 s)
+    together.told = 0;
+    return;
+  }
+  if (m.t === 'pong') {
+    const n = (data as { n?: unknown }).n;
+    if (typeof n === 'number' && Number.isFinite(n)) { const one = clamp((performance.now() - n) / 2000 + 0.025, 0, 0.3); together.lag += (one - together.lag) * 0.5; }
+    return;
+  }
+  if (m.t === 'pos' && land) {
+    const list = (data as { list?: unknown }).list;
+    if (!Array.isArray(list)) return;
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    for (const e of list as { p: number; kind: Kind; x: number; y: number; a: number; vx: number; vy: number; w: number; lv: number; l: number; on: number; d: number; hx: number; hy: number }[]) {
+      // (and only those in the game: a fast one can come after the reliable news that they'd gone)
+      if (!e || e.p === together.you || ![e.p, e.x, e.y, e.a].every(Number.isFinite) || !KINDS.includes(e.kind) || !together.game?.players.some((x) => x.p === e.p)) continue;
+      let o = people.get(e.p);
+      if (!o || o.s.craft.kind !== e.kind) { const s = shipAt(land, e.kind); s.x = e.x; s.y = e.y; s.a = e.a; o = { s, name: '', x: e.x, y: e.y, a: e.a, vx: 0, vy: 0, w: 0, lv: 0, on: true, dead: false, hx: e.x, hy: e.y, seen: 0, was: false }; people.set(e.p, o); }
+      o.x = e.x; o.y = e.y; o.a = e.a; o.vx = n(e.vx); o.vy = n(e.vy); o.w = n(e.w); o.hx = n(e.hx) || e.x; o.hy = n(e.hy) || e.y;
+      o.lv = clamp(n(e.lv), 0, 1); o.s.legs = clamp(n(e.l), 0, 1); o.on = e.on === 1; o.dead = e.d === 1; o.seen = performance.now();
+    }
+  }
+};
+// (the dot: green while the game's live, amber while Lobby gets it back)
+const showState = (now: Now) => {
+  const on = now.state !== 'reconnecting';
+  live.classList.toggle('is-off', !on);
+  live.title = on ? 'Live' : 'Reconnecting';
+  live.setAttribute('aria-label', live.title);
+};
+let leaving = false;   // (out of a game, Lobby still closing it: nothing it says about it brings you back in)
+const enter = (now: Now) => {
+  if (leaving) return;
+  showState(now);
+  if (together) return;
+  together = { role: now.role, you: now.you, game: null, built: '', round: -1, ends: 0, told: 0, sent: 0, pads: [], lag: 0.05, pinged: 0, said: '', saidAt: 0 };
+  say.hidden = false; board.hidden = false; quit.hidden = false; live.hidden = false;
+  copy.hidden = !(now.role === 'host' && typeof lobby()?.copyInvitation === 'function');
+  // (the host leaving ends it for everyone; a guest leaving, only for them)
+  const label = now.role === 'host' ? 'End the game for everyone (H)' : 'Leave the game (H)';
+  quit.setAttribute('aria-label', label.replace(' (H)', '')); quit.title = label;
+  void lobby()?.send({ t: 'hello', w: Math.round(box.clientWidth * WORLD), h: box.clientHeight });
+  // (the host's own, once it's been read: a page opened again into its game mustn't send night before it knows)
+  if (now.role === 'host') void nightRead.then(() => { if (together?.role === 'host') void lobby()?.send({ t: 'night', on: DARK.all > 0 }); });
+  showNight();
+};
+const leave = () => {
+  if (!together) return;
+  together = null; people.clear(); paint.others = []; paint.simple = false;
+  say.hidden = true; board.hidden = true; arrow.hidden = true; quit.hidden = true; live.hidden = true; copy.hidden = true; box.classList.remove('is-together');
+  box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; paint.scroll = 0;
+  showNight();
+  fit();
+};
+const hostOrLeave = async () => {
+  const shared = lobby();
+  if (!shared) return;
+  // (out at once, back on your own: Lobby closes the session meanwhile)
+  if (together) { leaving = true; leave(); void shared.leave().catch(() => undefined).finally(() => { leaving = false; }); return; }
+  const opened = await shared.open().catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : 'The game could not be opened.' }));
+  if (!opened.ok) { say.hidden = false; say.children[0].textContent = ''; say.children[1].textContent = opened.reason; setTimeout(() => { if (!together) say.hidden = true; }, 4000); return; }
+  const now = await shared.current();
+  if (now) enter(now);
+};
+// (opened in a game already: a guest's page opens in it, and so does the host's if it was opened again)
+const joinIfIn = async () => {
+  const shared = lobby();
+  if (!shared) return;
+  try {
+    shared.onMessage(fromHost);
+    shared.onChange((now) => {
+      if (now) { enter(now); return; }
+      // (ended, not by you: said for 4 s, so a guest knows why they're flying alone again)
+      const was = together?.role;
+      leave();
+      if (was && !leaving) { say.hidden = false; say.children[0].textContent = was === 'guest' ? 'The host ended the game' : 'The game ended'; say.children[1].textContent = ''; setTimeout(() => { if (!together) say.hidden = true; }, 4000); }
+    });
+  } catch { return; }
+  const now = await shared.current().catch(() => undefined);
+  if (now) enter(now);
+};
+addEventListener('resize', () => { if (together?.game || solo) scale(); });
+// (in a game, a word to host.js every second that this page is still here: on a timer, not the frames, which stop
+// while it's hidden. A page closed says nothing, and Lobby keeps it in the game, so its silence is all host.js has:
+// past 5 s, it holds no one up)
+setInterval(() => { if (together) void lobby()?.send({ t: 'here' }, { fast: true }); }, 1000);
+
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'KeyM') { if (!e.repeat) toggleSound(); return; }
+  if (e.code === 'KeyN') { if (!e.repeat) toggleNight(); return; }
+  if (DEV && e.code === 'KeyP') { if (!e.repeat) showPerf(perf.hidden); return; }
+  if (DEV && e.code === 'KeyT') { if (!e.repeat) { if (!tune.childElementCount) buildTune(); tune.hidden = !tune.hidden; } return; }
+  if (e.code === 'KeyH') { if (!e.repeat) void hostOrLeave(); return; }
+  if (e.code === 'KeyR') { if (!e.repeat && together?.game?.phase === 'waiting' && mine()?.flying) void lobby()?.send({ t: 'ready', on: !mine()!.ready }); return; }
+  if (e.code === 'KeyS') { if (!e.repeat && together?.role === 'host') { const ph = together.game?.phase; if (ph === 'waiting') void lobby()?.send({ t: 'start' }); else if (ph === 'over') void lobby()?.send({ t: 'again' }); } return; }
+  const k = KEY[e.code];
+  if (!k) return;
+  keys[k] = true; e.preventDefault();
+  hint.classList.add('is-gone');
+});
+addEventListener('keyup', (e) => { const k = KEY[e.code]; if (k) keys[k] = false; });
+addEventListener('blur', () => { keys.up = keys.left = keys.right = false; });
+// (out of sight: the frames stop by themselves, and the sound's held with them)
+document.addEventListener('visibilitychange', () => hold(document.visibilityState === 'hidden'));
+mute.addEventListener('click', () => { toggleSound(); mute.blur(); });
+nightBox.addEventListener('click', () => { toggleNight(); nightBox.blur(); });
+quit.replaceChildren(icon('leave', 15, 1.7));
+copy.replaceChildren(icon('copy', 15, 1.7));
+let copied = 0;
+copy.addEventListener('click', () => {
+  copy.blur();
+  void lobby()?.copyInvitation?.().then((r) => {
+    if (!r.ok) { copy.title = r.reason; return; }
+    copy.replaceChildren(icon('check', 15, 1.7)); copy.title = 'Copied';
+    clearTimeout(copied); copied = window.setTimeout(() => { copy.replaceChildren(icon('copy', 15, 1.7)); copy.title = 'Copy invitation'; }, 1500);
+  });
+});
+quit.addEventListener('click', () => { quit.blur(); void hostOrLeave(); });
+
+new ResizeObserver(refit).observe(box);
+fit();
+showBest(0); showSound(); showNight();
+requestAnimationFrame(frame);
+requestAnimationFrame(() => box.classList.add('is-in'));   // (on the page a frame before it's shown, so it fades in)
+
+fetchBest(kind);
+void joinIfIn();
+void readSound().then((on) => { if (on !== soundOn()) { setSound(on); showSound(); } });
+// (night kept from last time: it's dark from the start, not getting dark)
+nightRead.then((on) => { DARK.all = on ? 1 : 0; sun = on ? 1 : 0; wasNight = on; showNight(); });

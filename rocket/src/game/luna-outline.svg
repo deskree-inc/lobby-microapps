@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 30 180 200" width="180" height="200"><title>Luna 16</title><desc>Luna 16, in outlines: its centre line at x 110, its feet on y 222. Its return rocket and capsule on top, its landing base below. Its legs are drawn by the game, which moves them.</desc>
+<path d="M 103 59 L 92 38 M 117 59 L 128 38" fill="none" stroke="#a7b5b9" opacity="0.7"/>
+<path d="M 123.0 70.0 L 121.3 76.5 L 116.5 81.3 L 110.0 83.0 L 103.5 81.3 L 98.7 76.5 L 97.0 70.0 L 98.7 63.5 L 103.5 58.7 L 110.0 57.0 L 116.5 58.7 L 121.3 63.5 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 100 84 L 120 84 L 120 110 L 100 110 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 94 110 L 126 110 L 126 150 L 94 150 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 94 126 L 126 126" fill="none" stroke="#a7b5b9" opacity="0.6"/>
+<path d="M 162 156 L 178 100 L 184 96" fill="none" stroke="#a7b5b9" opacity="0.7"/>
+<path d="M 50 160 L 58 160 L 58 168 L 50 168 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 162 160 L 170 160 L 170 168 L 162 168 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 58 150 L 162 150 L 162 178 L 58 178 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 67 164 A 13 13 0 1 0 93 164 A 13 13 0 1 0 67 164 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 127 164 A 13 13 0 1 0 153 164 A 13 13 0 1 0 127 164 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 100 150 L 120 150 L 120 178 L 100 178 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 100 178 L 120 178 L 124 192 L 96 192 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+</svg>

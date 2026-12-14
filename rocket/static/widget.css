@@ -1,0 +1,14 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+
+/* Footprint's padding and name, and the rocket centred in the space under the name, on the card itself. */
+.widget { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; padding: var(--lobby-space-12); cursor: pointer; }
+.name { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.mark { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; color: var(--lobby-color-text); }

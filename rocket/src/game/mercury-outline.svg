@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 20 140 210" width="140" height="210"><title>Mercury</title><desc>The Mercury capsule, in outlines: its centre line at x 110, its feet on y 222. Its legs are drawn by the game, which moves them.</desc>
+<path d="M 102 42 L 118 42 L 118 66 L 102 66 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 110 42 L 110 30" fill="none" stroke="#a7b5b9" opacity="0.6"/>
+<path d="M 96 66 L 124 66 L 124 92 L 96 92 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 70 180 L 94 92 L 126 92 L 150 180 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 98 180 L 106 92 M 122 180 L 114 92" fill="none" stroke="#a7b5b9" opacity="0.4"/>
+<path d="M 104 114 L 116 114 L 118 128 L 102 128 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 68 180 L 152 180 Q 110 192 68 180 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 98 184 L 122 184 L 124 196 L 96 196 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 96 190 L 76 182 M 124 190 L 144 182" fill="none" stroke="#a7b5b9" opacity="0.6"/>
+</svg>

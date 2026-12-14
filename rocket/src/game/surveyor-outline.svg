@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 40 180 190" width="180" height="190"><title>Surveyor</title><desc>Surveyor, in outlines: its centre line at x 110, its feet on y 222. Its mast, panel and dish above; its frame, its engine and its two side engines below. Its legs are drawn by the game, which moves them.</desc>
+<path d="M 106 112 L 114 112 L 114 62 L 106 62 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 84 52 L 136 60 L 134 70 L 82 62 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 128 76 Q 144 68 152 84 Q 138 90 128 76 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 140 80 L 118 98" fill="none" stroke="#a7b5b9" opacity="0.6"/>
+<path d="M 58 168 L 162 168 L 148 112 L 72 112 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 78 122 L 102 122 L 102 156 L 78 156 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 118 122 L 142 122 L 142 156 L 118 156 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 110 112 L 110 168" fill="none" stroke="#a7b5b9" opacity="0.6"/>
+<path d="M 98 168 L 122 168 L 126 182 L 94 182 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 68 168 L 82 168 L 84 178 L 66 178 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M 138 168 L 152 168 L 154 178 L 136 178 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+</svg>

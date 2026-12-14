@@ -1,0 +1,88 @@
+@font-face {
+  font-family: "Space Mono";
+  src: url(/_lobby/fonts/space-mono-latin-400-normal.woff2) format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
+/* The game's own night sky fills the window, whatever Lobby's theme: the page is always dark. */
+html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0b0b; color: var(--lobby-color-text); font-family: var(--lobby-font-mono); -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+
+.game { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.stars, .sky, .ground { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 500ms ease-out, transform 700ms ease-out; }
+.stars, .sky { z-index: 0; }
+.ground { z-index: 2; transform: translateY(48px); cursor: default; }
+.is-in .stars, .is-in .sky, .is-in .ground { opacity: 1; transform: none; }
+
+/* The heat over the exhaust: patches that refract what's behind them (paint.ts places them). */
+.filter { position: absolute; pointer-events: none; }
+.wake { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.wake i { position: absolute; top: 0; left: 0; transform-origin: top left; backdrop-filter: url(#refraction); mask-image: radial-gradient(ellipse closest-side, black 18%, transparent 100%); }
+
+.hud { position: absolute; z-index: 3; left: 50%; bottom: 17px; transform: translateX(-50%); display: flex; align-items: center; gap: 28px; color: #999; pointer-events: none; opacity: 0; transition: opacity 500ms ease-out; }
+.is-in .hud { opacity: 1; }
+.hud span, .hud b { font: 400 var(--lobby-text-12)/16px var(--lobby-font-mono); }
+.fuel { display: flex; align-items: center; gap: 16px; }
+.fuel-track { display: flex; gap: 4px; }
+.fuel-track i { width: 3px; height: 12px; border-radius: 2px; background: #333; }
+.fuel-track i.is-lit { background: #808080; }
+.fuel.is-low i.is-lit { background: var(--lobby-color-waiting); }
+.best { display: flex; align-items: center; gap: 8px; }
+.best b { color: #ccc; font-variant-numeric: tabular-nums; }
+
+/* How to fly, until the first key that flies it. */
+.hint { position: absolute; z-index: 3; left: 0; right: 0; top: 38%; margin: 0; text-align: center; color: var(--lobby-color-text-muted); font: 400 var(--lobby-text-12)/16px var(--lobby-font-mono); pointer-events: none; transition: opacity 400ms ease-out; }
+.hint kbd { display: inline-block; min-width: 18px; padding: 1px 4px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 4px; color: #ccc; font: inherit; text-align: center; }
+.hint.is-gone { opacity: 0; }
+
+/* in the dark: how fast down and across, and how high, beside your rocket; a speed too fast to land on in amber */
+.read { position: absolute; z-index: 3; top: 0; margin: 0; display: grid; transform: translateY(-50%); white-space: pre; color: #ddd; font: 400 var(--lobby-text-12)/16px var(--lobby-font-mono); pointer-events: none; opacity: 0; transition: opacity 400ms ease-out; }
+.read.is-on { opacity: 0.7; }
+.read b { font-weight: 400; }
+.read .is-over { color: var(--lobby-color-waiting); }
+.read i { font-style: normal; color: var(--lobby-color-text-muted); }
+
+.mute, .night, .quit, .copy { position: absolute; z-index: 3; top: 12px; right: 12px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--lobby-color-text-muted); transition: color 200ms, background-color 200ms; }
+.mute:hover, .night:hover, .quit:hover, .copy:hover { color: var(--lobby-color-text); background: var(--lobby-color-hover); }
+.mute:focus-visible, .night:focus-visible, .quit:focus-visible, .copy:focus-visible { outline: 2px solid var(--lobby-color-focus); outline-offset: 2px; }
+.night { right: 44px; }
+.night:disabled { opacity: 0.45; cursor: default; }
+.night:disabled:hover { color: var(--lobby-color-text-muted); background: none; }
+.quit { right: 76px; }
+.copy { right: 108px; }
+/* live: a green dot left of the buttons; amber while reconnecting */
+.live { position: absolute; z-index: 3; top: 23px; width: 6px; height: 6px; border-radius: 50%; background: #34c759; right: 119px; }
+.live:has(~ .copy:not([hidden])) { right: 151px; }
+.live.is-off { background: var(--lobby-color-waiting); }
+
+
+/* A game together: what it's at, in the middle; everyone, in the corner. */
+.say { position: absolute; z-index: 3; left: 0; right: 0; top: 30%; margin: 0; text-align: center; pointer-events: none; transition: opacity 300ms ease-out; }
+.say.is-dim { opacity: 0.3; }
+.say span { display: block; color: #eee; font: 400 var(--lobby-text-18, 18px)/24px var(--lobby-font-mono); }
+.say small { display: block; margin-top: 6px; color: #888; font: 400 var(--lobby-text-14, 14px)/20px var(--lobby-font-mono); }
+.board { position: absolute; z-index: 3; top: 16px; left: 20px; display: flex; flex-wrap: wrap; gap: 4px 24px; max-width: calc(100% - 160px); pointer-events: none; font: 400 var(--lobby-text-12)/18px var(--lobby-font-mono); color: #999; }
+.board p { display: flex; gap: 12px; margin: 0; }
+.board .head { color: #666; }
+.board .is-you { color: #eee; }
+.board b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.board .is-ok b { color: #34c759; }
+.is-together .best { display: none; }
+/* the pad, out of sight: a yellow arrow at that side, at its height */
+.arrow { position: absolute; z-index: 3; right: 10px; width: 0; height: 0; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 14px solid #ffd60a; pointer-events: none; animation: nudge 900ms ease-in-out infinite alternate; }
+.arrow.is-left { right: auto; left: 10px; border-left: 0; border-right: 14px solid #ffd60a; animation-name: nudge-left; }
+@keyframes nudge { to { transform: translateX(4px); } }
+@keyframes nudge-left { to { transform: translateX(-4px); } }
+
+@media (prefers-reduced-motion: reduce) { .stars, .sky, .ground, .hud, .hint, 
+/* the readout (P): frame and air times, for tuning */
+.tune { position: absolute; z-index: 3; right: 20px; top: 56px; width: 300px; max-height: calc(100% - 120px); overflow: auto; margin: 0; padding: 10px 12px; border-radius: 6px; background: rgba(0,0,0,0.72); color: #cfd6d8; font: 400 11px/1.45 "Space Mono", monospace; }
+.tune h3 { margin: 8px 0 4px; color: #fff; font: inherit; }
+.tune h3:first-child { margin-top: 0; }
+.tune label { display: grid; grid-template-columns: 112px 1fr 40px; gap: 8px; align-items: center; }
+.tune input { width: 100%; accent-color: #a7b5b9; }
+.tune output { text-align: right; color: #fff; }
+.tune button { margin-top: 8px; padding: 4px 8px; border: 1px solid #3a4246; border-radius: 4px; background: transparent; color: #cfd6d8; font: inherit; cursor: pointer; }
+.tune pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; color: #8a9396; user-select: text; }
+.perf { position: absolute; z-index: 3; left: 20px; bottom: 44px; margin: 0; padding: 8px 10px; border-radius: 6px; background: rgba(0,0,0,0.6); color: #cfd6d8; font: 400 11px/1.45 "Space Mono", monospace; pointer-events: none; white-space: pre; }

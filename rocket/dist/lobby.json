@@ -1,0 +1,17 @@
+{
+  "id": "rocket",
+  "name": "Rocket",
+  "version": "1.8.0",
+  "description": "Land the Apollo on one pad after another, some down in pits, some in the dark. Up fires the engine, left and right turn it, M mutes it. H hosts a game others join from Lobby: one pad at a time, points by who lands first.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": [
+      "small"
+    ]
+  },
+  "permissions": [],
+  "sharedSessions": true,
+  "sessionControls": "page"
+}

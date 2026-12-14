@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Rocket</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main class="game">
+<canvas class="stars" aria-hidden="true"></canvas>
+<canvas class="sky" aria-hidden="true"></canvas>
+<svg class="filter" aria-hidden="true" width="0" height="0">
+<defs>
+<filter id="refraction" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".042 .12" numOctaves="2" seed="17" result="eddies"/>
+<feDisplacementMap in="SourceGraphic" in2="eddies" scale="24" xChannelSelector="R" yChannelSelector="G"/>
+</filter>
+</defs>
+</svg>
+<canvas class="ground" aria-label="The rocket game" role="img"></canvas>
+<div class="wake" hidden aria-hidden="true"></div>
+<p class="hint"><kbd>↑</kbd> fire &nbsp; <kbd>←</kbd> <kbd>→</kbd> turn &nbsp; <kbd>M</kbd> sound &nbsp; <kbd>N</kbd> night &nbsp; <kbd>H</kbd> host a game</p>
+<p class="say" role="status" hidden><span></span><small></small></p>
+<div class="board" aria-label="Players" hidden></div>
+<div class="arrow" aria-hidden="true" hidden></div>
+<div class="hud">
+<div class="fuel" role="meter" aria-label="Fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+<span aria-hidden="true">Fuel</span>
+<div class="fuel-track" aria-hidden="true"></div>
+</div>
+<div class="best" role="status"><span aria-hidden="true">Best</span> <b aria-hidden="true">0</b></div>
+</div>
+<p class="read" aria-hidden="true"><span></span><span></span><span></span></p>
+<span class="live" role="img" hidden></span>
+<button class="copy" type="button" title="Copy invitation" aria-label="Copy invitation" hidden></button>
+<button class="quit" type="button" hidden></button>
+<button class="night" type="button"></button>
+<button class="mute" type="button"></button>
+<pre class="perf" hidden></pre>
+<div class="tune" hidden></div>
+</main>
+</body>
+</html>

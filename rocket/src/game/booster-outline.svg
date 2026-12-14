@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="400 40 225 1460" width="225" height="1460"><title>Booster</title><desc>The booster, in outlines: its centre line at x 512.5, its feet on y 1480. Its legs and engine bell are drawn by the game, which moves them.</desc>
+<path d="M447 240 L447 90 A22 22 0 0 1 469 68 L556 68 A22 22 0 0 1 578 90 L578 240 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M447 240 L578 240 L578 284 L447 284 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M447 240 L436 250 L436 282 L447 284 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M578 240 L589 250 L589 282 L578 284 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M447 284 L578 284 L578 1352 L447 1352 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M447 296 L578 296 M447 306 L578 306" fill="none" stroke="#a7b5b9" opacity="0.7"/>
+<path d="M447 829 L578 829" fill="none" stroke="#a7b5b9" opacity="0.57"/>
+<path d="M466 306 L466 1050 L456 1074 L456 1112 M478 306 L478 1050 L468 1074 L468 1112" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M533 870 L553 870 L556 873 L556 917 L553 920 L533 920 L530 917 L530 873 L533 870" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M534.5 875.5 L537.5 875.5 L537.5 878.5 L534.5 878.5 Z M548.5 875.5 L551.5 875.5 L551.5 878.5 L548.5 878.5 Z M534.5 911.5 L537.5 911.5 L537.5 914.5 L534.5 914.5 Z M548.5 911.5 L551.5 911.5 L551.5 914.5 L548.5 914.5 Z" fill="#a7b5b9" opacity="0.73"/>
+<path d="M464 1352 Q467 1170 482 1105 Q497 1170 500 1352 M524 1352 Q527 1170 542 1105 Q557 1170 560 1352" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+<path d="M455 1352 L570 1352 L585 1396 L440 1396 Z" fill="none" stroke="#a7b5b9" opacity="0.81"/>
+</svg>
