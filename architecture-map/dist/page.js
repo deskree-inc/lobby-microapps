@@ -605,7 +605,7 @@ var stepZoom = (l, k, lo, hi) => {
   if (over && Math.sign(k) !== Math.sign(over)) return l + k;
   return resist(unresist(l, lo, hi) + k, lo, hi);
 };
-function createView(stage2, svg2, tags2, onMove, pinchEnds) {
+function createView(stage2, svg2, tags2, onMove, trackpad) {
   const v = { cx: W / 2, cy: H / 2, s: ACTUAL };
   let bounds = { x: 0, y: 0, w: W, h: H };
   const box = { w: 0, h: 0 };
@@ -621,10 +621,7 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
     tags2.style.setProperty("--s", String(v.s));
     onMove?.();
   };
-  const span = (lo, whole, shown) => {
-    const a = lo + shown / 2, b = lo + whole - shown / 2;
-    return [Math.min(a, b), Math.max(a, b)];
-  };
+  const span = (lo, whole, shown) => shown >= whole ? [lo + whole / 2, lo + whole / 2] : [lo + shown / 2, lo + whole - shown / 2];
   const lims = () => ({ x: span(bounds.x, bounds.w, box.w / v.s), y: span(bounds.y, bounds.h, box.h / v.s) });
   const page = () => ({ x: box.w / v.s, y: box.h / v.s });
   const fitOf = () => {
@@ -740,12 +737,16 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
     if (zm) run();
     else rest();
   };
+  const flung = (trail, now) => {
+    const end = trail[trail.length - 1];
+    if (!end || now - end.t >= 60) return { x: 0, y: 0 };
+    const from = trail.find((p) => end.t - p.t <= 80) ?? end, dt = (end.t - from.t) / 1e3;
+    return dt > 0 ? { x: (end.x - from.x) / dt, y: (end.y - from.y) / dt } : { x: 0, y: 0 };
+  };
   let restTimer = 0, zoomTimer = 0, pinchTimer = 0;
-  const wp = { t: 0, size: 0, least: Infinity, trail: [], vx: 0, vy: 0, lifted: false };
-  const wall = { x: 0, y: 0 };
-  const top = { x: 0, y: 0 };
-  const shove = { x: 0, y: 0 };
-  const pushed = { x: 0, y: 0 };
+  let fingers = null, liftedAt = 0;
+  const wp = { t: 0, lifted: false, trail: [] };
+  const wall = { x: false, y: false };
   const dir = { x: 0, y: 0 };
   const steady = (dx, dy) => {
     const m = Math.hypot(dx, dy);
@@ -781,7 +782,7 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
     const mx = pace.x / left * move2, my = pace.y / left * move2;
     pace.x -= mx;
     pace.y -= my;
-    applyPan(mx, my, t, dt / 1e3);
+    applyPan(mx, my, t);
     pace.frame = requestAnimationFrame(paceFrame);
   };
   const paceStep = (dx, dy, now) => {
@@ -794,69 +795,87 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
     pace.y += dy;
     if (!pace.frame) pace.frame = requestAnimationFrame(paceFrame);
   };
-  const panAxis = (key2, k, step, r, d, now, dt) => {
-    if (!step || wall[k] && Math.sign(step) === wall[k]) return;
-    wall[k] = 0;
-    const a = k === "x" ? ax : ay, put = (to) => {
+  const panAxis = (key2, k, step, r, d, speed, now) => {
+    if (!step || wall[k]) return;
+    const put = (to) => {
       if (k === "x") ax = to;
       else ay = to;
     };
-    let vel = 0;
-    if (a?.kind === "spring") {
-      const [p, sv] = sprung(a, now);
-      v[key2] = a.to + p;
-      vel = sv;
-    }
-    const o = past(v[key2], r), edge = o > 0 ? r[1] : r[0];
-    if (now - pushed[k] > 30) top[k] = 0;
-    pushed[k] = now;
-    if (o && Math.sign(step) === Math.sign(o) && Math.abs(o) * v.s < top[k] * 0.95 - 1) {
-      wall[k] = Math.sign(o);
-      top[k] = 0;
-      wp.least = Infinity;
-      const spring2 = springAxis(edge, o + shove[k] * dt, vel + shove[k], d, now);
-      v[key2] = spring2 ? edge + spring2.p0 : edge;
-      put(spring2);
+    if (fingers !== "up" && fingers !== "glide") {
+      put(null);
+      v[key2] = stepAxis(v[key2], step, r, d);
       return;
     }
-    const next = stepAxis(v[key2], step, r, d), over = past(next, r);
-    shove[k] = (next - v[key2]) / dt;
-    top[k] = over && Math.sign(step) === Math.sign(over) ? Math.max(top[k], Math.abs(over) * v.s) : Math.abs(over) * v.s;
-    const spring = over ? springAxis(over > 0 ? r[1] : r[0], over, vel, d, now) : null;
-    v[key2] = spring || !over ? next : next - over;
+    const o = past(v[key2] + (past(v[key2], r) ? 0 : step), r);
+    if (!o) {
+      put(null);
+      v[key2] += step;
+      return;
+    }
+    const edge = o > 0 ? r[1] : r[0], from = past(v[key2], r);
+    wall[k] = true;
+    const spring = springAxis(edge, from, from || Math.sign(speed) !== Math.sign(o) ? 0 : speed * BAND, d, now);
+    v[key2] = edge + (spring ? from : 0);
     put(spring);
   };
-  const applyPan = (dx, dy, now, dt) => {
-    const r = lims(), d = page();
-    panAxis("cx", "x", dx, r.x, d.x, now, dt);
-    panAxis("cy", "y", dy, r.y, d.y, now, dt);
+  const applyPan = (dx, dy, now) => {
+    const r = lims(), d = page(), speed = flung(wp.trail, now);
+    panAxis("cx", "x", dx, r.x, d.x, speed.x, now);
+    panAxis("cy", "y", dy, r.y, d.y, speed.y, now);
+    wp.trail.push({ t: now, x: v.cx, y: v.cy });
+    while (wp.trail.length > 2 && now - wp.trail[0].t > 100) wp.trail.shift();
     show();
     if (ax || ay) run();
   };
-  const panWheel = (dx, dy, size, now) => {
-    const gap = now - wp.t;
-    if (gap > 150) {
-      wp.trail = [];
-      dir.x = dir.y = 0;
+  const letGo = () => {
+    const now = performance.now(), r = lims(), d = page(), speed = flung(wp.trail, now);
+    const go = (key2, k, rr, dd, vel) => {
+      const o = past(v[key2], rr);
+      if (!o || wall[k]) return k === "x" ? ax : ay;
+      wall[k] = true;
+      const spring = springAxis(o > 0 ? rr[1] : rr[0], o, vel, dd, now);
+      if (!spring) v[key2] -= o;
+      return spring;
+    };
+    ax = go("cx", "x", r.x, d.x, speed.x);
+    ay = go("cy", "y", r.y, d.y, speed.y);
+    if (ax || ay) run();
+    else show();
+  };
+  const touch = () => {
+    if (fingers === "glide") paceStop();
+    fingers = "down";
+    wall.x = wall.y = false;
+    ax = ay = null;
+    wp.trail = [];
+  };
+  const scrollPhase = (moment) => {
+    clearTimeout(restTimer);
+    if (moment === "touch") touch();
+    else if (moment === "lift" || moment === "glide") {
+      fingers = moment === "lift" ? "up" : "glide";
+      liftedAt = performance.now();
+      letGo();
+    } else if (moment === "glide-end") {
+      if (ax || ay) paceStop();
+      fingers = "up";
+      liftedAt = performance.now();
+      wall.x = wall.y = false;
+      rest();
     }
+  };
+  const panWheel = (dx, dy, now) => {
+    if (now - wp.t > 150) dir.x = dir.y = 0;
+    if (fingers === "up" && now - liftedAt > 60) touch();
     if (zm?.kind === "coast") settleZoom();
     clearTimeout(restTimer);
     wp.lifted = false;
     wp.t = now;
-    wp.trail.push({ t: now, x: dx, y: dy });
-    while (wp.trail.length > 2 && now - wp.trail[0].t > 80) wp.trail.shift();
-    const pts = wp.trail.filter((p) => now - p.t <= 60), span2 = Math.max(0.016, (now - pts[0].t) / 1e3);
-    wp.vx = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.x, 0) / span2 : dx / 0.016;
-    wp.vy = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.y, 0) / span2 : dy / 0.016;
-    const speed = Math.hypot(wp.vx, wp.vy) * v.s;
-    if (gap > (wp.size > 3 ? 40 : 150) || speed > wp.least * 1.3 + 80) wall.x = wall.y = 0;
-    wp.least = wall.x || wall.y ? Math.min(wp.least, speed) : Infinity;
-    wp.size = size;
     paceStep(dx, dy, now);
     restTimer = window.setTimeout(() => {
       if (pace.frame) wp.lifted = true;
       else rest();
-    }, 150);
+    }, fingers === null ? 150 : 4e3);
   };
   const zg = { on: false, endedAt: 0, samples: [] };
   const pinchSpeed = () => {
@@ -887,7 +906,10 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
     if (zm) run();
     else rest();
   };
-  const offPinchEnd = pinchEnds?.(pinchEnd);
+  const offTrackpad = trackpad?.((moment) => {
+    if (moment === "pinch-end") pinchEnd();
+    else scrollPhase(moment);
+  });
   const zoomWheel = (k, x, y, pinch, now) => {
     auto = false;
     paceStop();
@@ -913,7 +935,7 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
       pinchEnd();
       return;
     }
-    pinchTimer = window.setTimeout(pinchEnd, offPinchEnd ? 4e3 : 150);
+    pinchTimer = window.setTimeout(pinchEnd, offTrackpad ? 4e3 : 150);
   };
   const wheel = (e) => {
     if (e.target.closest("[data-still]") && !e.ctrlKey && !e.metaKey) return;
@@ -925,7 +947,7 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
       zoomWheel(-e.deltaY * unit * (pinch ? 0.012 : 25e-4), e.clientX - r.left, e.clientY - r.top, pinch, now);
     } else {
       const [dx, dy] = steady(e.deltaX * unit, e.deltaY * unit);
-      panWheel(dx / v.s, dy / v.s, Math.hypot(e.deltaX, e.deltaY) * unit, now);
+      panWheel(dx / v.s, dy / v.s, now);
     }
   };
   const launch = (vx, vy) => {
@@ -951,7 +973,7 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
     clearTimeout(restTimer);
     clearTimeout(pinchTimer);
     zg.on = false;
-    wall.x = wall.y = top.x = top.y = 0;
+    wall.x = wall.y = false;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, trail: [] };
   };
   const move = (e) => {
@@ -979,16 +1001,8 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
     if (!moved) return;
     dragged = true;
     stage2.classList.remove("is-dragging");
-    const now = performance.now(), end = trail[trail.length - 1];
-    let vx = 0, vy = 0;
-    if (end && now - end.t < 60) {
-      const from = trail.find((p) => end.t - p.t <= 80) ?? end, dt = (end.t - from.t) / 1e3;
-      if (dt > 0) {
-        vx = (end.x - from.x) / dt;
-        vy = (end.y - from.y) / dt;
-      }
-    }
-    launch(vx, vy);
+    const speed = flung(trail, performance.now());
+    launch(speed.x, speed.y);
   };
   const fit = (animate) => {
     auto = true;
@@ -1068,7 +1082,7 @@ function createView(stage2, svg2, tags2, onMove, pinchEnds) {
     destroy() {
       stopAll();
       paceStop();
-      offPinchEnd?.();
+      offTrackpad?.();
       clearTimeout(restTimer);
       clearTimeout(zoomTimer);
       clearTimeout(pinchTimer);
@@ -1142,7 +1156,7 @@ var shownFor = null;
 var hover = null;
 var hoverLink = null;
 var picked = null;
-var view = createView(stage, svg, tags, void 0, typeof lobby.onPinchEnd === "function" ? (cb) => lobby.onPinchEnd(cb) : void 0);
+var view = createView(stage, svg, tags, void 0, typeof lobby.onTrackpad === "function" ? (cb) => lobby.onTrackpad(cb) : void 0);
 var saveUi = () => void lobby.state.set("ui", { ...ui }).catch(() => void 0);
 var current = () => projects.find((p) => p.id === ui.selected) ?? null;
 var folderOf = (p) => (p.places.find((x) => !x.worktree) ?? p.places[0])?.folder ?? p.id;
