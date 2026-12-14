@@ -186,7 +186,7 @@ async function drawMain() {
     clearMap(s);
     const row = el('div', 'reading');
     row.append(spinner(), el('span', 'tick', readingText(p)));
-    showEmpty([row, 'A big project takes a few minutes.', button('Cancel', 'ghost', cancel)]);
+    showEmpty([row, 'A big project takes a few minutes.', button('Cancel', '', cancel)]);
     return;
   }
   if (!s) {
@@ -207,7 +207,7 @@ async function drawMain() {
   drawMap(p, s);
 }
 
-const readingText = (p: Project) => `Reading ${p.name}… ${building ? Math.round((Date.now() - building.at) / 1000) : 0}s`;
+const readingText = (_p: Project) => `Building architecture map… ${building ? Math.round((Date.now() - building.at) / 1000) : 0}s`;
 setInterval(() => {
   const tick = document.querySelector('.reading .tick'), p = current();
   if (tick && p && building?.project === p.id) tick.textContent = readingText(p);
