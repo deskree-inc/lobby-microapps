@@ -3,9 +3,8 @@
 // flows, the choices built into the code, where it is weak and what must stay true, each a row that opens and lights
 // its place on the map. With a part picked it is that part's: what starts it, what it reaches and what reaches it,
 // and the same rows for it alone, then what a change to it touches. On the map of what the project depends on, a
-// package picked has one of its own. Each list folds away under its title; when the panel turns to a project or a
-// part only the list of what the map counts is open (and a package's users). Everything in it is the agent's words,
-// so it is set as text only.
+// package picked has one of its own. Each list folds away under its title, and all are folded when the panel turns
+// to a project or a part (but a package's users). Everything in it is the agent's words, so it is set as text only.
 import { el, icon } from './icons';
 import { KINDS, KIND_NAME, outerPaths, touches, type ArchMap, type At, type Link, type Moved, type Part, type Pkg } from './read';
 

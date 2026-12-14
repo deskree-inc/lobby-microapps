@@ -123,9 +123,6 @@ button { font: inherit; }
 .tags span.is-hot { color: var(--lobby-color-text); transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
 .tags span.is-on { background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-weight: 600; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
 .tags span.is-dim { --fo: .25; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
-/* What the map counts on its blocks: the number after a block's name. */
-.tags span > i.n { display: inline-block; min-width: 1.5em; margin-left: 5px; padding: 0 4px; box-sizing: border-box; border-radius: var(--lobby-radius-full); background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
-.tags span.is-on > i.n { background: var(--lobby-color-on-primary); color: var(--lobby-color-primary); }
 /* A flow drawn step by step: each part's lane, the steps across them, and over each step its number and its words. */
 .arch-lane, .arch-step { pointer-events: none; }
 .arch-lane { opacity: .45; }
@@ -251,8 +248,8 @@ button { font: inherit; }
 .card ul.moved li span { margin-top: 0; color: var(--lobby-color-text); }
 .card .gaps .c-btn { margin-top: 12px; }
 
-/* Over the map's top right: the shapes the map can be drawn in and what it can count, each in a menu under its
-   button; and beside the project's name, the shape it is in when that is not the system, and what it counts. */
+/* Over the map's top right: the shapes the map can be drawn in, in a menu under its button; and beside the
+   project's name, the shape it is in when that is not the system. */
 .layers { position: relative; display: flex; }
 .layers .c-menu { position: absolute; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 6; width: max-content; min-width: 240px; max-width: 320px; box-sizing: border-box; }
 .layers .mi { flex: none; }

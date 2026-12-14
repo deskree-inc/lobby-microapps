@@ -8,7 +8,6 @@ var SHAPES = {
   folder: [["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]],
   search: [["path", { d: "m21 21-4.34-4.34" }], ["circle", { cx: "11", cy: "11", r: "8" }]],
   layers: [["path", { d: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" }], ["path", { d: "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" }], ["path", { d: "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" }]],
-  eye: [["path", { d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" }], ["circle", { cx: "12", cy: "12", r: "3" }]],
   tick: [["path", { d: "M20 6 9 17l-5-5" }]]
 };
 function icon(name, size = 16) {
@@ -908,7 +907,6 @@ function folderCols(map) {
       part: e.part,
       key: `${e.part.id}|${e.path}`,
       under: e.part.name,
-      dir: e.path,
       ring: ring2,
       label: e.path === "." ? "Files at the top" : short(e.path),
       size: sizeOf(e.files, most)
@@ -1070,21 +1068,9 @@ function partsSvg(L) {
     const hatch = paths.shades.map((d, i) => d && i < 2 ? `<path class="arch-hatch" d="${d}"/>` : "").join("");
     const crease = paths.crease ? `<path class="iso-line iso-crease" data-tone="mid" d="${paths.crease}"/>` : "";
     const lit = lineSvg(paths.outline, { tone: "lit", className: "arch-lit" });
-    out.push(`<g data-kind="${b.kind}" data-part="${esc(b.id)}" data-key="${esc(b.key)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
+    out.push(`<g data-kind="${b.kind}" data-part="${esc(b.id)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
   }
   return out.join("");
-}
-var MARKS = ["decisions", "weak", "rules"];
-function marksOf(map, what, boxes) {
-  const found = what === "decisions" ? map.decisions.map((d) => ({ part: d.part, file: d.at.file })) : what === "weak" ? map.weak.map((w) => ({ part: w.part, file: w.at.file })) : map.rules.flatMap((r) => r.parts.map((part) => ({ part, file: r.at.file })));
-  const out = /* @__PURE__ */ new Map();
-  for (const f of found) {
-    const mine = boxes.filter((b) => b.id === f.part);
-    const holds = (b) => b.dir !== void 0 && (b.dir === "." ? !f.file.includes("/") : f.file === b.dir || f.file.startsWith(`${b.dir}/`));
-    const hit = mine.filter(holds).sort((a, b) => b.dir.length - a.dir.length)[0] ?? mine[0];
-    if (hit) out.set(hit.key, (out.get(hit.key) ?? 0) + 1);
-  }
-  return out;
 }
 function midOf(L, a, b, n) {
   const w = wireOf(a, b, n);
@@ -1144,7 +1130,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
   let auto = true, dragged = false, framed = false;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   let shown = "";
-  const show2 = () => {
+  const show = () => {
     const x = v.cx - box.w / 2 / v.s, y = v.cy - box.h / 2 / v.s;
     const now = `${x} ${y} ${v.s} ${box.w} ${box.h}`;
     if (now === shown) return;
@@ -1241,7 +1227,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     const r = lims(), d = page();
     if (ax) ax = axisFrame(ax, "cx", r.x, d.x, now);
     if (ay) ay = axisFrame(ay, "cy", r.y, d.y, now);
-    show2();
+    show();
     if (ax || ay || zm) run();
   };
   const rest = (vx = 0, vy = 0) => {
@@ -1255,7 +1241,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
       if (!ay) v.cy -= oy;
     }
     if (ax || ay) run();
-    else show2();
+    else show();
   };
   const springZoom = (v0) => {
     const [lo, hi] = zl(), l = Math.log(v.s), to = clamp(l, lo, hi);
@@ -1360,7 +1346,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     panAxis("cy", "y", dy, r.y, d.y, speed.y, now);
     wp.trail.push({ t: now, x: v.cx, y: v.cy });
     while (wp.trail.length > 2 && now - wp.trail[0].t > 100) wp.trail.shift();
-    show2();
+    show();
     if (ax || ay) run();
   };
   const letGo = () => {
@@ -1376,7 +1362,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     ax = go("cx", "x", r.x, d.x, speed.x);
     ay = go("cy", "y", r.y, d.y, speed.y);
     if (ax || ay) run();
-    else show2();
+    else show();
   };
   const touch = () => {
     if (fingers === "glide") paceStop();
@@ -1457,7 +1443,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     anchor = { x, y };
     const [lo, hi] = zl(), l = stepZoom(Math.log(v.s), k, lo, hi);
     setZoom(Math.exp(l));
-    show2();
+    show();
     if (!pinch) {
       zg.on = false;
       zoomTimer = window.setTimeout(settleZoom, 150);
@@ -1505,7 +1491,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     if (!ax && past(v.cx, r.x)) v.cx -= past(v.cx, r.x);
     if (!ay && past(v.cy, r.y)) v.cy -= past(v.cy, r.y);
     if (ax || ay) run();
-    else show2();
+    else show();
   };
   let drag = null;
   const down = (e) => {
@@ -1542,7 +1528,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     v.cy = stepAxis(v.cy, -dy / v.s, r.y, d.y);
     drag.trail.push({ t: now, x: v.cx, y: v.cy });
     while (drag.trail.length > 2 && now - drag.trail[0].t > 100) drag.trail.shift();
-    show2();
+    show();
   };
   const up = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -1558,7 +1544,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     stopAll();
     if (!animate || reduce.matches) {
       Object.assign(v, goal);
-      show2();
+      show();
       return;
     }
     const from = { ...v }, t0 = performance.now();
@@ -1569,7 +1555,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
         cx: from.cx + (goal.cx - from.cx) * e,
         cy: from.cy + (goal.cy - from.cy) * e
       });
-      show2();
+      show();
       fitFrame = u < 1 ? requestAnimationFrame(step) : 0;
     };
     fitFrame = requestAnimationFrame(step);
@@ -1621,7 +1607,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     const r = lims();
     v.cx = clamp(v.cx, r.x[0], r.x[1]);
     v.cy = clamp(v.cy, r.y[0], r.y[1]);
-    show2();
+    show();
   });
   ro.observe(stage2);
   stage2.addEventListener("wheel", wheel, { passive: false });
@@ -1710,9 +1696,7 @@ var building = null;
 var problem = /* @__PURE__ */ new Map();
 var shape = "system";
 var flowId = null;
-var show = null;
-var MARK_NAME = { decisions: "Decisions", weak: "Weak spots", rules: "Rules" };
-var menuOpen = null;
+var menuOpen = false;
 var SHAPE_NAME = { system: ["System", "How it runs"], folders: ["Folders", "Where the code is"], deps: ["Dependencies", "What it leans on"], flow: ["Flow", "Step by step"] };
 var depsOn = () => deps.get(ui.selected ?? "") ?? null;
 var shapeKey = () => shape === "flow" ? `flow:${flowId}` : shape === "deps" ? `deps:${depsOn()?.at}` : shape;
@@ -1870,7 +1854,7 @@ async function select(id) {
   ui.selected = id;
   picked = null;
   open = null;
-  menuOpen = null;
+  menuOpen = false;
   if (shape === "flow" || shape === "deps") shape = "system";
   saveUi();
   drawList();
@@ -2002,23 +1986,23 @@ async function drawMain() {
   drawActs();
   drawMap(p, s);
 }
-function menuOf(key, glyph, title, label, lit, items) {
-  const isOpen = menuOpen === key, wrap = el("div", "layers"), b = el("button", `c-ibtn${isOpen || lit ? " is-hover" : ""}`);
+function mapsMenu(label, items) {
+  const wrap = el("div", "layers"), b = el("button", `c-ibtn${menuOpen ? " is-hover" : ""}`);
   b.type = "button";
-  b.title = title;
-  b.dataset.menu = key;
+  b.title = "Maps";
+  b.dataset.menu = "maps";
   b.setAttribute("aria-label", label);
   b.setAttribute("aria-haspopup", "menu");
-  b.setAttribute("aria-expanded", String(isOpen));
-  b.append(icon(glyph, 16));
+  b.setAttribute("aria-expanded", String(menuOpen));
+  b.append(icon("layers", 16));
   b.addEventListener("click", (e) => {
     e.stopPropagation();
-    menuOpen = isOpen ? null : key;
+    menuOpen = !menuOpen;
     drawActs();
     if (menuOpen) acts.querySelector(".mi.on")?.focus();
   });
   wrap.append(b);
-  if (isOpen) wrap.append(menuEl(title, items, () => closeMenu()));
+  if (menuOpen) wrap.append(menuEl("Maps", items, () => closeMenu()));
   return wrap;
 }
 function shapeNow(p, s) {
@@ -2031,7 +2015,7 @@ function drawActs() {
   const flow = s && shape === "flow" ? s.map.flows.find((f) => f.id === flowId) : void 0, leans = depsOn();
   const layer = head.querySelector(".layer");
   if (layer) {
-    layer.textContent = [shape === "system" ? "" : flow ? `Flow \xB7 ${flow.name}` : SHAPE_NAME[shape][0], show ? MARK_NAME[show] : ""].filter(Boolean).join(" \xB7 ");
+    layer.textContent = shape === "system" ? "" : flow ? `Flow \xB7 ${flow.name}` : SHAPE_NAME[shape][0];
     layer.title = layer.textContent;
     layer.hidden = !there || !layer.textContent;
   }
@@ -2039,16 +2023,11 @@ function drawActs() {
     acts.replaceChildren();
     return;
   }
-  const maps = menuOf("maps", "layers", "Maps", `Map: ${flow ? flow.name : SHAPE_NAME[shape][0]}`, false, [
+  const maps = mapsMenu(`Map: ${flow ? flow.name : SHAPE_NAME[shape][0]}`, [
     // (what it depends on is read the first time it is picked: the menu says so until it has been)
     ...SHAPES2.filter((sh) => sh !== "flow").map((sh) => ({ name: SHAPE_NAME[sh][0], says: sh === "deps" && !leans ? "Reads the project" : SHAPE_NAME[sh][1], on: sh === shape, go: () => showShape(sh) })),
     ...s.map.flows.length ? ["line"] : [],
     ...s.map.flows.map((f) => ({ name: f.name, says: SHAPE_NAME.flow[0], on: f === flow, go: () => showShape("flow", f.id) }))
-  ]);
-  const counts = menuOf("show", "eye", "Show on the map", `Show on the map: ${show ? MARK_NAME[show] : "nothing"}`, !!show, [
-    { name: "Nothing", says: "", on: !show, go: () => showMarks(null) },
-    "line",
-    ...MARKS.map((m) => ({ name: MARK_NAME[m], says: String(s.map[m].length), on: m === show, go: () => showMarks(m) }))
   ]);
   const panel = el("button", "c-ibtn show");
   panel.type = "button";
@@ -2056,31 +2035,22 @@ function drawActs() {
   panel.setAttribute("aria-label", "Show panel");
   panel.append(icon("panel", 16));
   panel.addEventListener("click", () => hidePanel(false));
-  acts.replaceChildren(counts, maps, panel);
+  acts.replaceChildren(maps, panel);
 }
 function closeMenu(focus = false) {
-  const was = menuOpen;
-  if (!was) return false;
-  menuOpen = null;
+  if (!menuOpen) return false;
+  menuOpen = false;
   drawActs();
-  if (focus) acts.querySelector(`[data-menu="${was}"]`)?.focus();
+  if (focus) acts.querySelector('[data-menu="maps"]')?.focus();
   return true;
 }
 document.addEventListener("click", () => closeMenu());
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && closeMenu(acts.contains(document.activeElement))) e.preventDefault();
 });
-function showMarks(to) {
-  menuOpen = null;
-  show = to;
-  if (to) lists = /* @__PURE__ */ new Set([...lists, to]);
-  drawActs();
-  acts.querySelector('[data-menu="show"]')?.focus();
-  redraw();
-}
 function showShape(to, flow) {
   const p = current(), s = onStage();
-  menuOpen = null;
+  menuOpen = false;
   shape = to;
   if (to === "flow" && flow) {
     flowId = flow;
@@ -2147,7 +2117,6 @@ function clearMap() {
   layout = null;
   readFor = null;
   shownFor = null;
-  marksFor = "";
   svg.removeAttribute("aria-label");
   floor.replaceChildren();
   partsG.replaceChildren();
@@ -2175,7 +2144,7 @@ function drawMap(p, s) {
       if (b2.under) t.append(el("em", "", b2.under));
       t.style.setProperty("--x", String(x));
       t.style.setProperty("--y", String(y));
-      tagOf.push([b2.id, b2.key, t]);
+      tagOf.push([b2.id, t]);
       tags.append(t);
     }
     for (const n of layout.flow?.notes ?? []) {
@@ -2236,8 +2205,6 @@ function lightOf(map, key) {
   return parts ? { links: /* @__PURE__ */ new Map(), parts: new Set(parts), hot: true } : null;
 }
 var tagOf = [];
-var marks = null;
-var marksFor = "";
 var linkTag = el("span", "is-link");
 var stepsFor = null;
 var cardFor = null;
@@ -2257,25 +2224,16 @@ function redraw(s = onStage()) {
     g.classList.toggle("is-off", !mine(l2));
   }
   const kept = joined ?? lit?.parts ?? null;
-  if (marksFor !== `${shownFor}|${show}`) {
-    marksFor = `${shownFor}|${show}`;
-    marks = show ? marksOf(s.map, show, L.boxes) : null;
-    for (const [, key2, t] of tagOf) {
-      t.querySelector("i.n")?.remove();
-      const n = marks?.get(key2);
-      if (n) t.insertBefore(el("i", "n", String(n)), t.querySelector("em"));
-    }
-  }
-  const back = (id, key2) => kept ? !kept.has(id) : !!marks && !marks.has(key2);
+  const back = (id) => !!kept && !kept.has(id);
   for (const g of partsG.querySelectorAll(".arch-part")) {
     const id = g.dataset.part;
     g.classList.toggle("is-hot", id === focus || id === picked || !!lit?.hot && lit.parts.has(id));
-    g.classList.toggle("is-dim", back(id, g.dataset.key));
+    g.classList.toggle("is-dim", back(id));
   }
-  for (const [id, key2, t] of tagOf) {
+  for (const [id, t] of tagOf) {
     t.classList.toggle("is-on", id === picked);
     t.classList.toggle("is-hot", id === focus && id !== picked || !!lit?.hot && lit.parts.has(id));
-    t.classList.toggle("is-dim", back(id, key2));
+    t.classList.toggle("is-dim", back(id));
   }
   const stepKey = L.wired && lit?.links.size ? open : null;
   if (stepKey !== stepsFor) {
@@ -2307,7 +2265,7 @@ function redraw(s = onStage()) {
   const subject = `${readFor}|${picked ?? ""}`;
   if (subject !== listsFor) {
     listsFor = subject;
-    lists = /* @__PURE__ */ new Set([...show ? [show] : [], ...pkg ? ["used"] : []]);
+    lists = new Set(pkg ? ["used"] : []);
   }
   const p = current(), built = `Built ${ago(s.at)}`, trouble = problem.get(p.id)?.text;
   const key = `${lighted}|${[...lists].join(",")}|${built}|${trouble ?? ""}`;

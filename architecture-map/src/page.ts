@@ -2,7 +2,7 @@
 // that worked in them; the picked project's map beside it, full width once the panel is folded. A map is built by the
 // person's agent, on their click, and kept until they rebuild it.
 import { count, packageCard, partCard, projectCard, type Acts } from './card';
-import { floorSvg, halfwayOf, layoutOf, marksOf, MARKS, midOf, partsSvg, SHAPES, type Layout, type Mark, type Shape } from './draw';
+import { floorSvg, halfwayOf, layoutOf, midOf, partsSvg, SHAPES, type Layout, type Shape } from './draw';
 import { el, icon, spinner } from './icons';
 import { depsData, depsPrompt, judge, keptDepsOf, keptForRead, movedOf, DEV, packagesOf, PKG, promptFor, readAnswer, readDeps, savedOf, stepOf, STEPS, type ArchMap, type KeptDeps, type Saved } from './read';
 import { createView, type View } from './view';
@@ -73,11 +73,8 @@ const problem = new Map<string, { text: string; allow: boolean; wait?: boolean }
 // the page always opens on the system.
 // (flowId: the flow drawn, while the shape is a flow)
 let shape: Shape = 'system', flowId: string | null = null;
-// What the map counts on its blocks, if anything: picked from the menu beside Maps, and not kept either.
-let show: Mark | null = null;
-const MARK_NAME: Record<Mark, string> = { decisions: 'Decisions', weak: 'Weak spots', rules: 'Rules' };
-// (the menu over the map that is open)
-let menuOpen: 'maps' | 'show' | null = null;
+// (the Maps menu is open)
+let menuOpen = false;
 const SHAPE_NAME: Record<Shape, [string, string]> = { system: ['System', 'How it runs'], folders: ['Folders', 'Where the code is'], deps: ['Dependencies', 'What it leans on'], flow: ['Flow', 'Step by step'] };
 const depsOn = () => deps.get(ui.selected ?? '') ?? null;
 const shapeKey = () => (shape === 'flow' ? `flow:${flowId}` : shape === 'deps' ? `deps:${depsOn()?.at}` : shape);
@@ -244,7 +241,7 @@ async function select(id: string) {
   ui.selected = id;
   picked = null;
   open = null;
-  menuOpen = null;
+  menuOpen = false;
   if (shape === 'flow' || shape === 'deps') shape = 'system';   // (a flow is one project's, and what another depends on may not be read yet)
   saveUi();
   drawList();
@@ -376,21 +373,21 @@ async function drawMain() {
   drawMap(p, s);
 }
 
-// Over the map's top right: the shapes the map can be drawn in and what it can count on its blocks, each in a menu
-// under its button, and, while the panel is put away, the button that brings it back. (Rebuild is in the panel.)
-// Beside the project's name, the shape the map is in when it is not the system, and what it counts.
-function menuOf(key: 'maps' | 'show', glyph: 'layers' | 'eye', title: string, label: string, lit: boolean, items: MenuItem[]): HTMLElement {
-  const isOpen = menuOpen === key, wrap = el('div', 'layers'), b = el('button', `c-ibtn${isOpen || lit ? ' is-hover' : ''}`);
+// Over the map's top right: the shapes the map can be drawn in, in a menu under its button, and, while the panel is
+// put away, the button that brings it back. (Rebuild is in the panel.) Beside the project's name, the shape the map
+// is in when it is not the system.
+function mapsMenu(label: string, items: MenuItem[]): HTMLElement {
+  const wrap = el('div', 'layers'), b = el('button', `c-ibtn${menuOpen ? ' is-hover' : ''}`);
   b.type = 'button';
-  b.title = title;
-  b.dataset.menu = key;
+  b.title = 'Maps';
+  b.dataset.menu = 'maps';
   b.setAttribute('aria-label', label);
   b.setAttribute('aria-haspopup', 'menu');
-  b.setAttribute('aria-expanded', String(isOpen));
-  b.append(icon(glyph, 16));
-  b.addEventListener('click', (e) => { e.stopPropagation(); menuOpen = isOpen ? null : key; drawActs(); if (menuOpen) acts.querySelector<HTMLElement>('.mi.on')?.focus(); });
+  b.setAttribute('aria-expanded', String(menuOpen));
+  b.append(icon('layers', 16));
+  b.addEventListener('click', (e) => { e.stopPropagation(); menuOpen = !menuOpen; drawActs(); if (menuOpen) acts.querySelector<HTMLElement>('.mi.on')?.focus(); });
   wrap.append(b);
-  if (isOpen) wrap.append(menuEl(title, items, () => closeMenu()));
+  if (menuOpen) wrap.append(menuEl('Maps', items, () => closeMenu()));
   return wrap;
 }
 // The shape to draw: the one picked, unless what it needs is gone. (A flow the read no longer has, after a rebuild,
@@ -405,23 +402,17 @@ function drawActs() {
   const flow = s && shape === 'flow' ? s.map.flows.find((f) => f.id === flowId) : undefined, leans = depsOn();
   const layer = head.querySelector<HTMLElement>('.layer');
   if (layer) {
-    layer.textContent = [shape === 'system' ? '' : flow ? `Flow · ${flow.name}` : SHAPE_NAME[shape][0], show ? MARK_NAME[show] : ''].filter(Boolean).join(' · ');
+    layer.textContent = shape === 'system' ? '' : flow ? `Flow · ${flow.name}` : SHAPE_NAME[shape][0];
     layer.title = layer.textContent;   // (a long flow's name is cut short)
     layer.hidden = !there || !layer.textContent;
   }
   if (!there || !s) { acts.replaceChildren(); return; }
-  // The whole project two ways, then each of its flows.
-  const maps = menuOf('maps', 'layers', 'Maps', `Map: ${flow ? flow.name : SHAPE_NAME[shape][0]}`, false, [
+  // The whole project three ways, then each of its flows.
+  const maps = mapsMenu(`Map: ${flow ? flow.name : SHAPE_NAME[shape][0]}`, [
     // (what it depends on is read the first time it is picked: the menu says so until it has been)
     ...SHAPES.filter((sh) => sh !== 'flow').map((sh): MenuItem => ({ name: SHAPE_NAME[sh][0], says: sh === 'deps' && !leans ? 'Reads the project' : SHAPE_NAME[sh][1], on: sh === shape, go: () => showShape(sh) })),
     ...(s.map.flows.length ? ['line' as const] : []),
     ...s.map.flows.map((f): MenuItem => ({ name: f.name, says: SHAPE_NAME.flow[0], on: f === flow, go: () => showShape('flow', f.id) })),
-  ]);
-  // Nothing, or one of the three, each with how many the read found.
-  const counts = menuOf('show', 'eye', 'Show on the map', `Show on the map: ${show ? MARK_NAME[show] : 'nothing'}`, !!show, [
-    { name: 'Nothing', says: '', on: !show, go: () => showMarks(null) },
-    'line',
-    ...MARKS.map((m): MenuItem => ({ name: MARK_NAME[m], says: String(s.map[m].length), on: m === show, go: () => showMarks(m) })),
   ]);
   const panel = el('button', 'c-ibtn show');
   panel.type = 'button';
@@ -429,35 +420,24 @@ function drawActs() {
   panel.setAttribute('aria-label', 'Show panel');
   panel.append(icon('panel', 16));
   panel.addEventListener('click', () => hidePanel(false));
-  acts.replaceChildren(counts, maps, panel);   // (not append: two of these draws can overlap)
+  acts.replaceChildren(maps, panel);   // (not append: two of these draws can overlap)
 }
-// (true when one was open)
+// (true when it was open)
 function closeMenu(focus = false): boolean {
-  const was = menuOpen;
-  if (!was) return false;
-  menuOpen = null;
+  if (!menuOpen) return false;
+  menuOpen = false;
   drawActs();
-  if (focus) acts.querySelector<HTMLElement>(`[data-menu="${was}"]`)?.focus();
+  if (focus) acts.querySelector<HTMLElement>('[data-menu="maps"]')?.focus();
   return true;
 }
 document.addEventListener('click', () => closeMenu());
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && closeMenu(acts.contains(document.activeElement))) e.preventDefault(); });
 
-// What the map counts on its blocks, or nothing. Its list opens in the panel, the project's or a part's.
-function showMarks(to: Mark | null) {
-  menuOpen = null;
-  show = to;
-  if (to) lists = new Set([...lists, to]);
-  drawActs();
-  acts.querySelector<HTMLElement>('[data-menu="show"]')?.focus();
-  redraw();
-}
-
 // The map in another shape. What is picked and open stays so: a part picked on the system is lit among the folders.
 // A flow opens its own row in the panel, where its steps are listed, with no part picked.
 function showShape(to: Shape, flow?: string) {
   const p = current(), s = onStage();
-  menuOpen = null;
+  menuOpen = false;
   shape = to;
   if (to === 'flow' && flow) {
     flowId = flow;
@@ -523,7 +503,6 @@ function clearMap() {
   layout = null;
   readFor = null;
   shownFor = null;
-  marksFor = '';
   svg.removeAttribute('aria-label');
   floor.replaceChildren();
   partsG.replaceChildren();
@@ -552,7 +531,7 @@ function drawMap(p: Project, s: Saved) {
       if (b.under) t.append(el('em', '', b.under));
       t.style.setProperty('--x', String(x));
       t.style.setProperty('--y', String(y));
-      tagOf.push([b.id, b.key, t]);
+      tagOf.push([b.id, t]);
       tags.append(t);
     }
     // A flow's words: what starts it, and each step's number and what happens in it.
@@ -620,11 +599,8 @@ function lightOf(map: ArchMap, key: string): Light | null {
 
 // The links, blocks, names and panel, as what's pointed at, picked and open stand now: classes switched on what
 // drawMap drew, so each change fades (page.css).
-// (each block's name, with the id of its part and the block's own key: in folders a part has a name over each of
-// its blocks)
-const tagOf: [string, string, HTMLElement][] = [];
-// What is counted on the blocks, by block, and the drawing and kind it was counted for.
-let marks: Map<string, number> | null = null, marksFor = '';
+// (each block's name, with the id of its part: in folders a part has a name over each of its blocks)
+const tagOf: [string, HTMLElement][] = [];
 const linkTag = el('span', 'is-link');
 let stepsFor: string | null = null, cardFor: string | null = null;
 function redraw(s: Saved | null = onStage()) {
@@ -645,27 +621,16 @@ function redraw(s: Saved | null = onStage()) {
     g.classList.toggle('is-off', !mine(l));   // (a link away from the picked part can't be pointed at)
   }
   const kept = joined ?? lit?.parts ?? null;
-  // What is counted on the blocks: the number goes on each block's name when the drawing or the kind changes. While
-  // nothing is picked or open, a block with none stands back.
-  if (marksFor !== `${shownFor}|${show}`) {
-    marksFor = `${shownFor}|${show}`;
-    marks = show ? marksOf(s.map, show, L.boxes) : null;
-    for (const [, key, t] of tagOf) {
-      t.querySelector('i.n')?.remove();
-      const n = marks?.get(key);
-      if (n) t.insertBefore(el('i', 'n', String(n)), t.querySelector('em'));
-    }
-  }
-  const back = (id: string, key: string) => (kept ? !kept.has(id) : !!marks && !marks.has(key));
+  const back = (id: string) => !!kept && !kept.has(id);
   for (const g of partsG.querySelectorAll<SVGGElement>('.arch-part')) {
     const id = g.dataset.part!;
     g.classList.toggle('is-hot', id === focus || id === picked || (!!lit?.hot && lit.parts.has(id)));
-    g.classList.toggle('is-dim', back(id, g.dataset.key!));
+    g.classList.toggle('is-dim', back(id));
   }
-  for (const [id, key, t] of tagOf) {
+  for (const [id, t] of tagOf) {
     t.classList.toggle('is-on', id === picked);
     t.classList.toggle('is-hot', (id === focus && id !== picked) || (!!lit?.hot && lit.parts.has(id)));
-    t.classList.toggle('is-dim', back(id, key));
+    t.classList.toggle('is-dim', back(id));
   }
   // An open flow's step numbers, each on the link its step goes along; drawn when the flow changes.
   const stepKey = L.wired && lit?.links.size ? open : null;
@@ -696,7 +661,7 @@ function redraw(s: Saved | null = onStage()) {
   // (a flow drawn step by step is already all in view: its own row open moves nothing)
   if (lighted !== framedFor) { framedFor = lighted; frame(shape === 'flow' && !picked && open === `flow:${flowId}` ? null : joined ?? lit?.parts ?? null); }
   const subject = `${readFor}|${picked ?? ''}`;
-  if (subject !== listsFor) { listsFor = subject; lists = new Set([...(show ? [show] : []), ...(pkg ? ['used'] : [])]); }   // (what the map counts is open in the panel, and a package's users)
+  if (subject !== listsFor) { listsFor = subject; lists = new Set(pkg ? ['used'] : []); }   // (a package's users are open)
   const p = current()!, built = `Built ${ago(s.at)}`, trouble = problem.get(p.id)?.text;   // (a map is on the stage: a project is picked)
   const key = `${lighted}|${[...lists].join(',')}|${built}|${trouble ?? ''}`;
   card.hidden = false;

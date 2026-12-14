@@ -33,13 +33,9 @@ kept until you rebuild it.
   the parts it passes through in a row, in the order it reaches them, a lane from each, and each step a numbered
   arrow across the lanes with its words on it, one row after the last; before the first, what starts the flow. Its
   row opens in the panel, and opening another flow's row there draws that one.
-- **Show on the map**, the eye button beside Maps, counts one thing on the blocks: decisions, weak spots or rules.
-  Each block that has any carries the number after its name, and the rest stand back until you pick something. On
-  Folders the number goes to the folder that holds the file the finding stands on, so it says which folder is weak,
-  not only which part. The matching list opens in the panel. Pick Nothing to put it away.
 - **The panel on the right** holds the project's folder and what it is, what each colour on the map stands for, and
-  **Rebuild**; then its flows, decisions, weak spots and rules. Each list folds under its title; all start
-  folded but the one of what the map counts. Open a row to light its place on the map, move in on it, and see the line of the project it stands on; a
+  **Rebuild**; then its flows, decisions, weak spots and rules. Each list folds under its title, and all start
+  folded. Open a row to light its place on the map, move in on it, and see the line of the project it stands on; a
   flow lights its path, numbered in order. Click a block for the same rows for that part alone, what starts it, what
   it reaches, and what a change to it touches. Drag the panel's left edge to resize it, and put it away with the
   button at its top. The project's name stays over the map.

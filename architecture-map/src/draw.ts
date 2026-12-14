@@ -39,9 +39,9 @@ export type Shape = (typeof SHAPES)[number];
 // A ring: what is written along it, and its colour when all in it are of one kind.
 type Ring = { key: string; name: string; where?: string; kind?: Kind };
 // A block: its part, with a key of its own (a part may have several blocks), its name on the map and the line under
-// it, if any; dir: the folder or file it is, when it is one.
-type Box = Part & { key: string; label: string; under?: string; dir?: string; ring: Ring; plan: k.Plan; h: number; cx: number; cy: number };
-type Item = { part: Part; key: string; label: string; under?: string; dir?: string; size: number; ring: Ring };
+// it, if any.
+type Box = Part & { key: string; label: string; under?: string; ring: Ring; plan: k.Plan; h: number; cx: number; cy: number };
+type Item = { part: Part; key: string; label: string; under?: string; size: number; ring: Ring };
 type Col = { set: string; items: Item[] };
 type Group = Ring & { plan: k.Plan };
 
@@ -95,7 +95,7 @@ function folderCols(map: ArchMap): Col[] {
     const mine = all.filter((e) => (tops.includes(e.top) ? e.top : '') === top).sort((a, b) => b.files - a.files);
     const ring: Ring = { key: `dir|${top}`, name: top || TOP };
     return colsOf(ring.key, mine.map((e): Item => ({
-      part: e.part, key: `${e.part.id}|${e.path}`, under: e.part.name, dir: e.path, ring,
+      part: e.part, key: `${e.part.id}|${e.path}`, under: e.part.name, ring,
       label: e.path === '.' ? 'Files at the top' : short(e.path),
       size: sizeOf(e.files, most),
     })));
@@ -293,29 +293,9 @@ export function partsSvg(L: Layout): string {
     const hatch = paths.shades.map((d, i) => (d && i < 2 ? `<path class="arch-hatch" d="${d}"/>` : '')).join('');
     const crease = paths.crease ? `<path class="iso-line iso-crease" data-tone="mid" d="${paths.crease}"/>` : '';
     const lit = k.lineSvg(paths.outline, { tone: 'lit', className: 'arch-lit' });
-    out.push(`<g data-kind="${b.kind}" data-part="${esc(b.id)}" data-key="${esc(b.key)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
+    out.push(`<g data-kind="${b.kind}" data-part="${esc(b.id)}" class="arch-part"><g class="iso-solid"><path class="iso-fill" d="${paths.fill}"/>${hatch}${crease}<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>${lit}</g></g>`);
   }
   return out.join('');
-}
-
-// What the map can count on its blocks: the choices built into the code, where it is weak, or what must stay true.
-export const MARKS = ['decisions', 'weak', 'rules'] as const;
-export type Mark = (typeof MARKS)[number];
-// How many of them each block carries, by the block's key. Each one is its part's (a rule, each of its parts'), and
-// its line says which file it stands on: among a part's folders it goes to the one that holds that file, the
-// deepest when two do, and to the part's first block when none does.
-export function marksOf(map: ArchMap, what: Mark, boxes: Box[]): Map<string, number> {
-  const found = what === 'decisions' ? map.decisions.map((d) => ({ part: d.part, file: d.at.file }))
-    : what === 'weak' ? map.weak.map((w) => ({ part: w.part, file: w.at.file }))
-      : map.rules.flatMap((r) => r.parts.map((part) => ({ part, file: r.at.file })));
-  const out = new Map<string, number>();
-  for (const f of found) {
-    const mine = boxes.filter((b) => b.id === f.part);
-    const holds = (b: Box) => b.dir !== undefined && (b.dir === '.' ? !f.file.includes('/') : f.file === b.dir || f.file.startsWith(`${b.dir}/`));
-    const hit = mine.filter(holds).sort((a, b) => b.dir!.length - a.dir!.length)[0] ?? mine[0];
-    if (hit) out.set(hit.key, (out.get(hit.key) ?? 0) + 1);
-  }
-  return out;
 }
 
 // Where a link's words sit: the middle of the stretch its line runs between two columns.
