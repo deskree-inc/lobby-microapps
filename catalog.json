@@ -5,10 +5,16 @@
       "featured": true,
       "banner": "rocket/banner.jpg",
       "about": "Land on one pad after another, some down in pits, some in the dark. At night, sonar pings show the ground and a readout gives your speed and height.\n\nPress H to host a game and share the invitation. Up to 6 people fly 10 pads; whoever lands first scores most."
+    },
+    {
+      "path": "architecture-map/dist",
+      "about": "A map of how a project works: what the folders don't say. Pick a project your agents worked in, and your agent reads it, read-only, and names what runs, what keeps state and what is outside, with what passes between them.\n\nBeside the map are the project's flows, the decisions built into its code, its weak spots and the rules that must stay true, each with the line of the project that shows it. Open one to light its place on the map, or click a part to see what a change to it touches. The map is kept until you rebuild it."
     }
   ],
   "soon": [
-    { "name": "Architecture map", "description": "A live map of your project's parts and how they connect." },
-    { "name": "Obysphere", "description": "Obysphere, from inside Lobby." }
+    {
+      "name": "Obysphere",
+      "description": "Obysphere, from inside Lobby."
+    }
   ]
 }

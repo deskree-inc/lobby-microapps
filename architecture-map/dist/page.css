@@ -1,0 +1,312 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: var(--lobby-color-bg); color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+button { font: inherit; }
+
+/* The projects panel on the left, the map beside it. Folded, the panel slides away and the map takes the width,
+   on the curve Lobby's bar moves on. */
+.app { display: flex; height: 100%; overflow: hidden; }
+.side { flex: none; display: flex; flex-direction: column; gap: var(--lobby-space-8); width: 248px; box-sizing: border-box; padding: var(--lobby-space-12); border-right: var(--lobby-border-1) solid var(--lobby-color-border); overflow: hidden; transition: margin-left .35s cubic-bezier(.2, .7, .2, 1); }
+.app.is-folded .side { margin-left: -248px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; height: var(--lobby-size-32); padding-left: var(--lobby-space-10); }
+.side-title { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-faint); }
+.find { display: flex; flex: none; }
+.find .ic { width: var(--lobby-size-14); height: var(--lobby-size-14); }
+.pick { position: relative; flex: none; }
+.pick > .c-selector { justify-content: space-between; }
+.pick .c-menu { position: absolute; left: 0; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 6; min-width: 0; box-sizing: border-box; }
+/* (a button keeps the menu's own type: 13px, as in Lobby's menus; the tick on the right) */
+:is(.pick, .layers) .mi { width: 100%; border: 0; background: transparent; font-family: inherit; font-weight: inherit; color: var(--lobby-color-text); text-align: left; cursor: pointer; }
+:is(.pick, .layers) .mi .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.pick, .layers) .mi:hover { background: var(--lobby-color-hover); }
+:is(.pick, .layers) .mi .ic, :is(.pick, .layers) .tick-space { width: var(--lobby-size-14); height: var(--lobby-size-14); flex: none; }
+.pick .c-selector:focus-visible, :is(.pick, .layers) .mi:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
+.list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--lobby-space-2); overflow-y: auto; scrollbar-width: none; }
+.list .c-row { flex: none; width: 100%; border: 0; background: transparent; color: var(--lobby-color-text-muted); text-align: left; transition: background-color .15s, color .15s; }
+.list .c-row:hover { background: var(--lobby-list-row-hover-bg); color: var(--lobby-color-text); }
+.list .c-row.on { background: var(--lobby-list-row-selected-bg); color: var(--lobby-color-text); }
+.list .c-row .grow { flex: 1; min-width: 0; }
+.list .none { margin: var(--lobby-space-8) var(--lobby-space-10); font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-faint); }
+.unfold { display: none; }
+.app.is-folded .unfold { display: inline-grid; }
+@media (prefers-reduced-motion: reduce) { .side { transition: none; } }
+
+/* The map's colours: an isometric line drawing, on Lobby's surfaces. */
+.iso {
+  --anatomy-paper: var(--lobby-color-bg);
+  --anatomy-hi: #d4d4d4; --anatomy-mid: #6a6a6a; --anatomy-lo: #3e3e3e; --anatomy-faint: #2a2a2a; --anatomy-lit: #ffffff;
+  --anatomy-weight: .6px;
+}
+/* Light, by the same rule as Lobby's tokens: the page's theme, else the system's. */
+[data-theme="light"] .iso { --anatomy-hi: #26262a; --anatomy-mid: #8a8a8f; --anatomy-lo: #b4b4b8; --anatomy-faint: #d4d4d6; --anatomy-lit: #000000; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .iso { --anatomy-hi: #26262a; --anatomy-mid: #8a8a8f; --anatomy-lo: #b4b4b8; --anatomy-faint: #d4d4d6; --anatomy-lit: #000000; }
+}
+.iso-svg { display: block; overflow: visible; }
+.iso-svg path { vector-effect: non-scaling-stroke; }
+.iso-fill { fill: var(--anatomy-paper); stroke: none; }
+.iso-line { fill: none; stroke: var(--anatomy-lo); stroke-width: var(--anatomy-weight); stroke-linecap: round; stroke-linejoin: round; }
+.iso-line[data-tone="hi"] { stroke: var(--anatomy-hi); }
+.iso-line[data-tone="mid"] { stroke: var(--anatomy-mid); }
+.iso-line[data-tone="faint"] { stroke: var(--anatomy-faint); }
+.iso-line[data-tone="lit"] { stroke: var(--anatomy-lit); }
+.iso-line[data-dotted] { stroke-dasharray: .01 3.5; stroke-width: 1; }
+
+/* The stage: the map moves under it. */
+.stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; contain: strict; container-type: inline-size; user-select: none; -webkit-user-select: none; }
+/* A drag on the map moves it and selects nothing; the bar over it keeps its text selectable. */
+.stage [data-still] { user-select: text; -webkit-user-select: text; }
+/* A narrow map keeps only the project's name over it. */
+@container (max-width: 520px) { .head .about, .head .chev, .hint { display: none; } }
+.stage.is-dragging { cursor: grabbing; }
+.arch-svg { position: absolute; left: 0; top: 0; }
+.stage.is-faded .arch-svg, .stage.is-faded .tags { opacity: .25; }
+
+/* A colour for what each part is: it runs, it keeps state, it is outside the project, or it is shared code. */
+.arch-svg [data-kind] { --role: #8a8a8a; }
+.arch-svg [data-kind="runs"], .card:not(.is-chat) [data-kind="runs"] { --role: #6f9dff; }
+.arch-svg [data-kind="store"], .card:not(.is-chat) [data-kind="store"] { --role: #e0aa52; }
+.arch-svg [data-kind="outside"], .card:not(.is-chat) [data-kind="outside"] { --role: #ec7f52; }
+.arch-svg [data-kind="code"], .card:not(.is-chat) [data-kind="code"] { --role: #7a7a7a; }
+.arch-grid { opacity: .6; pointer-events: none; }
+.arch-group { fill: color-mix(in srgb, var(--role) 3%, transparent); stroke: color-mix(in srgb, var(--role) 24%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.arch-group-name { fill: color-mix(in srgb, var(--role) 70%, #2a2a2a); font-family: var(--lobby-font-ui); font-weight: 550; letter-spacing: .01em; pointer-events: none; }
+/* Pointing at a block or a link fades its light in, easing in and out so it does not jump, and out again; the rest
+   fades back and forth the same way. Each element carries the fade out; a state's class swaps in the fade in. */
+.stage { --fade-in: .3s cubic-bezier(.4, 0, .2, 1); --fade-out: .45s cubic-bezier(.3, .6, .2, 1); }
+/* (a thin bright line looks lit at a quarter of its opacity, so the lit lines, on blocks and links, fade in longer
+   and slower at the start) */
+.stage { --fade-in-line: .45s cubic-bezier(.5, 0, .3, 1); }
+/* (after the two rules above, or they would win) */
+@media (prefers-reduced-motion: reduce) { .stage { --fade-in: 0s; --fade-out: 0s; --fade-in-line: 0s; } }
+/* (each fade runs on --fo, which only opacity reads: a fade of opacity itself has the browser lift every block that
+   fades onto a layer of its own and put them back when it ends, and the page is drawn anew each time, so on a map
+   zoomed in, a frame shows with blocks, names and the bar over the map missing) */
+@property --fo { syntax: '<number>'; inherits: false; initial-value: 1; }
+.arch-part, .arch-link, .arch-lit, .arch-rest, .tags span { opacity: var(--fo); }
+.arch-part, .arch-link, .arch-lit, .arch-rest { transition: --fo var(--fade-out); }
+.arch-part { cursor: pointer; }
+/* While the map moves, nothing on it fades: a fade then drops the blocks and names from some frames (page.ts). */
+.stage.is-moving :is(.arch-part, .arch-link, .arch-lit, .arch-rest), .stage.is-moving .tags span { transition: none !important; }
+/* (a link's resting line is solid, or dotted when it leads into what is pointed at; its lit line, likewise, shows
+   over it while it leads to or from what is pointed at) */
+.arch-lit, .arch-rest.is-used, .arch-link.is-used .arch-rest:not(.is-used) { --fo: 0; }
+.arch-link.is-used .arch-rest.is-used, .arch-part.is-hot .arch-lit,
+.arch-link.is-on:not(.is-used) .arch-lit:not(.is-used), .arch-link.is-on.is-used .arch-lit.is-used { --fo: 1; transition: --fo var(--fade-in-line); }
+.arch-link.is-off .arch-hit { pointer-events: none; }
+/* A link with no line of the project behind it is a guess: dashed. */
+.arch-link.is-guess .iso-line:not([data-dotted]) { stroke-dasharray: 5 4; }
+.arch-part[data-kind] { --anatomy-mid: color-mix(in srgb, var(--role) 85%, #6a6a6a); --anatomy-hi: color-mix(in srgb, var(--role) 55%, #ffffff); }
+.arch-part[data-kind] .iso-fill { fill: color-mix(in srgb, var(--role) 5%, var(--anatomy-paper)); }
+.arch-hatch { stroke: none; }
+.arch-part[data-kind="runs"] .arch-hatch { fill: url(#arch-hatch-runs); }
+.arch-part[data-kind="store"] .arch-hatch { fill: url(#arch-hatch-store); }
+.arch-part[data-kind="outside"] .arch-hatch { fill: url(#arch-hatch-outside); }
+.arch-part[data-kind="code"] .arch-hatch { fill: url(#arch-hatch-code); }
+.arch-hatch-line { stroke: color-mix(in srgb, var(--role) 80%, #5a5a5a); }
+.arch-part.is-dim { --fo: .25; transition: --fo var(--fade-in); }
+.arch-link { pointer-events: none; }
+.arch-link.is-dim { --fo: .15; transition: --fo var(--fade-in-line); }
+.arch-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+
+/* Each block's name over it, in screen pixels, placed by the view's three variables. */
+.tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.tags span { --tx: calc((var(--x) - var(--vx)) * var(--s) * 1px); --ty: calc((var(--y) - var(--vy)) * var(--s) * 1px); position: absolute; left: 0; top: 0; padding: 1px 5px; border-radius: var(--lobby-radius-4); background: color-mix(in srgb, var(--lobby-color-bg) 72%, transparent); color: color-mix(in srgb, var(--lobby-color-text) 72%, transparent); font-size: clamp(9px, calc(9px + (var(--s, 1.6) / 1.6 - 1) * 3px), 12px); line-height: 1.45; white-space: nowrap; transform: translate(var(--tx), var(--ty)) translate(-50%, -50%); transition: --fo var(--fade-out), color var(--fade-out), background-color var(--fade-out); }
+.tags span.is-hot { color: var(--lobby-color-text); transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+.tags span.is-on { background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-weight: 600; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+.tags span.is-dim { --fo: .25; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+/* An open flow's step numbers, each on the link its step goes along. */
+.tags span.is-step { z-index: 1; min-width: 14px; padding: 1px 5px; border-radius: 999px; background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-size: var(--lobby-text-11); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; animation: step-in var(--fade-in) both; }
+@keyframes step-in { from { opacity: 0; } }
+/* A link's label shows only while its link is pointed at, and keeps its words as it fades out. */
+.tags span.is-link:not(.is-shown) { --fo: 0; }
+.tags span.is-link.is-shown { transition: --fo var(--fade-in); }
+.tags span.is-link { z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 9px; border-radius: var(--lobby-radius-8); background: var(--lobby-color-popover); color: var(--lobby-color-text); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); transform: translate(var(--tx), var(--ty)) translate(-50%, calc(-100% - 6px)); box-shadow: var(--lobby-shadow-popover); }
+.tags span.is-link b { font-weight: var(--lobby-weight-550); }
+.tags span.is-link i { margin-bottom: 2px; color: var(--lobby-color-text-muted); font-size: var(--lobby-text-11); font-style: normal; letter-spacing: .06em; text-transform: uppercase; }
+.tags span.is-link em { color: var(--lobby-color-text-muted); font-style: normal; }
+
+/* Over the map: the project's name at the top left, and at the top right the button that brings the panel back. */
+.top { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; gap: var(--lobby-space-8); padding: var(--lobby-space-12) var(--lobby-space-16); pointer-events: none; }
+.top > * { pointer-events: auto; }
+.head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--lobby-space-8); padding-top: 5px; }
+.head .title { display: flex; align-items: center; gap: var(--lobby-space-4); margin-top: -4px; }
+/* As big as a settings page's title. */
+.head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); letter-spacing: var(--lobby-tracking-18); font-weight: var(--lobby-weight-550); }
+.head .chev .ic { width: var(--lobby-size-14); height: var(--lobby-size-14); transform: rotate(180deg); transition: transform .2s cubic-bezier(.2, .7, .2, 1); }
+.head.is-brief .chev .ic { transform: none; }
+.head .about { display: flex; flex-direction: column; gap: var(--lobby-space-8); }
+.head.is-brief .about { display: none; }
+.head .where { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.head .where .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); }
+.head .where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acts { flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--lobby-space-8); }
+.trouble { color: var(--lobby-color-danger); font-size: var(--lobby-text-13); line-height: 120%; }
+
+/* In place of a map: what to do next. */
+.empty { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--lobby-space-12); padding: var(--lobby-space-40); text-align: center; cursor: default; }
+.empty h2 { margin: 0; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
+.empty p:not(.trouble) { color: var(--lobby-color-text-muted); }
+.empty p { max-width: 440px; margin: 0; font-size: var(--lobby-text-13); line-height: 120%; }
+.empty .reading { display: flex; align-items: center; gap: var(--lobby-space-8); font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); font-variant-numeric: tabular-nums; }
+
+.hint { position: absolute; z-index: 2; left: var(--lobby-space-16); bottom: var(--lobby-space-12); margin: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); pointer-events: none; }
+.hint kbd { font: inherit; }
+
+/* The panel at the map's right: the project's, or the picked part's. The map keeps to the room beside it. It is put
+   away as the projects panel is, and is as wide as its left edge is dragged. */
+.app.has-card .head :is(.chev, .about) { display: none; }   /* (with a map, only the name is over it: the folder and the line are in the panel) */
+/* (the button that brings the panel back fades in as the panel slides away, and goes at once when it returns) */
+/* Show panel takes no room while the panel is out: Maps and Chat sit at the edge, and move over as it comes in. */
+.acts .show { width: 0; margin-left: calc(-1 * var(--lobby-space-8)); overflow: hidden; opacity: 0; visibility: hidden; transition: width .35s cubic-bezier(.2, .7, .2, 1), margin-left .35s cubic-bezier(.2, .7, .2, 1), opacity .1s, visibility 0s .3s; }
+.app.is-bare .acts .show { width: var(--lobby-icon-button-size); margin-left: 0; opacity: 1; visibility: visible; transition: width .35s cubic-bezier(.2, .7, .2, 1), margin-left .35s cubic-bezier(.2, .7, .2, 1), opacity .25s .15s cubic-bezier(.4, 0, .2, 1), visibility 0s; }
+@media (prefers-reduced-motion: reduce) { .acts .show, .app.is-bare .acts .show { transition: none; } }
+/* Icon buttons drawn as Lobby's own toolbars draw them: the text's colour, a 2px line. */
+.c-ibtn:not(.chev) { color: var(--lobby-color-text); }
+.c-ibtn .ic { stroke-width: 2; }
+.acts .show .ic, .card:not(.is-chat) .hide .ic { width: 16px; height: 16px; transform: scaleX(-1); }
+.app.is-bare .card { margin-right: calc(-1 * var(--card-w, 320px)); }
+.app.is-sizing .card { transition: none; }
+.app.is-sizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+.grip { position: relative; z-index: 6; flex: none; width: 0; }
+.app:not(.has-card) .grip, .app.is-bare .grip { display: none; }
+.grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
+.grip::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--lobby-color-primary); opacity: 0; transition: opacity .15s; }
+.grip:hover::before, .app.is-sizing .grip::before { opacity: 1; }
+.card { flex: none; width: var(--card-w, 320px); transition: margin-right .35s cubic-bezier(.2, .7, .2, 1); box-sizing: border-box; overflow-y: auto; padding: var(--lobby-space-12) var(--lobby-space-24) 28px; border-left: var(--lobby-border-1) solid var(--lobby-color-border); background: var(--lobby-color-bg); font-size: var(--lobby-text-13); line-height: 18px; cursor: default; overscroll-behavior: contain; scrollbar-width: none; animation: card-in .32s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes card-in { from { transform: translateX(12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; transition: none; } }
+.card:not(.is-chat) header { display: flex; align-items: center; gap: var(--lobby-space-8); }
+.card:not(.is-chat) h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--lobby-text-16); line-height: 22px; font-weight: var(--lobby-weight-550); }
+/* (what it holds 24px from its sides, as in Lobby's own side panel; its close button 12px from the top and 16px
+   from the side, as the buttons over the map and the chat's are) */
+.card:not(.is-chat) header .c-ibtn { margin-right: -8px; }
+.card:not(.is-chat) header .folder { flex: 1; margin: 0; }
+/* What each colour stands for, then the button that reads the project again and when it last was. */
+.card:not(.is-chat) .legend { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.card:not(.is-chat) .legend span { display: flex; align-items: center; gap: 6px; }
+.card:not(.is-chat) .legend i { width: 7px; height: 7px; border-radius: 2px; background: var(--role, #8a8a8a); }
+.card:not(.is-chat) .rebuild { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.card:not(.is-chat) .rebuild .ic { width: 14px; height: 14px; }
+.card:not(.is-chat) .rebuild .built { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.card:not(.is-chat) .trouble { margin: 10px 0 0; }
+.card:not(.is-chat) .where { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--lobby-color-text-muted); }
+.card:not(.is-chat) .folder { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; margin: 6px 0 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.card:not(.is-chat) .folder .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); }
+.card:not(.is-chat) .folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card:not(.is-chat) .summary { margin: 10px 0 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
+.card:not(.is-chat) .summary + .where { margin-top: 10px; color: var(--lobby-color-text-faint); }
+.card:not(.is-chat) .where i { width: 7px; height: 7px; border-radius: 2px; background: var(--role, #8a8a8a); }
+.card:not(.is-chat) .path { display: block; margin-top: 10px; color: var(--lobby-color-text-muted); font: 11.5px/17px var(--lobby-font-mono); overflow-wrap: anywhere; }
+.card:not(.is-chat) .path em { margin-left: 8px; font-family: var(--lobby-font-ui); font-style: normal; color: var(--lobby-color-text-faint); }
+/* A line of the project a claim stands on: its file and number, then the line as it was read. */
+.card:not(.is-chat) .at { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.card:not(.is-chat) .at code { color: var(--lobby-color-text-muted); }
+.card:not(.is-chat) .at pre { margin: 0; padding: 6px 8px; border-radius: var(--lobby-radius-6, 6px); background: var(--lobby-color-hover); color: var(--lobby-color-text); font: 11.5px/17px var(--lobby-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.card:not(.is-chat) .fact { margin: 10px 0 0; }
+.card:not(.is-chat) .fact i { display: block; color: var(--lobby-color-text-faint); font-style: normal; }
+.card:not(.is-chat) .about { margin: 12px 0 0; font-size: var(--lobby-text-14); line-height: 20px; }
+.card:not(.is-chat) section { margin-top: 20px; padding-top: 16px; border-top: var(--lobby-border-1) solid var(--lobby-color-border); }
+.card:not(.is-chat) h4 { margin: 0 0 8px; color: var(--lobby-color-text-faint); font-size: var(--lobby-text-13); font-weight: var(--lobby-weight-475); line-height: 16px; }
+/* A list's title folds it away: its name, how many it holds, and a chevron that turns. */
+.card:not(.is-chat) h4 button { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: color .15s; }
+.card:not(.is-chat) h4 button:hover { color: var(--lobby-color-text); }
+.card:not(.is-chat) h4 em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .7; }
+.card:not(.is-chat) h4 .ic { margin-left: auto; width: var(--lobby-size-14); height: var(--lobby-size-14); transform: rotate(180deg); transition: transform .2s cubic-bezier(.2, .7, .2, 1); }
+.card:not(.is-chat) section.is-shut h4 { margin-bottom: 0; }
+.card:not(.is-chat) section.is-shut h4 .ic { transform: none; }
+.card:not(.is-chat) ul { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.card:not(.is-chat) li button { padding: 0; text-align: left; border: 0; background: none; color: var(--lobby-color-text); font-weight: var(--lobby-weight-550); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--lobby-color-text) 20%, transparent); text-underline-offset: 3px; transition: text-decoration-color .15s; }
+.card:not(.is-chat) li button:hover { text-decoration-color: var(--lobby-color-text); }
+.card:not(.is-chat) li span { display: block; margin-top: 2px; color: var(--lobby-color-text-muted); }
+.card:not(.is-chat) code { font: 11.5px/17px var(--lobby-font-mono); overflow-wrap: anywhere; }
+/* A row that opens: its words, a muted line under them, and behind it the cost, the reason and the line of the
+   project it stands on. Open, it lights its place on the map. */
+.card:not(.is-chat) li.item > button { display: block; width: 100%; text-align: left; text-decoration: none; font-weight: var(--lobby-weight-475); }
+.card:not(.is-chat) li.item > button b { font-weight: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--lobby-color-text) 20%, transparent); text-underline-offset: 3px; transition: text-decoration-color .15s; }
+.card:not(.is-chat) li.item > button:hover b, .card:not(.is-chat) li.item.is-open > button b { text-decoration-color: var(--lobby-color-text); }
+.card:not(.is-chat) li.item.is-open > button b { font-weight: var(--lobby-weight-550); }
+.card:not(.is-chat) li.item .more { margin-top: 2px; }
+.card:not(.is-chat) ol.steps { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.card:not(.is-chat) ol.steps li { position: relative; padding-left: 22px; counter-increment: step; }
+.card:not(.is-chat) ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 1px; min-width: 16px; height: 16px; border-radius: 999px; background: var(--lobby-color-hover); color: var(--lobby-color-text-muted); font-size: var(--lobby-text-11); line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.card:not(.is-chat) ol.steps li b { font-weight: var(--lobby-weight-550); }
+.card:not(.is-chat) ul.moved li b { display: block; color: var(--lobby-color-text-faint); font-weight: var(--lobby-weight-475); }
+.card:not(.is-chat) ul.moved li span { margin-top: 0; color: var(--lobby-color-text); }
+.card:not(.is-chat) .gaps .c-btn { margin-top: 12px; }
+
+/* Over the map's top right: the maps this project has, in a menu under their button; and beside the project's name,
+   the name of the made map on the stage. */
+.layers { position: relative; display: flex; }
+.layers .c-menu { position: absolute; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 6; width: max-content; min-width: 240px; max-width: 320px; max-height: 60vh; box-sizing: border-box; overflow-y: auto; }
+.layers .mi { flex: none; }
+.layers .mi .k { flex: none; margin-left: var(--lobby-space-12); }
+.head .layer { min-width: 0; margin-left: var(--lobby-space-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+
+/* The chat, in the panel's place: built from Lobby's own panel header, message, prose, source card, chip and chat
+   input, which set the type and the spacing. Here: how they sit in a panel this narrow. */
+.card.is-chat { display: flex; padding: 0; overflow: hidden; }
+.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* (its title 24px in, where the messages start; its buttons 16px from the side and 12px from the top, in line
+   with the buttons over the map) */
+.chat .x-ph { flex: none; padding: var(--lobby-space-12) var(--lobby-space-16) var(--lobby-space-12) var(--lobby-space-24); }
+.chat .x-ph > div:first-child { min-width: 0; }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--lobby-space-16) var(--lobby-space-24) var(--lobby-space-48); }
+.chat .x-thread { max-width: none; }
+.chat .x-user { max-width: 85%; overflow-wrap: anywhere; }
+/* (what a question was about, over its bubble) */
+.chat .asked-about { align-self: flex-end; max-width: 85%; margin: 0 0 calc(-1 * var(--lobby-space-10)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.chat .note, .chat .chat-none p { margin: 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
+/* (with nothing in it yet, the chat's one line sits dimmed in the middle of the room above the box) */
+.chat-log.is-empty { display: flex; flex-direction: column; justify-content: center; padding-top: var(--lobby-space-24); padding-bottom: var(--lobby-space-24); }
+.chat .chat-none { text-align: center; }
+.chat .chat-none p { color: var(--lobby-color-text-faint); }
+.chat .doing { display: flex; align-items: center; gap: var(--lobby-space-8); margin: 0; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); font-variant-numeric: tabular-nums; }
+/* A map the agent drew: a rectangle with its name; the one on the stage is edged. */
+.chat .x-src { display: block; width: 100%; max-width: 280px; box-sizing: border-box; font: inherit; color: inherit; text-align: left; transition: border-color .15s; }
+/* (the bar over the map is also a .top: none of that reaches the card's own row) */
+.chat .x-src .top { position: static; z-index: auto; align-items: center; padding: 0; pointer-events: auto; }
+.chat .x-src .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); color: var(--lobby-color-text-faint); }
+.chat .x-src:focus-visible, .chat .talks .c-item:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
+/* What the agent said on the way dims as its next message begins. */
+.chat .x-prose { transition: opacity .28s; }
+/* An answer's words fade in as they come. */
+.chat .x-prose.is-streaming .w.is-new { animation: word-in .24s ease-out both; }
+@keyframes word-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chat .x-prose.is-streaming .w.is-new { animation: none; } }
+.chat .x-prose pre { padding-right: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat .x-prose .table { overflow-x: auto; }
+.chat .x-prose table { width: 100%; border-collapse: collapse; }
+.chat .x-prose :is(th, td) { padding: var(--lobby-space-8) var(--lobby-space-12) var(--lobby-space-8) 0; border-bottom: var(--lobby-border-1) solid var(--lobby-color-border); text-align: left; vertical-align: top; }
+.chat .x-prose th { font-weight: var(--lobby-prose-heading-weight); color: var(--lobby-color-text); }
+.chat .x-prose tbody tr:last-child td { border-bottom: 0; }
+/* Under the conversation: what the question will be about, and the box it is written in. */
+.chat > footer { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--lobby-space-8); padding: var(--lobby-space-8) var(--lobby-space-12) var(--lobby-space-12); }
+.chat > footer .trouble { margin: 0; }
+.chat .x-chip { max-width: 100%; box-sizing: border-box; cursor: default; }
+.chat .x-chip span { color: var(--lobby-color-text-muted); font-weight: var(--lobby-weight-400); }
+.chat .x-chip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+.chat .x-chip button { display: grid; place-items: center; flex: none; width: 16px; height: 16px; margin-right: -4px; padding: 0; border: 0; border-radius: var(--lobby-radius-4); background: transparent; color: var(--lobby-color-text-faint); cursor: pointer; transition: color .15s; }
+.chat .x-chip button:hover { color: var(--lobby-color-text); }
+.chat .x-chip button .ic { width: 12px; height: 12px; }
+.chat .x-composer .send:disabled { cursor: default; }
+.chat .x-composer .send:disabled:hover { background: transparent; }
+/* The list of conversations, 48px under the header: a History label, then a line each, its name and when on the
+   right, with a line between. The names stand where a message's words do; a row's own edge is outside them. */
+.chat .x-ph.bare { border-bottom-color: transparent; }
+.chat-log.is-list { padding: var(--lobby-space-48) var(--lobby-space-32); }
+/* (dimmed as the home panel's own section labels are) */
+.chat-log.is-list .c-sh { height: auto; margin-bottom: var(--lobby-space-8); padding: 0; color: var(--lobby-color-text-faint); }
+.chat .talks { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.chat .talks li { padding: var(--lobby-space-4) 0; }
+.chat .talks li + li { border-top: var(--lobby-separator-width) solid var(--lobby-separator-color); }
+.chat .talks .c-item .t { flex: 1; min-width: 0; }
+.chat .talks .c-item .d { flex: none; font-variant-numeric: tabular-nums; }
+.chat .talks .c-item { box-sizing: border-box; margin: 0 calc(-1 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); width: calc(100% + 2 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); background: transparent; font: inherit; color: inherit; text-align: left; transition: background-color .15s; }
+.chat .talks .c-item:hover, .chat .talks .c-item.on { background: var(--lobby-color-hover); }

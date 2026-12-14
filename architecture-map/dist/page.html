@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Architecture map</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<aside class="side" aria-label="Projects">
+<header class="side-head">
+<span class="side-title">Projects</span>
+<button class="c-ibtn fold" type="button" title="Hide projects" aria-label="Hide projects"></button>
+</header>
+<div class="pick filter"></div>
+<label class="c-input-wrap find"><input class="c-input" type="search" placeholder="Search projects" aria-label="Search projects" spellcheck="false"></label>
+<nav class="list"></nav>
+</aside>
+<main class="stage iso">
+<svg class="iso-svg arch-svg" role="img"><g class="floor"></g><g class="parts"></g></svg>
+<div class="tags" aria-hidden="true"></div>
+<div class="top" data-still>
+<button class="c-ibtn unfold" type="button" title="Show projects" aria-label="Show projects"></button>
+<div class="head"></div>
+<div class="acts"></div>
+</div>
+<div class="empty" data-still hidden></div>
+<p class="hint" hidden>Pinch or <kbd>⌘</kbd> scroll to zoom · drag to move · double-click to fit</p>
+</main>
+<div class="grip" title="Drag to resize"></div>
+<aside class="card" hidden></aside>
+</div>
+</body>
+</html>

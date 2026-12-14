@@ -5,6 +5,7 @@ Microapps for Lobby.
 | Microapp | Description |
 | --- | --- |
 | [Rocket](rocket/) | Lunar-landing game. Play solo or host a game with friends. |
+| [Architecture map](architecture-map/) | A map of how a project works, read by your agent: what runs, what keeps state, its flows, decisions, weak spots and rules. |
 
 ## Install
 

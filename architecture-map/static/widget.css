@@ -1,0 +1,14 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+
+/* Name at the top; the last map's project and its parts at the bottom. */
+.widget { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; padding: var(--lobby-space-12); cursor: pointer; }
+.name { flex: 1; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.project { overflow: hidden; font-size: var(--lobby-text-16); line-height: var(--lobby-leading-16); font-weight: var(--lobby-weight-550); white-space: nowrap; text-overflow: ellipsis; }
+.sub { font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }

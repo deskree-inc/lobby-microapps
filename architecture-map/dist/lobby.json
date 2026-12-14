@@ -1,0 +1,13 @@
+{
+  "id": "architecture-map",
+  "name": "Architecture map",
+  "version": "1.0.0",
+  "description": "A map of how a project works, read by your agent: what runs, what keeps state, its flows, decisions, weak spots and rules.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small"]
+  },
+  "permissions": ["agent-read", "agent-projects"]
+}
