@@ -12,8 +12,12 @@ const LAST_MS = 60_000;      // after that, the longest a rocket still in the ai
 const COUNT_MS = 3_000;      // countdown before launch
 const BETWEEN_MS = 2_000;    // pause between pads
 const SEND_MS = 50;          // how often to retry owed updates and check for a finished pad
+const K = 90 / 44;           // px per metre, as in src/game/flight.ts
+const CLAIM_MS = 2_000;      // how long a landing claim waits for a position that confirms it
+const FRESH_MS = 1_000;      // a position older than this can't confirm a landing
 
-// participant -> { name, kind, ready, flying, spot, points, landed (landing order on this pad, 0 if not yet), at }
+// participant -> { name, kind, ready, flying, spot, points, landed (landing order on this pad, 0 if not yet), at,
+//   atMs (when at arrived), flew (seen in the air on this pad), claim (pad of a pending landing claim), claimMs }
 const players = new Map();
 const game = {
   seed: Math.floor(Math.random() * 0x7fffffff),
@@ -55,10 +59,13 @@ function seat() {
 function join(p, name) {
   if (players.has(p)) return;
   // Latecomers watch until the next game.
-  players.set(p, { name: typeof name === "string" ? name.slice(0, 32) : "", kind: KIND, ready: false, flying: false, spot: -1, points: 0, landed: 0, at: null });
+  players.set(p, { name: typeof name === "string" ? name.slice(0, 32) : "", kind: KIND, ready: false, flying: false, spot: -1, points: 0, landed: 0, ...fresh() });
   seat();
   tell();
 }
+
+// Per-pad state: a new pad or game starts with no position and no claim.
+const fresh = () => ({ at: null, atMs: 0, flew: false, claim: 0, claimMs: 0 });
 
 function at(phase, ms) {
   game.phase = phase;
@@ -81,7 +88,7 @@ function pad(n) {
   game.round = n;
   game.order = 0;
   game.closed = false;
-  for (const x of players.values()) x.landed = 0;
+  for (const x of players.values()) Object.assign(x, { landed: 0 }, fresh());
   at("play", 0);   // the clock starts at the first landing
 }
 
@@ -110,10 +117,36 @@ function check() {
 function again() {
   game.round = 0;
   game.seed = Math.floor(Math.random() * 0x7fffffff);
-  for (const y of players.values()) { y.ready = false; y.points = 0; y.landed = 0; }
+  for (const y of players.values()) Object.assign(y, { ready: false, points: 0, landed: 0 }, fresh());
   at("waiting", 0);
   seat();
   tell();
+}
+
+// A landing counts only if, since the pad began, the rocket was seen in the air and its latest position shows it
+// standing intact, upright and still. host.js never sees the terrain, so it can't check which pad that is: a page
+// that lies about its position can still cheat.
+const upright = (a) => Math.abs(((a % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) <= 0.25;
+function settle(x) {
+  if (x.claim === 0) return;
+  if (game.phase !== "play" || x.claim !== game.round || !x.flying || x.landed > 0 || Date.now() - x.claimMs > CLAIM_MS) { x.claim = 0; return; }
+  const s = x.at;
+  if (!x.flew || !s || Date.now() - x.atMs > FRESH_MS || s.on !== 1 || s.d === 1 || Math.abs(s.vx) > 1 || Math.abs(s.vy) > 1 || !upright(s.a)) return;
+  x.claim = 0;
+  game.order += 1;
+  x.landed = game.order;
+  x.points += Math.max(1, flyers().length - game.order + 1);
+  if (game.order === 1) { game.ends = Date.now() + WAIT_MS; clearTimeout(timer); timer = setTimeout(next, WAIT_MS); }
+  tell();
+  check();
+}
+
+// Positions are relayed to every page, so each number is kept to a range the game can draw.
+const clamp = (v, lo, hi, or = 0) => (Number.isFinite(v) ? Math.min(Math.max(v, lo), hi) : or);
+function position(data) {
+  const span = Math.max(game.w || 16000, game.h || 3000) / K;   // world size in metres, generously
+  const m = (v) => clamp(v, -span, 2 * span);
+  return { x: m(data.x), y: m(data.y), a: clamp(data.a, -100, 100), vx: clamp(data.vx, -500, 500), vy: clamp(data.vy, -500, 500), w: clamp(data.w, -50, 50), lv: clamp(data.lv, 0, 1), l: clamp(data.l, 0, 1, 1), on: data.on === 1 ? 1 : 0, d: data.d === 1 ? 1 : 0, hx: m(data.hx), hy: m(data.hy) };
 }
 
 function start() {
@@ -131,13 +164,21 @@ host.onLeave((p) => {
   check();
 });
 
+// A message can arrive before Lobby reports the join. Its sender is added only if Lobby lists them as in the session,
+// so a late message from someone who has left doesn't bring them back. The message itself is dropped; the next one counts.
+const looking = new Set();
+function lookUp(p) {
+  if (looking.has(p)) return;
+  looking.add(p);
+  host.people().then((people) => {
+    const person = people.find((y) => y.participant === p);
+    if (person) join(p, person.name);
+  }, () => undefined).finally(() => looking.delete(p));
+}
+
 host.onMessage((from, data) => {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return;
-  // A message can arrive before Lobby reports the join: add the sender now and fill in the name from people().
-  if (!players.has(from)) {
-    join(from, "");
-    void host.people().then((people) => { for (const person of people) { const y = players.get(person.participant); if (y && !y.name) y.name = String(person.name).slice(0, 32); } tell(); });
-  }
+  if (!players.has(from)) return lookUp(from);
   const x = players.get(from);
   if (!x) return;
   x.heard = Date.now();
@@ -162,15 +203,8 @@ host.onMessage((from, data) => {
       if (from === 0 && game.phase === "over") again();
       return;
     case "landed":
-      // Counts once per player per pad; earlier landings score more.
-      if (game.phase === "play" && x.flying && x.landed === 0 && data.round === game.round) {
-        game.order += 1;
-        x.landed = game.order;
-        x.points += Math.max(1, flyers().length - game.order + 1);
-        if (game.order === 1) { game.ends = Date.now() + WAIT_MS; clearTimeout(timer); timer = setTimeout(next, WAIT_MS); }
-        tell();
-        check();
-      }
+      // Counts once per player per pad, once a position confirms it (settle); earlier landings score more.
+      if (game.phase === "play" && x.flying && x.landed === 0 && data.round === game.round) { x.claim = game.round; x.claimMs = Date.now(); settle(x); }
       return;
     case "night":
       if (from === 0) { game.night = data.on === true; tell(); }
@@ -181,10 +215,12 @@ host.onMessage((from, data) => {
       if (Number.isFinite(data.n) && Date.now() - (x.ponged ?? 0) >= 900) { x.ponged = Date.now(); void host.send(from, { t: "pong", n: data.n }, { fast: true }); }
       return;
     case "at":
-      // Position update: numbers only, relayed to everyone immediately.
+      // Position update: numbers only, kept in range, relayed to everyone immediately.
       if (x.flying && [data.x, data.y, data.a].every(Number.isFinite)) {
-        const n = (v) => (Number.isFinite(v) ? v : 0);
-        x.at = { x: data.x, y: data.y, a: data.a, vx: n(data.vx), vy: n(data.vy), w: n(data.w), lv: n(data.lv), l: Number.isFinite(data.l) ? data.l : 1, on: data.on === 1 ? 1 : 0, d: data.d === 1 ? 1 : 0, hx: n(data.hx), hy: n(data.hy) };
+        x.at = position(data);
+        x.atMs = Date.now();
+        if (game.phase === "play" && x.at.on === 0 && x.at.d === 0) x.flew = true;
+        settle(x);
         // At most one relay per player every 40 ms (pages send every 50 ms). host.js may send 200 messages a
         // second in total, and game-state updates need their share.
         if (Date.now() - (x.relayed ?? 0) >= 40) { x.relayed = Date.now(); void host.send("all", { t: "pos", list: [{ p: from, kind: x.kind, ...x.at }] }, { fast: true }); }
