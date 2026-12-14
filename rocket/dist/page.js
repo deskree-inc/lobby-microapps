@@ -3959,8 +3959,8 @@ function grainTile() {
   return c;
 }
 var LOOK = { ridgeTop: 0.81, ridgeFoot: 0.54, ridgeTopEnd: 0.97, ridgeFootEnd: 0.92, ridgeTopGrey: 15, ridgeFootGrey: 26, ridgeEdge: 0.07, caveDark: 0.87, caveFade: 60, grain: 2 };
+var DARK = { all: 1, most: 1, dusk: 20, dawn: 20, reach: 124, every: 2, edge: 1.5, bright: 0.89, stays: 3.3, light: 99, warmth: 1.15, lamp: 1.3 };
 var RAYS = 360;
-var DARK = { all: 1, most: 1, dusk: 20, dawn: 20, reach: 124, every: 2, edge: 1.5, bright: 0.89, stays: 3.3, light: 99, warmth: 1.15 };
 var STARS = 0.25;
 var EDGE = "#c3cdd0";
 var BG = "#0b0b0b";
@@ -5195,8 +5195,10 @@ var Painter = class {
     const g = this.g, PAD_LEN = Math.round(p.len * K), x = Math.round(p.x * K - PAD_LEN / 2), y = Math.round(this.h - p.y * K);
     const shown = Math.min(1, (t2 - p.born) / 0.3) * (p.gone ? Math.max(0, 1 - (t2 - p.gone) / 0.3) : 1);
     const a = shown * (grey ? 1 : 1 - this.dim);
+    const far = s ? Math.hypot(p.x - s.x, p.y - s.y) / Math.max(1, DARK.reach) : 0;
+    const seen2 = shown * (1 - Math.max(this.dim, this.cave) * smooth(DARK.lamp, DARK.lamp + 0.2, far));
     if (a <= 0.01) {
-      if (shown > 0 && !grey) this.lamp(p, t2, s, x + PAD_LEN - 2.5, y - 6.5, shown);
+      if (seen2 > 0.01 && !grey) this.lamp(p, t2, s, x + PAD_LEN - 2.5, y - 6.5, seen2);
       return;
     }
     g.save();
@@ -5240,7 +5242,7 @@ var Painter = class {
     g.globalAlpha = a;
     g.fillStyle = "rgba(255,255,255,0.35)";
     g.fillRect(lx - 0.5, y - 5, 1, 5);
-    this.lamp(p, t2, s, lx, ly, shown);
+    this.lamp(p, t2, s, lx, ly, seen2);
     g.globalAlpha = a;
     this.sock(x + 3, y, windAt(l, p.x, p.y + 1), t2, p.x);
     g.globalAlpha = 1;

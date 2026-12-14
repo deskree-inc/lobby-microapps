@@ -33,9 +33,10 @@ export const LOOK = { ridgeTop: 0.81, ridgeFoot: 0.54, ridgeTopEnd: 0.97, ridgeF
 // Night flying. all: every pad is dark (1: night). most: maximum darkness, 0 to 1. dusk, dawn: seconds to darken,
 // and to brighten after landing. reach: sonar range, m; every: seconds between pings; edge: dot size, px; bright:
 // dot brightness, 0 to 1; stays: seconds a dot stays lit. light: engine light radius on the ground, px; warmth: its
-// brightness, 0 to 1.5.
+// brightness, 0 to 1.5. lamp: how far the target pad's lamp shows in the dark, in sonar ranges; it fades out over
+// the next fifth of a range.
+export const DARK = { all: 1, most: 1, dusk: 20, dawn: 20, reach: 124, every: 2, edge: 1.5, bright: 0.89, stays: 3.3, light: 99, warmth: 1.15, lamp: 1.3 };
 const RAYS = 360;   // directions a sonar ring is traced in, one per degree
-export const DARK = { all: 1, most: 1, dusk: 20, dawn: 20, reach: 124, every: 2, edge: 1.5, bright: 0.89, stays: 3.3, light: 99, warmth: 1.15 };
 export const STARS = 0.25;   // star parallax, as a fraction of ground speed
 const EDGE = '#c3cdd0';   // silhouette edge, slightly lighter than LINE
 const BG = '#0b0b0b', LINE = '#a7b5b9', HILL = '#000', YELLOW = '#ffd60a', AMBER = '255,159,10', GO = '52,199,89';
@@ -867,7 +868,10 @@ export class Painter {
     // at night only the target pad's lamp shows (sonar finds the rest); the launch pad stays visible, lit by rockets
     // on it
     const a = shown * (grey ? 1 : 1 - this.dim);
-    if (a <= 0.01) { if (shown > 0 && !grey) this.lamp(p, t, s, x + PAD_LEN - 2.5, y - 6.5, shown); return; }
+    // in the dark the lamp shows only once the rocket is within DARK.lamp sonar ranges
+    const far = s ? Math.hypot(p.x - s.x, p.y - s.y) / Math.max(1, DARK.reach) : 0;
+    const seen = shown * (1 - Math.max(this.dim, this.cave) * smooth(DARK.lamp, DARK.lamp + 0.2, far));
+    if (a <= 0.01) { if (seen > 0.01 && !grey) this.lamp(p, t, s, x + PAD_LEN - 2.5, y - 6.5, seen); return; }
     g.save(); g.globalAlpha = a;
     // a ground pad: posts every 24 px down to where the ground falls away, like the launch deck's
     if (p.ground) {
@@ -891,7 +895,7 @@ export class Painter {
     const lx = x + PAD_LEN - 2.5, ly = y - 6.5;
     g.globalAlpha = a;
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(lx - 0.5, y - 5, 1, 5);
-    this.lamp(p, t, s, lx, ly, shown);
+    this.lamp(p, t, s, lx, ly, seen);
     g.globalAlpha = a;
     this.sock(x + 3, y, windAt(l, p.x, p.y + 1), t, p.x);
     g.globalAlpha = 1;
