@@ -177,7 +177,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
 
   // ---- the wheel: two fingers pan; pinched (Ctrl) or ⌘ with a mouse wheel, it zooms
   let restTimer = 0, zoomTimer = 0, watchFrame = 0;
-  const zg = { t: 0, stepMs: 12, samples: [] as { t: number; l: number }[] };
+  const zg = { t: 0, stepMs: 12, size: 0, samples: [] as { t: number; l: number }[] };
 
   // Two fingers pan as a page in Safari does, on the deepresearch canvas's rules:
   // - with the fingers down, the view follows them 1:1, through the band past an edge;
@@ -330,10 +330,11 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
         return;
       }
     }
-    // (the page is never told when the fingers lift: a pinch held still sends a tiny step about every 250ms, so past a
-    // limit only 350ms with none means they let go; within the limits 120ms will do)
+    // (the page is never told when the fingers lift. Let go while still moving, the last steps are 1px or more: 120ms
+    // with none and it springs back. Held still, the steps fade to about 0.2px and one comes about every 250ms: past a
+    // limit, a pinch that ended that way waits 350ms, so a hold isn't pulled back while the fingers are still down.)
     const [lo2, hi2] = zl(), l2 = Math.log(v.s), beyond = l2 > hi2 + 1e-4 || l2 < lo2 - 1e-4;
-    if (gap >= (beyond ? 350 : 120)) { zg.samples = []; settleZoom(); return; }
+    if (gap >= (beyond && zg.size < 0.6 ? 350 : 120)) { zg.samples = []; settleZoom(); return; }
     watchFrame = requestAnimationFrame(watchPinch);
   };
   const zoomWheel = (k: number, x: number, y: number, pinch: boolean, now: number) => {
@@ -350,6 +351,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     show();
     if (!pinch) { zoomTimer = window.setTimeout(settleZoom, 150); return; }
     if (now - zg.t < 60) zg.stepMs = zg.stepMs * 0.7 + (now - zg.t) * 0.3;
+    zg.size = Math.abs(k) / 0.012;
     if (now - zg.t > 200) zg.samples = [];
     zg.t = now;
     zg.samples.push({ t: now, l: unresist(l, lo, hi) });

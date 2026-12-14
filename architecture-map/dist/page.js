@@ -728,7 +728,7 @@ function createView(stage2, svg2, tags2, onMove) {
     else rest();
   };
   let restTimer = 0, zoomTimer = 0, watchFrame = 0;
-  const zg = { t: 0, stepMs: 12, samples: [] };
+  const zg = { t: 0, stepMs: 12, size: 0, samples: [] };
   const wp = { t: 0, sizes: [], trail: [], vx: 0, vy: 0, dx: 0, dy: 0, gliding: false, bounced: false, lifted: false, slowest: Infinity, faster: 0 };
   const PACE_MS = 25;
   const pace = { x: 0, y: 0, rate: null, last: 0, lastFrame: 0, frame: 0 };
@@ -883,7 +883,7 @@ function createView(stage2, svg2, tags2, onMove) {
       }
     }
     const [lo2, hi2] = zl(), l2 = Math.log(v.s), beyond = l2 > hi2 + 1e-4 || l2 < lo2 - 1e-4;
-    if (gap >= (beyond ? 350 : 120)) {
+    if (gap >= (beyond && zg.size < 0.6 ? 350 : 120)) {
       zg.samples = [];
       settleZoom();
       return;
@@ -909,6 +909,7 @@ function createView(stage2, svg2, tags2, onMove) {
       return;
     }
     if (now - zg.t < 60) zg.stepMs = zg.stepMs * 0.7 + (now - zg.t) * 0.3;
+    zg.size = Math.abs(k) / 0.012;
     if (now - zg.t > 200) zg.samples = [];
     zg.t = now;
     zg.samples.push({ t: now, l: unresist(l, lo, hi) });
