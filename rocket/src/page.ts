@@ -235,7 +235,7 @@ const tune = $<HTMLDivElement>('.tune');
 tune.addEventListener('keydown', (e) => e.stopPropagation());   // arrows move a slider, not the rocket
 const KNOBS: [string, Record<string, number>, string, number, number, number][] = [
   ['Dark', DARK, 'most', 0, 1, 0.01], ['', DARK, 'dusk', 0.5, 20, 0.5], ['', DARK, 'dawn', 0.5, 20, 0.5],
-  ['Sonar', DARK, 'reach', 30, 260, 1], ['', DARK, 'every', 0.4, 4, 0.1], ['', DARK, 'edge', 0.5, 6, 0.1], ['', DARK, 'bright', 0.05, 1, 0.01], ['', DARK, 'stays', 0.3, 8, 0.1],
+  ['Sonar', DARK, 'reach', 30, 260, 1], ['', DARK, 'every', 0.4, 4, 0.1], ['', DARK, 'edge', 0.5, 6, 0.1], ['', DARK, 'bright', 0.05, 1, 0.01], ['', DARK, 'stays', 0.3, 8, 0.1], ['', DARK, 'lamp', 1, 4, 0.05],
   ['Engine light', DARK, 'light', 20, 300, 1], ['', DARK, 'warmth', 0, 1.5, 0.05],
   ['Flight', FLY, 'g', 2, 25, 0.5], ['', FLY, 'thrust', 0.5, 2.5, 0.05], ['', FLY, 'turn', 0.3, 3, 0.05], ['', FLY, 'size', 0.5, 2, 0.05], ['', FLY, 'wind', 0, 3, 0.1], ['', FLY, 'hold', 0, 4, 0.05], ['', FLY, 'vane', 0, 3, 0.05],
   ['Sky haze', FOG, 'height', 0, 400, 1], ['', FOG, 'base', 0, 40, 1], ['', FOG, 'upper', 0, 40, 1], ['', FOG, 'middle', 0, 100, 1], ['', FOG, 'remaining', 0, 100, 1], ['', FOG, 'soft', 0, 100, 1],
@@ -244,7 +244,7 @@ const KNOBS: [string, Record<string, number>, string, number, number, number][] 
   ['Cave', LOOK, 'caveDark', 0, 1, 0.01], ['', LOOK, 'caveFade', 0, 200, 1],
   ['Grain', LOOK, 'grain', 0, 6, 1],
 ];
-const NAMES: Record<string, string> = { most: 'how dark', dusk: 'gets dark in s', dawn: 'gets light in s', reach: 'reach m', every: 'ping every s', edge: 'edge width px', bright: 'edge brightness', stays: 'edge stays s', light: 'reach px', warmth: 'brightness', g: 'gravity m/s²', thrust: 'thrust ×', turn: 'turning ×', size: 'size ×', wind: 'wind ×', hold: 'stops turning ×', vane: 'air turns it ×', height: 'how high', base: 'at the ground', upper: 'higher up', middle: 'turns at %', remaining: 'left at top %', soft: 'top fades %', glow: 'how bright', lift: 'raised by px', blur: 'softness px', ridgeTop: 'top solid', ridgeFoot: 'foot solid', ridgeTopEnd: 'top solid, last pad', ridgeFootEnd: 'foot solid, last pad', ridgeTopGrey: 'top grey', ridgeFootGrey: 'foot grey', ridgeEdge: 'edge line', caveDark: 'how dark', caveFade: 'fades in px', grain: 'grain' };
+const NAMES: Record<string, string> = { most: 'how dark', dusk: 'gets dark in s', dawn: 'gets light in s', reach: 'reach m', every: 'ping every s', edge: 'edge width px', bright: 'edge brightness', stays: 'edge stays s', lamp: 'pad lamp seen × reach', light: 'reach px', warmth: 'brightness', g: 'gravity m/s²', thrust: 'thrust ×', turn: 'turning ×', size: 'size ×', wind: 'wind ×', hold: 'stops turning ×', vane: 'air turns it ×', height: 'how high', base: 'at the ground', upper: 'higher up', middle: 'turns at %', remaining: 'left at top %', soft: 'top fades %', glow: 'how bright', lift: 'raised by px', blur: 'softness px', ridgeTop: 'top solid', ridgeFoot: 'foot solid', ridgeTopEnd: 'top solid, last pad', ridgeFootEnd: 'foot solid, last pad', ridgeTopGrey: 'top grey', ridgeFootGrey: 'foot grey', ridgeEdge: 'edge line', caveDark: 'how dark', caveFade: 'fades in px', grain: 'grain' };
 // Rebuilds every rocket at a new size. Yours keeps its position and velocity, or if standing, its spot. Others are
 // rebuilt and pick up their next position update.
 const sized = (f: number) => {
