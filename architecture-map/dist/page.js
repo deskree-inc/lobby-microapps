@@ -578,17 +578,40 @@ var LEAST = ACTUAL * 0.5;
 var MOST = ACTUAL * 4;
 var ROOMY = ACTUAL * 1.5;
 var OMEGA = 13;
+var BAND = 0.55;
+var OVER = Math.log(1.2);
+var GLIDE = 0.325;
+var COAST_IN = 0.12;
+var COAST_OUT = 0.06;
+var clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+var band = (x, d) => Math.sign(x) * (1 - 1 / (Math.abs(x) * BAND / d + 1)) * d;
+var unband = (s, d) => Math.sign(s) * (d / BAND) * (1 / (1 - Math.min(Math.abs(s), d * 0.999) / d) - 1);
+var resist = (l, lo, hi) => l > hi ? hi + OVER * (1 - Math.exp(-(l - hi) / OVER)) : l < lo ? lo - OVER * (1 - Math.exp(-(lo - l) / OVER)) : l;
+var unresist = (l, lo, hi) => {
+  const cap = OVER * 0.999;
+  if (l > hi) return hi - OVER * Math.log(1 - Math.min(l - hi, cap) / OVER);
+  if (l < lo) return lo + OVER * Math.log(1 - Math.min(lo - l, cap) / OVER);
+  return l;
+};
+var past = (x, [lo, hi]) => x < lo ? x - lo : x > hi ? x - hi : 0;
+var stepAxis = (x, step, r, d) => {
+  const over = past(x, r);
+  if (over && Math.sign(step) !== Math.sign(over)) return x + step;
+  const from = over ? (over > 0 ? r[1] : r[0]) + unband(over, d) : x, next = from + step, o = past(next, r);
+  return o ? next - o + band(o, d) : next;
+};
+var stepZoom = (l, k, lo, hi) => {
+  const over = l > hi ? l - hi : l < lo ? l - lo : 0;
+  if (over && Math.sign(k) !== Math.sign(over)) return l + k;
+  return resist(unresist(l, lo, hi) + k, lo, hi);
+};
 function createView(stage2, svg2, tags2, onMove) {
   const v = { cx: W / 2, cy: H / 2, s: ACTUAL };
+  let bounds = { x: 0, y: 0, w: W, h: H };
   const box = { w: 0, h: 0 };
-  let auto = true, dragged = false, spring = 0, settleTimer = 0;
+  let auto = true, dragged = false;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-  const raw = { cx: v.cx, cy: v.cy };
-  const show = (panning = false) => {
-    if (!panning) {
-      raw.cx = v.cx;
-      raw.cy = v.cy;
-    }
+  const show = () => {
     const x = v.cx - box.w / 2 / v.s, y = v.cy - box.h / 2 / v.s;
     if (box.w && box.h) svg2.setAttribute("viewBox", `${x} ${y} ${box.w / v.s} ${box.h / v.s}`);
     svg2.setAttribute("width", String(box.w));
@@ -598,83 +621,223 @@ function createView(stage2, svg2, tags2, onMove) {
     tags2.style.setProperty("--s", String(v.s));
     onMove?.();
   };
-  const span = (whole, shown) => {
-    const a = shown / 2, b = whole - shown / 2, give = shown * 0.04;
-    return [Math.min(a, b) - give, Math.max(a, b) + give];
+  const span = (lo, whole, shown) => {
+    const a = lo + shown / 2, b = lo + whole - shown / 2;
+    return [Math.min(a, b), Math.max(a, b)];
   };
-  const held = (x, [lo, hi]) => Math.max(lo, Math.min(hi, x));
-  const fitOf = () => Math.max(LEAST, Math.min(ROOMY, (Math.min(box.w / W, box.h / H) || 1) * 0.85));
-  const stop = () => {
-    cancelAnimationFrame(spring);
-    spring = 0;
+  const lims = () => ({ x: span(bounds.x, bounds.w, box.w / v.s), y: span(bounds.y, bounds.h, box.h / v.s) });
+  const page = () => ({ x: box.w / v.s, y: box.h / v.s });
+  const fitOf = () => Math.max(LEAST, Math.min(ROOMY, (Math.min(box.w / bounds.w, box.h / bounds.h) || 1) * 0.85));
+  const zl = () => [Math.log(fitOf()), Math.log(MOST)];
+  let anchor = { x: 0, y: 0 };
+  const setZoom = (s) => {
+    const ox = anchor.x - box.w / 2, oy = anchor.y - box.h / 2;
+    v.cx += ox / v.s - ox / s;
+    v.cy += oy / v.s - oy / s;
+    v.s = s;
   };
-  const settle = (ax = box.w / 2, ay = box.h / 2) => {
-    stop();
-    const s1 = Math.max(fitOf(), Math.min(MOST, v.s));
-    const ux = v.cx + (ax - box.w / 2) / v.s, uy = v.cy + (ay - box.h / 2) / v.s;
-    const base = (s) => [ux - (ax - box.w / 2) / s, uy - (ay - box.h / 2) / s];
-    const [bx, by] = base(s1), dx = held(bx, span(W, box.w / s1)) - bx, dy = held(by, span(H, box.h / s1)) - by;
-    const springs = [Math.log(v.s / s1), -dx, -dy];
-    if (springs.every((p) => Math.abs(p) < 1e-4)) return;
+  let ax = null, ay = null, zm = null, frame = 0, fitFrame = 0;
+  const run = () => {
+    if (!frame) frame = requestAnimationFrame(tick);
+  };
+  const stopAll = () => {
+    ax = ay = zm = null;
+    cancelAnimationFrame(frame);
+    cancelAnimationFrame(fitFrame);
+    frame = fitFrame = 0;
+  };
+  const springAxis = (to, p0, v0, d) => {
+    if (reduce.matches) return null;
+    const most = d * 0.25 * OMEGA * Math.E;
+    return { kind: "spring", to, p0, v0: clamp(v0, -most, most), t0: performance.now() };
+  };
+  const axisFrame = (a, key2, r, d, now) => {
+    const t = (now - a.t0) / 1e3;
+    if (a.kind === "glide") {
+      const e2 = Math.exp(-t / GLIDE), pos = a.p0 + a.v0 * GLIDE * (1 - e2), vel2 = a.v0 * e2, o = past(pos, r);
+      v[key2] = pos;
+      if (o) return springAxis(o > 0 ? r[1] : r[0], o, vel2, d) ?? (v[key2] = pos - o, null);
+      return Math.abs(vel2) * v.s < 8 ? null : a;
+    }
+    const e = Math.exp(-OMEGA * t), p = (a.p0 + (a.v0 + OMEGA * a.p0) * t) * e;
+    const vel = (a.v0 - OMEGA * (a.v0 + OMEGA * a.p0) * t) * e;
+    if (t > 0.05 && Math.abs(p) * v.s < 0.1 && Math.abs(vel) * v.s < 2) {
+      v[key2] = a.to;
+      return null;
+    }
+    v[key2] = a.to + p;
+    return a;
+  };
+  const zoomFrame = (z, now) => {
+    const t = (now - z.t0) / 1e3, [lo, hi] = zl();
+    if (z.kind === "coast") {
+      const e2 = Math.exp(-t / z.tau), raw = z.l0 + z.v0 * z.tau * (1 - e2), vel2 = z.v0 * e2, shown = resist(raw, lo, hi);
+      setZoom(Math.exp(shown));
+      if (z.v0 > 0 && raw >= hi || z.v0 < 0 && raw <= lo) return springZoom(vel2);
+      return Math.abs(vel2) < 0.05 ? springZoom(0) : z;
+    }
+    const e = Math.exp(-OMEGA * t), p = (z.p0 + (z.v0 + OMEGA * z.p0) * t) * e;
+    const vel = (z.v0 - OMEGA * (z.v0 + OMEGA * z.p0) * t) * e;
+    if (t > 0.05 && Math.abs(p) < 5e-4 && Math.abs(vel) < 0.01) {
+      setZoom(Math.exp(z.to));
+      return null;
+    }
+    setZoom(Math.exp(z.to + p));
+    return z;
+  };
+  const tick = (now) => {
+    frame = 0;
+    if (zm) {
+      zm = zoomFrame(zm, now);
+      if (!zm) rest();
+    }
+    const r = lims(), d = page();
+    if (ax) ax = axisFrame(ax, "cx", r.x, d.x, now);
+    if (ay) ay = axisFrame(ay, "cy", r.y, d.y, now);
+    show();
+    if (ax || ay || zm) run();
+  };
+  const rest = (vx = 0, vy = 0) => {
+    const r = lims(), d = page(), ox = past(v.cx, r.x), oy = past(v.cy, r.y);
+    if (ox) {
+      ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, vx, d.x);
+      if (!ax) v.cx -= ox;
+    }
+    if (oy) {
+      ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, vy, d.y);
+      if (!ay) v.cy -= oy;
+    }
+    if (ax || ay) run();
+    else show();
+  };
+  const springZoom = (v0) => {
+    const [lo, hi] = zl(), l = Math.log(v.s), to = clamp(l, lo, hi);
+    const outward = l >= hi && v0 > 0 || l <= lo && v0 < 0;
+    if (to === l && !outward) return null;
     if (reduce.matches) {
-      const [cx, cy] = base(s1);
-      Object.assign(v, { s: s1, cx: cx + dx, cy: cy + dy });
-      show();
+      setZoom(Math.exp(to));
+      return null;
+    }
+    const most = OVER * OMEGA * Math.E;
+    return { kind: "spring", to, p0: l - to, v0: clamp(v0, -most, most), t0: performance.now() };
+  };
+  const settleZoom = () => {
+    zm = springZoom(0);
+    if (zm) run();
+    else rest();
+  };
+  let restTimer = 0, zoomTimer = 0, watchFrame = 0;
+  const wp = { t: 0, size: 0, fades: 0, vx: 0, vy: 0, bounced: false };
+  const zg = { t: 0, stepMs: 12, samples: [] };
+  const panWheel = (dx, dy, size, now) => {
+    const gap = now - wp.t;
+    if (wp.bounced && gap < 300 && size <= wp.size * 1.25 + 0.5) {
+      wp.t = now;
+      wp.size = size;
       return;
     }
-    const t0 = performance.now();
-    const step = (now) => {
-      const t = (now - t0) / 1e3, e = Math.exp(-OMEGA * t);
-      const [ps, px, py] = springs.map((p0) => (p0 + OMEGA * p0 * t) * e);
-      const done = t > 0.05 && Math.abs(ps) < 5e-4 && Math.abs(px) < 0.05 && Math.abs(py) < 0.05;
-      const s = done ? s1 : s1 * Math.exp(ps), [cx, cy] = base(s);
-      Object.assign(v, { s, cx: cx + dx + (done ? 0 : px), cy: cy + dy + (done ? 0 : py) });
-      show();
-      spring = done ? 0 : requestAnimationFrame(step);
-    };
-    spring = requestAnimationFrame(step);
-  };
-  const settleSoon = (ax, ay) => {
-    clearTimeout(settleTimer);
-    settleTimer = window.setTimeout(() => settle(ax, ay), 140);
-  };
-  const band = (over, d) => (1 - 1 / (over * 0.55 / d + 1)) * d;
-  const banded = (x, [lo, hi], d) => x < lo ? lo - band(lo - x, d) : x > hi ? hi + band(x - hi, d) : x;
-  const panBy = (dx, dy) => {
-    raw.cx += dx / v.s;
-    raw.cy += dy / v.s;
-    v.cx = banded(raw.cx, span(W, box.w / v.s), box.w / v.s);
-    v.cy = banded(raw.cy, span(H, box.h / v.s), box.h / v.s);
-    show(true);
-  };
-  const OVER = Math.log(1.12);
-  const zoomTo = (raw2, ax, ay) => {
-    const lo = Math.log(fitOf()), hi = Math.log(MOST), l = Math.log(raw2);
-    const shown = l > hi ? hi + OVER * (1 - Math.exp(-(l - hi) / OVER)) : l < lo ? lo - OVER * (1 - Math.exp(-(lo - l) / OVER)) : l;
-    const s = Math.exp(shown), ux = v.cx + (ax - box.w / 2) / v.s, uy = v.cy + (ay - box.h / 2) / v.s;
-    Object.assign(v, { s, cx: ux - (ax - box.w / 2) / s, cy: uy - (ay - box.h / 2) / s });
+    wp.bounced = false;
+    const fresh = gap > 150;
+    wp.fades = !fresh && size < wp.size * 0.98 ? wp.fades + 1 : 0;
+    if (zm?.kind === "coast") settleZoom();
+    ax = ay = null;
+    clearTimeout(restTimer);
+    const r = lims(), d = page(), was = { x: v.cx, y: v.cy };
+    const inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
+    v.cx = stepAxis(v.cx, dx, r.x, d.x);
+    v.cy = stepAxis(v.cy, dy, r.y, d.y);
+    const dt = clamp(fresh ? 8 : gap, 4, 34) / 1e3;
+    const vx = (v.cx - was.x) / dt, vy = (v.cy - was.y) / dt;
+    wp.vx = fresh ? vx : wp.vx * 0.5 + vx * 0.5;
+    wp.vy = fresh ? vy : wp.vy * 0.5 + vy * 0.5;
+    wp.t = now;
+    wp.size = size;
+    const ox = past(v.cx, r.x), oy = past(v.cy, r.y);
+    if (wp.fades >= 3 && (ox || oy)) {
+      if (ox && inX) v.cx -= ox;
+      if (oy && inY) v.cy -= oy;
+      wp.bounced = true;
+      rest(ox ? inX ? dx / dt : wp.vx : 0, oy ? inY ? dy / dt : wp.vy : 0);
+      return;
+    }
     show();
+    restTimer = window.setTimeout(() => rest(), 120);
+  };
+  const pinchSpeed = () => {
+    const end = zg.samples[zg.samples.length - 1].t, pts = zg.samples.filter((p) => end - p.t <= 60);
+    if (pts.length < 2) return 0;
+    const mt = pts.reduce((a, p) => a + p.t, 0) / pts.length, ml = pts.reduce((a, p) => a + p.l, 0) / pts.length;
+    let num2 = 0, den = 0;
+    for (const p of pts) {
+      num2 += (p.t - mt) * (p.l - ml);
+      den += (p.t - mt) ** 2;
+    }
+    return den ? num2 / den * 1e3 : 0;
+  };
+  const watchPinch = (now) => {
+    watchFrame = 0;
+    const last = zg.samples[zg.samples.length - 1];
+    if (!last) return;
+    const gap = now - last.t;
+    if (gap >= clamp(zg.stepMs * 1.3, 10, 30)) {
+      const speed = pinchSpeed();
+      if (Math.abs(speed) >= 0.8 && !reduce.matches) {
+        const [lo, hi] = zl(), v0 = clamp(speed, -4, 4);
+        zg.samples = [];
+        zm = { kind: "coast", l0: unresist(Math.log(v.s), lo, hi), v0, tau: v0 > 0 ? COAST_IN : COAST_OUT, t0: now };
+        run();
+        return;
+      }
+    }
+    if (gap >= clamp(zg.stepMs * 2, 14, 40)) {
+      zg.samples = [];
+      settleZoom();
+      return;
+    }
+    watchFrame = requestAnimationFrame(watchPinch);
+  };
+  const zoomWheel = (k, x, y, pinch, now) => {
+    auto = false;
+    zm = null;
+    clearTimeout(restTimer);
+    clearTimeout(zoomTimer);
+    anchor = { x, y };
+    const [lo, hi] = zl();
+    const l = stepZoom(Math.log(v.s), k, lo, hi);
+    setZoom(Math.exp(l));
+    if (ax || ay) {
+      ax = ay = null;
+    }
+    show();
+    if (!pinch) {
+      zoomTimer = window.setTimeout(settleZoom, 150);
+      return;
+    }
+    if (now - zg.t < 60) zg.stepMs = zg.stepMs * 0.7 + (now - zg.t) * 0.3;
+    if (now - zg.t > 200) zg.samples = [];
+    zg.t = now;
+    zg.samples.push({ t: now, l: unresist(l, lo, hi) });
+    if (zg.samples.length > 16) zg.samples.shift();
+    if (!watchFrame) watchFrame = requestAnimationFrame(watchPinch);
   };
   const wheel = (e) => {
+    if (e.target.closest("[data-still]") && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    stop();
-    const r = stage2.getBoundingClientRect(), ax = e.clientX - r.left, ay = e.clientY - r.top;
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
+    cancelAnimationFrame(fitFrame);
+    const now = performance.now(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
     if (e.ctrlKey || e.metaKey) {
-      auto = false;
-      const k = e.ctrlKey && !e.metaKey ? 0.012 : 25e-4;
-      zoomTo(v.s * Math.exp(-e.deltaY * unit * k), ax, ay);
-      settleSoon(ax, ay);
+      const r = stage2.getBoundingClientRect(), pinch = e.ctrlKey && !e.metaKey;
+      zoomWheel(-e.deltaY * unit * (pinch ? 0.012 : 25e-4), e.clientX - r.left, e.clientY - r.top, pinch, now);
     } else {
-      panBy(e.deltaX * unit, e.deltaY * unit);
-      settleSoon();
+      panWheel(e.deltaX * unit / v.s, e.deltaY * unit / v.s, Math.hypot(e.deltaX, e.deltaY), now);
     }
   };
   let drag = null;
   const down = (e) => {
     if (e.button !== 0 || e.target.closest("[data-still]")) return;
-    stop();
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    stopAll();
+    clearTimeout(restTimer);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, trail: [] };
   };
   const move = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -687,21 +850,49 @@ function createView(stage2, svg2, tags2, onMove) {
     }
     drag.x = e.clientX;
     drag.y = e.clientY;
-    panBy(-dx, -dy);
+    const r = lims(), d = page(), now = performance.now();
+    v.cx = stepAxis(v.cx, -dx / v.s, r.x, d.x);
+    v.cy = stepAxis(v.cy, -dy / v.s, r.y, d.y);
+    drag.trail.push({ t: now, x: v.cx, y: v.cy });
+    while (drag.trail.length > 2 && now - drag.trail[0].t > 100) drag.trail.shift();
+    show();
   };
   const up = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    if (drag.moved) {
-      dragged = true;
-      stage2.classList.remove("is-dragging");
-      settle();
-    }
+    const { moved, trail } = drag;
     drag = null;
+    if (!moved) return;
+    dragged = true;
+    stage2.classList.remove("is-dragging");
+    const now = performance.now(), end = trail[trail.length - 1];
+    let vx = 0, vy = 0;
+    if (end && now - end.t < 60) {
+      const from = trail.find((p) => end.t - p.t <= 80) ?? end, dt = (end.t - from.t) / 1e3;
+      if (dt > 0) {
+        vx = (end.x - from.x) / dt;
+        vy = (end.y - from.y) / dt;
+      }
+    }
+    const most = 6e3 / v.s;
+    vx = clamp(vx, -most, most);
+    vy = clamp(vy, -most, most);
+    const r = lims(), d = page(), t0 = performance.now();
+    const go = (x, vel, rr, dd) => {
+      const o = past(x, rr);
+      if (o) return springAxis(o > 0 ? rr[1] : rr[0], o, vel, dd);
+      return !reduce.matches && Math.abs(vel) * v.s > 60 ? { kind: "glide", p0: x, v0: vel, t0 } : null;
+    };
+    ax = go(v.cx, vx, r.x, d.x);
+    ay = go(v.cy, vy, r.y, d.y);
+    if (!ax && past(v.cx, r.x)) v.cx -= past(v.cx, r.x);
+    if (!ay && past(v.cy, r.y)) v.cy -= past(v.cy, r.y);
+    if (ax || ay) run();
+    else show();
   };
   const fit = (animate) => {
     auto = true;
-    stop();
-    const goal = { s: fitOf(), cx: W / 2, cy: H / 2 };
+    stopAll();
+    const goal = { s: fitOf(), cx: bounds.x + bounds.w / 2, cy: bounds.y + bounds.h / 2 };
     if (!animate || reduce.matches) {
       Object.assign(v, goal);
       show();
@@ -709,12 +900,30 @@ function createView(stage2, svg2, tags2, onMove) {
     }
     const from = { ...v }, t0 = performance.now();
     const step = (now) => {
-      const u = Math.min(1, (now - t0) / 300), e = 1 - (1 - u) ** 3;
-      Object.assign(v, { s: Math.exp(Math.log(from.s) + (Math.log(goal.s) - Math.log(from.s)) * e), cx: from.cx + (goal.cx - from.cx) * e, cy: from.cy + (goal.cy - from.cy) * e });
+      const u = Math.min(1, (now - t0) / 320), e = 1 - (1 - u) ** 3;
+      Object.assign(v, {
+        s: Math.exp(Math.log(from.s) + (Math.log(goal.s) - Math.log(from.s)) * e),
+        cx: from.cx + (goal.cx - from.cx) * e,
+        cy: from.cy + (goal.cy - from.cy) * e
+      });
       show();
-      spring = u < 1 ? requestAnimationFrame(step) : 0;
+      fitFrame = u < 1 ? requestAnimationFrame(step) : 0;
     };
-    spring = requestAnimationFrame(step);
+    fitFrame = requestAnimationFrame(step);
+  };
+  const zoomKey = (factor) => {
+    auto = false;
+    stopAll();
+    anchor = { x: box.w / 2, y: box.h / 2 };
+    const [lo, hi] = zl(), l = Math.log(v.s), to = clamp(l + Math.log(factor), lo, hi);
+    if (to === l) return;
+    if (reduce.matches) {
+      setZoom(Math.exp(to));
+      rest();
+      return;
+    }
+    zm = { kind: "spring", to, p0: l - to, v0: 0, t0: performance.now() };
+    run();
   };
   const dbl = (e) => {
     if (e.target.closest(".arch-part, .arch-hit, [data-still]")) return;
@@ -722,23 +931,18 @@ function createView(stage2, svg2, tags2, onMove) {
   };
   const key = (e) => {
     if (e.target.closest("input, textarea, button, [contenteditable]")) return;
-    if (e.key === "=" || e.key === "+") {
-      auto = false;
-      zoomTo(v.s * 1.25, box.w / 2, box.h / 2);
-      settle();
-    } else if (e.key === "-") {
-      auto = false;
-      zoomTo(v.s / 1.25, box.w / 2, box.h / 2);
-      settle();
-    } else if (e.key === "0") fit(true);
+    if (e.key === "=" || e.key === "+") zoomKey(1.4);
+    else if (e.key === "-") zoomKey(1 / 1.4);
+    else if (e.key === "0") fit(true);
   };
   const ro = new ResizeObserver(() => {
     box.w = stage2.clientWidth;
     box.h = stage2.clientHeight;
     if (auto) v.s = fitOf();
-    const b = { x: span(W, box.w / v.s), y: span(H, box.h / v.s) };
-    v.cx = held(v.cx, b.x);
-    v.cy = held(v.cy, b.y);
+    else v.s = clamp(v.s, fitOf(), MOST);
+    const r = lims();
+    v.cx = clamp(v.cx, r.x[0], r.x[1]);
+    v.cy = clamp(v.cy, r.y[0], r.y[1]);
     show();
   });
   ro.observe(stage2);
@@ -751,14 +955,19 @@ function createView(stage2, svg2, tags2, onMove) {
   window.addEventListener("keydown", key);
   return {
     fit,
+    bound(b) {
+      if (b.w > 0 && b.h > 0) bounds = b;
+    },
     wasDrag: () => {
       const d = dragged;
       dragged = false;
       return d;
     },
     destroy() {
-      stop();
-      clearTimeout(settleTimer);
+      stopAll();
+      cancelAnimationFrame(watchFrame);
+      clearTimeout(restTimer);
+      clearTimeout(zoomTimer);
       ro.disconnect();
       stage2.removeEventListener("wheel", wheel);
       stage2.removeEventListener("pointerdown", down);
@@ -1054,9 +1263,13 @@ function drawMap(p, s) {
     hover = null;
     hoverLink = null;
     if (picked && !layout.byId.has(picked)) picked = null;
-    view.fit(false);
   }
   redraw(s);
+  if (fresh) {
+    const b = svg.querySelector("g.parts").getBBox(), pad = 16;
+    view.bound({ x: b.x - pad, y: b.y - pad, w: b.width + pad * 2, h: b.height + pad * 2 });
+    view.fit(false);
+  }
 }
 function redraw(s = current() ? saved.get(current().id) ?? null : null) {
   if (!layout || !s) return;

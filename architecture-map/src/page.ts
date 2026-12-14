@@ -292,9 +292,14 @@ function drawMap(p: Project, s: Saved) {
     svg.setAttribute('aria-label', `${s.map.summary} ${s.map.parts.length} parts, ${s.map.links.length} links.`);
     hover = null; hoverLink = null;
     if (picked && !layout.byId.has(picked)) picked = null;
-    view.fit(false);
   }
   redraw(s);
+  if (fresh) {
+    // The pan and the fit keep to the blocks and links, with a little room round them, not the whole floor.
+    const b = (svg.querySelector('g.parts') as SVGGElement).getBBox(), pad = 16;
+    view.bound({ x: b.x - pad, y: b.y - pad, w: b.width + pad * 2, h: b.height + pad * 2 });
+    view.fit(false);
+  }
 }
 
 // The links, blocks, names and card, as what's pointed at and picked stand now.

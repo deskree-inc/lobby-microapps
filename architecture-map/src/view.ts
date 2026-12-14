@@ -1,28 +1,69 @@
-// The map moves under the page, as it did in the IDE: dragged, or two fingers on a trackpad, to pan; pinched, or ⌘
-// (Ctrl) and the wheel, to zoom round the pointer; a double-click on the floor fits it again. Every frame it is drawn
-// again, sharp, at the view as it is: the SVG's viewBox is set straight on the page, and the names follow by three CSS
-// variables and a transform, so nothing is laid out again. Zoomed by hand, the zoom is kept when the page is resized;
-// otherwise it fits again. Past its edges it springs back, critically damped, as the IDE's did.
+// The map moves under the page as a page does in Safari, on the same rules as the deepresearch canvas:
+// - dragged, it follows the pointer 1:1; past an edge, each pixel counts for less (the band), and back toward the
+//   edge it is 1:1 again. Flicked, it glides on and slows. A glide that reaches an edge carries past it as far as its
+//   speed takes it, then springs back.
+// - two fingers on a trackpad pan the same way. macOS's own glide after a flick is followed; once it reaches an edge
+//   the view carries on at its speed, springs back, and the rest of that glide is let go.
+// - pinched (or ⌘ and the wheel), it zooms round the pointer, from the whole map in view to 4× the drawing's size;
+//   past either limit it gives a little, and a quick pinch let go coasts on, out half as far as in.
+// Springs are critically damped (back in about 0.3s, no wobble) and start at the speed the view had. Every frame the
+// SVG's viewBox is set straight on the page and the names follow by three CSS variables, so nothing is laid out again.
 import { ACTUAL, H, W } from './draw';
 
-const LEAST = ACTUAL * 0.5, MOST = ACTUAL * 4, ROOMY = ACTUAL * 1.5, OMEGA = 13;
+const LEAST = ACTUAL * 0.5, MOST = ACTUAL * 4, ROOMY = ACTUAL * 1.5;
+const OMEGA = 13;                          // a spring's rate, a second
+const BAND = 0.55;                         // past an edge, how hard the page holds back
+const OVER = Math.log(1.2);                // past a zoom limit, at most 20% further
+const GLIDE = 0.325;                       // seconds: how soon a flicked drag slows (iOS's normal deceleration)
+const COAST_IN = 0.12, COAST_OUT = 0.06;   // seconds: how soon a pinch's coast slows, in and out
 
 export interface View {
   fit(animate: boolean): void;
+  bound(b: { x: number; y: number; w: number; h: number }): void;   // where the map's blocks are, in drawing units
   wasDrag(): boolean;      // true once after a drag: what it ended on is not clicked
   destroy(): void;
 }
 
+type Range = [number, number];
+type Axis = { kind: 'glide'; p0: number; v0: number; t0: number } | { kind: 'spring'; to: number; p0: number; v0: number; t0: number };
+type Zoom = { kind: 'coast'; l0: number; v0: number; tau: number; t0: number } | { kind: 'spring'; to: number; p0: number; v0: number; t0: number };
+
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+// (past an edge by x, shown as band(x): never more than the page's length d; unband is the way back)
+const band = (x: number, d: number) => Math.sign(x) * (1 - 1 / ((Math.abs(x) * BAND) / d + 1)) * d;
+const unband = (s: number, d: number) => Math.sign(s) * (d / BAND) * (1 / (1 - Math.min(Math.abs(s), d * 0.999) / d) - 1);
+const resist = (l: number, lo: number, hi: number) =>
+  l > hi ? hi + OVER * (1 - Math.exp(-(l - hi) / OVER)) : l < lo ? lo - OVER * (1 - Math.exp(-(lo - l) / OVER)) : l;
+const unresist = (l: number, lo: number, hi: number) => {
+  const cap = OVER * 0.999;
+  if (l > hi) return hi - OVER * Math.log(1 - Math.min(l - hi, cap) / OVER);
+  if (l < lo) return lo + OVER * Math.log(1 - Math.min(lo - l, cap) / OVER);
+  return l;
+};
+const past = (x: number, [lo, hi]: Range) => (x < lo ? x - lo : x > hi ? x - hi : 0);
+// One axis of a pan step: inside, 1:1; pushing further past an edge, through the band; back toward it, 1:1.
+const stepAxis = (x: number, step: number, r: Range, d: number) => {
+  const over = past(x, r);
+  if (over && Math.sign(step) !== Math.sign(over)) return x + step;
+  const from = over ? (over > 0 ? r[1] : r[0]) + unband(over, d) : x, next = from + step, o = past(next, r);
+  return o ? next - o + band(o, d) : next;
+};
+// The same for the zoom, in log zoom: past a limit, back toward it is 1:1.
+const stepZoom = (l: number, k: number, lo: number, hi: number) => {
+  const over = l > hi ? l - hi : l < lo ? l - lo : 0;
+  if (over && Math.sign(k) !== Math.sign(over)) return l + k;
+  return resist(unresist(l, lo, hi) + k, lo, hi);
+};
+
 export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLElement, onMove?: () => void): View {
   const v = { cx: W / 2, cy: H / 2, s: ACTUAL };
+  // (the part of the drawing the map's blocks and links take up: the pan and the fit keep to it)
+  let bounds = { x: 0, y: 0, w: W, h: H };
   const box = { w: 0, h: 0 };
-  let auto = true, dragged = false, spring = 0, settleTimer = 0;
+  let auto = true, dragged = false;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
-  // (raw: where the pan would put the middle with no edge to hold it; the middle shown is held back from it past an edge)
-  const raw = { cx: v.cx, cy: v.cy };
-  const show = (panning = false) => {
-    if (!panning) { raw.cx = v.cx; raw.cy = v.cy; }
+  const show = () => {
     const x = v.cx - box.w / 2 / v.s, y = v.cy - box.h / 2 / v.s;
     if (box.w && box.h) svg.setAttribute('viewBox', `${x} ${y} ${box.w / v.s} ${box.h / v.s}`);
     svg.setAttribute('width', String(box.w));
@@ -32,130 +73,301 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     tags.style.setProperty('--s', String(v.s));
     onMove?.();
   };
-  // (where the middle may go: bigger than the page, the drawing's edges stay at or past the page's; smaller, it moves
-  // anywhere within it; either way 4% of the page's give)
-  const span = (whole: number, shown: number): [number, number] => {
-    const a = shown / 2, b = whole - shown / 2, give = shown * 0.04;
-    return [Math.min(a, b) - give, Math.max(a, b) + give];
-  };
-  const held = (x: number, [lo, hi]: [number, number]) => Math.max(lo, Math.min(hi, x));
-  // The whole map in view: the furthest out the zoom goes.
-  const fitOf = () => Math.max(LEAST, Math.min(ROOMY, (Math.min(box.w / W, box.h / H) || 1) * 0.85));
-  const stop = () => { cancelAnimationFrame(spring); spring = 0; };
 
-  // Back within the limits on a spring: the zoom into its range round (ax, ay), the middle within the edges.
-  const settle = (ax = box.w / 2, ay = box.h / 2) => {
-    stop();
-    const s1 = Math.max(fitOf(), Math.min(MOST, v.s));
-    const ux = v.cx + (ax - box.w / 2) / v.s, uy = v.cy + (ay - box.h / 2) / v.s;
-    const base = (s: number): [number, number] => [ux - (ax - box.w / 2) / s, uy - (ay - box.h / 2) / s];
-    const [bx, by] = base(s1), dx = held(bx, span(W, box.w / s1)) - bx, dy = held(by, span(H, box.h / s1)) - by;
-    const springs = [Math.log(v.s / s1), -dx, -dy];
-    if (springs.every((p) => Math.abs(p) < 1e-4)) return;
-    if (reduce.matches) {
-      const [cx, cy] = base(s1);
-      Object.assign(v, { s: s1, cx: cx + dx, cy: cy + dy });
-      show();
+  // ---- limits
+  // (where the middle may go: with the map bigger than the page, its edges stay at or past the page's; smaller, it
+  // moves anywhere within the page)
+  const span = (lo: number, whole: number, shown: number): Range => {
+    const a = lo + shown / 2, b = lo + whole - shown / 2;
+    return [Math.min(a, b), Math.max(a, b)];
+  };
+  const lims = () => ({ x: span(bounds.x, bounds.w, box.w / v.s), y: span(bounds.y, bounds.h, box.h / v.s) });
+  const page = () => ({ x: box.w / v.s, y: box.h / v.s });
+  // The whole map in view: the furthest out the zoom goes.
+  const fitOf = () => Math.max(LEAST, Math.min(ROOMY, (Math.min(box.w / bounds.w, box.h / bounds.h) || 1) * 0.85));
+  const zl = (): Range => [Math.log(fitOf()), Math.log(MOST)];
+  // (zoomed to s round a point on the page: the drawing's point under it stays there)
+  let anchor = { x: 0, y: 0 };
+  const setZoom = (s: number) => {
+    const ox = anchor.x - box.w / 2, oy = anchor.y - box.h / 2;
+    v.cx += ox / v.s - ox / s;
+    v.cy += oy / v.s - oy / s;
+    v.s = s;
+  };
+
+  // ---- motion: each axis of the pan glides or springs, and the zoom coasts or springs, on one frame loop
+  let ax: Axis | null = null, ay: Axis | null = null, zm: Zoom | null = null, frame = 0, fitFrame = 0;
+  const run = () => { if (!frame) frame = requestAnimationFrame(tick); };
+  const stopAll = () => {
+    ax = ay = zm = null;
+    cancelAnimationFrame(frame);
+    cancelAnimationFrame(fitFrame);
+    frame = fitFrame = 0;
+  };
+  // (an outward speed carries the view past the edge first: never further than a quarter of the page)
+  const springAxis = (to: number, p0: number, v0: number, d: number): Axis | null => {
+    if (reduce.matches) return null;
+    const most = d * 0.25 * OMEGA * Math.E;
+    return { kind: 'spring', to, p0, v0: clamp(v0, -most, most), t0: performance.now() };
+  };
+  const axisFrame = (a: Axis, key: 'cx' | 'cy', r: Range, d: number, now: number): Axis | null => {
+    const t = (now - a.t0) / 1000;
+    if (a.kind === 'glide') {
+      const e = Math.exp(-t / GLIDE), pos = a.p0 + a.v0 * GLIDE * (1 - e), vel = a.v0 * e, o = past(pos, r);
+      v[key] = pos;
+      if (o) return springAxis(o > 0 ? r[1] : r[0], o, vel, d) ?? ((v[key] = pos - o), null);
+      return Math.abs(vel) * v.s < 8 ? null : a;
+    }
+    const e = Math.exp(-OMEGA * t), p = (a.p0 + (a.v0 + OMEGA * a.p0) * t) * e;
+    const vel = (a.v0 - OMEGA * (a.v0 + OMEGA * a.p0) * t) * e;
+    if (t > 0.05 && Math.abs(p) * v.s < 0.1 && Math.abs(vel) * v.s < 2) { v[key] = a.to; return null; }
+    v[key] = a.to + p;
+    return a;
+  };
+  const zoomFrame = (z: Zoom, now: number): Zoom | null => {
+    const t = (now - z.t0) / 1000, [lo, hi] = zl();
+    if (z.kind === 'coast') {
+      const e = Math.exp(-t / z.tau), raw = z.l0 + z.v0 * z.tau * (1 - e), vel = z.v0 * e, shown = resist(raw, lo, hi);
+      setZoom(Math.exp(shown));
+      // At a limit the coast turns straight into the bounce back, instead of pressing on against it.
+      if ((z.v0 > 0 && raw >= hi) || (z.v0 < 0 && raw <= lo)) return springZoom(vel);
+      return Math.abs(vel) < 0.05 ? springZoom(0) : z;
+    }
+    const e = Math.exp(-OMEGA * t), p = (z.p0 + (z.v0 + OMEGA * z.p0) * t) * e;
+    const vel = (z.v0 - OMEGA * (z.v0 + OMEGA * z.p0) * t) * e;
+    if (t > 0.05 && Math.abs(p) < 5e-4 && Math.abs(vel) < 0.01) { setZoom(Math.exp(z.to)); return null; }
+    setZoom(Math.exp(z.to + p));
+    return z;
+  };
+  const tick = (now: number) => {
+    frame = 0;
+    if (zm) {
+      zm = zoomFrame(zm, now);
+      if (!zm) rest();   // the zoom at rest: the pan back within its edges at this zoom
+    }
+    const r = lims(), d = page();
+    if (ax) ax = axisFrame(ax, 'cx', r.x, d.x, now);
+    if (ay) ay = axisFrame(ay, 'cy', r.y, d.y, now);
+    show();
+    if (ax || ay || zm) run();
+  };
+
+  // Back within the edges, each axis past one on a spring starting at speed (vx, vy).
+  const rest = (vx = 0, vy = 0) => {
+    const r = lims(), d = page(), ox = past(v.cx, r.x), oy = past(v.cy, r.y);
+    if (ox) { ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, vx, d.x); if (!ax) v.cx -= ox; }
+    if (oy) { ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, vy, d.y); if (!ay) v.cy -= oy; }
+    if (ax || ay) run(); else show();
+  };
+  // The zoom back within its limits on a spring starting at speed v0 (log zoom a second), round the anchor.
+  const springZoom = (v0: number): Zoom | null => {
+    const [lo, hi] = zl(), l = Math.log(v.s), to = clamp(l, lo, hi);
+    const outward = (l >= hi && v0 > 0) || (l <= lo && v0 < 0);
+    if (to === l && !outward) return null;
+    if (reduce.matches) { setZoom(Math.exp(to)); return null; }
+    const most = OVER * OMEGA * Math.E;
+    return { kind: 'spring', to, p0: l - to, v0: clamp(v0, -most, most), t0: performance.now() };
+  };
+  const settleZoom = () => {
+    zm = springZoom(0);
+    if (zm) run(); else rest();
+  };
+
+  // ---- the wheel: two fingers pan; pinched (Ctrl) or ⌘ with a mouse wheel, it zooms
+  let restTimer = 0, zoomTimer = 0, watchFrame = 0;
+  const wp = { t: 0, size: 0, fades: 0, vx: 0, vy: 0, bounced: false };
+  const zg = { t: 0, stepMs: 12, samples: [] as { t: number; l: number }[] };
+
+  const panWheel = (dx: number, dy: number, size: number, now: number) => {
+    const gap = now - wp.t;
+    // the rest of a glide that has bounced off an edge (a pause, or a step bigger than the last, is a new push)
+    if (wp.bounced && gap < 300 && size <= wp.size * 1.25 + 0.5) { wp.t = now; wp.size = size; return; }
+    wp.bounced = false;
+    const fresh = gap > 150;
+    // macOS's glide after a flick sends steps that shrink every time: three in a row, and it is gliding
+    wp.fades = !fresh && size < wp.size * 0.98 ? wp.fades + 1 : 0;
+    if (zm?.kind === 'coast') settleZoom();
+    ax = ay = null;
+    clearTimeout(restTimer);
+    const r = lims(), d = page(), was = { x: v.cx, y: v.cy };
+    const inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
+    v.cx = stepAxis(v.cx, dx, r.x, d.x);
+    v.cy = stepAxis(v.cy, dy, r.y, d.y);
+    const dt = clamp(fresh ? 8 : gap, 4, 34) / 1000;
+    const vx = (v.cx - was.x) / dt, vy = (v.cy - was.y) / dt;
+    wp.vx = fresh ? vx : wp.vx * 0.5 + vx * 0.5;
+    wp.vy = fresh ? vy : wp.vy * 0.5 + vy * 0.5;
+    wp.t = now;
+    wp.size = size;
+    const ox = past(v.cx, r.x), oy = past(v.cy, r.y);
+    if (wp.fades >= 3 && (ox || oy)) {
+      // A glide reaching an edge stops at it, moving at the glide's speed, and carries on past it from there;
+      // one already past it (the fingers lifted out there) springs back at the speed it had.
+      if (ox && inX) v.cx -= ox;
+      if (oy && inY) v.cy -= oy;
+      wp.bounced = true;
+      rest(ox ? (inX ? dx / dt : wp.vx) : 0, oy ? (inY ? dy / dt : wp.vy) : 0);
       return;
     }
-    const t0 = performance.now();
-    const step = (now: number) => {
-      const t = (now - t0) / 1000, e = Math.exp(-OMEGA * t);
-      const [ps, px, py] = springs.map((p0) => (p0 + OMEGA * p0 * t) * e) as [number, number, number];
-      const done = t > 0.05 && Math.abs(ps) < 5e-4 && Math.abs(px) < 0.05 && Math.abs(py) < 0.05;
-      const s = done ? s1 : s1 * Math.exp(ps), [cx, cy] = base(s);
-      Object.assign(v, { s, cx: cx + dx + (done ? 0 : px), cy: cy + dy + (done ? 0 : py) });
-      show();
-      spring = done ? 0 : requestAnimationFrame(step);
-    };
-    spring = requestAnimationFrame(step);
-  };
-  const settleSoon = (ax?: number, ay?: number) => {
-    clearTimeout(settleTimer);
-    settleTimer = window.setTimeout(() => settle(ax, ay), 140);
+    show();
+    // fingers lifted with no glide: back within the edges
+    restTimer = window.setTimeout(() => rest(), 120);
   };
 
-  // (past an edge, each pixel pushed counts for less, never more than the page's length d)
-  const band = (over: number, d: number) => (1 - 1 / ((over * 0.55) / d + 1)) * d;
-  const banded = (x: number, [lo, hi]: [number, number], d: number) => (x < lo ? lo - band(lo - x, d) : x > hi ? hi + band(x - hi, d) : x);
-  const panBy = (dx: number, dy: number) => {
-    raw.cx += dx / v.s;
-    raw.cy += dy / v.s;
-    v.cx = banded(raw.cx, span(W, box.w / v.s), box.w / v.s);
-    v.cy = banded(raw.cy, span(H, box.h / v.s), box.h / v.s);
-    show(true);
+  // (how fast the pinch was going over its last 60ms: a least-squares slope, in log zoom a second)
+  const pinchSpeed = () => {
+    const end = zg.samples[zg.samples.length - 1]!.t, pts = zg.samples.filter((p) => end - p.t <= 60);
+    if (pts.length < 2) return 0;
+    const mt = pts.reduce((a, p) => a + p.t, 0) / pts.length, ml = pts.reduce((a, p) => a + p.l, 0) / pts.length;
+    let num = 0, den = 0;
+    for (const p of pts) { num += (p.t - mt) * (p.l - ml); den += (p.t - mt) ** 2; }
+    return den ? (num / den) * 1000 : 0;
   };
-  // (zoomed to s round (ax, ay), a point on the page: the drawing's point under it stays there; past a limit it gives
-  // a little, up to 12% in log zoom)
-  const OVER = Math.log(1.12);
-  const zoomTo = (raw: number, ax: number, ay: number) => {
-    const lo = Math.log(fitOf()), hi = Math.log(MOST), l = Math.log(raw);
-    const shown = l > hi ? hi + OVER * (1 - Math.exp(-(l - hi) / OVER)) : l < lo ? lo - OVER * (1 - Math.exp(-(lo - l) / OVER)) : l;
-    const s = Math.exp(shown), ux = v.cx + (ax - box.w / 2) / v.s, uy = v.cy + (ay - box.h / 2) / v.s;
-    Object.assign(v, { s, cx: ux - (ax - box.w / 2) / s, cy: uy - (ay - box.h / 2) / s });
+  // Every frame while pinching: a step late means the fingers let go; a quick pinch then coasts on.
+  const watchPinch = (now: number) => {
+    watchFrame = 0;
+    const last = zg.samples[zg.samples.length - 1];
+    if (!last) return;
+    const gap = now - last.t;
+    if (gap >= clamp(zg.stepMs * 1.3, 10, 30)) {
+      const speed = pinchSpeed();
+      if (Math.abs(speed) >= 0.8 && !reduce.matches) {
+        const [lo, hi] = zl(), v0 = clamp(speed, -4, 4);
+        zg.samples = [];
+        zm = { kind: 'coast', l0: unresist(Math.log(v.s), lo, hi), v0, tau: v0 > 0 ? COAST_IN : COAST_OUT, t0: now };
+        run();
+        return;
+      }
+    }
+    if (gap >= clamp(zg.stepMs * 2, 14, 40)) { zg.samples = []; settleZoom(); return; }
+    watchFrame = requestAnimationFrame(watchPinch);
+  };
+  const zoomWheel = (k: number, x: number, y: number, pinch: boolean, now: number) => {
+    auto = false;
+    zm = null;             // a new step catches a coast or spring where it is
+    clearTimeout(restTimer);
+    clearTimeout(zoomTimer);
+    anchor = { x, y };
+    const [lo, hi] = zl();
+    const l = stepZoom(Math.log(v.s), k, lo, hi);
+    setZoom(Math.exp(l));
+    if (ax || ay) { ax = ay = null; }
     show();
+    if (!pinch) { zoomTimer = window.setTimeout(settleZoom, 150); return; }
+    if (now - zg.t < 60) zg.stepMs = zg.stepMs * 0.7 + (now - zg.t) * 0.3;
+    if (now - zg.t > 200) zg.samples = [];
+    zg.t = now;
+    zg.samples.push({ t: now, l: unresist(l, lo, hi) });
+    if (zg.samples.length > 16) zg.samples.shift();
+    if (!watchFrame) watchFrame = requestAnimationFrame(watchPinch);
   };
 
   const wheel = (e: WheelEvent) => {
+    // the card and the bar over the map scroll as pages do; only the map itself pans and zooms
+    if ((e.target as Element).closest('[data-still]') && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    stop();
-    const r = stage.getBoundingClientRect(), ax = e.clientX - r.left, ay = e.clientY - r.top;
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
+    cancelAnimationFrame(fitFrame);
+    const now = performance.now(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
     if (e.ctrlKey || e.metaKey) {
       // (a trackpad pinch comes as the wheel with Ctrl held, in small steps; a mouse wheel with ⌘ in big ones)
-      auto = false;
-      const k = e.ctrlKey && !e.metaKey ? 0.012 : 0.0025;
-      zoomTo(v.s * Math.exp(-e.deltaY * unit * k), ax, ay);
-      settleSoon(ax, ay);
+      const r = stage.getBoundingClientRect(), pinch = e.ctrlKey && !e.metaKey;
+      zoomWheel(-e.deltaY * unit * (pinch ? 0.012 : 0.0025), e.clientX - r.left, e.clientY - r.top, pinch, now);
     } else {
-      panBy(e.deltaX * unit, e.deltaY * unit);
-      settleSoon();
+      panWheel((e.deltaX * unit) / v.s, (e.deltaY * unit) / v.s, Math.hypot(e.deltaX, e.deltaY), now);
     }
   };
 
-  let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+  // ---- dragging
+  let drag: { id: number; x: number; y: number; moved: boolean; trail: { t: number; x: number; y: number }[] } | null = null;
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || (e.target as Element).closest('[data-still]')) return;
-    stop();
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    // a press catches a glide or spring where it is
+    stopAll();
+    clearTimeout(restTimer);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, trail: [] };
   };
   const move = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     if (!drag.moved) { drag.moved = true; stage.setPointerCapture(e.pointerId); stage.classList.add('is-dragging'); }
-    drag.x = e.clientX; drag.y = e.clientY;
-    panBy(-dx, -dy);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    const r = lims(), d = page(), now = performance.now();
+    v.cx = stepAxis(v.cx, -dx / v.s, r.x, d.x);
+    v.cy = stepAxis(v.cy, -dy / v.s, r.y, d.y);
+    drag.trail.push({ t: now, x: v.cx, y: v.cy });
+    while (drag.trail.length > 2 && now - drag.trail[0]!.t > 100) drag.trail.shift();
+    show();
   };
   const up = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return;
-    if (drag.moved) { dragged = true; stage.classList.remove('is-dragging'); settle(); }
+    const { moved, trail } = drag;
     drag = null;
+    if (!moved) return;
+    dragged = true;
+    stage.classList.remove('is-dragging');
+    // how fast it was going as it was let go (over the last 80ms; a pointer held still has no speed left)
+    const now = performance.now(), end = trail[trail.length - 1];
+    let vx = 0, vy = 0;
+    if (end && now - end.t < 60) {
+      const from = trail.find((p) => end.t - p.t <= 80) ?? end, dt = (end.t - from.t) / 1000;
+      if (dt > 0) { vx = (end.x - from.x) / dt; vy = (end.y - from.y) / dt; }
+    }
+    const most = 6000 / v.s;
+    vx = clamp(vx, -most, most);
+    vy = clamp(vy, -most, most);
+    const r = lims(), d = page(), t0 = performance.now();
+    const go = (x: number, vel: number, rr: Range, dd: number): Axis | null => {
+      const o = past(x, rr);
+      if (o) return springAxis(o > 0 ? rr[1] : rr[0], o, vel, dd);
+      return !reduce.matches && Math.abs(vel) * v.s > 60 ? { kind: 'glide', p0: x, v0: vel, t0 } : null;
+    };
+    ax = go(v.cx, vx, r.x, d.x);
+    ay = go(v.cy, vy, r.y, d.y);
+    if (!ax && past(v.cx, r.x)) v.cx -= past(v.cx, r.x);
+    if (!ay && past(v.cy, r.y)) v.cy -= past(v.cy, r.y);
+    if (ax || ay) run(); else show();
   };
 
+  // ---- fit, keys, resizing
   const fit = (animate: boolean) => {
     auto = true;
-    stop();
-    const goal = { s: fitOf(), cx: W / 2, cy: H / 2 };
+    stopAll();
+    const goal = { s: fitOf(), cx: bounds.x + bounds.w / 2, cy: bounds.y + bounds.h / 2 };
     if (!animate || reduce.matches) { Object.assign(v, goal); show(); return; }
     const from = { ...v }, t0 = performance.now();
     const step = (now: number) => {
-      const u = Math.min(1, (now - t0) / 300), e = 1 - (1 - u) ** 3;
-      Object.assign(v, { s: Math.exp(Math.log(from.s) + (Math.log(goal.s) - Math.log(from.s)) * e), cx: from.cx + (goal.cx - from.cx) * e, cy: from.cy + (goal.cy - from.cy) * e });
+      const u = Math.min(1, (now - t0) / 320), e = 1 - (1 - u) ** 3;
+      Object.assign(v, {
+        s: Math.exp(Math.log(from.s) + (Math.log(goal.s) - Math.log(from.s)) * e),
+        cx: from.cx + (goal.cx - from.cx) * e,
+        cy: from.cy + (goal.cy - from.cy) * e,
+      });
       show();
-      spring = u < 1 ? requestAnimationFrame(step) : 0;
+      fitFrame = u < 1 ? requestAnimationFrame(step) : 0;
     };
-    spring = requestAnimationFrame(step);
+    fitFrame = requestAnimationFrame(step);
   };
-
+  // (+ and − zoom round the middle of the page, on the same spring as everything else)
+  const zoomKey = (factor: number) => {
+    auto = false;
+    stopAll();
+    anchor = { x: box.w / 2, y: box.h / 2 };
+    const [lo, hi] = zl(), l = Math.log(v.s), to = clamp(l + Math.log(factor), lo, hi);
+    if (to === l) return;
+    if (reduce.matches) { setZoom(Math.exp(to)); rest(); return; }
+    zm = { kind: 'spring', to, p0: l - to, v0: 0, t0: performance.now() };
+    run();
+  };
   const dbl = (e: MouseEvent) => {
     if ((e.target as Element).closest('.arch-part, .arch-hit, [data-still]')) return;
     fit(true);
   };
   const key = (e: KeyboardEvent) => {
     if ((e.target as Element).closest('input, textarea, button, [contenteditable]')) return;
-    if (e.key === '=' || e.key === '+') { auto = false; zoomTo(v.s * 1.25, box.w / 2, box.h / 2); settle(); }
-    else if (e.key === '-') { auto = false; zoomTo(v.s / 1.25, box.w / 2, box.h / 2); settle(); }
+    if (e.key === '=' || e.key === '+') zoomKey(1.4);
+    else if (e.key === '-') zoomKey(1 / 1.4);
     else if (e.key === '0') fit(true);
   };
 
@@ -163,9 +375,10 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     box.w = stage.clientWidth;
     box.h = stage.clientHeight;
     if (auto) v.s = fitOf();
-    const b = { x: span(W, box.w / v.s), y: span(H, box.h / v.s) };
-    v.cx = held(v.cx, b.x);
-    v.cy = held(v.cy, b.y);
+    else v.s = clamp(v.s, fitOf(), MOST);
+    const r = lims();
+    v.cx = clamp(v.cx, r.x[0], r.x[1]);
+    v.cy = clamp(v.cy, r.y[0], r.y[1]);
     show();
   });
   ro.observe(stage);
@@ -179,10 +392,13 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
 
   return {
     fit,
+    bound(b) { if (b.w > 0 && b.h > 0) bounds = b; },
     wasDrag: () => { const d = dragged; dragged = false; return d; },
     destroy() {
-      stop();
-      clearTimeout(settleTimer);
+      stopAll();
+      cancelAnimationFrame(watchFrame);
+      clearTimeout(restTimer);
+      clearTimeout(zoomTimer);
       ro.disconnect();
       stage.removeEventListener('wheel', wheel);
       stage.removeEventListener('pointerdown', down);
