@@ -34,7 +34,7 @@ button { font: inherit; }
 .list .none { margin: var(--lobby-space-8) var(--lobby-space-10); font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-faint); }
 .unfold { display: none; }
 .app.is-folded .unfold { display: inline-grid; }
-@media (prefers-reduced-motion: reduce) { .side { transition: none; } .stage { --fade-in: 0s; --fade-out: 0s; } }
+@media (prefers-reduced-motion: reduce) { .side { transition: none; } .stage { --fade-in: 0s; --fade-out: 0s; --fade-in-line: 0s; } }
 
 /* The map's colours: the IDE's iso drawing, on Lobby's surfaces. */
 .iso {
@@ -78,16 +78,19 @@ button { font: inherit; }
 .arch-grid { opacity: .6; pointer-events: none; }
 .arch-group { fill: color-mix(in srgb, var(--role) 3%, transparent); stroke: color-mix(in srgb, var(--role) 24%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 .arch-group-name { fill: color-mix(in srgb, var(--role) 70%, #2a2a2a); font-family: var(--lobby-font-ui); font-weight: 600; letter-spacing: .08em; pointer-events: none; }
-/* Pointing at a block or a link fades its light in, quickly, and out again, slowly; the rest fades back and forth
-   the same way. Each element carries the slow fade out; a state's class swaps in the quick fade in. */
-.stage { --fade-in: .22s cubic-bezier(.2, .7, .2, 1); --fade-out: .45s cubic-bezier(.3, .6, .2, 1); }
+/* Pointing at a block or a link fades its light in, easing in and out so it does not jump, and out again; the rest
+   fades back and forth the same way. Each element carries the fade out; a state's class swaps in the fade in. */
+.stage { --fade-in: .4s cubic-bezier(.4, 0, .2, 1); --fade-out: .45s cubic-bezier(.3, .6, .2, 1); }
+/* (a thin bright line looks lit at a quarter of its opacity, so the lit lines, on blocks and links, fade in longer
+   and slower at the start) */
+.stage { --fade-in-line: .65s cubic-bezier(.6, 0, .3, 1); }
 .arch-part, .arch-link, .arch-lit, .arch-rest { transition: opacity var(--fade-out); }
 .arch-part { cursor: pointer; }
 /* (a link's resting line is solid, or dotted when it leads into what is pointed at; its lit line, likewise, shows
    over it while it leads to or from what is pointed at) */
 .arch-lit, .arch-rest.is-used, .arch-link.is-used .arch-rest:not(.is-used) { opacity: 0; }
 .arch-link.is-used .arch-rest.is-used, .arch-part.is-hot .arch-lit,
-.arch-link.is-on:not(.is-used) .arch-lit:not(.is-used), .arch-link.is-on.is-used .arch-lit.is-used { opacity: 1; transition: opacity var(--fade-in); }
+.arch-link.is-on:not(.is-used) .arch-lit:not(.is-used), .arch-link.is-on.is-used .arch-lit.is-used { opacity: 1; transition: opacity var(--fade-in-line); }
 .arch-link.is-off .arch-hit { pointer-events: none; }
 .arch-part[data-role] { --anatomy-mid: color-mix(in srgb, var(--role) 85%, #6a6a6a); --anatomy-hi: color-mix(in srgb, var(--role) 55%, #ffffff); }
 .arch-part[data-role] .iso-fill { fill: color-mix(in srgb, var(--role) 5%, var(--anatomy-paper)); }
@@ -102,7 +105,7 @@ button { font: inherit; }
 .arch-hatch-line { stroke: color-mix(in srgb, var(--role) 80%, #5a5a5a); }
 .arch-part.is-dim { opacity: .25; transition: opacity var(--fade-in); }
 .arch-link { pointer-events: none; }
-.arch-link.is-dim { opacity: .15; transition: opacity var(--fade-in); }
+.arch-link.is-dim { opacity: .15; transition: opacity var(--fade-in-line); }
 .arch-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 
 /* Each block's name over it, in screen pixels, placed by the view's three variables. */
