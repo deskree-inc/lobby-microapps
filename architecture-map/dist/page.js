@@ -3,7 +3,9 @@ var NS = "http://www.w3.org/2000/svg";
 var SHAPES = {
   panel: [["rect", { x: "3", y: "3", width: "18", height: "18", rx: "2" }], ["path", { d: "M9 3v18" }]],
   close: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]],
-  rebuild: [["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }]]
+  rebuild: [["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }]],
+  chevron: [["path", { d: "m6 9 6 6 6-6" }]],
+  tick: [["path", { d: "M20 6 9 17l-5-5" }]]
 };
 function icon(name, size = 16, stroke = 1.75) {
   const svg2 = document.createElementNS(NS, "svg");
@@ -769,6 +771,7 @@ function createView(stage2, svg2, tags2, onMove) {
 
 // src/page.ts
 var HARNESS_NAME = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor" };
+var FILTER_NAME = (f) => f === "all" ? "All agents" : HARNESS_NAME[f];
 var HARNESSES = ["claude-code", "codex", "cursor"];
 var lobby = window.lobby;
 var keyOf = (project) => {
@@ -827,30 +830,64 @@ async function mapFor(p) {
   saved.set(p.id, s);
   return s;
 }
+var filterOpen = false;
 function drawFilter() {
   const present = HARNESSES.filter((h) => projects.some((p) => p.harnesses.includes(h)));
   seg.replaceChildren();
   seg.hidden = present.length === 0;
+  const b = el("button", `c-selector outline full${filterOpen ? " on" : ""}`);
+  b.type = "button";
+  b.setAttribute("aria-haspopup", "menu");
+  b.setAttribute("aria-expanded", String(filterOpen));
+  b.setAttribute("aria-label", "Agent");
+  const chev = icon("chevron", 14);
+  chev.classList.add("chev");
+  b.append(el("span", "", FILTER_NAME(ui.filter)), chev);
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    filterOpen = !filterOpen;
+    drawFilter();
+    if (filterOpen) seg.querySelector(".mi.on")?.focus();
+  });
+  seg.append(b);
+  if (!filterOpen) return;
+  const menu = el("div", "c-menu");
+  menu.setAttribute("role", "menu");
+  menu.setAttribute("aria-label", "Agent");
   for (const f of ["all", ...present]) {
-    const s = el("span", f === ui.filter ? "on" : "", f === "all" ? "All" : HARNESS_NAME[f]);
-    s.setAttribute("role", "button");
-    s.tabIndex = 0;
-    const pick = () => {
+    const on = f === ui.filter, mi = el("button", `mi${on ? " on" : ""}`);
+    mi.type = "button";
+    mi.setAttribute("role", "menuitemradio");
+    mi.setAttribute("aria-checked", String(on));
+    mi.append(on ? icon("tick", 14) : el("span", "tick-space"), el("span", "", FILTER_NAME(f)));
+    mi.addEventListener("click", () => {
       ui.filter = f;
       saveUi();
-      drawFilter();
+      closeFilter();
       drawList();
-    };
-    s.addEventListener("click", pick);
-    s.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        pick();
-      }
     });
-    seg.append(s);
+    menu.append(mi);
   }
+  menu.addEventListener("click", (e) => e.stopPropagation());
+  menu.addEventListener("keydown", (e) => {
+    const all = [...menu.querySelectorAll(".mi")], at = all.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to === void 0) return;
+    e.preventDefault();
+    all[(to + all.length) % all.length]?.focus();
+  });
+  seg.append(menu);
 }
+function closeFilter() {
+  if (!filterOpen) return;
+  filterOpen = false;
+  drawFilter();
+  seg.querySelector(".c-selector")?.focus();
+}
+document.addEventListener("click", () => closeFilter());
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeFilter();
+});
 function drawList() {
   const shown = projects.filter((p) => ui.filter === "all" || p.harnesses.includes(ui.filter));
   list2.replaceChildren();

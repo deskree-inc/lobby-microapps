@@ -10,6 +10,7 @@ import { createView, type View } from './view';
 type Harness = Project['harnesses'][number];
 type Filter = 'all' | Harness;
 const HARNESS_NAME: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor' };
+const FILTER_NAME = (f: Filter) => (f === 'all' ? 'All agents' : HARNESS_NAME[f]);
 const HARNESSES: Harness[] = ['claude-code', 'codex', 'cursor'];
 const lobby = window.lobby;
 
@@ -68,20 +69,59 @@ async function mapFor(p: Project): Promise<Saved | null> {
 }
 
 // ---- the projects panel
+// The agent filter: a button that opens a menu below it, as Lobby's settings pickers do; a click elsewhere or Escape
+// puts it away.
+let filterOpen = false;
 function drawFilter() {
   const present = HARNESSES.filter((h) => projects.some((p) => p.harnesses.includes(h)));
   seg.replaceChildren();
   seg.hidden = present.length === 0;
+  const b = el('button', `c-selector outline full${filterOpen ? ' on' : ''}`);
+  b.type = 'button';
+  b.setAttribute('aria-haspopup', 'menu');
+  b.setAttribute('aria-expanded', String(filterOpen));
+  b.setAttribute('aria-label', 'Agent');
+  const chev = icon('chevron', 14);
+  chev.classList.add('chev');
+  b.append(el('span', '', FILTER_NAME(ui.filter)), chev);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    filterOpen = !filterOpen;
+    drawFilter();
+    if (filterOpen) seg.querySelector<HTMLElement>('.mi.on')?.focus();
+  });
+  seg.append(b);
+  if (!filterOpen) return;
+  const menu = el('div', 'c-menu');
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Agent');
   for (const f of ['all', ...present] as Filter[]) {
-    const s = el('span', f === ui.filter ? 'on' : '', f === 'all' ? 'All' : HARNESS_NAME[f]);
-    s.setAttribute('role', 'button');
-    s.tabIndex = 0;
-    const pick = () => { ui.filter = f; saveUi(); drawFilter(); drawList(); };
-    s.addEventListener('click', pick);
-    s.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
-    seg.append(s);
+    const on = f === ui.filter, mi = el('button', `mi${on ? ' on' : ''}`);
+    mi.type = 'button';
+    mi.setAttribute('role', 'menuitemradio');
+    mi.setAttribute('aria-checked', String(on));
+    mi.append(on ? icon('tick', 14) : el('span', 'tick-space'), el('span', '', FILTER_NAME(f)));
+    mi.addEventListener('click', () => { ui.filter = f; saveUi(); closeFilter(); drawList(); });
+    menu.append(mi);
   }
+  menu.addEventListener('click', (e) => e.stopPropagation());
+  menu.addEventListener('keydown', (e) => {
+    const all = [...menu.querySelectorAll<HTMLElement>('.mi')], at = all.indexOf(document.activeElement as HTMLElement);
+    const to = ({ ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    all[(to + all.length) % all.length]?.focus();
+  });
+  seg.append(menu);
 }
+function closeFilter() {
+  if (!filterOpen) return;
+  filterOpen = false;
+  drawFilter();
+  seg.querySelector<HTMLElement>('.c-selector')?.focus();
+}
+document.addEventListener('click', () => closeFilter());
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFilter(); });
 
 function drawList() {
   const shown = projects.filter((p) => ui.filter === 'all' || p.harnesses.includes(ui.filter));

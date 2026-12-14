@@ -16,8 +16,13 @@ button { font: inherit; }
 .app.is-folded .side { margin-left: -248px; }
 .side-head { display: flex; align-items: center; justify-content: space-between; height: var(--lobby-size-32); padding-left: var(--lobby-space-10); }
 .side-title { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); }
-.filter { align-self: stretch; }
-.filter > span { flex: 1; justify-content: center; }
+.pick { position: relative; flex: none; }
+.pick > .c-selector { justify-content: space-between; }
+.pick .c-menu { position: absolute; left: 0; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 6; min-width: 0; box-sizing: border-box; }
+.pick .mi { width: 100%; border: 0; background: transparent; font: inherit; color: var(--lobby-color-text); text-align: left; cursor: pointer; }
+.pick .mi:hover { background: var(--lobby-color-hover); }
+.pick .mi .ic, .pick .tick-space { width: var(--lobby-size-14); height: var(--lobby-size-14); flex: none; }
+.pick .c-selector:focus-visible, .pick .mi:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
 .list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--lobby-space-2); overflow-y: auto; scrollbar-width: none; }
 .list .c-row { flex: none; width: 100%; border: 0; background: transparent; color: var(--lobby-color-text-muted); text-align: left; transition: background-color .15s, color .15s; }
 .list .c-row:hover { background: var(--lobby-list-row-hover-bg); color: var(--lobby-color-text); }
@@ -50,7 +55,9 @@ button { font: inherit; }
 .iso-line[data-dotted] { stroke-dasharray: .01 3.5; stroke-width: 1; }
 
 /* The stage: the map moves under it. */
-.stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; contain: strict; }
+.stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; contain: strict; container-type: inline-size; }
+/* A narrow map keeps only the project's name and Rebuild over it. */
+@container (max-width: 520px) { .head span, .acts .built, .hint { display: none; } }
 .stage.is-dragging { cursor: grabbing; }
 .arch-svg { position: absolute; left: 0; top: 0; }
 .stage.is-faded .arch-svg, .stage.is-faded .tags { opacity: .25; }
