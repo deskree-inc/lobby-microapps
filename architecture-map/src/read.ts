@@ -1,0 +1,274 @@
+// A project's map, read by the agent from what the folders don't say: what starts work, what runs, what keeps
+// state, what passes between them, the choices built into the code, where it is weak and what must stay true. Every
+// claim carries the line of the project that shows it. Everything here checks what the agent wrote before anything
+// is drawn or kept; two more answers come from the map itself, with no read: what a change to a part touches, and
+// what moved since the last read.
+
+export const KINDS = ['runs', 'store', 'outside', 'code'] as const;
+export type Kind = (typeof KINDS)[number];
+export const HOWS = ['calls', 'event', 'request', 'reads', 'writes', 'starts'] as const;
+export type How = (typeof HOWS)[number];
+export const WEAK = ['untested', 'assumes', 'twice', 'big'] as const;
+export type WeakKind = (typeof WEAK)[number];
+export const HELD = ['code', 'test', 'words'] as const;
+export type Held = (typeof HELD)[number];
+
+// The line of the project that shows a claim: its file, its number and its text as the agent copied it.
+export interface At { file: string; line: number; text: string }
+export interface Part {
+  id: string;
+  name: string;
+  kind: Kind;
+  where?: string;           // where it runs or lives
+  about: string;
+  starts?: string;          // what starts it: app launch, a timer, a route, a hotkey
+  paths: string[];          // the code that makes it, as a label: two parts may share a folder
+  at?: At;
+  files?: number;
+  inside?: number;          // how many more things run or keep state inside it than the map shows
+}
+export interface Link { from: string; to: string; how: How; what: string; at?: At }   // no line: a guess
+export interface Step { from: string; to: string; what: string }
+export interface Flow { id: string; name: string; starts: string; steps: Step[] }
+export interface Decision { id: string; part: string; what: string; cost: string; why?: string; told?: boolean; at: At }
+export interface Weak { id: string; part: string; kind: WeakKind; what: string; at: At }
+export interface Rule { id: string; what: string; parts: string[]; held: Held; at: At }
+export interface ArchMap {
+  summary: string;
+  parts: Part[];
+  links: Link[];
+  flows: Flow[];
+  decisions: Decision[];
+  weak: Weak[];
+  rules: Rule[];
+}
+
+const AT = '{"file": "<path relative to the project folder>", "line": <number>, "text": "<that line, as it is in the file>"}';
+const SHAPE = `{"summary": "<one plain sentence on what the project is>", "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "kind": "<${KINDS.join(' | ')}>", "where": "<1-3 words: where it runs or lives>", "about": "<one plain sentence>", "starts": "<what starts it, a few words>", "paths": ["<path>"], "files": <code files>, "inside": <how many more things run inside it>, "at": ${AT}}], "links": [{"from": "<part id>", "to": "<part id>", "how": "<${HOWS.join(' | ')}>", "what": "<what passes, a few words>", "at": ${AT}}], "flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}], "decisions": [{"id": "<id>", "part": "<part id>", "what": "<what was chosen>", "cost": "<what it costs or rules out>", "why": "<the reason>", "told": <true when the project itself gives the reason>, "at": ${AT}}], "weak": [{"id": "<id>", "part": "<part id>", "kind": "<${WEAK.join(' | ')}>", "what": "<one plain sentence>", "at": ${AT}}], "rules": [{"id": "<id>", "what": "<what must stay true>", "parts": ["<part id>"], "held": "<${HELD.join(' | ')}>", "at": ${AT}}]}`;
+
+// One part to open: the same read, of what is inside it. The parts around it are given so its links out can name them.
+export interface Opened { part: Pick<Part, 'id' | 'name' | 'about' | 'paths'>; around: Pick<Part, 'id' | 'name' | 'about'>[] }
+export interface Ask { again?: boolean; open?: Opened; refused?: string[] }
+
+// The read. The same questions at every depth: of the whole project, or of one part of it.
+export function promptFor(folder: string, ask: Ask = {}): string {
+  const o = ask.open;
+  return [
+    `You map a software project for a person who did not write its code and has to direct the work on it. The project is the folder ${folder}. Read only inside that folder, with your Glob, Grep and Read tools; never your own working folder.`,
+    '',
+    ...(o
+      ? [`This time map only the inside of one part of it: "${o.part.name}" (${o.part.about}), which is this code: ${o.part.paths.join(', ') || '.'}. The parts around it are: ${o.around.map((p) => `${p.id} (${p.name}: ${p.about})`).join('; ') || 'none'}. Show each of those it touches as a part of kind "outside" with that same id and no paths, and never look inside them.`, '']
+      : []),
+    'A list of folders is not a map: the person can already see the folders. Find what the folders do not say, in this order.',
+    '',
+    '1. What starts work. Every trigger: a main or a launch, an HTTP route or a group of routes, a schedule or a timer, a hotkey, a click, a message on a queue, a file changing, a CLI command, a library\'s public functions.',
+    '2. The parts, 5 to 12. Follow each trigger to what it reaches. A part is something that runs (a process, a window, a worker, a timer loop, a handler: kind "runs", with what starts it in "starts"), something that keeps state (a database, a file, a cache, saved settings: kind "store"), something the project depends on and does not own (a hosted service, an operating-system permission or API, another program: kind "outside", no paths), or code many parts share that does not run on its own (types, helpers, a theme: kind "code", 2 such parts at most). Folders are only a label: "paths" says which code makes the part, one part may span several folders and two parts may share one. Leave out what is not the project\'s own code (node_modules, dist, build, vendor, .git and the like). A part with more running or kept inside it than you show says how many in "inside".',
+    '3. The links: what passes between two parts, and how. "how" is calls (a direct call inside one process), event (a notification, a callback, a message, a queue), request (HTTP, IPC or RPC across a process line), reads or writes (a store), or starts (launches, schedules or registers it). "what" names what passes ("the copied item", "a paste request"), never "uses it" or "imports its code": an import alone is not a link.',
+    '4. The flows, 3 to 6: one thing followed end to end, from a trigger to its last effect, as named steps in order. Every step goes along one of your links, in either direction.',
+    '5. The decisions, 8 at most: choices built into the code that the person should know because each costs something or rules something out (polling where it could listen, one file as the database, an old API, no retry, a secret kept in a file). Say what was chosen, what it costs, and why. "told" is true only when the project itself gives the reason (a comment, a decision record, a document); otherwise give your best reason and leave "told" out.',
+    '6. The weak spots, 8 at most. untested: code no test touches (find the tests first). assumes: something the code takes for granted without checking (one user, the network is up, a file is there). twice: one job done two ways, or copies that drifted apart. big: a file doing too much.',
+    '7. The rules, 6 at most: what must stay true and a change could break without anyone noticing (who may call what, what never leaves the machine, what is always checked before a write). "held" is code when a check in the code keeps it, test when only a test does, words when only a comment or a document says so.',
+    '',
+    'Proof. Every part, link, decision, weak spot and rule carries "at": the one line of the project that shows it, with its file, its line number and its text copied from the file as you read it, never from memory. For a part that runs, the line that starts it; for a store, the line that opens it; for an outside part, the line that reaches it. A link you believe and cannot show: leave its "at" out, and it is drawn as a guess. A decision, weak spot or rule without a line: leave it out. A line shows that something is there, never that something is missing: before you say nothing calls it, nothing checks it or no test touches it, Grep the whole project for it, and say only what that search showed.',
+    '',
+    'Size. Read first what declares the system (manifests, entry points, deploy and CI config, route tables), then follow each trigger with Grep only as far as naming what it reaches. Do not read every file. About 60 tool calls, however big the project is.',
+    '',
+    ...(ask.again
+      ? ['A map of this was made before. It is in the data below. Keep the id of every part, decision, weak spot and rule that is still true, change what the code changed, and drop what is gone.', '']
+      : []),
+    ...(ask.refused?.length
+      ? [`Your last answer was refused for these reasons. Put them right: ${ask.refused.join(' ')}`, '']
+      : []),
+    'Answer with one JSON object and nothing else, in this shape:',
+    SHAPE,
+    'Words are plain and short. Leave out a field or a list that would be empty.',
+  ].join('\n');
+}
+
+// ---- checking what came back: only these fields, each of its type and cut to size; every link, step, decision,
+// weak spot and rule on parts that are there. Text from the agent is data: it is only ever shown as text.
+
+const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
+const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+const list = <T>(v: unknown, max: number, each: (x: Record<string, unknown>) => T | undefined): T[] =>
+  (Array.isArray(v) ? v.map((x) => { const o = obj(x); return o && each(o); }).filter((x): x is T => x !== undefined).slice(0, max) : []);
+const words = (v: unknown, max: number, len: number) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, len)).filter(Boolean))].slice(0, max) : []);
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+const one = <T extends string>(v: unknown, of: readonly T[]): T | undefined => (of.includes(v as T) ? (v as T) : undefined);
+const tidy = (p: string) => p.replace(/^\.\//, '').replace(/\/+$/, '') || '.';
+
+function atOf(raw: unknown): At | undefined {
+  const o = obj(raw), file = o && tidy(str(o.file, 200)), line = o && num(o.line);
+  // A path that climbs out of the project is no proof of anything in it.
+  if (!o || !file || file === '.' || file.startsWith('/') || file.split('/').includes('..') || !line) return undefined;
+  return { file, line, text: str(o.text, 200) };
+}
+
+// Ids are made unique in the order they came.
+function named<T extends { id: string }>(items: T[], fallback: string): T[] {
+  const out: T[] = [];
+  for (const it of items) {
+    const base = it.id || fallback;
+    let id = base, n = 2;
+    while (out.some((q) => q.id === id)) id = `${base}-${n++}`;
+    out.push({ ...it, id });
+  }
+  return out;
+}
+
+export function mapOf(raw: unknown): ArchMap | undefined {
+  const o = obj(raw);
+  if (!o) return undefined;
+  const parts = named(list(o.parts, 16, (x): Part | undefined => {
+    const name = str(x.name, 40);
+    if (!name) return undefined;
+    const kind = one(x.kind, KINDS) ?? 'code';
+    const part: Part = { id: slug(str(x.id, 40)) || slug(name), name, kind, about: str(x.about, 300), paths: kind === 'outside' ? [] : words(x.paths, 24, 200).map(tidy) };
+    const where = str(x.where, 40), starts = str(x.starts, 80), at = atOf(x.at), files = num(x.files), inside = num(x.inside);
+    if (where) part.where = where;
+    if (starts && kind === 'runs') part.starts = starts;
+    if (at) part.at = at;
+    if (files) part.files = files;
+    if (inside) part.inside = inside;
+    return part;
+  }), 'part');
+  if (!parts.length) return undefined;
+  const ids = new Set(parts.map((p) => p.id)), id = (v: unknown) => { const s = slug(str(v, 40)); return ids.has(s) ? s : undefined; };
+
+  const seen = new Set<string>();
+  const links = list(o.links, 120, (x): Link | undefined => {
+    const from = id(x.from), to = id(x.to), how = one(x.how, HOWS) ?? 'calls', key = `${from}>${to}>${how}`;
+    if (!from || !to || from === to || seen.has(key)) return undefined;
+    seen.add(key);
+    const at = atOf(x.at);
+    return { from, to, how, what: str(x.what, 80), ...(at ? { at } : {}) };
+  });
+  const joined = new Set(links.flatMap((l) => [`${l.from}>${l.to}`, `${l.to}>${l.from}`]));
+
+  const flows = named(list(o.flows, 8, (x): Flow | undefined => {
+    const name = str(x.name, 40);
+    const steps = list(x.steps, 16, (s): Step | undefined => {
+      const from = id(s.from), to = id(s.to);
+      return from && to && joined.has(`${from}>${to}`) ? { from, to, what: str(s.what, 100) } : undefined;
+    });
+    return name && steps.length >= 2 ? { id: slug(str(x.id, 40)) || slug(name), name, starts: str(x.starts, 80), steps } : undefined;
+  }), 'flow');
+
+  const decisions = named(list(o.decisions, 8, (x): Decision | undefined => {
+    const part = id(x.part), what = str(x.what, 160), at = atOf(x.at), why = str(x.why, 200);
+    if (!part || !what || !at) return undefined;
+    return { id: slug(str(x.id, 40)) || slug(what), part, what, cost: str(x.cost, 200), ...(why ? { why } : {}), ...(why && x.told === true ? { told: true } : {}), at };
+  }), 'decision');
+
+  const weak = named(list(o.weak, 8, (x): Weak | undefined => {
+    const part = id(x.part), kind = one(x.kind, WEAK), what = str(x.what, 200), at = atOf(x.at);
+    return part && kind && what && at ? { id: slug(str(x.id, 40)) || slug(what), part, kind, what, at } : undefined;
+  }), 'weak');
+
+  const rules = named(list(o.rules, 6, (x): Rule | undefined => {
+    const what = str(x.what, 200), at = atOf(x.at), on = words(x.parts, 8, 40).map(id).filter((p): p is string => !!p);
+    return what && at ? { id: slug(str(x.id, 40)) || slug(what), what, parts: on, held: one(x.held, HELD) ?? 'words', at } : undefined;
+  }), 'rule');
+
+  return { summary: str(o.summary, 300), parts, links, flows, decisions, weak, rules };
+}
+
+// The agent's answer as a map: the JSON object in it (in a fence, or the outermost braces), checked.
+export function readAnswer(text: string): ArchMap | undefined {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/g, tries: string[] = [];
+  for (let m = fenced.exec(text); m; m = fenced.exec(text)) tries.push(m[1]!);
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a >= 0 && b > a) tries.push(text.slice(a, b + 1));
+  for (const t of tries.reverse()) {
+    try {
+      const map = mapOf(JSON.parse(t));
+      if (map) return map;
+    } catch { /* the next */ }
+  }
+  return undefined;
+}
+
+// ---- judging a map, with no person looking and on any project: does it say what the folders don't?
+
+export interface Verdict {
+  proof: number;        // the share of parts and links that carry a line
+  folders: number;      // the share of the project's own parts that are one folder each
+  problems: string[];   // why it is refused; none: it is kept
+}
+
+export function judge(m: ArchMap): Verdict {
+  const own = m.parts.filter((p) => p.kind !== 'outside'), runs = m.parts.filter((p) => p.kind === 'runs');
+  const claims = m.parts.length + m.links.length, shown = m.parts.filter((p) => p.at).length + m.links.filter((l) => l.at).length;
+  const proof = claims ? shown / claims : 0;
+  const folders = own.length ? own.filter((p) => p.paths.length === 1 && !/\.[a-z0-9]+$/i.test(p.paths[0]!)).length / own.length : 0;
+  const names = (ps: Part[]) => ps.map((p) => p.name).join(', ');
+  const problems: string[] = [];
+  if (!runs.length) problems.push('Nothing in the map runs: name what starts work and what it starts.');
+  const unstarted = runs.filter((p) => !p.starts);
+  if (unstarted.length) problems.push(`These run and do not say what starts them: ${names(unstarted)}.`);
+  const shared = m.parts.filter((p) => p.kind === 'code');
+  if (shared.length > 2) problems.push(`${shared.length} parts are shared code that runs nowhere; 2 at most, and the rest belong to the parts that run them.`);
+  if (m.parts.length > 12) problems.push(`${m.parts.length} parts; 12 at most. Put together what runs together and say how many are inside.`);
+  if (proof < 0.8) problems.push(`${claims - shown} of ${claims} parts and links carry no line of the project.`);
+  const vague = m.links.filter((l) => !l.what || /^(uses|imports)\b/i.test(l.what));
+  if (vague.length) problems.push(`${vague.length} links do not say what passes.`);
+  const linked = new Set(m.links.flatMap((l) => [l.from, l.to]));
+  // Shared code is linked to nothing by design: everything uses it, and a line to each part would say nothing.
+  const alone = m.parts.filter((p) => p.kind !== 'code' && !linked.has(p.id));
+  if (m.parts.length > 1 && alone.length) problems.push(`Nothing links to these: ${names(alone)}.`);
+  if (!m.flows.some((f) => f.steps.length >= 3)) problems.push('No flow follows one thing through three steps or more along the links.');
+  return { proof, folders, problems };
+}
+
+// ---- two answers that need no read
+
+// What a change to one part touches: the parts linked to it, the parts that lean on it through those, and the
+// flows, rules, decisions and weak spots on it.
+export function touches(m: ArchMap, part: string) {
+  // A caller leans on what it calls, asks, reads or starts; a listener and a store's reader lean on who sends or writes.
+  const leans = (l: Link): [string, string] => (l.how === 'event' || l.how === 'writes' ? [l.to, l.from] : [l.from, l.to]);
+  const near = new Set(m.links.flatMap((l) => (l.from === part ? [l.to] : l.to === part ? [l.from] : [])));
+  const far = new Set<string>(), queue = [part];
+  for (let at = queue.shift(); at; at = queue.shift()) {
+    for (const l of m.links) {
+      const [who, on] = leans(l);
+      if (on === at && who !== part && !far.has(who)) { far.add(who); queue.push(who); }
+    }
+  }
+  return {
+    near: [...near],
+    far: [...far].filter((p) => !near.has(p)),
+    flows: m.flows.filter((f) => f.steps.some((s) => s.from === part || s.to === part)).map((f) => f.id),
+    rules: m.rules.filter((r) => r.parts.includes(part)).map((r) => r.id),
+    decisions: m.decisions.filter((d) => d.part === part).map((d) => d.id),
+    weak: m.weak.filter((w) => w.part === part).map((w) => w.id),
+  };
+}
+
+// What moved between two reads of one project: what is new, what is gone, and each rule that is held by less than it was.
+export function changes(before: ArchMap, after: ArchMap) {
+  const moved = <T>(a: T[], b: T[], key: (x: T) => string) => {
+    const was = new Set(a.map(key)), is = new Set(b.map(key));
+    return { added: b.filter((x) => !was.has(key(x))), gone: a.filter((x) => !is.has(key(x))) };
+  };
+  const byId = (x: { id: string }) => x.id, strength = (h: Held) => HELD.length - HELD.indexOf(h);
+  return {
+    parts: moved(before.parts, after.parts, byId),
+    links: moved(before.links, after.links, (l) => `${l.from}>${l.to}>${l.how}`),
+    flows: moved(before.flows, after.flows, byId),
+    decisions: moved(before.decisions, after.decisions, byId),
+    weak: moved(before.weak, after.weak, byId),
+    rules: moved(before.rules, after.rules, byId),
+    loosened: after.rules.filter((r) => { const was = before.rules.find((q) => q.id === r.id); return !!was && strength(r.held) < strength(was.held); }),
+  };
+}
+
+// The map as the next read is given it: what was said, without the lines, which are copied again from the code.
+export const keptForRead = (m: ArchMap) => JSON.stringify({
+  summary: m.summary,
+  parts: m.parts.map(({ id, name, kind, about, paths }) => ({ id, name, kind, about, paths })),
+  decisions: m.decisions.map(({ id, part, what }) => ({ id, part, what })),
+  weak: m.weak.map(({ id, part, kind, what }) => ({ id, part, kind, what })),
+  rules: m.rules.map(({ id, what, held }) => ({ id, what, held })),
+});
