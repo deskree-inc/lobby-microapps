@@ -10,13 +10,33 @@ kept until you rebuild it.
 - **Projects** on the left lists every project your agents worked in. Filter it by agent or search it by name, and
   fold the panel away to give the map the full width.
 - **Build map** has your agent read the project. It reads only; it never changes a file. This usually takes a few
-  minutes.
+  minutes. While it reads, the page says which of the read's seven steps the agent is on (what starts work, the
+  parts, the links, the flows, the decisions, the weak spots, the rules), and then that it is writing the map.
 - **On the map**, each block is a part: something that runs, something that keeps state, something outside the
   project, or shared code. Blocks in the same place are ringed together. A line is a link, and says what passes and
   how; a dashed line is a guess, with no line of the project behind it.
   - Pinch, or hold ⌘ and scroll, to zoom round the pointer. Drag, or scroll with two fingers, to move.
   - Double-click the floor, or press 0, to fit it again. + and − zoom too.
   - Point at a block or a line to light its links.
+- **Maps**, the layers button at the map's top right, draws the same read another way. **System**, where the map
+  opens, is how the project runs. **Folders** is where its code is: a block for each folder or file a part names,
+  in that part's colour and with its name under the path, ringed by top folder, and no lines. A part with three
+  folders is three blocks; point at one to light the others, and click it for the part's panel. A block's size is
+  the part's files shared out over its folders, so it is a rough one. What you picked stays picked when you switch.
+  **Dependencies** is what the project leans on and does not own: its parts on the left, then the services and
+  system APIs it reaches, then the packages its manifests name, each with the version asked for and bigger the more
+  parts import it; a line runs from each part to what it uses. The packages need a second, shorter read by your
+  agent, made the first time you pick this map (the menu says so) and kept until you Rebuild. Click a package for
+  what the project uses it for, the manifest line that names it, and the parts that import it. Packages only for
+  building and testing are one block.
+  Under those three, the menu lists the project's flows. Pick one and the map draws that flow alone, step by step:
+  the parts it passes through in a row, in the order it reaches them, a lane from each, and each step a numbered
+  arrow across the lanes with its words on it, one row after the last; before the first, what starts the flow. Its
+  row opens in the panel, and opening another flow's row there draws that one.
+- **Show on the map**, the eye button beside Maps, counts one thing on the blocks: decisions, weak spots or rules.
+  Each block that has any carries the number after its name, and the rest stand back until you pick something. On
+  Folders the number goes to the folder that holds the file the finding stands on, so it says which folder is weak,
+  not only which part. The matching list opens in the panel. Pick Nothing to put it away.
 - **The panel on the right** holds the project's folder and what it is, what each colour on the map stands for, and
   **Rebuild**; then its flows, decisions, weak spots and rules. Each list folds under its title, and all start
   folded. Open a row to light its place on the map, move in on it, and see the line of the project it stands on; a
@@ -25,18 +45,6 @@ kept until you rebuild it.
   button at its top. The project's name stays over the map.
 - **Rebuild** reads the project again. Parts already on the map keep their names, and the panel lists what changed
   since the last read.
-- **Chat**, the button at the map's top right, turns the panel into a chat with your agent. It opens on the
-  project's conversations, with the box to ask in under them: write a question to start a new one, or click one to
-  go on with it. Ask about anything on the map; to ask about one part, click it, and its name shows over the box
-  while the chat stays open. Each question is one read-only task, and the answer cites the lines of the project it
-  stands on. The reply comes in as your agent writes it: what it says on the way (what it is looking at, what it
-  found) stays above the answer, dimmed. Close the chat and the panel is back.
-- **Ask for another map** in the chat (one feature, one flow, the inside of a part) and your agent draws it in the
-  same way. The answer ends in a rectangle with the map's name; click it to put that map on the stage. **Maps**,
-  the button beside Chat, lists the project's own map and every map a conversation made. Click a block on a made
-  map and the panel shows that part, as on the project's map.
-- **History**, the clock in a conversation's header, goes back to the list: the project's newest 20, a line
-  each. A map a conversation made is in its answer, and in Maps.
 
 ## Install
 
@@ -60,18 +68,17 @@ npm run check       # build, then validate dist/ with Lobby's CLI
 
 | Path | Contents |
 | --- | --- |
-| `src/read.ts` | The map's shape, the agent's prompts, the check of its answers, and what a change touches |
-| `src/draw.ts` | The layout and the drawing: blocks, rings and links |
+| `src/read.ts` | The map's shape, the agent's prompts (the map, and what it depends on), the check of its answers, and what a change touches |
+| `src/draw.ts` | The layout and the drawing, as the system, as folders, as what it depends on or as one flow: blocks, rings, links and steps |
 | `src/iso-kit.ts` | Isometric geometry |
 | `src/view.ts` | Pan and zoom |
-| `src/card.ts` | The panel for the project, and for a part |
-| `src/chat.ts` | The chat in the panel's place, the list of conversations, and what is kept of them |
-| `src/said.ts` | An answer's Markdown set as text, as it comes in |
-| `src/page.ts` | The projects panel, building a map, asking a question, and keeping both |
+| `src/card.ts` | The panel for the project, for a part, and for a package |
+| `src/page.ts` | The projects panel, building a map, and keeping it |
 | `src/widget.ts` | Home screen widget |
 | `src/icons.ts` | The icons the page draws |
 | `src/lobby.d.ts` | Types for `window.lobby` |
 | `static/` | Manifest (`lobby.json`), HTML, CSS and icon |
+| `dev/` | A preview of the page outside Lobby, on a made-up project (`node dev/preview.mjs`, after a build) |
 | `dist/` | Build output, committed |
 
 ## License

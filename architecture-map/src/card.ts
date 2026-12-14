@@ -6,7 +6,7 @@
 // are folded when the panel turns to a project or a part. Everything in it is the agent's words, so it is set as
 // text only.
 import { el, icon } from './icons';
-import { KINDS, KIND_NAME, touches, type ArchMap, type At, type Link, type Moved, type Part } from './read';
+import { KINDS, KIND_NAME, touches, type ArchMap, type At, type Link, type Moved, type Part, type Pkg } from './read';
 
 export const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 const WEAK_NAME = { untested: 'No test', assumes: 'Taken for granted', twice: 'Done twice', big: 'Too big' } as const;
@@ -28,8 +28,7 @@ export interface Acts {
 }
 // The project the panel is of: its folder in full and as shown, when its map was built ("Built 3m ago"), and what
 // went wrong with its last read, if anything did. (Its name is over the map.)
-// made: the name of a map a conversation made, when the panel is that map's and not the project's own.
-export interface Of { folder: string; short: string; built: string; trouble?: string; made?: string }
+export interface Of { folder: string; short: string; built: string; trouble?: string }
 
 // The line of the project a claim stands on: its file and number, and the line as it was read.
 function proof(at: At): HTMLElement {
@@ -98,13 +97,10 @@ function rows(out: HTMLElement[], map: ArchMap, a: Acts, only?: string) {
 export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved: Moved[] | undefined): HTMLElement[] {
   const out: HTMLElement[] = [];
   const head = el('header');
-  if (of.made) head.append(el('h3', '', of.made));
-  else {
-    const folder = el('p', 'folder');
-    folder.title = of.folder;
-    folder.append(icon('folder', 14), el('span', '', of.short));
-    head.append(folder);
-  }
+  const folder = el('p', 'folder');
+  folder.title = of.folder;
+  folder.append(icon('folder', 14), el('span', '', of.short));
+  head.append(folder);
   const x = el('button', 'c-ibtn hide');
   x.type = 'button';
   x.title = 'Hide panel';
@@ -115,7 +111,7 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
   out.push(head);
   if (map.summary) out.push(el('p', 'summary', map.summary));
   const guesses = map.links.filter((l) => !l.at).length;
-  out.push(el('p', 'where', `${count(map.parts.length, 'part')} · ${count(map.links.length, 'link')}${guesses ? `, ${guesses} a guess` : ''}${of.made ? ` · ${of.built}` : ''}`));
+  out.push(el('p', 'where', `${count(map.parts.length, 'part')} · ${count(map.links.length, 'link')}${guesses ? `, ${guesses} a guess` : ''}`));
   // What each colour on the map stands for, in the words on its rings; only the kinds this map has.
   const legend = el('div', 'legend');
   for (const k of KINDS) {
@@ -199,5 +195,37 @@ export function partCard(part: Part, map: ArchMap, a: Acts): HTMLElement[] {
   add('Linked to it', names(t.near));
   add('Lean on it through those', names(t.far));
   section(out, a, 'touches', 'A change here touches', reach, 'moved');
+  return out;
+}
+
+// A package's panel, on the map of what the project depends on: the version asked for, what the project uses it
+// for, the manifest line that names it, and the parts that import it.
+export function packageCard(pkg: Pkg, map: ArchMap, a: Acts): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const head = el('header');
+  head.append(el('h3', '', pkg.name));
+  const x = el('button', 'c-ibtn');
+  x.type = 'button';
+  x.title = 'Close';
+  x.setAttribute('aria-label', 'Close');
+  x.append(icon('close', 14));
+  x.addEventListener('click', () => a.go(null));
+  head.append(x);
+  out.push(head);
+  const where = el('p', 'where');
+  where.dataset.kind = 'code';
+  where.append(el('i'), document.createTextNode(`Package${pkg.v ? ` · ${pkg.v}` : ''}`));
+  out.push(where);
+  if (pkg.about) out.push(el('p', 'about', pkg.about));
+  if (pkg.at) out.push(proof(pkg.at));
+  section(out, a, 'used', 'Used by', pkg.parts.flatMap((id) => {
+    const p = map.parts.find((q) => q.id === id);
+    if (!p) return [];
+    const li = el('li'), b = el('button', '', p.name);
+    b.type = 'button';
+    b.addEventListener('click', () => a.go(p.id));
+    li.append(b, el('span', '', p.about));
+    return [li];
+  }));
   return out;
 }
