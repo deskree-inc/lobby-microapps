@@ -949,14 +949,14 @@ async function drawMain() {
     clearMap(s);
     const row = el("div", "reading");
     row.append(spinner(), el("span", "tick", readingText(p)));
-    showEmpty([row, "Your agent reads the code and names its parts. A big project takes a few minutes.", button("Cancel", "ghost", cancel)]);
+    showEmpty([row, "A big project takes a few minutes.", button("Cancel", "ghost", cancel)]);
     return;
   }
   if (!s) {
     clearMap();
-    const parts = [el("h2", "", `Map ${p.name}`), "Your agent reads the project, read-only, and names its parts: the apps, services, libraries and data, and how they connect."];
+    const parts = [el("h2", "", "No map yet"), "Build it now? It uses your agent settings and only reads the project."];
     if (trouble) parts.push(el("p", "trouble", trouble.text));
-    parts.push(trouble?.allow ? button("Allow", "primary", () => allow(p)) : button("Build the map", "primary", () => build(p)));
+    parts.push(trouble?.allow ? button("Allow", "primary", () => allow(p)) : button("Build map", "primary", () => build(p)));
     showEmpty(parts);
     return;
   }
@@ -964,7 +964,7 @@ async function drawMain() {
   acts.append(el("span", "built", `Built ${ago(s.at)}`));
   const re = button("Rebuild", "", () => build(p));
   re.prepend(icon("rebuild", 14));
-  re.title = "Your agent reads the project again. Parts already on the map keep their names.";
+  re.title = "Read the project again";
   acts.append(re);
   if (trouble) acts.prepend(el("span", "trouble", trouble.text));
   drawMap(p, s);
@@ -977,7 +977,7 @@ setInterval(() => {
 async function noProjects() {
   return [
     el("h2", "", "See your projects"),
-    "Architecture map lists every project Claude Code or Codex worked in, and has your agent read the one you pick, never changing it.",
+    "Allow access to list the projects your agents worked in.",
     button("Allow", "primary", () => void allow(null))
   ];
 }
