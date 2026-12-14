@@ -39,13 +39,14 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     return [Math.min(a, b) - give, Math.max(a, b) + give];
   };
   const held = (x: number, [lo, hi]: [number, number]) => Math.max(lo, Math.min(hi, x));
+  // The whole map in view: the furthest out the zoom goes.
   const fitOf = () => Math.max(LEAST, Math.min(ROOMY, (Math.min(box.w / W, box.h / H) || 1) * 0.85));
   const stop = () => { cancelAnimationFrame(spring); spring = 0; };
 
   // Back within the limits on a spring: the zoom into its range round (ax, ay), the middle within the edges.
   const settle = (ax = box.w / 2, ay = box.h / 2) => {
     stop();
-    const s1 = Math.max(LEAST, Math.min(MOST, v.s));
+    const s1 = Math.max(fitOf(), Math.min(MOST, v.s));
     const ux = v.cx + (ax - box.w / 2) / v.s, uy = v.cy + (ay - box.h / 2) / v.s;
     const base = (s: number): [number, number] => [ux - (ax - box.w / 2) / s, uy - (ay - box.h / 2) / s];
     const [bx, by] = base(s1), dx = held(bx, span(W, box.w / s1)) - bx, dy = held(by, span(H, box.h / s1)) - by;
@@ -88,7 +89,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   // a little, up to 12% in log zoom)
   const OVER = Math.log(1.12);
   const zoomTo = (raw: number, ax: number, ay: number) => {
-    const lo = Math.log(LEAST), hi = Math.log(MOST), l = Math.log(raw);
+    const lo = Math.log(fitOf()), hi = Math.log(MOST), l = Math.log(raw);
     const shown = l > hi ? hi + OVER * (1 - Math.exp(-(l - hi) / OVER)) : l < lo ? lo - OVER * (1 - Math.exp(-(lo - l) / OVER)) : l;
     const s = Math.exp(shown), ux = v.cx + (ax - box.w / 2) / v.s, uy = v.cy + (ay - box.h / 2) / v.s;
     Object.assign(v, { s, cx: ux - (ax - box.w / 2) / s, cy: uy - (ay - box.h / 2) / s });

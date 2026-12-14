@@ -610,7 +610,7 @@ function createView(stage2, svg2, tags2, onMove) {
   };
   const settle = (ax = box.w / 2, ay = box.h / 2) => {
     stop();
-    const s1 = Math.max(LEAST, Math.min(MOST, v.s));
+    const s1 = Math.max(fitOf(), Math.min(MOST, v.s));
     const ux = v.cx + (ax - box.w / 2) / v.s, uy = v.cy + (ay - box.h / 2) / v.s;
     const base = (s) => [ux - (ax - box.w / 2) / s, uy - (ay - box.h / 2) / s];
     const [bx, by] = base(s1), dx = held(bx, span(W, box.w / s1)) - bx, dy = held(by, span(H, box.h / s1)) - by;
@@ -649,7 +649,7 @@ function createView(stage2, svg2, tags2, onMove) {
   };
   const OVER = Math.log(1.12);
   const zoomTo = (raw2, ax, ay) => {
-    const lo = Math.log(LEAST), hi = Math.log(MOST), l = Math.log(raw2);
+    const lo = Math.log(fitOf()), hi = Math.log(MOST), l = Math.log(raw2);
     const shown = l > hi ? hi + OVER * (1 - Math.exp(-(l - hi) / OVER)) : l < lo ? lo - OVER * (1 - Math.exp(-(lo - l) / OVER)) : l;
     const s = Math.exp(shown), ux = v.cx + (ax - box.w / 2) / v.s, uy = v.cy + (ay - box.h / 2) / v.s;
     Object.assign(v, { s, cx: ux - (ax - box.w / 2) / s, cy: uy - (ay - box.h / 2) / s });
