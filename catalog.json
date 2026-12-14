@@ -1,0 +1,5 @@
+{
+  "microapps": [
+    { "path": "rocket/dist" }
+  ]
+}

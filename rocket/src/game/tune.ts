@@ -1,6 +1,5 @@
-// The flight's sounds as they were tuned in Mission Control's mixer: every sound audio.ts makes, by the stage it's
-// heard in, and for each whether it plays, how loud, how high, and how heavy (more of its lows and less of its highs,
-// or the other way).
+// Mix settings for every sound audio.ts makes, grouped by flight stage: whether it plays, its level, its pitch,
+// and its weight (heavier boosts lows and cuts highs; lighter does the reverse).
 
 export type StageId = 'pad' | 'climb' | 'sep' | 'space' | 'entry' | 'landing' | 'boom';
 export type SoundId =
@@ -11,8 +10,8 @@ export type SoundId =
   | 'entry' | 'heat'
   | 'gear' | 'beep' | 'sonar' | 'touchdown' | 'settle'
   | 'boom' | 'boomFar';
-export type Sound = { id: SoundId; name: string; stage: StageId; loop: boolean; note: string; only?: boolean };   // (only: just on and off, nothing to turn)
-export type Tune = { on: boolean; level: number; pitch: number; weight: number };   // level ×, 0..2; pitch ×, 0.5..2; weight −1 light .. 1 heavy
+export type Sound = { id: SoundId; name: string; stage: StageId; loop: boolean; note: string; only?: boolean };   // only: on/off, no adjustments
+export type Tune = { on: boolean; level: number; pitch: number; weight: number };   // level ×0..2; pitch ×0.5..2; weight −1 light to 1 heavy
 
 export const STAGES: { id: StageId; name: string }[] = [
   { id: 'pad', name: 'On the pad' }, { id: 'climb', name: 'Climbing' }, { id: 'sep', name: 'Separation' }, { id: 'space', name: 'In space' },
@@ -52,7 +51,7 @@ const SOUNDS: Sound[] = [
   { id: 'boomFar', name: 'Explosion far off', stage: 'boom', loop: false, note: 'A booster coming down out there' },
 ];
 
-// Sound defaults copied from the mixer.
+// Default mix per sound. Omitted fields take PLAIN's values.
 const WRITTEN: Partial<Record<SoundId, Partial<Tune>>> = {
   ignite: { level: 0.7, pitch: 0.75, weight: 0.15 },
   purge: { level: 1.05, pitch: 0.76, weight: 0.65 },

@@ -1,5 +1,5 @@
-// Builds the microapp into dist/: the static files as they are, and the page's and the widget's scripts bundled, one
-// file each, as Lobby serves a microapp's folder with no build step. dist/ is the folder you add to Lobby.
+// Builds the microapp into dist/, the folder you add to Lobby: static files copied as-is, and the page and widget
+// scripts bundled into one file each, since Lobby serves the folder without a build step.
 import { build } from "esbuild";
 import fs from "node:fs";
 
@@ -14,8 +14,7 @@ await build({
   target: "es2022",
   loader: { ".svg": "text" },
   legalComments: "none",
-  // (the readout, P, and the tuning panel, T, are for whoever's working on the game, not who plays it: built in only
-  // with ROCKET_DEV=1)
+  // The developer readout (P) and tuning panel (T) are included only with ROCKET_DEV=1.
   define: { DEV: process.env.ROCKET_DEV === "1" ? "true" : "false" },
   logLevel: "warning",
 });

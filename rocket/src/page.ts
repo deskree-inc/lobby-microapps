@@ -1,7 +1,5 @@
-// The rocket: land the Apollo on one pad after another. Up (or W) fires its engine, left and right (or A and D)
-// turn it, M mutes it, N is night or day. Each pad you land on is a run; a crash ends the run, and it stands on the
-// last pad it landed on again 2.5 seconds later with a full tank. Your best run, the sound and night are kept in
-// Lobby (state.ts). A new page is a new game: new hills, on the deck with a full tank.
+// Game page: game loop, input, HUD and the multiplayer client. A crash restarts the run on the last pad after
+// 2.5 s. Best run, sound and night persist in Lobby (state.ts).
 
 import { flightSound, type Heard } from './game/audio';
 import { CRAFTS, FLY, K, KINDS, RHO, WIND, blowUpOn, fuelOf, resize, shipAt, step, worldX, worldY, type Kind, type Ship } from './game/flight';
@@ -12,9 +10,9 @@ import { hold, setSound, soundOn } from './game/sound';
 import { icon } from './icons';
 import { keepBest, keepNight, keepSound, readBest, readNight, readSound } from './state';
 
-const TIME = 1.5;             // how fast the game's clock runs next to the wall's: at 2 px a metre, real time is a crawl
-const H = 1 / 120;            // the flight's step, seconds at most
-const AGAIN = 2.5;            // seconds from blowing up to standing at the start again
+const TIME = 1.5;             // game seconds per real second; at about 2 px per metre, real time looks sluggish
+const H = 1 / 120;            // max physics step, seconds
+const AGAIN = 2.5;            // seconds from a crash to respawn
 const FUEL_TICKS = 28;
 const KEY: Record<string, 'up' | 'left' | 'right'> = { ArrowUp: 'up', KeyW: 'up', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 
@@ -26,7 +24,6 @@ const board = $<HTMLElement>('.board'), say = $<HTMLElement>('.say'), arrow = $<
 
 for (let i = 0; i < FUEL_TICKS; i++) track.append(Object.assign(document.createElement('i'), { className: 'is-lit' }));
 
-// (the best shown, and said, as it is)
 const showBest = (n: number) => {
   bestNum.textContent = String(n);
   bestBox.setAttribute('aria-label', `Your best: ${n} ${n === 1 ? 'pad' : 'pads'} landed in a row`);
@@ -39,8 +36,8 @@ const showSound = () => {
   mute.title = on ? 'Mute (M)' : 'Sound on (M)';
 };
 const toggleSound = () => { setSound(!soundOn()); showSound(); void keepSound(soundOn()); };
-// (night, beside it: every pad in the dark; auto, only the pads the course has dark. The moon when it's night, the
-// sun and moon when it's auto. In a game together it's the host's, for everyone: a guest's button shows the host's)
+// Night: every pad dark. Auto: only the pads the course makes dark. Moon icon for night, sun-and-moon for auto.
+// In a shared game the host's setting applies to everyone and a guest's button only shows it.
 const nightBox = $<HTMLButtonElement>('.night');
 const isNight = () => (together?.game ? together.game.night === true : DARK.all > 0);
 const showNight = () => {
@@ -55,7 +52,7 @@ const showNight = () => {
 const nightRead = readNight();
 const toggleNight = () => {
   if (together?.role === 'guest') return;
-  // (in a game, from what the game has: that's what's shown)
+  // In a game, toggle from the game's value, since that's what is shown.
   DARK.all = (together?.game ? together.game.night : DARK.all > 0) ? 0 : 1; showNight(); void keepNight(DARK.all > 0);
   if (together) void lobby()?.send({ t: 'night', on: DARK.all > 0 });
 };
@@ -66,15 +63,15 @@ const keys = { up: false, left: false, right: false }, S: Surf = { d: 0, nx: 0, 
 let land: Land | null = null, ship: Ship | null = null, pad: Pad | null = null;
 let t = 0, last = performance.now(), again = 0, fitting = 0, fitted = [0, 0];
 let displayedPercent = -1, litTicks = -1;
-const kind: Kind = 'apollo';   // (what you fly: the Apollo, on your own as in a game together. The other rockets stay built in flight.ts, unflown)
-// On your own, the same kind of course as a game together: WORLD of your window across, the view following you, its
-// pads one after another along it (SOLO_PADS of them, each SOLO_PAD px long); off the end of it, a new one
+const kind: Kind = 'apollo';   // solo and shared games both fly the Apollo; the other craft in flight.ts are unused
+// Solo play uses the same kind of course as a shared game: WORLD window widths wide, the view following the rocket,
+// SOLO_PADS pads of SOLO_PAD px each in a row. After the last pad, a new course is generated.
 type World = { w: number; h: number };
-let solo: World | null = null, at = 0, anew = 0;   // (your course; the pad you're making for, from 0; when the next course comes)
-let view = 0, viewDpr = 0, scroll = 0;                          // (px of the course the view shows across; how far along it the view is)
+let solo: World | null = null, at = 0, anew = 0;   // the course; index of the target pad; time the next course is due
+let view = 0, viewDpr = 0, scroll = 0;                          // course px visible across the view; view offset along the course
 const SOLO_PAD = 120, SOLO_PADS = 10;
-let run = 0, most = 0;   // (pads landed on since the last crash; the best run there's been with what you fly)
-// (the best with what you fly, as Lobby has it: shown once it's read, if you're still flying that)
+let run = 0, most = 0;   // pads landed since the last crash; best run for this craft
+// Shows the stored best once read, if the craft hasn't changed meanwhile.
 const fetchBest = (k: Kind) => void readBest(k).then((n) => { if (k === kind && n > most) { most = n; showBest(most); } });
 
 const landed = () => {
@@ -85,7 +82,8 @@ const landed = () => {
   void keepBest(k, run).then((kept) => { if (k === kind && kept > most) { most = kept; showBest(most); } });
 };
 
-// (the view's size, or a new one: the same hills refitted, the rocket back at the start with what it had, a new pad)
+// Builds the solo course for the current view size: the same terrain refitted, the rocket back at the start
+// keeping its fuel, and a fresh target pad.
 const fit = () => {
   if (together?.game) { build(); return; }
   box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = '';
@@ -102,12 +100,13 @@ const fit = () => {
   at = 0; pad = soloPad(0); paint.walls(pad);
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, solo.w - view));
 };
-// (a pad of your course, the same place as a game's would be)
+// Solo pad i, placed where a shared game's pad i would be.
 const soloPad = (i: number): Pad | null => {
   const c = land?.course?.[i];
   return c ? { x: c.x, y: c.y + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: t, gone: 0, used: false, ground: true, night: nightPad(seed, i, SOLO_PADS) } : null;
 };
-// (down on the pad you made for: it's where you take off from now, and the next one along is lit. Past the last, a new course)
+// The pad just landed on becomes the launch pad and the next one lights up. Past the last pad, a new course
+// follows in 1.5 s.
 const nextPad = () => {
   if (!land || !pad) return;
   land.launch = pad; at += 1;
@@ -115,10 +114,11 @@ const nextPad = () => {
   if (!pad) anew = t + 1.5;
   paint.walls(pad);
 };
-// (resized: once it's stopped being, for 150 ms. The air's made again each time, and that's not for every frame of a drag)
+// Shared and solo games only rescale on resize. Otherwise the refit is debounced 150 ms, since it rebuilds the air
+// simulation.
 const refit = () => { if (together?.game || (solo && land)) { scale(); return; } if (!land) { fit(); return; } if (box.clientWidth === fitted[0] && box.clientHeight === fitted[1]) return; window.clearTimeout(fitting); fitting = window.setTimeout(fit, 150); };
 
-// what the sound goes by: this much of the rocket's flight, as it is now
+// The flight state audio.ts reads each frame; one object, refilled by hear().
 const heard: Heard = { body: null!, lvl: [0, 0, 0], thr: 0, stage: 1, big: true, t: 0, over: false, resting: true, crashed: false, landed: true, dud: 0, booster: null, rho: RHO, alt: 0, q: 0, speed: 0, vv: 0, heat: 0, a: 0, pro: 0, legs: 1, gearCmd: true };
 const hear = (s: Ship, l: Land, there: Pad | null) => {
   const sp = Math.hypot(s.vx, s.vy);
@@ -132,13 +132,13 @@ const hear = (s: Ship, l: Land, there: Pad | null) => {
   return heard;
 };
 
-// (making for a pad in the dark: it gets dark as the sun goes down, over DARK.dusk seconds, slow, then quicker, then
-// slow again; and light again the same way over DARK.dawn once you're down on it or it's another pad. The sky's haze
-// fades out, so only the stars are left, and the ground shows only where they stop. On your own, DARK.all: every pad)
-// (night switched on or off, by you or the host: over 1.2 s, to see it's done, not over dusk's 20)
-let skyShown = 1, sun = 1, pingsHeard = 0, wasNight = true, quick = false;   // (night to begin with: day's the toggle)
+// Day and night. Heading for a dark pad, the sun sets over DARK.dusk seconds with a smoothstep ease, and rises the same
+// way over DARK.dawn once landed or the target changes. The sky haze fades so only the stars remain, and the ground
+// shows only as the edge where they stop. With DARK.all set, every pad is dark. Toggling night, by the player or the
+// host, transitions in 1.2 s so the change is obvious, instead of dusk's 20 s.
+let skyShown = 1, sun = 1, pingsHeard = 0, wasNight = true, quick = false;   // starts at night
 const night = (real: number) => {
-  // (night: dark all the time, wherever you are. Auto: dark while you make for a dark pad, light again once you're down)
+  // Night: always dark. Auto: dark while heading for a dark pad, light again after landing.
   const making = !!pad && !pad.used && !pad.dark && ship?.on !== 'pad';
   const dark = isNight() || (making && !!pad!.night);
   if (isNight() !== wasNight) { wasNight = isNight(); quick = true; }
@@ -147,11 +147,10 @@ const night = (real: number) => {
   if (sun === 0 || sun === 1) quick = false;
   paint.dim = DARK.most * sun * sun * (3 - 2 * sun);
   const shown = 1 - paint.dim;
-  // (and again whenever entering or leaving a game set the sky's style afresh: that took its fade with it)
+  // Also reapply after entering or leaving a game resets the sky's style, which clears its opacity.
   if (Math.abs(shown - skyShown) > 0.004 || (shown !== skyShown && (shown === 0 || shown === 1)) || !sky.style.opacity) { skyShown = shown; sky.style.opacity = shown.toFixed(3); }
 };
-// (in the dark, flying: how fast down and across and how high your feet are over the ground, beside your rocket, past
-// the pad pointer)
+// Flying in the dark: vertical and horizontal speed and foot height above the ground, shown beside the rocket.
 const readout = (s: Ship) => {
   const on = (paint.dim > 0.5 || paint.cave > 0.05) && !s.dead && !s.on;
   readBox.classList.toggle('is-on', on);
@@ -168,38 +167,38 @@ const readout = (s: Ship) => {
   readBox.style.top = `${Math.round(y)}px`;
 };
 
-// The wind at the pad you're making for: the same on every screen, from the course's seed, which pad it is and the
-// wall's clock. A steady part, either way, stronger the further along (1 m/s at the start to 9 at the end), and
-// gusts over it, a new one every 1.6 s, eased into (to ±0.8 m/s at the start, ±4.3 at the end)
+// Wind at the target pad, identical on every screen: derived from the course seed, the pad index and wall-clock time.
+// A steady component in either direction, stronger further along (1 m/s at the start to 9 at the end), plus gusts
+// every 1.6 s, eased in (up to ±0.8 m/s at the start, ±4.3 at the end).
 const hash = (sd: number, n: number) => { let x = (sd ^ Math.imul(n, 0x9e3779b1)) >>> 0; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0; x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0; return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 const windFor = (sd: number, i: number, of: number, now: number) => {
   const far = i / Math.max(1, of), steady = (hash(sd, i * 7 + 1) * 2 - 1) * (1 + 8 * far);
   const u = now / 1.6, j = Math.floor(u), f = u - j, e = f * f * (3 - 2 * f), a = hash(sd, 1000 + i * 97 + j), b = hash(sd, 1001 + i * 97 + j);
   return steady + ((a + (b - a) * e) * 2 - 1) * (0.8 + 3.5 * far);
 };
-// (a rocket blown up on the ground leaves a crater: 10 m across either way and 5 m deep at size 1, a booster's 1.6
-// times that. Everyone's screen digs the same one, from where its rocket blew up)
+// A ground explosion leaves a crater 10 m to each side and 5 m deep at size 1, 1.6× for a booster. Every screen digs
+// the same crater, from where that rocket exploded.
 const dig = (s: Ship) => {
   if (!land || !s.hit) return;
   const f = FLY.size * (s.craft.kind === 'booster' ? 1.6 : 1);
   if (crater(land, s.hit.x, s.hit.y, 10 * f, 5 * f)) paint.dent(land);
 };
-// (so much of the wall's time gone by: the flight stepped through it, what happened given its look and its sound, the tank's line set)
+// Advances by `real` wall-clock seconds: steps the flight, plays its events' visuals and sounds, and updates the fuel gauge.
 const advance = (real: number) => {
   if (!land || !ship) return;
   t += real;
   const there = pad && !pad.gone ? pad : null;
-  // (together: the controls are yours only while the game's on and you fly in it; once the takeoff window's shut, only
-  // while you're in the air)
+  // In a shared game, controls work only while the game is in play and you're flying in it; once the takeoff window
+  // closes, only while airborne.
   const hands = !together?.game || (together.game.phase === 'play' && mine()?.flying === true && !(together.game.closed && ship.on));
   ship.steer = hands ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : 0;
   ship.thr += clamp((hands && keys.up ? 1 : 0) - ship.thr, -real * 8, real * 3.2);
   const g = together?.game, clock = Date.now() / 1000;
   WIND.now = g ? (g.phase === 'play' || g.phase === 'between' ? windFor(g.seed, g.round, g.pads, clock) : 0) : solo ? windFor(seed, at + 1, SOLO_PADS, clock) : 0;
-  // (how far into the course: the far ridge goes from how it starts to how it ends, eased there over 3 s)
+  // Progress along the course: the far ridge shifts from its start look to its end look, eased over 3 s.
   const deep = g ? (g.phase === 'play' || g.phase === 'between' ? (g.round - 1) / Math.max(1, g.pads - 1) : 0) : solo ? at / (SOLO_PADS - 1) : 0;
   paint.deep += (clamp(deep, 0, 1) - paint.deep) * (1 - Math.exp(-real / 3));
-  const was = ship.on;   // (lifted off the launch deck: its clamps are heard letting it go)
+  const was = ship.on;   // liftoff from the launch deck plays the clamp release
   for (let left = real * TIME; left > 1e-6; left -= H) step(ship, land, there, Math.min(H, left));
   if (together?.game) touching(ship);
   const now = hear(ship, land, there);
@@ -225,15 +224,15 @@ const advance = (real: number) => {
   const filled = Math.ceil(fuel * FUEL_TICKS);
   if (filled !== litTicks) { litTicks = filled; Array.from(track.children).forEach((tick, i) => tick.classList.toggle('is-lit', i < filled)); }
 };
-// The readout (P): over the last second, frames a second; the frame's work on this side, ms, on average and at worst;
-// and the air's step and its drawing on the GPU, timed there, the same. Shown only while it's on.
+// Performance readout (P, dev builds), over the last second: fps, main-thread frame time in ms (average and worst),
+// and the GPU-timed air step and draw, likewise. Collected only while shown.
 const perf = $<HTMLPreElement>('.perf');
 const fresh = () => ({ frames: 0, cpu: 0, cpuMax: 0, step: [] as number[], draw: [] as number[], since: performance.now() });
 let seen = fresh();
-// The tuning panel (T): the sky's haze, the far ridge, a cave's dark and grain against banding, moved live; what
-// they're at, under them, to copy out (a page in Lobby keeps nothing of its own)
+// Tuning panel (T, dev builds): live sliders for darkness, flight, sky haze, far ridge, cave and grain. The values are
+// shown as JSON to copy out, since a Lobby page stores nothing of its own.
 const tune = $<HTMLDivElement>('.tune');
-tune.addEventListener('keydown', (e) => e.stopPropagation());   // (arrows move a slider, not the rocket)
+tune.addEventListener('keydown', (e) => e.stopPropagation());   // arrows move a slider, not the rocket
 const KNOBS: [string, Record<string, number>, string, number, number, number][] = [
   ['Dark', DARK, 'most', 0, 1, 0.01], ['', DARK, 'dusk', 0.5, 20, 0.5], ['', DARK, 'dawn', 0.5, 20, 0.5],
   ['Sonar', DARK, 'reach', 30, 260, 1], ['', DARK, 'every', 0.4, 4, 0.1], ['', DARK, 'edge', 0.5, 6, 0.1], ['', DARK, 'bright', 0.05, 1, 0.01], ['', DARK, 'stays', 0.3, 8, 0.1],
@@ -246,8 +245,8 @@ const KNOBS: [string, Record<string, number>, string, number, number, number][] 
   ['Grain', LOOK, 'grain', 0, 6, 1],
 ];
 const NAMES: Record<string, string> = { most: 'how dark', dusk: 'gets dark in s', dawn: 'gets light in s', reach: 'reach m', every: 'ping every s', edge: 'edge width px', bright: 'edge brightness', stays: 'edge stays s', light: 'reach px', warmth: 'brightness', g: 'gravity m/s²', thrust: 'thrust ×', turn: 'turning ×', size: 'size ×', wind: 'wind ×', hold: 'stops turning ×', vane: 'air turns it ×', height: 'how high', base: 'at the ground', upper: 'higher up', middle: 'turns at %', remaining: 'left at top %', soft: 'top fades %', glow: 'how bright', lift: 'raised by px', blur: 'softness px', ridgeTop: 'top solid', ridgeFoot: 'foot solid', ridgeTopEnd: 'top solid, last pad', ridgeFootEnd: 'foot solid, last pad', ridgeTopGrey: 'top grey', ridgeFootGrey: 'foot grey', ridgeEdge: 'edge line', caveDark: 'how dark', caveFade: 'fades in px', grain: 'grain' };
-// (every rocket built again at a new size: yours made again where it is, going as it was; standing, it stands where
-// it stood; everyone else's made again, their places coming as they always do)
+// Rebuilds every rocket at a new size. Yours keeps its position and velocity, or if standing, its spot. Others are
+// rebuilt and pick up their next position update.
 const sized = (f: number) => {
   resize(f);
   if (!land || !ship) return;
@@ -263,7 +262,7 @@ const buildTune = () => {
     if (head) { const h = document.createElement('h3'); h.textContent = head; tune.append(h); }
     const row = document.createElement('label'), name = document.createElement('span'), input = document.createElement('input'), out = document.createElement('output');
     name.textContent = NAMES[key] ?? key; input.type = 'range'; input.min = String(min); input.max = String(max); input.step = String(step); input.value = String(o[key]); out.textContent = String(o[key]);
-    // (size: only once it's let go, as everything's built again for it)
+    // Size rebuilds everything, so apply it only when the slider is released.
     if (o === FLY && key === 'size') {
       input.addEventListener('input', () => { out.textContent = input.value; });
       input.addEventListener('change', () => { sized(Number(input.value)); say(); });
@@ -296,14 +295,14 @@ const frame = (at: number) => {
   if (!perf.hidden) notePerf(at, performance.now() - began);
 };
 
-// ---- A game together, through Lobby's shared sessions: host.js on the host's Mac decides; this page flies its own
-// rocket, says where it is ten times a second, and draws everyone else where they were last heard to be. ----
+// ---- Shared game over Lobby's shared sessions. host.js on the host's machine is authoritative; this page flies its
+// own rocket, reports its position twenty times a second, and draws everyone else where they were last heard. ----
 
 type Now = { role: 'host' | 'guest'; you: number; state?: string };
 type Shared = {
   open(): Promise<{ ok: true } | { ok: false; reason: string }>;
   current(): Promise<Now | undefined>;
-  copyInvitation?(): Promise<{ ok: true } | { ok: false; reason: string }>;   // (a Lobby that has it: the invitation onto the clipboard, on the host's click)
+  copyInvitation?(): Promise<{ ok: true } | { ok: false; reason: string }>;   // optional: copies the invitation to the clipboard on the host's click
   send(data: unknown, opts?: { fast?: boolean }): Promise<{ ok: true } | { ok: false; reason: string }>;
   onMessage(cb: (data: unknown) => void): () => void;
   onChange(cb: (now: Now | undefined) => void): () => void;
@@ -311,36 +310,36 @@ type Shared = {
 };
 type Player = { p: number; name: string; kind: Kind; ready: boolean; flying: boolean; spot: number; points: number; landed: number };
 type Game = { seed: number; w: number; h: number; phase: 'waiting' | 'count' | 'play' | 'between' | 'over'; spots: number; round: number; pads: number; left: number; closed?: boolean; night?: boolean; players: Player[] };
-const TOGETHER: Kind = 'apollo';   // (everyone flies the Apollo in a game together)
+const TOGETHER: Kind = 'apollo';   // everyone flies the Apollo in a shared game
 type Other = { s: Ship; name: string; x: number; y: number; a: number; vx: number; vy: number; w: number; lv: number; on: boolean; dead: boolean; hx: number; hy: number; seen: number; was: boolean };
 const lobby = () => (window as unknown as { lobby?: { shared?: Shared } }).lobby?.shared;
-const SPOT = 60;                                   // px: a rocket's place on a pad
-const WORLD = 7.5;                                 // the world together: a course 7.5 of the host's windows across, the view following you
-const padSize = (g: Game) => Math.min(g.w * 0.25, Math.max(180, g.spots * SPOT + 40));   // px: a spot for each, and a rocket's more
+const SPOT = 60;                                   // px per rocket on a pad
+const WORLD = 7.5;                                 // course width in window widths (the host's window in a shared game)
+const padSize = (g: Game) => Math.min(g.w * 0.25, Math.max(180, g.spots * SPOT + 40));   // px: a spot per player plus 40, at least 180, at most a quarter of the world
 let together: { role: 'host' | 'guest'; you: number; game: Game | null; built: string; round: number; ends: number; told: number; sent: number; pads: Pad[]; lag: number; pinged: number; said: string; saidAt: number; start?: Pad } | null = null;
 const people = new Map<number, Other>();
 const mine = () => together?.game?.players.find((x) => x.p === together!.you);
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
-// (the world is a course 7.5 of the host’s windows across, as tall: this page shows it at its own window's height, as much of
-// it across as fits, sliding along after you; the sky slides with it)
+// The world is WORLD windows wide and one tall. Each page shows it at its own window height, as much width as fits,
+// scrolling after the rocket; the sky scrolls with it.
 const scale = () => {
   const g: World | null = together?.game ?? solo;
   if (!g) { box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; return; }
-  if (innerWidth < 1 || innerHeight < 1) return;   // (a window of no size, while it's hidden: kept as it was till it has one)
+  if (innerWidth < 1 || innerHeight < 1) return;   // zero-size while hidden: keep the current layout
   const k = innerHeight / g.h, wide = Math.min(g.w, Math.ceil(innerWidth / k));
   box.style.cssText = `position:absolute;width:${wide}px;height:${g.h}px;left:${(innerWidth - wide * k) / 2}px;top:0;transform:scale(${k});transform-origin:0 0`;
   const dpr = window.devicePixelRatio || 1;
   if ((view !== wide || dpr !== viewDpr) && land) {
-    view = wide; viewDpr = dpr;   // (and another screen's scale: on one sharper, it'd be blurred)
+    view = wide; viewDpr = dpr;   // also on a DPR change, or it would blur on a sharper screen
     paint.resize(view, g.h, dpr, g.w);
     sky.style.cssText = `width:${g.w}px;transition:opacity 500ms ease-out`;
     stars.style.cssText = `width:${view + (g.w - view) * STARS}px;transition:opacity 500ms ease-out`;
     paint.backdrop(land); paint.walls(pad);
   }
 };
-// (where the view is: after your rocket, staying where it blew up till it's back; or, while you watch, after the
-// pad; at the world's ends, no further)
+// The view follows your rocket, staying where it exploded until it respawns, or the target pad while watching;
+// clamped at the world's ends.
 const follow = (real: number) => {
   const game = together?.game, g: World | null = game ?? solo, v = view;
   if (!land || !v || !g) return;
@@ -350,16 +349,14 @@ const follow = (real: number) => {
   if (Math.abs(want - scroll) < 0.2) scroll = want;
   paint.scroll = Math.round(scroll * 2) / 2;
   sky.style.transform = `translateX(${-paint.scroll}px)`; stars.style.transform = `translateX(${-paint.scroll * STARS}px)`;
-  // (the pad out of sight: an arrow at that side, at its height)
+  // Pad off-screen: show an arrow on that side at its height.
   const px = pad && (!game || game.phase === 'play') ? pad.x * K - paint.scroll : NaN, off = px < -8 ? -1 : px > v + 8 ? 1 : 0;
   arrow.hidden = !off;
   if (off) { arrow.classList.toggle('is-left', off < 0); arrow.style.top = `${Math.round(g.h - pad!.y * K - 18)}px`; }
 };
-// (where you stand on the pad everyone takes off from: your own spot along it, the same every pad, so no two stand
-// in one place. Someone who landed stands where they came down: if that's your spot, the free one nearest it)
-// (where you stand on the pad everyone takes off from: your own spot if it's clear, else the nearest place on the pad
-// that is. Clear: a rocket's width and 2 m from every other rocket there, standing, taking off or coming down (within
-// 30 m over it). None anywhere: null, and you're placed a moment later, once there is)
+// Places you on the shared launch pad: your own spot if clear, else the nearest clear place on the pad. Clear means
+// GAP rocket widths from every other rocket there that is standing, taking off or landing (within 30 m above it).
+// Returns null when nowhere is clear; the caller retries shortly.
 const placeMe = (): Ship | null => {
   const g = together!.game!, me = mine(), l = land!, d = l.launch, wide = widthOf(TOGETHER);
   const n = Math.max(1, g.spots), each = d.len / n, spot = Math.min(n - 1, Math.max(0, me?.spot ?? 0));
@@ -369,11 +366,11 @@ const placeMe = (): Ship | null => {
   for (let k = 0; k <= Math.ceil(hi - lo); k++) for (const x of [want + k, want - k]) if (x >= lo && x <= hi && clear(x)) return shipAt(l, TOGETHER, 1, x, d);
   return null;
 };
-// (how wide a rocket is, standing: from its left foot's outside to its right's)
-const GAP = 1.5;   // rockets' middles on a pad at least this many rocket widths apart: half a rocket between their feet
+const GAP = 1.5;   // min centre spacing on a pad, in rocket widths: half a rocket between their feet
+// Standing width of a craft, from the outside of its left foot to the outside of its right.
 const widthOf = (k: Kind) => { const p = CRAFTS[k].pts; let a = Infinity, b = -Infinity; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); } return b - a; };
-// (the ground for this game: built again when the seed, the world or the start pad's spots change. It starts on a pad
-// on the ground, where on your own the deck stands)
+// Builds the shared game's terrain, again whenever the seed, world size or start-pad spots change. The game starts on
+// a ground pad where solo play has the deck.
 const build = () => {
   const g = together!.game!, key = `${g.seed}:${g.w}:${g.h}:${g.spots}`;
   if (g.w === 0) return;
@@ -392,40 +389,40 @@ const build = () => {
   for (const o of people.values()) o.s = shipAt(land, o.s.craft.kind);
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, g.w - view));
 };
-// (the pad the game's on, the same on every Mac; and the one before it, which everyone takes off from)
+// Sets the current pad, identical on every machine, and the previous one, which everyone takes off from.
 const pads = (g: Game) => {
-  // (not till the game's course is built: before the host's size comes, the land is still your own, a course too)
+  // Wait for the shared course: until the host's size arrives, the land is still the solo course.
   if (!land?.course || !together!.start || g.round === together!.round) return;
   together!.round = g.round;
   const list: Pad[] = [];
-  // (along the course, left to right: the same on every screen)
+  // Pads run left to right along the course, the same on every screen.
   const len = padSize(g) / K, thick = PAD_THICK / K;
   (land.course ?? []).slice(0, g.round).forEach((c, i) => list.push({ x: c.x, y: c.y + thick, len, thick, born: 0, gone: 0, used: false, ground: true, night: nightPad(g.seed, i, g.pads) }));
   together!.pads = list;
-  // (you landed on the pad that's now the one everyone takes off from: you stay where you came down)
-  // (unless they came down too near someone else there: then whichever of the two joined later moves, the same on both pages)
+  // If you landed on the pad that is now the launch pad, you stay where you came down, unless that's too close to
+  // another rocket; then whichever player joined later moves, consistently on both pages.
   const near = (x: number) => [...people.entries()].some(([p, o]) => p < together!.you && !o.dead && Math.abs(o.x - x) < widthOf(TOGETHER) * GAP && Math.abs(o.y - (ship?.y ?? 0)) < 5);
   const stays = !!ship && !ship.dead && ship.on === 'pad' && !!pad && g.round >= 2 && Math.abs(pad.x - list[g.round - 2].x) < 1e-6 && !near(ship.x);
   pad = g.phase === 'play' || g.phase === 'between' ? list[g.round - 1] ?? null : null;
   if (pad) pad.used = false;
-  // (the pad before this one is what everyone takes off from now: the start pad and any older one are gone)
+  // The previous pad is now the launch pad; the start pad and older ones are gone.
   land.launch = g.round >= 2 ? list[g.round - 2] : together!.start!;
   paint.walls(pad);
-  // (a full tank for everyone: where they stand if they landed on it, else on their own spot)
+  // Full tank for everyone: where they stand if they landed here, else on their own spot.
   if (mine()?.flying && ship) ship = stays ? shipAt(land, TOGETHER, 1, ship.x, land.launch) : placeMe() ?? shipAt(land, TOGETHER, 1, land.launch.x, land.launch);
 };
 const landedOn = () => {
   const g = together?.game;
   if (g?.phase === 'play' && mine()?.landed === 0) void lobby()?.send({ t: 'landed', round: g.round });
-  // (down on it: its lamp goes out for you, your part done till the next pad)
+  // Landed: the pad's lamp goes out for you until the next pad.
   if (pad) pad.dark = true;
 };
-// (flying into a rocket that stands on a pad or the deck: the end of it. In the air, they pass through each other)
+// Hitting a rocket standing on a pad or the deck destroys you. In the air, rockets pass through each other.
 const touching = (s: Ship) => {
   if (s.dead || s.on) return;
   for (const [p, o] of people) {
     if (!o.on || o.dead || !counts(p, o)) continue;
-    // (as tall as it's drawn: standing, it's upright)
+    // Use its drawn height; standing, it's upright.
     const pts = o.s.points, high = outlineSpan(o.s.craft).top;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let i = 0; i < pts.length; i += 2) { if (pts[i + 1] > high) continue; const x = worldX(o.s, pts[i], pts[i + 1]), y = worldY(o.s, pts[i], pts[i + 1]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -436,11 +433,11 @@ const touching = (s: Ship) => {
     }
   }
 };
-// (someone else's rocket is there to fly into or stand clear of only while they're flying in this game and heard from
-// in the last 3 s: one who's gone, or whose page has, is drawn by no one, so it isn't in anyone's way either)
+// Another rocket is solid only while its player is flying in this game and was heard from in the last 3 s. A player
+// or page that has gone is drawn by no one, so it's in no one's way.
 const counts = (p: number, o: { seen: number }) => performance.now() - o.seen <= 3000 && !!together?.game?.players.some((x) => x.p === p && x.flying);
-// (everyone else where they were last heard to be, carried on as they were going for as long as that took to come and
-// a frame's drawing, and eased there. One that's blown up goes up as yours would; back, it's there at once)
+// Draws everyone else where they were last heard, extrapolated by the message lag plus a frame and eased into place.
+// A rocket that exploded explodes here too; on respawn it appears at once.
 const others = (real: number) => {
   const g = together!.game!, list: { s: Ship; name: string; ready: boolean }[] = [], now = performance.now(), waiting = g.phase === 'waiting' || g.phase === 'count';
   const ease = 1 - Math.pow(0.55, real * 60);
@@ -463,8 +460,8 @@ const others = (real: number) => {
   paint.others = list;
   paint.ready = waiting && mine()?.ready === true;
 };
-// (where yours is and how it's going, to host.js twenty times a second: fast, so a lost one is covered by the next;
-// and every two seconds a ping, for how long a message takes to come)
+// Sends your position to host.js twenty times a second as fast messages, so a lost one is covered by the next, plus
+// a ping every 2 s to measure message lag.
 const tellWhere = (now: number) => {
   if (!ship || !together || now - together.sent < 50 || !mine()?.flying) return;
   together.sent = now;
@@ -473,14 +470,14 @@ const tellWhere = (now: number) => {
   ship.craft.body.thrusters.forEach((T, i) => { if (!T.side) lv = Math.max(lv, ship!.lvl[i]); });
   const r = (v: number, d: number) => +v.toFixed(d);
   const at = { t: 'at', x: r(ship.x, 2), y: r(ship.y, 2), a: r(ship.a, 3), vx: r(ship.vx, 2), vy: r(ship.vy, 2), w: r(ship.w, 3), lv: r(lv, 2), l: ship.legs, on: ship.on && !ship.dead ? 1 : 0, d: ship.dead ? 1 : 0, hx: r(ship.hit?.x ?? ship.x, 2), hy: r(ship.hit?.y ?? ship.y, 2) };
-  // (standing or wrecked, and just as it was: twice a second, not twenty times, so it's still heard well inside the
-  // 3 s after which others take it for gone. Anything changed, at once)
+  // Standing or wrecked and unchanged: send only twice a second, still well inside the 3 s after which others treat
+  // it as gone. Any change is sent at once.
   const same = `${at.x} ${at.y} ${at.a} ${at.lv} ${at.l} ${at.on} ${at.d}`;
   if ((at.on || at.d) && same === together.said && now - together.saidAt < 500) return;
   together.said = same; together.saidAt = now;
   void lobby()?.send(at, { fast: true });
 };
-// (what the game's at, said in the middle and listed in the corner: redrawn a few times a second)
+// Centre status line and corner scoreboard, refreshed five times a second.
 const talk = (now: number) => {
   if (!together?.game || now - together.told < 200) return;
   together.told = now;
@@ -493,13 +490,13 @@ const talk = (now: number) => {
     if (g.players.length === 1) main = 'Waiting for others';
     else if (me?.ready) { const wait = flying.filter((x) => !x.ready).map((x) => x.name); main = wait.length ? `Waiting for ${wait.join(', ')}` : 'Starting'; }
     else main = 'Press R when you’re ready';
-    // (the keys are in the line above and the buttons top right: under it, only what isn't)
+    // Keys are named in the main line and the buttons are top right, so the subline covers only what's left.
     sub = g.players.length === 1 ? (together.role === 'host' ? 'Invite them with the copy button, top right' : '') : together.role === 'host' && ready >= 2 && !me?.ready ? '' : together.role === 'host' && ready >= 2 ? 'S starts now' : '';
   } else if (g.phase === 'count') main = String(Math.max(1, secs));
   else if (g.phase === 'play') {
     if (me && me.landed > 0) { main = `Landed ${ordinal(me.landed)}`; sub = together.ends ? 'Waiting for the rest' : ''; }
     else if (g.closed) { const up = ship && !ship.dead && !ship.on; main = up ? 'Time’s up · land now' : 'You missed this pad'; sub = up ? 'Miss, and you start the next pad with everyone' : 'You’ll start the next one with everyone'; }
-    // (the time left to lift off again, should you blow up: faint while you're up, full once you're down and waiting)
+    // Time left to lift off again after a crash: faint while airborne, full once down and waiting.
     else if (together.ends) { main = `0:${String(secs).padStart(2, '0')}`; sub = 'to lift off'; dim = !!ship && !ship.dead && !ship.on; }
   } else if (g.phase === 'between') main = g.round >= g.pads ? '' : 'Next pad';
   else if (g.phase === 'over') {
@@ -508,7 +505,7 @@ const talk = (now: number) => {
     sub = together.role === 'host' ? 'S plays again' : 'Waiting for the host';
   }
   say.children[0].textContent = main; say.children[1].textContent = sub; say.classList.toggle('is-dim', dim);
-  // the corner: everyone, with a tick or their points
+  // Corner scoreboard: everyone, with a tick or their points.
   const rows = [...g.players].sort((a, b) => (g.phase === 'waiting' ? a.spot - b.spot : b.points - a.points));
   board.replaceChildren(...rows.map((x) => {
     const row = document.createElement('p'), who = document.createElement('span'), what = document.createElement('b');
@@ -520,8 +517,8 @@ const talk = (now: number) => {
   }));
 };
 
-// One message from host.js: the game as it stands (reliable), or where everyone is (fast). Each checked; the names in
-// it are other people's words, put on the page only as text.
+// Messages from host.js: 'game', the full game state (reliable); 'pos', everyone's positions (fast); 'pong', the reply
+// to a ping. Each is validated, and player names are untrusted text, only ever set as textContent.
 const fromHost = (data: unknown) => {
   if (!together || typeof data !== 'object' || data === null) return;
   const m = data as { t?: unknown };
@@ -538,7 +535,7 @@ const fromHost = (data: unknown) => {
     if (land) pads(g);
     const me = mine();
     if (me && !me.flying && ship && !ship.dead) ship.dead = true;
-    if (me?.flying && ship?.dead && g.phase === 'waiting') ship = placeMe() ?? ship;   // (no clear spot yet: tried again in 0.3 s)
+    if (me?.flying && ship?.dead && g.phase === 'waiting') ship = placeMe() ?? ship;   // no clear spot yet: retried in 0.3 s
     together.told = 0;
     return;
   }
@@ -552,7 +549,7 @@ const fromHost = (data: unknown) => {
     if (!Array.isArray(list)) return;
     const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
     for (const e of list as { p: number; kind: Kind; x: number; y: number; a: number; vx: number; vy: number; w: number; lv: number; l: number; on: number; d: number; hx: number; hy: number }[]) {
-      // (and only those in the game: a fast one can come after the reliable news that they'd gone)
+      // Skip players not in the game: a fast message can arrive after the reliable one saying they left.
       if (!e || e.p === together.you || ![e.p, e.x, e.y, e.a].every(Number.isFinite) || !KINDS.includes(e.kind) || !together.game?.players.some((x) => x.p === e.p)) continue;
       let o = people.get(e.p);
       if (!o || o.s.craft.kind !== e.kind) { const s = shipAt(land, e.kind); s.x = e.x; s.y = e.y; s.a = e.a; o = { s, name: '', x: e.x, y: e.y, a: e.a, vx: 0, vy: 0, w: 0, lv: 0, on: true, dead: false, hx: e.x, hy: e.y, seen: 0, was: false }; people.set(e.p, o); }
@@ -561,14 +558,14 @@ const fromHost = (data: unknown) => {
     }
   }
 };
-// (the dot: green while the game's live, amber while Lobby gets it back)
+// Status dot: green while live, amber while Lobby reconnects.
 const showState = (now: Now) => {
   const on = now.state !== 'reconnecting';
   live.classList.toggle('is-off', !on);
   live.title = on ? 'Live' : 'Reconnecting';
   live.setAttribute('aria-label', live.title);
 };
-let leaving = false;   // (out of a game, Lobby still closing it: nothing it says about it brings you back in)
+let leaving = false;   // left a game Lobby is still closing: ignore its updates so they can't rejoin it
 const enter = (now: Now) => {
   if (leaving) return;
   showState(now);
@@ -576,11 +573,11 @@ const enter = (now: Now) => {
   together = { role: now.role, you: now.you, game: null, built: '', round: -1, ends: 0, told: 0, sent: 0, pads: [], lag: 0.05, pinged: 0, said: '', saidAt: 0 };
   say.hidden = false; board.hidden = false; quit.hidden = false; live.hidden = false;
   copy.hidden = !(now.role === 'host' && typeof lobby()?.copyInvitation === 'function');
-  // (the host leaving ends it for everyone; a guest leaving, only for them)
+  // The host leaving ends the game for everyone; a guest leaving, only for them.
   const label = now.role === 'host' ? 'End the game for everyone (H)' : 'Leave the game (H)';
   quit.setAttribute('aria-label', label.replace(' (H)', '')); quit.title = label;
   void lobby()?.send({ t: 'hello', w: Math.round(box.clientWidth * WORLD), h: box.clientHeight });
-  // (the host's own, once it's been read: a page opened again into its game mustn't send night before it knows)
+  // Host only, after the stored setting is read: a reopened page must not send night before it knows it.
   if (now.role === 'host') void nightRead.then(() => { if (together?.role === 'host') void lobby()?.send({ t: 'night', on: DARK.all > 0 }); });
   showNight();
 };
@@ -595,14 +592,14 @@ const leave = () => {
 const hostOrLeave = async () => {
   const shared = lobby();
   if (!shared) return;
-  // (out at once, back on your own: Lobby closes the session meanwhile)
+  // Leave at once and return to solo play while Lobby closes the session.
   if (together) { leaving = true; leave(); void shared.leave().catch(() => undefined).finally(() => { leaving = false; }); return; }
   const opened = await shared.open().catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : 'The game could not be opened.' }));
   if (!opened.ok) { say.hidden = false; say.children[0].textContent = ''; say.children[1].textContent = opened.reason; setTimeout(() => { if (!together) say.hidden = true; }, 4000); return; }
   const now = await shared.current();
   if (now) enter(now);
 };
-// (opened in a game already: a guest's page opens in it, and so does the host's if it was opened again)
+// If the page opens inside a game, join it: always for a guest, and for the host when the page is reopened.
 const joinIfIn = async () => {
   const shared = lobby();
   if (!shared) return;
@@ -610,7 +607,7 @@ const joinIfIn = async () => {
     shared.onMessage(fromHost);
     shared.onChange((now) => {
       if (now) { enter(now); return; }
-      // (ended, not by you: said for 4 s, so a guest knows why they're flying alone again)
+      // Ended by someone else: explain for 4 s so a guest knows why they're flying alone.
       const was = together?.role;
       leave();
       if (was && !leaving) { say.hidden = false; say.children[0].textContent = was === 'guest' ? 'The host ended the game' : 'The game ended'; say.children[1].textContent = ''; setTimeout(() => { if (!together) say.hidden = true; }, 4000); }
@@ -620,9 +617,8 @@ const joinIfIn = async () => {
   if (now) enter(now);
 };
 addEventListener('resize', () => { if (together?.game || solo) scale(); });
-// (in a game, a word to host.js every second that this page is still here: on a timer, not the frames, which stop
-// while it's hidden. A page closed says nothing, and Lobby keeps it in the game, so its silence is all host.js has:
-// past 5 s, it holds no one up)
+// In a game, tell host.js every second that this page is alive. A timer, not the frame loop, because frames stop while
+// hidden. Lobby keeps a closed page in the session, so silence is all host.js has to go on; after 5 s it stops waiting.
 setInterval(() => { if (together) void lobby()?.send({ t: 'here' }, { fast: true }); }, 1000);
 
 addEventListener('keydown', (e) => {
@@ -641,7 +637,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { const k = KEY[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { keys.up = keys.left = keys.right = false; });
-// (out of sight: the frames stop by themselves, and the sound's held with them)
+// Hidden: frames stop on their own; hold the audio too.
 document.addEventListener('visibilitychange', () => hold(document.visibilityState === 'hidden'));
 mute.addEventListener('click', () => { toggleSound(); mute.blur(); });
 nightBox.addEventListener('click', () => { toggleNight(); nightBox.blur(); });
@@ -662,10 +658,10 @@ new ResizeObserver(refit).observe(box);
 fit();
 showBest(0); showSound(); showNight();
 requestAnimationFrame(frame);
-requestAnimationFrame(() => box.classList.add('is-in'));   // (on the page a frame before it's shown, so it fades in)
+requestAnimationFrame(() => box.classList.add('is-in'));   // a frame after mount, so the fade-in transition runs
 
 fetchBest(kind);
 void joinIfIn();
 void readSound().then((on) => { if (on !== soundOn()) { setSound(on); showSound(); } });
-// (night kept from last time: it's dark from the start, not getting dark)
+// Stored night setting: start fully dark rather than fading into it.
 nightRead.then((on) => { DARK.all = on ? 1 : 0; sun = on ? 1 : 0; wasNight = on; showNight(); });

@@ -5,6 +5,6 @@ export default defineConfig({
   outputDir: "test-results",
   reporter: "list",
   timeout: 60_000,
-  // One Lobby at a time, as Lobby's own end-to-end tests run.
+  // Each test launches its own Lobby instance; run them one at a time.
   workers: 1,
 });

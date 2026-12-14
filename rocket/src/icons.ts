@@ -1,4 +1,4 @@
-// Lucide's rocket, speaker, log-out, copy, check, moon and sun-moon icons (ISC, see LICENSE.txt), drawn as Mission Control drew them: 15 px, a 1.7 stroke.
+// Lucide's rocket, speaker, log-out, copy, check, moon and sun-moon icons (ISC, see LICENSE.txt).
 const NS = 'http://www.w3.org/2000/svg';
 const PATHS = {
   rocket: [

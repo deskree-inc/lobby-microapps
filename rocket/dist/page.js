@@ -700,7 +700,7 @@ function flightSound() {
       to(sizzleG.gain, 0.03 * hot, 0.15);
       to(spaceG.gain, s.resting || s.over ? 0 : 0.04 * (0.25 + 0.75 * vac), 1.5);
     },
-    // a sonar ping: a soft high note with a long tail, and its fainter echo
+    // Sonar ping: a soft high note with a long tail, and a fainter echo.
     ping() {
       if (dead || !use("sonar")) return;
       const t2 = now(), d = shot("sonar", 1, 0.6, true);
@@ -2106,11 +2106,9 @@ var GALE = 0.8;
 var none = new Float32Array(3);
 var CLOUDS = {
   smoke: { cool: 0.62, quench: 0.12, mix: 0.02, slow: 0.02, wet: 0, makes: 0.6, swell: 0, rise: 0.1, stays: 4.5, bands: 0.8, blast: 1, start: 0.8, carry: 0, unsteady: 0, kick: 0, taper: 0, soft: 0, patchy: 0, lump: 10, lumpy: 0, shadow: 0, steps: 5, glow: 0, lit: 0, dark: none, pale: none, line: 0.14, thaw: 2, melt: 0.3, sink: 0.4 },
-  // (the steam's numbers were set by eye in the panel and copied out of it: they're a look, not a sum)
   steam: { cool: 0.36, quench: 0.5, mix: 0.04, slow: 0.018, wet: 4, makes: 1.3, swell: 0.8, rise: 0.17, stays: 7, bands: 0.32, blast: 1, start: 1.6, carry: 0, unsteady: 1, kick: 1.65, taper: 0.88, soft: 1, patchy: 0.67, lump: 6, lumpy: 0.59, shadow: 0.19, steps: 5, glow: 1.35, lit: 1, dark: new Float32Array([0.16, 0.19, 0.26]), pale: new Float32Array([0.9, 0.92, 0.95]), line: 0.1, thaw: 4, melt: 0.1, sink: 0.6 },
   dust: { cool: 0.5, quench: 0.25, mix: 0.03, slow: 0.03, wet: 0, makes: 0.9, swell: 0.4, rise: 0.14, stays: 5, bands: 0.32, blast: 1, start: 0.8, carry: 0, unsteady: 0, kick: 0, taper: 0, soft: 0, patchy: 0, lump: 14, lumpy: 0.5, shadow: 0.16, steps: 5, glow: 0.5, lit: 1, dark: new Float32Array([0.17, 0.14, 0.12]), pale: new Float32Array([0.72, 0.62, 0.48]), line: 0.1, thaw: 3.4, melt: 0.14, sink: 0.6 },
-  // (the air round a rocket in flight, in the window it carries with it: what's in it is gas it lets out, cloud that
-  // forms on it, and coming in fast, the air it heats. That heat is gone in a second and leaves nothing)
+  // Air around a rocket in flight (the carried window): vented gas, condensation, and short-lived friction heating.
   vapor: { cool: 0.8, quench: 0.2, mix: 4e-3, slow: 0.02, wet: 0, makes: 0, swell: 0, rise: 0, stays: 1.6, bands: 0.4, blast: 1, start: 0.8, carry: 0, unsteady: 0, kick: 0, taper: 0, soft: 0, patchy: 0, lump: 5, lumpy: 0.55, shadow: 0.05, steps: 5, glow: 0, lit: 1, dark: new Float32Array([0.34, 0.38, 0.48]), pale: new Float32Array([0.92, 0.94, 0.97]), line: 0.1, thaw: 4, melt: 0.1, sink: 0.6 }
 };
 var cloudOf = (c) => CLOUDS[c];
@@ -2149,7 +2147,7 @@ var LUMPS = `
 uniform float lump, lumpy, time; uniform vec2 size, drift;   // (drift: how far the air has gone through the window, metres: its lumps go with it)
 float lumps(vec2 m) { m += drift; return 1.0 - lumpy * 0.5 + lumpy * ((1.0 - abs(2.0 * noise(m / lump + vec2(time * 0.03, -time * 0.06)) - 1.0)) * 0.78 + (1.0 - abs(2.0 * noise(m / (lump * 0.42) + vec2(-time * 0.05, -time * 0.09)) - 1.0)) * 0.22); }`;
 var FS = {
-  // the air carries itself along, and is slowed by the air it's in; and carries the fuel in it, which burns
+  // advect velocity with drag; advect fuel and burn it
   move: `uniform sampler2D vel, dye; uniform vec2 per, shift; uniform float keep, dt, slow, fade, rate, catch_, rich, windy;
 void main() {
   if (solid(uv)) { o = vec4(0.0); return; }
@@ -2167,7 +2165,7 @@ void main() {
   float burnt = min(fuel, fuel * rate * dt * smoothstep(catch_, catch_ + 0.25, here.r) * (0.15 + 0.85 * clamp(1.0 - fuel / rich, 0.0, 1.0)));
   o = vec4(v / (1.0 + dt * slow * length(v)), fuel - burnt, burnt);
 }`,
-  // and carries what's in it: heat cooling to cloud (the sooner at wet ground), the cloud swelling as it's made, then thinning; a blast's swelling dying away
+  // advect dye: heat cools into cloud (faster near wet ground), cloud swells then thins, blast volume decays
   carry: `uniform sampler2D vel, dye; uniform vec2 per, size, shift, drift; uniform vec4 keep; uniform float cool, soot, dt, time, mixing, wet, swell, sooty, yield_, room, carry, hush, bloom, thaw, melt, windy, gush, gushy;
 void main() {
   if (solid(uv)) { o = vec4(0.0); return; }
@@ -2212,7 +2210,7 @@ void main() {
   float L = texture(vel, uv - vec2(px.x, 0.0)).y, R = texture(vel, uv + vec2(px.x, 0.0)).y, B = texture(vel, uv - vec2(0.0, px.y)).x, T = texture(vel, uv + vec2(0.0, px.y)).x;
   o = vec4(0.5 * (R - L - T + B), 0.0, 0.0, 1.0);
 }`,
-  // what pushes it: its own spin, tightened; heat, rising; and a roughness where it's moving, so no two sides of anything are alike
+  // forces: vorticity confinement, buoyancy, and noise turbulence where the air moves
   force: `uniform sampler2D vel, curl, dye; uniform float dt, swirl, lift, rise, boil, rough, time, carry, hush, sink, gale; uniform vec2 size, drift;
 void main() {
   if (solid(uv)) { o = vec4(0.0); return; }
@@ -2236,7 +2234,7 @@ void main() {
   vec2 torn = gale * smoothstep(0.02, 0.12, hot) * (big + 0.75 * mid + 0.2 * n2);
   o = vec4(v + dt * (f + vec2(0.0, lift * (hot + sink * min(d.r, 0.0) + rise * min(d.g, 1.5) * mix(1.0, 1.0 / (1.0 + dot(v, v) / (hush * hush)), carry) + 0.1 * min(d.a, 1.5))) + rough * length(v) * n + boil * min(hot, 1.5) * n2 + torn), V.b, 0.0);
 }`,
-  // how much more air is leaving each cell than coming in (less what a blast is making there)
+  // divergence, less the volume a blast or swelling cloud adds
   spread: `uniform sampler2D vel, dye; uniform float cell;
 void main() {
   vec2 C = texture(vel, uv).xy;
@@ -2265,14 +2263,14 @@ void main() {
   if (walled > 0.0) { if (solid(uv - vec2(px.x, 0.0))) v.x = max(v.x, 0.0); if (solid(uv + vec2(px.x, 0.0))) v.x = min(v.x, 0.0); if (solid(uv - vec2(0.0, px.y))) v.y = max(v.y, 0.0); if (solid(uv + vec2(0.0, px.y))) v.y = min(v.y, 0.0); }
   o = vec4(v, V.b, 0.0);
 }`,
-  // a blast's front, where it is now: the air in a band at that distance from its middle, knocked outward
+  // blast front: air in a ring at the front's radius is knocked outward
   front: `uniform vec2 mid, size; uniform float far, wide, knock;
 void main() {
   if (solid(uv)) discard;
   vec2 d = (uv - mid) * size; float l = length(d) + 1e-4, w = exp(-pow((l - far) / wide, 2.0));
   o = vec4(d / l * knock * w, 0.0, 0.0);
 }`,
-  // something put in, along a line: added to what's there, or (set) what's there brought to it
+  // input along a segment: added, or blended toward a value (set)
   put: `uniform vec2 a, b, size; uniform float r, set, rough, seed, out_, sharp; uniform vec4 val;
 void main() {
   if (solid(uv)) discard;
@@ -2284,13 +2282,9 @@ void main() {
   vec4 v = out_ > 0.0 ? vec4(normalize(d + 1e-5) * out_ * min(1.0, length(d) / r), val.zw) : val;
   o = set > 0.0 ? vec4(v.rgb, min(1.0, w * set)) : vec4(v.rgb, val.a) * w;   // (added: and smoke with it, if it's given any)
 }`,
-  // and drawn: each point of the screen is a point of the window (to), its heat a colour, its smoke a shape
-  // How the light falls on the cloud, each point of the window: how much of the light from up and to the left
-  // reaches it and is turned toward whoever's looking; how much of the flame's; and how much fire there is by it.
-  // Its thickness is its height off the page: so its slope is which way each part of it faces, and what faces the
-  // light is pale, what faces away is dark. Then the light's own way through it: five looks back toward the light,
-  // further each time, and the more cloud there is on the way the less light gets here. And the flame, a light of
-  // its own at the foot of it: strongest near, on what faces it.
+  // Lightmap for the pale cloud: directional light from the upper left, flame light from below, and nearby heat.
+  // Cloud thickness is treated as a height field, so its gradient gives a surface normal; shadowing samples five
+  // steps back toward the light.
   light: `${LUMPS} uniform sampler2D dye; uniform vec2 grid, lampAt; uniform float lit, lamp, shadow, frost;   // (lampAt: where in the window the flame is, the light at the cloud's foot)
 // (looked up no lower than the ground: under it there's nothing, and a cloud lying on the ground isn't a cloud with
 // an edge there. Read as one, its bottom two metres were shaded as an underside: a dark band all along the ground)
@@ -2315,9 +2309,8 @@ void main() {
   }
   o = vec4(light, fire, glow, 1.0);
 }`,
-  // The same for the smoke a wreck's fire leaves: the light from up and to the left on it, and through it; and the
-  // fire's, which for smoke is most of it. Sixteen looks round it, near and far: how much fire there is about, and
-  // which way most of it lies. What faces that way glows; what doesn't, doesn't.
+  // Lightmap for soot: directional light, plus fire light gathered from eight directions at two radii and
+  // weighted by which way the surface faces.
   dusk: `uniform sampler2D dye; uniform vec2 grid, size;
 float thick(vec2 q) { q.y = max(q.y, max(ground, 0.0) + 0.5 / grid.y); if (walled > 0.0) for (int i = 0; i < 6; i++) { if (texture(walls, q).r <= 0.5) break; q.y += wpx.y; } return texture(dye, q).a; }
 void main() {
@@ -2336,8 +2329,7 @@ void main() {
   float fire = min(1.6, about / 5.0) * (0.3 + 0.7 * clamp(dot(n, normalize(vec3(toward / (length(toward) + 1e-4), 0.5))), 0.0, 1.0));
   o = vec4(light, fire, 0.0, 1.0);
 }`,
-  // and drawn: each point of the screen is a point of the window (to), its heat a colour, its cloud a shape lit as
-  // the light's picture says, and its smoke as its own says
+  // final composite: each screen pixel mapped into the window (to); flame, lit cloud, soot and blast mist
   draw: `${PAINT} ${LUMPS} uniform sampler2D dye, lightmap, duskmap; uniform vec2 res, grid, lgrid; uniform float dpr, lineA, lineB, lit, steps, glowing, frost; uniform mat3 to; uniform vec3 line, dark, pale; uniform vec4 shock;
 const vec3 FOG0 = vec3(0.3, 0.34, 0.44), FOG1 = vec3(0.93, 0.95, 0.98);   // (fog, out of the light and in it: white, whatever the cloud there is)
 // (shaded, but in steps, each eased into the next: it's a drawing of a cloud, not a photograph of one)
@@ -2391,8 +2383,8 @@ void main() {
   o = vec4(f.rgb * f.a + c.rgb * (1.0 - f.a), f.a + c.a * (1.0 - f.a));
   o += vec4(vec3(0.86, 0.9, 0.96) * mist * 0.5, mist * 0.5) * (1.0 - o.a);   // (the front's mist: behind whatever's there)
 }`,
-  // an engine's flame: its grid of heat, each point of the screen a point of it (to); streaks run down it; nothing
-  // of it past the ground (cut: how far down the grid's axis the ground is, in cells, and the ground's lie there)
+  // an engine flame from its heat grid, with streaks, clipped at the ground (cut: ground distance along the axis
+  // in cells, and its orientation)
   jet: `${PAINT} uniform sampler2D heat; uniform vec2 res, grid; uniform float dpr, alpha, time, row; uniform vec3 cut; uniform mat3 to;
 void main() {
   vec2 q = (to * vec3(gl_FragCoord.x / dpr, (res.y - gl_FragCoord.y) / dpr, 1.0)).xy, c = q * grid - vec2(grid.x * 0.5, row);
@@ -2429,8 +2421,8 @@ var Prog = class {
   }
 };
 var Fire = class {
-  // (gush: how fast a cloud in no air swells, times its own size a second)
-  // (gx by gy: the grid its air's worked out on; fine: how many times finer what's in it is kept)
+  // gush: vacuum cloud expansion, own sizes per second
+  // gx, gy: air grid size; fine: dye resolution multiple
   constructor(gx = GX, gy = GY, fine = DYE) {
     this.gx = gx;
     this.gy = gy;
@@ -2474,9 +2466,9 @@ var Fire = class {
   }
   canvas = document.createElement("canvas");
   ok = false;
-  // there's a graphics card to do it on (if not, the flight draws what it used to)
+  // WebGL2 with float targets is available; otherwise callers fall back to bitmaps
   live = 0;
-  // seconds it'll go on with nothing more put in (0: there's nothing in it, and nothing's drawn)
+  // seconds of simulation left with no new input; 0 means idle and nothing is drawn
   gl;
   progs = {};
   vel;
@@ -2487,17 +2479,16 @@ var Fire = class {
   lightmap;
   duskmap;
   unseen = 0;
-  // frames since any of the window was on the screen
+  // frames since any of the window was on screen
   dirty = [0, 0, 0, 0];
-  // the part of its canvas drawn on this frame: left, top, right, bottom, in its own pixels
-  // (a blast's front: its middle in the window, how far out it's got and how fast it's going, metres; how much is left of it, 1 to 0)
+  // region of the canvas drawn this frame: left, top, right, bottom, in canvas pixels
+  // active blast front: centre in window coords, radius and speed in m, remaining strength 1 to 0
   front = null;
   carried = 0;
-  // how much of swelling and rising is held back for cloud that's going fast, just now (told by whoever's feeding it: only as an engine lights)
+  // how much swell and rise are suppressed for fast cloud during ignition
   blown = false;
-  // something's been blown up in it: its fire is a wreck's now, and drawn as fire is, whatever engine was feeding it
-  // the window: where on the ground it stands (or what it's centred on), which way is up, how big, and how far up
-  // it the ground is (none: under 0); how many times its true size it's all drawn; and how it's drifting
+  // an explosion happened: fire now burns as a wreck, whatever engine feeds it
+  // The window: world anchor, up vector, size in m, ground height as a fraction of it, draw scale, drift velocity.
   ax = 0;
   ay = 0;
   ux = 0;
@@ -2511,12 +2502,10 @@ var Fire = class {
   avy = 0;
   cloud = CLOUDS.smoke;
   lamp = 0;
-  // (how the fire in it burns and what it leaves: the cloud's own way, till something's blown up in it; and whether what it leaves is smoke)
+  // how fire burns and what it leaves: the cloud's own kind until an explosion, then smoke
   burns = CLOUDS.smoke;
   sooty = true;
-  // (walls: the picture of what's solid in it, a cell of the air's grid each, if it's been given one; with them, how
-  // high the hills are at an x of the world, for a blast's front to find where it meets them (floor); and where the
-  // flame that lights the cloud is, across the window and up it)
+  // Walls: solid-cell texture on the air grid, terrain height for the blast front (floor), and the flame light's position.
   wallTex = null;
   noWalls;
   walled = false;
@@ -2533,10 +2522,9 @@ var Fire = class {
   grids = /* @__PURE__ */ new WeakMap();
   smoothFloats = false;
   used = false;
-  // anything drawn on its canvas this frame
-  // A window that's carried (follow, below): how what's in it is going, in the world (in air it's still; in no air,
-  // as it was going when it was let out); how far it has still to be moved through the window for that; how fast
-  // the window's going through it (the wind, to whoever's riding it); how far it's gone; and the last step's length
+  // anything drawn on the canvas this frame
+  // Carried window (follow): contents' world velocity, shift still owed, wind past the rocket (rvx, rvy),
+  // total drift, last step length, and blow-back speed multiplier.
   follows = false;
   fvx = 0;
   fvy = 0;
@@ -2548,9 +2536,8 @@ var Fire = class {
   dy = 0;
   h0 = 1 / 60;
   rush = 1;
-  // Turned from outside, as it's looked at (gas.ts): how many times as long cold lasts in it, and how many times as
-  // hard it falls; how many times as much everything in it is stirred; seconds a cloud lasts in no air; and seconds
-  // its heat takes to fall to a third (0: its kind's own)
+  // Live tuning (gas.ts): cold lifetime and sink multipliers, turbulence multiplier, cloud lifetime in vacuum (s),
+  // and heat cooling time (s; 0 uses the cloud kind's).
   dial = { lasts: 1, falls: 1, wild: 1, thin: 1.2, cool: 0, gush: 0 };
   tex(w, h, format) {
     const gl = this.gl, t2 = gl.createTexture(), f = gl.createFramebuffer();
@@ -2621,9 +2608,8 @@ var Fire = class {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
   }
-  // The window, put somewhere: standing on the ground at a point of it (ground), or centred on a point in the air.
-  // up: the way up there. w, h: its size in metres. big: how many times its true size it's drawn (as the rocket
-  // is, far out). vx, vy: how it drifts, m/s in the world. cloud: what heat leaves there.
+  // Place the window: standing on the ground at a point, or centred on a point in the air. ux, uy: up; w, h: size, m;
+  // big: draw scale; vx, vy: drift, m/s; cloud: what heat leaves.
   place(x, y, ux, uy, w, h, ground2, big = 1, vx = 0, vy = 0, cloud = "smoke") {
     this.clear();
     this.cloud = this.burns = CLOUDS[cloud];
@@ -2648,8 +2634,8 @@ var Fire = class {
     this.fvx = this.fvy = this.owx = this.owy = this.rvx = this.rvy = this.dx = this.dy = 0;
     this.rush = 1;
   }
-  // What's solid in the window, besides any ground: a number for every cell of the air's grid (gx across by gy up,
-  // from the window's lower left), over 127 solid. Given again whenever it changes (a pad come or gone); none: no walls
+  // Solid cells besides the ground: one byte per air-grid cell (gx by gy, from the lower left), solid above 127.
+  // Pass again when it changes; null removes the walls.
   wall(cells) {
     if (!this.ok) return;
     this.walled = !!cells;
@@ -2669,22 +2655,22 @@ var Fire = class {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.gx, this.gy, gl.RED, gl.UNSIGNED_BYTE, cells);
   }
-  // (the grid a window's walls are given on, and a cell of it in metres)
+  // air grid size, for building wall masks
   get cells() {
     return [this.gx, this.gy];
   }
-  // (where the flame that lights the cloud is, a point of the world: with walls, it isn't at the middle of the window's foot)
+  // world position of the flame that lights the cloud; with walls it isn't at the window's foot centre
   lampAt(x, y) {
     this.lampU = this.u(x, y);
     this.lampV = this.v(x, y);
   }
-  // (a wreck's fire out: the window is the engine's again, and what its exhaust's heat leaves is its own cloud, not smoke)
+  // wreck fire out: revert to the engine's cloud kind
   calm() {
     this.burns = this.cloud;
     this.sooty = this.cloud === CLOUDS.smoke;
     this.blown = false;
   }
-  // (done with: its graphics given back at once, not whenever the page gets round to it)
+  // release the GL context now rather than at garbage collection
   dispose() {
     this.ok = false;
     this.live = 0;
@@ -2693,37 +2679,33 @@ var Fire = class {
     } catch {
     }
   }
-  // (kept going for so many seconds, whether or not anything's put in it)
+  // keep simulating for at least this many seconds
   wake(seconds) {
     if (this.ok) this.live = Math.max(this.live, seconds);
   }
-  // The window carried along with something: its middle put at a point that moves (x, y), all of it drawn big
-  // times its size, as what it's with is. What's in it isn't carried. In air it stays with the air, which is still:
-  // so the window leaves it behind, and to whoever's riding the window it's blown back through it. In no air
-  // nothing stops it: it goes on as it was going when it was let out, and falls as everything there falls (gx, gy),
-  // whatever the rocket does after. (vx, vy): how the rocket's going; (sx, sy): how far the window has been moved
-  // against it since last frame (the window may have been put somewhere else for another reason: that doesn't
-  // blow anything about). rho: the air there. rush: how many times as fast it's all blown back as that makes it
-  // (a rocket drawn many times its size, at its true speed, has the air crawl by it). Called every frame, before
-  // anything's put in.
-  // (ride: as it's first put somewhere: how what's in it is going to begin with)
-  // (the window slid along the world by dx metres, as a view that follows a rocket slides: what's in it stays where it
-  // is in the world, moved through the window by whole cells, what's left over waiting for the next step; with nothing
-  // going on in it, it's simply put there. Whoever gave it walls gives them again for where it is now. x: its middle)
+  // Slide the window by dx metres as the view scrolls. Contents stay put in the world, shifted through the window
+  // in whole cells with the remainder carried over; if idle, the window simply moves. The caller re-sends walls.
   pan(dx) {
     if (this.live <= 0) this.ax += dx;
     else this.panned += dx;
   }
+  // window centre, world x
   get x() {
     return this.ax;
   }
   panned = 0;
+  // initial velocity of a carried window's contents when it is first placed
   ride(vx, vy, rho) {
     const held = 1 - Math.exp(-rho * GRIP2 * 0.2);
     this.fvx = vx * (1 - held);
     this.fvy = vy * (1 - held);
     this.follows = true;
   }
+  // Carry the window with a moving point (x, y), drawn big times its size. Contents are not carried: in air they come
+  // to rest and blow back past the rocket; in vacuum they keep their release velocity and fall under (gx, gy).
+  // vx, vy: rocket velocity; sx, sy: how far the window was moved against it since last frame; rho: air density;
+  // rush: blow-back speed multiplier, since an enlarged rocket at true speed makes the air crawl. Call every frame,
+  // before adding inputs.
   follow(x, y, vx, vy, sx, sy, big, gx, gy, rho, dt, rush = 1) {
     if (!this.ok || dt <= 0) return;
     const held = 1 - Math.exp(-rho * GRIP2 * dt);
@@ -2741,24 +2723,22 @@ var Fire = class {
     this.rush = rush;
     this.follows = true;
   }
-  // (a point of the world: across the window and up it, 0 to 1)
+  // world point to window coords, 0 to 1 across and up
   u(x, y) {
     return ((x - this.ax) * this.uy - (y - this.ay) * this.ux) / (this.big * this.wm) + 0.5;
   }
   v(x, y) {
     return ((x - this.ax) * this.ux + (y - this.ay) * this.uy) / (this.big * this.hm) + this.base;
   }
-  // is a point of the world well inside it (edge: this share of its width and height in from its sides and top)
+  // whether a world point is well inside the window (edge: margin as a share of width and height)
   holds(x, y, edge = 0.25) {
     if (!this.ok || this.live <= 0) return false;
     const u = this.u(x, y), v = this.v(x, y);
     return u > edge && u < 1 - edge && v > -0.05 && v < 1 - edge;
   }
-  // An engine's exhaust: from one point of the world to another, r metres wide, the air there brought to a speed
-  // (m/s, in the world) and to a heat, smoke with it. how: how firmly, 0 to 1. wait: seconds from now; last: and
-  // for how many more it goes on (0: this frame only). heat under 0: the air's speed alone is set, and what's in
-  // it (heat, cloud) is left exactly as it is. sharp: over 1, it's flat across and ends short (a jet's
-  // own column), not soft-edged.
+  // Exhaust along a world segment, r m wide: sets velocity (m/s, world) and heat, with smoke. how: blend 0 to 1;
+  // wait: delay, s; last: duration, s (0: this frame only). heat < 0 sets velocity only and leaves the dye alone.
+  // sharp > 1 gives a flat-topped column that ends short instead of a soft edge.
   jet(x0, y0, x1, y1, r, vx, vy, heat, smoke, how, wait = 0, last2 = 0, sharp = 1) {
     if (!this.ok) return;
     const b = this.big, lx = this.rvx * this.h0, ly = this.rvy * this.h0;
@@ -2771,18 +2751,15 @@ var Fire = class {
     this.puts.push({ at: this.time + wait, till: this.time + wait + last2, ax: this.u(x0, y0), ay: this.v(x0, y0), bx: this.u(x1, y1), by: this.v(x1, y1), r: r / b, vx: (vx * this.uy - vy * this.ux) / b, vy: (vx * this.ux + vy * this.uy) / b, heat, smoke: this.sooty ? 0 : smoke, push: 0, set: how, rough: sharp > 1 ? 0.15 : 0.35, sharp, fuel: 0, air: true, dye: heat >= 0 });
     if (heat >= 0 || !this.follows) this.live = Math.max(this.live, this.cloud.stays + 3 + wait + last2);
   }
-  // Cloud fed in along a line of the world, r metres wide: so much more of it added there this frame, unevenly, for
-  // the air to do what it will with (a jet sets what's there to an amount, the same every frame: that's a shape that
-  // never moves)
+  // Add cloud along a world segment, r m wide, unevenly, for the flow to shape. Unlike jet, which sets a fixed
+  // amount and so gives a shape that never moves.
   feed(x0, y0, x1, y1, r, cloud) {
     if (!this.ok || this.sooty || cloud <= 0) return;
     this.puts.push({ at: this.time, till: 0, ax: this.u(x0, y0), ay: this.v(x0, y0), bx: this.u(x1, y1), by: this.v(x1, y1), r: r / this.big, vx: 0, vy: 0, heat: 0, smoke: cloud, push: 0, set: 0, rough: 0.7, sharp: 1, fuel: 0, air: false, dye: true });
     this.live = Math.max(this.live, this.cloud.stays + 3);
   }
-  // Cold gas let out along a line of the world, r metres wide: so much chill added there this frame, unevenly (in
-  // air that's fog: it falls, and it's gone as it warms); and so much cloud (in no air there's nothing to chill, and
-  // what's seen is the gas itself, thinning as it spreads). In a window that's carried, it's laid from there upwind
-  // a step's worth: blown back, that's an unbroken stream and not a row of puffs.
+  // Release cold gas along a world segment, r m wide: chill (fog, in air) and cloud (the gas itself, in vacuum).
+  // In a carried window it is laid one step upwind, so the stream is continuous rather than a row of puffs.
   chill(x0, y0, x1, y1, r, cold, cloud = 0) {
     if (!this.ok || cold <= 0 && cloud <= 0) return;
     x1 += this.rvx * this.h0;
@@ -2790,35 +2767,32 @@ var Fire = class {
     this.puts.push({ at: this.time, till: 0, ax: this.u(x0, y0), ay: this.v(x0, y0), bx: this.u(x1, y1), by: this.v(x1, y1), r: r / this.big, vx: 0, vy: 0, heat: -cold, smoke: this.sooty ? 0 : cloud, push: 0, set: 0, rough: 0.7, sharp: 1, fuel: 0, air: false, dye: true });
     this.live = Math.max(this.live, 4);
   }
-  // The air along a line of the world brought to so cold, where it stands (how: how firmly): its speed is left as
-  // it is. Air chilled by what's passing through it, not by anything let out into it.
+  // Chill the air along a world segment toward cold (how: blend strength), leaving velocity alone. For air cooled
+  // by expansion rather than by released gas.
   frost(x0, y0, x1, y1, r, cold, how) {
     if (!this.ok || cold <= 0) return;
     const lx = this.rvx * this.h0, ly = this.rvy * this.h0;
     this.puts.push({ at: this.time, till: 0, ax: this.u(x0 + lx, y0 + ly), ay: this.v(x0 + lx, y0 + ly), bx: this.u(x1 + lx, y1 + ly), by: this.v(x1 + lx, y1 + ly), r: r / this.big, vx: 0, vy: 0, heat: -cold, smoke: 0, push: 0, set: how, rough: 0.55, sharp: 1, fuel: 0, air: false, dye: true });
     this.live = Math.max(this.live, 3);
   }
-  // And the air along a line of the world brought back to as it was: neither hot nor cold, nothing in it (how: how
-  // firmly). Where the pressure comes up again behind a shock, the cloud that stood in it is gone at once.
+  // Reset the air along a world segment to neutral: no heat, chill or cloud (how: blend strength). Used where
+  // pressure recovers behind a shock and the condensation vanishes.
   warm(x0, y0, x1, y1, r, how) {
     if (!this.ok) return;
     const lx = this.rvx * this.h0, ly = this.rvy * this.h0;
     this.puts.push({ at: this.time, till: 0, ax: this.u(x0 + lx, y0 + ly), ay: this.v(x0 + lx, y0 + ly), bx: this.u(x1 + lx, y1 + ly), by: this.v(x1 + lx, y1 + ly), r: r / this.big, vx: 0, vy: 0, heat: 0, smoke: 0, push: 0, set: how, rough: 0.5, sharp: 1, fuel: 0, air: false, dye: true });
   }
-  // (fuel: how much of it is put there too, unburnt: it burns if it's lit)
-  // Something burning or going off at a point of the world: r metres across, so hot, so much smoke, swelling this
-  // hard (how many times its own size a second); wait: seconds from now.
+  // A burst at a world point: r m across, with heat, smoke and push (swelling, own sizes per second); wait: delay, s;
+  // fuel: unburnt fuel added, which burns once lit.
   blast(x, y, r, heat, smoke, push, wait = 0, rough = 0.6, fuel = 0) {
     if (!this.ok) return;
     const u = this.u(x, y), v = this.v(x, y);
     this.puts.push({ at: this.time + wait, till: 0, ax: u, ay: v, bx: u, by: v, r: r / this.big, vx: 0, vy: 0, heat, smoke: this.sooty ? 0 : smoke, push, set: 0, rough, sharp: 1, fuel, air: true, dye: true });
     this.live = Math.max(this.live, this.cloud.stays + 3 + wait);
   }
-  // Something blown up, at a point of the world. S: how big (1: the rocket). grounded: on the ground, so all of it
-  // goes up and out, none down. In the first fifth of a second: a ball of fire swelling from the middle, and more
-  // of them round it, each a moment later; streamers thrown out of it, fast and thin, that curl over as they slow;
-  // along the ground a skirt of dust. Then a few more go off in what's left; and on the ground the wreck burns on.
-  // (ux, uy: the way out of the ground there, where that isn't the window's own up: a hillside, a pad's underside)
+  // An explosion at a world point. S: scale (1 = the rocket); grounded: on the ground, so nothing goes down.
+  // A fireball with secondary bursts, fast streamers that curl as they slow, a dust skirt along the ground, a few
+  // late pockets, then the wreck burning on. ux, uy: surface normal where it differs from the window's up.
   boom(x, y, S2, grounded, ux = this.ux, uy = this.uy) {
     if (!this.ok) return;
     this.burns = CLOUDS.smoke;
@@ -2860,9 +2834,8 @@ var Fire = class {
       this.jet(fx, fy, fx + ux * 2 * B, fy + uy * 2 * B, (2 + 2 * r()) * B, ux * 12 * B, uy * 12 * B, 0.95, 0.5, 0.22, 0.3 + r() * 0.5, 4 + 4 * r());
     }
   }
-  // air: how much of it there is here, 0 to 1 (none: nothing rises, nothing's slowed, smoke doesn't stay)
-  // (timing: while the readout's on, each step and each draw is timed on the GPU itself, and the times read back a
-  // frame or two later, as they come: spent holds those that came since it was last emptied, ms)
+  // GPU timing: when on, each step and draw is timed with a query; results (ms) are collected into spent
+  // a frame or two later.
   timing = false;
   spent = { step: [], draw: [] };
   timer;
@@ -2886,6 +2859,7 @@ var Fire = class {
     this.timings.push({ q, what });
     return out2;
   }
+  // air: atmospheric density, 0 to 1 (0: nothing rises, no drag, smoke doesn't linger)
   step(dt, air) {
     this.timed("step", () => this.work(dt, air));
   }
@@ -3042,8 +3016,8 @@ var Fire = class {
     if (this.sooty) this.run("dusk", this.duskmap, { dye: this.dye.a, grid, size });
     return true;
   }
-  // Its canvas, made ready for a frame: the size of the flight's (w by h on the screen, dpr pixels to one; fewer, if
-  // that's more than MOST), and emptied. False: there's nothing to draw on.
+  // Size the canvas to the screen (w by h CSS px at dpr), capped at MOST pixels, and clear it. Returns false if
+  // there is nothing to draw on.
   begin(w, h, dpr) {
     this.used = false;
     this.dirty[0] = this.dirty[1] = 1e9;
@@ -3066,7 +3040,7 @@ var Fire = class {
     gl.clear(gl.COLOR_BUFFER_BIT);
     return true;
   }
-  // (only as much of the screen as something covers is gone over: the box round its corners, on the screen)
+  // scissor to a screen-space box; false if it is off screen
   box(x0, y0, x1, y1) {
     const gl = this.gl, d = this.dpr;
     x0 = Math.max(0, Math.floor(x0 * d));
@@ -3085,7 +3059,7 @@ var Fire = class {
     gl.scissor(x0, this.ch - y1, x1 - x0, y1 - y0);
     return true;
   }
-  // The fire, drawn on it as the view (cam) sees it. cols: the flame's six colours, coolest to hottest.
+  // Draw the fire as cam sees it. cols: the flame's six colours, coolest to hottest.
   draw(cam, cols) {
     if (!this.ok || this.live <= 0) return;
     this.timed("draw", () => this.drawn(cam, cols));
@@ -3125,10 +3099,9 @@ var Fire = class {
     gl.disable(gl.SCISSOR_TEST);
     this.used = true;
   }
-  // An engine's flame, drawn on it over the fire: its grid of heat (gw by gh cells, its nozzle at the middle of
-  // row `row`), laid on the screen as a picture of it would be (a cell across is (a11, a21) on the screen, a cell
-  // along (a12, a22), its nozzle at x, y); its six colours (0 to 1, eighteen numbers) and how solid; and the
-  // ground, if it reaches it: gd cells down its axis, lying (gsin, gcos) to it. False: it can't be (draw its picture).
+  // Draw an engine flame from its heat grid (gw by gh cells, nozzle at the middle of row `row`). (a11, a21) is one
+  // cell across on screen, (a12, a22) one cell along, nozzle at (x, y). cols: six RGB colours, 0 to 1. gd, gsin, gcos:
+  // ground distance along the axis in cells, and its orientation. False if unsupported; the caller draws the bitmap.
   flame(heat, gw, gh, row, a11, a21, a12, a22, x, y, cols, alpha, gd, gsin, gcos) {
     if (!this.ok || !this.smoothFloats) return false;
     const gl = this.gl;
@@ -3177,7 +3150,7 @@ var Fire = class {
     return true;
   }
   clock = 0;
-  // (a clock that runs whether or not there's fire: the streaks down a flame go by it)
+  // animation clock for the flame streaks, independent of the simulation
   tick(dt) {
     this.clock = (this.clock + dt) % 1e3;
   }
@@ -3256,7 +3229,7 @@ var Fx = class {
   n = 0;
   wx = new Float32Array(MAX);
   wy = new Float32Array(MAX);
-  // (an ember's: the air's going, that it's slowed toward)
+  // ember target: the air velocity it relaxes toward
   sprite = [
     dot([[0, "rgba(182,180,178,0.3)"], [0.45, "rgba(160,158,158,0.2)"], [0.78, "rgba(140,140,144,0.06)"], [1, "rgba(120,120,128,0)"]]),
     dot([[0, "rgba(150,142,132,0.2)"], [0.5, "rgba(128,120,112,0.09)"], [1, "rgba(110,104,98,0)"]]),
@@ -3272,8 +3245,8 @@ var Fx = class {
   shake = 0;
   quality = 1;
   fluid = false;
-  // (fire and smoke are fire.ts's: none made here)
-  // (in the dark, 0 to 1, a cold piece's outline is seen only so far as something lights it where it lies: 0 to 1)
+  // true when fire.ts draws fire and smoke, so none are spawned here
+  // Darkness 0..1. In the dark a cold piece's outline shows only as much as lit() (0..1) lights its position.
   dark = 0;
   lit = () => 0;
   add(kind2, x, y, vx, vy, life, size, grow) {
@@ -3373,12 +3346,10 @@ var Fx = class {
     this.flash *= Math.exp(-dt * 7);
     this.shake *= Math.exp(-dt * 4.5);
   }
-  // A piece of a wreck, gone on by h seconds. Every piece falls the same: the pull, whatever
-  // its size (times how much bigger than life it's drawn, so it looks the same pull), and the air hardly slows
-  // any of them. At the ground it's a body, not a point: whichever of its corners is lowest is what strikes, so
-  // none of it goes under; it's knocked back up off that corner (less than it came down), dragged by the ground
-  // there, and turned by both, so it tumbles, comes down on an edge, rocks and lies flat. Lying still on two
-  // corners for a quarter of a second, it's left where it is.
+  // Advances a wreck piece by h seconds. Gravity is multiplied by the draw scale so oversized pieces still appear to
+  // fall at the right rate; air barely slows them. At the ground a piece is a rigid body: its lowest corner takes the
+  // hit, so nothing sinks, and the impulse there bounces it (less than it came down), applies friction and spins it,
+  // so it tumbles, lands on an edge, rocks and lies flat. Still on two corners for 0.25 s, it comes to rest.
   fall(d, w, h) {
     const S2 = this.surf, g = w.g * d.k, drag = Math.exp(-w.rho * 0.04 * h);
     d.vx *= drag;
@@ -3430,8 +3401,8 @@ var Fx = class {
       if (d.burns) d.fuel = Math.max(d.fuel, WRECK_BURN);
     }
   }
-  // gas let out of a vent at (x, y), the way (dx, dy) points, from something going (vx, vy): in air a jet that slows
-  // and spreads in a second or so; in a vacuum it bursts out wide and fast and thins to nothing
+  // Vents gas at (x, y) in direction (dx, dy) from a body moving at (vx, vy). In air it's a jet that slows and spreads
+  // within a second or so; in vacuum it bursts out wide and fast and thins away.
   vent(x, y, dx, dy, vx, vy, rho, n, speed, size) {
     const air = Math.min(1, rho / 0.6), spread = 0.3 + 0.7 * (1 - air), rnd = Math.random;
     for (let i = 0; i < n * this.quality + rnd() - 0.5; i++) {
@@ -3439,12 +3410,11 @@ var Fx = class {
       this.add(GAS, x, y, vx + (dx * c - dy * s) * sp, vy + (dx * s + dy * c) * sp, (0.7 + rnd() * 0.9) * (0.6 + 0.4 * air), size * (0.6 + rnd() * 0.5), size * (1.2 + rnd()) * (1 + 3 * (1 - air)));
     }
   }
-  // Something blown up: a ball of fire, sparks thrown far, smoke that stays, a ring of pressure going out, and what
-  // it was made of, in pieces: three bigger than the rest and each a size of its own (9 m, 7 and 5), that come down
-  // near where it was; the rest torn small, no two alike (1 to 5 m), thrown out sideways as much as up, one in
-  // five of them clean out of sight. All spinning, glowing till they cool; a third burn, as they fly and on where they land.
-  // big: how many times its true size it's all drawn (what blew up was drawn that much bigger); aloft: nowhere near
-  // the ground, so no dust thrown along it
+  // An explosion: fireball, far-flung sparks, lingering smoke, an expanding pressure ring, and the body in pieces.
+  // Three large pieces (up to 9, 7 and 5 m) land near the blast; the rest are torn small (1 to 5 m) and thrown
+  // sideways as much as up, one in five clean out of view. All spin and glow until they cool; about a third burn, in
+  // flight and where they land. big: draw-scale multiplier matching the oversized craft. aloft: far from the ground,
+  // so no dust.
   explode(at3, body, mass, ux, uy, scale2, big = 1, aloft = false) {
     const q = this.quality, rnd = Math.random, B = scale2 * big, soft = !this.fluid;
     if (soft) for (let i = 0; i < 150 * q * scale2; i++) {
@@ -3521,14 +3491,13 @@ var Fx = class {
       this.pieces.push({ path, pts, rad, x: at3.x + wx * big, y: at3.y + wy * big, vx: at3.vx * 0.2 + pvx, vy: at3.vy * 0.2 + pvy, a: at3.a, w: (rnd() - 0.5) * 14 / Math.max(0.7, rad / 1.5), hot: 0.7 + rnd() * 0.5, rest: false, settledFor: 0, k: big, bounce: 0.25 + rnd() * 0.22, calm: 0, contactTime: 0, opacity: 1, burns: (at0 === 0 || rnd() < 0.34) && ++burning <= 14, fuel: 5 + rnd() * 9 });
     }
   }
-  // Drawn onto the screen (the context's transform at one unit a CSS pixel): what's behind the rocket first.
-  // Smoke, dust and fire are soft and there's a lot of each, most of it overlapping: drawn straight on at a retina
-  // screen's size that is tens of millions of pixels a frame, and frames are dropped. So they're drawn on a layer a
-  // third the size, and the layer is laid over the view once (soft things lose nothing by it). Sparks are small and
-  // sharp: straight on.
+  // Draws to the screen, with the context at one unit per CSS pixel; the pass behind the rocket comes first. Smoke,
+  // dust and fire are soft, numerous and overlapping: drawn directly at retina size that's tens of millions of pixels
+  // a frame. So they go to a layer at LOW scale, composited over the view once, which soft particles survive
+  // unharmed. Sparks are small and sharp, so they're drawn directly.
   layer = document.createElement("canvas");
   lg = this.layer.getContext("2d");
-  // (the ground under them changed, a crater: whatever lay there falls again)
+  // The ground changed (a crater), so resting pieces fall again.
   wake() {
     for (const d of this.pieces) {
       d.rest = false;
@@ -3632,27 +3601,26 @@ var Fx = class {
 
 // src/game/gas.ts
 var WRITTEN2 = {
-  // on the pad, and once it's down: how much; how long it hangs; how hard it falls
+  // On the pad and after landing: amount, how long it hangs, how fast it falls.
   padMuch: 0,
   padLasts: 1,
   padFalls: 1,
-  // climbing: how much comes off the tank; how long it trails; how hard it falls; how much the air by its side is dragged up with it
+  // Climbing: amount, trail length, fall rate, and how much nearby air is dragged up with the rocket.
   climbMuch: 0,
   climbLasts: 0.3,
   climbFalls: 1.5,
   climbClings: 0.25,
-  // its vents where there's no air: how many times as fast; how much; how wide it fans; seconds it's seen for
+  // Vents in vacuum: speed multiplier, amount, spread, lifetime in seconds.
   spaceSpeed: 3.2,
   spaceMuch: 0.7,
   spaceSpread: 1.6,
   spaceLasts: 0.7,
-  // the cloud on its nose: how much; how big; how far down from the tip it starts (a share of its length; under 0, ahead of it)
+  // Vapour cone: amount, size, and start offset from the nose as a share of body length (negative is ahead of it).
   coneMuch: 0.15,
   coneSize: 1,
   coneAt: -0.025,
-  // coming in: how hot; how thick on the shield; seconds its streak burns for; how much it's stirred; how fast it's
-  // blown back (0: as the ground goes by; 1: as it would at the size the capsule's drawn); how wide it leaves the
-  // shoulders; how many sparks
+  // Re-entry: heat, thickness on the shield, streak lifetime in seconds, turbulence, blow-back speed (0 matches ground
+  // speed, 1 matches the capsule's drawn scale), width past the shoulders, spark count.
   entryHeat: 0.15,
   entryThick: 0.4,
   entryStreak: 0.2,
@@ -3731,7 +3699,7 @@ var Plume = class {
   heat;
   prev;
   tmp;
-  // (for fire.ts, which draws it sharp: its heat as it's shown, its six colours where it is between its stages, how solid)
+  // For fire.ts, which redraws the plume sharp: displayed heat, the six colours blended between stages, and opacity.
   get shown() {
     return this.prev;
   }
@@ -3739,24 +3707,25 @@ var Plume = class {
   alpha = 1;
   time = 0;
   full = 0.8;
-  // (how far round from the way it points now each part of it was thrown, nozzle to far end, radians; the way it pointed last; and how far aside that puts each part, in cells)
+  // For 17 points from nozzle to tail: the angle in radians between the current heading and the one each was
+  // emitted at; the previous heading; and each point's resulting sideways offset in cells.
   turn = new Float32Array(17);
   last = NaN;
   off = new Float32Array(17);
   lit = false;
-  // anything to draw
+  // anything left to draw
   picture = true;
-  // the canvas wanted: not while the GPU draws the flame from what's shown, and it went unseen
+  // false skips the canvas update while the GPU draws the flame from `shown`
   get tailOffset() {
     return this.off[14];
   }
   // displacement near the flame tip, in plume cells
   L = 0;
-  // its length now, in cells
+  // current length, in cells
   dust = 0;
-  // how hard it's hitting the ground, 0..1
+  // how hard it hits the ground, 0..1
   quality = 1;
-  // (fewer specks when frames run long)
+  // speck-count multiplier, lowered when frames run long
   constructor(kind2) {
     this.kind = kind2;
     this.W = kind2.w;
@@ -3772,7 +3741,7 @@ var Plume = class {
     this.prev = new Float32Array(n);
     this.tmp = new Float32Array(n);
   }
-  // heat to colour: 256 steps over heat 0..1.3, between a look's six colours (or, PIXEL, stepping from one to the next)
+  // Heat to colour: 256 steps over heat 0..1.3, interpolated between a Look's six colours, or stepped when PIXEL.
   table(l) {
     const out2 = new Uint32Array(256), s = l.cols, last2 = HEATS.length - 1;
     for (let i = 0; i < 256; i++) {
@@ -3787,7 +3756,7 @@ var Plume = class {
     }
     return out2;
   }
-  // (its colours for where it is between its stages: made again only when that's moved by a fiftieth, or a look's changed)
+  // Rebuilds the stage-blended colour table only when the blend moves by 0.02 or a Look changes.
   tint(f, v) {
     const fresh2 = this.rev !== this.kind.rev;
     if (fresh2) {
@@ -3812,8 +3781,8 @@ var Plume = class {
       this.lut[i] = (m(24) << 24 | m(16) << 16 | m(8) << 8 | m(0)) >>> 0;
     }
   }
-  // (a speck's heat into the grid: over the four cells round it; or, where the plume's wide and its specks few and
-  // far between, over more of them, R cells either way, so it stays a gas and not a scatter of dots)
+  // Adds a speck's heat to the grid: bilinear over four cells, or, where the plume is wide and specks are sparse, a
+  // pyramid R cells each way so it reads as gas instead of dots.
   splat(x, y, v, R = 0) {
     const W = this.W, H2 = this.H, h = this.heat;
     if (R > 0) {
@@ -3837,9 +3806,8 @@ var Plume = class {
     h[i + W] += v * (1 - fx) * fy;
     h[i + W + 1] += v * fx * fy;
   }
-  // The way it points now, in the world (radians), told every frame: the gas already out moves a frame further
-  // along it, each part keeping the way it was thrown; what leaves in this frame is thrown between the old way and
-  // the new
+  // Called every frame with the world heading in radians. Emitted gas advances along the direction it was thrown;
+  // gas leaving this frame is spread between the old and new heading.
   curve(theta, dt) {
     const n = 16, t2 = this.turn, d = Number.isNaN(this.last) ? 0 : Math.atan2(Math.sin(this.last - theta), Math.cos(this.last - theta)), shift = Math.min(n, dt / LAG * n);
     this.last = theta;
@@ -3856,10 +3824,10 @@ var Plume = class {
       }
     }
   }
-  // t: throttle 0..1. vac: how far from its climb's look to its space one, 0..1 (how thin the air is). fast: how far
-  // from its pad's look to its climb's, 0..1 (how near the speed it's flying to). The ground, if it's near: gd cells
-  // from the nozzle along the ground's normal, and that normal in the grid's own frame (gcos down the axis, gsin
-  // across it). cut: what reaches the ground isn't run out along it here, it ends there (fire.ts takes it on)
+  // t: throttle 0..1. vac: blend from the climb Look to the space Look, 0..1 (how thin the air is). fast: blend from
+  // the pad Look to the climb Look, 0..1 (how close to flying speed). Ground, when near: gd cells from the nozzle along
+  // the ground normal, which in grid space is gcos along the axis and gsin across it. cut: exhaust that reaches the
+  // ground stops there instead of spreading, and fire.ts carries it on.
   step(t2, vac, fast, gd, gsin, gcos, cut = false) {
     const { W, H: H2, heat, prev, tmp } = this, sc = this.kind.sc, f = clamp(fast, 0, 1), v = clamp(vac, 0, 1);
     this.dust = 0;
@@ -4015,7 +3983,7 @@ function outlineSpan(c) {
   return { y0, top: Math.min(b.maxY, y0 + b.core * (TALL[c.kind] ?? 0.93)) };
 }
 var Painter = class {
-  // (stars: the stars on a layer of their own, under the sky's haze, going by at STARS of the ground's speed)
+  // starry: optional canvas for the stars, under the haze, scrolling at STARS of ground speed
   constructor(back, front, wake2, starry) {
     this.back = back;
     this.front = front;
@@ -4033,24 +4001,23 @@ var Painter = class {
   dpr = 1;
   sw = 0;
   scroll = 0;
-  // px: how far along a world wider than the view the view is (a game together; 0 on your own)
+  // px; view offset in a world wider than the view (multiplayer; 0 solo)
   looks = /* @__PURE__ */ new Map();
   cur = CRAFTS.apollo;
   look;
   hills = new Path2D();
-  // (a course's ground, given some depth: a far ridge behind it, going by at half the speed. None alone: its ground
-  // is as the product owner tuned it)
+  // a course's far ridge, scrolling at half speed (none outside courses)
   ridge = null;
   rock = null;
   hollows = [];
-  // (the rock over each cave; and each cave's dark inside)
+  // rock over each cave, and each cave's dark interior
   fire = null;
   gpu = false;
   owed = 0;
   win = { x0: 0, y0: 0, cell: 1, gx: 2, gy: 2 };
   cells = new Uint8Array(4);
   airAt = 0;
-  // (a world wider than the view: where the air's middle has been asked to be)
+  // requested centre of the air window in a wide world
   vac = new Plume(VAC);
   jets = [new Plume(JET2), new Plume(JET2)];
   hot = new Float32Array(4);
@@ -4066,7 +4033,7 @@ var Painter = class {
   land = null;
   pad = null;
   surf = { d: 0, nx: 0, ny: 1, pad: false };
-  // (the ground and the air, for what's loose in them: fx.ts)
+  // ground and air for loose debris (fx.ts)
   world = {
     g: G,
     rho: RHO,
@@ -4085,29 +4052,28 @@ var Painter = class {
     }
   };
   wake;
-  // In a game together: the others' rockets, drawn as they're heard to be (the page sets them each frame), each with
-  // its name over it.
+  // Multiplayer: other players' rockets as last heard, set by the page each frame, with their names.
   others = [];
   ready = false;
-  // (you've pressed R: a check after your name too)
+  // the local player pressed R; draws a check after their name
   deep = 0;
-  // how far into the course, 0 to 1 (the far ridge changes with it)
+  // progress through the course, 0 to 1; the far ridge changes with it
   dim = 0;
-  // how dark it is, 0 to 1: making for a pad that's flown to in the dark (page.ts eases it there)
+  // darkness, 0 to 1, when flying to a night pad (eased by page.ts)
   pings = [];
   pinged = -Infinity;
   pingsMade = 0;
-  // (how many sonar pings so far: the page hears each new one)
-  // (what the sonar's found on this flight, x, y, pad, three to a dot; and what it found on every flight that came down
-  // on a pad, this course: x, y, pad, when it's lit, four to a dot. Kept lit from then on, how far you've come)
+  // sonar pings so far; the page plays a sound for each new one
+  // Sonar dots found this flight (x, y, pad; three per dot), and the course map from every flight that landed on a
+  // pad (x, y, pad, light-up time; four per dot), which stays lit.
   mapped = [];
   wasOn = "launch";
   charted = [];
   chartedAt = /* @__PURE__ */ new Set();
   simple = false;
-  // in a game together, every rocket is drawn as a plain outline of its own shape
+  // multiplayer: every rocket drawn as a plain outline
   cold = new Float32Array(4);
-  // (what you're flying now, and how it's drawn: worked out the first time)
+  // switch the current craft, building its look on first use
   flying(c) {
     if (c === this.cur) return;
     this.cur = c;
@@ -4122,8 +4088,8 @@ var Painter = class {
     this.looks.set(c, look2);
     return look2;
   }
-  // (the capsule's base ring: of its closed outlines, the lowest one, if it's a thin four-cornered band. Its lower
-  // edge is bowed down: from a third of the way down each side, through where its flat base was at the middle)
+  // The capsule's base ring: the lowest closed four-point stroke, if it is a thin band. Its lower edge is bowed into
+  // a heat-shield curve starting a third of the way down each side.
   shield(c, look2, list) {
     let best = -1, low = -Infinity, top = Infinity, pts = [];
     list.forEach((sh, i) => {
@@ -4146,7 +4112,7 @@ var Painter = class {
       look2.dish.push([(x - D.cx) * D.scale, (D.feet - y) * D.scale]);
     }
   }
-  // (its outline, in its own frame: round every point of its shapes, anticlockwise; the capsule's base the dish, not the flat ring's two corners)
+  // convex hull in the craft's frame, anticlockwise; for the capsule, the dish replaces the flat ring's corners
   outlineOf(c, look2) {
     const b = c.body, p = [], dish = look2.dish.length > 0;
     for (let i = 0; i < b.hull.length; i += 2) if (!dish || b.hull[i + 1] > b.minY + 0.05) p.push([b.hull[i], b.hull[i + 1]]);
@@ -4165,7 +4131,7 @@ var Painter = class {
     }
     return Float64Array.from(lo.slice(0, -1).concat(hi.slice(0, -1)).flat());
   }
-  // (across its outline at height y, in its own frame: the middle, and how far either side)
+  // outline at height y in the craft's frame: centre and half-width
   across(y) {
     const O = this.look.outline;
     let lo = Infinity, hi = -Infinity;
@@ -4182,7 +4148,7 @@ var Painter = class {
     const c = Math.cos(s.a), n = Math.sin(s.a), l = Math.hypot(dx, dy) || 1;
     return [(dx * c + dy * n) / l, (-dx * n + dy * c) / l];
   }
-  // (the sky as wide as the world, sw: the page slides it under the view)
+  // sw: sky width, as wide as the world; the page slides it under the view
   resize(w, h, dpr, sw = w) {
     this.wake.clear();
     this.w = this.cam.w = w;
@@ -4200,15 +4166,15 @@ var Painter = class {
     }
   }
   sd = 1;
-  // (how many of the sky canvas's pixels to a px)
+  // sky canvas pixels per CSS px
   backed = null;
-  // (the course the backdrop was last made for)
+  // course the backdrop was built for
   dispose() {
     this.wake.dispose();
     this.fire?.dispose();
     this.fire = null;
   }
-  // (the ground dug into: its shape made again, and the air's walls with it; the sky's glow over it is left as it was)
+  // terrain cratered: rebuild its path and the air's walls; the sky glow is left as is
   dent(l) {
     this.arcs = /* @__PURE__ */ new WeakMap();
     this.fx.wake();
@@ -4306,7 +4272,7 @@ var Painter = class {
     this.grained = null;
     this.drawSky();
   }
-  // (the tuning panel moved something)
+  // a tuning value changed
   grained = null;
   drawSky() {
     const settings = FOG;
@@ -4369,18 +4335,17 @@ var Painter = class {
       g.restore();
     }
   }
-  // what's solid in that air: the hills, and the pad that's there now (said again whenever one comes or goes)
+  // solid cells in the air: hills and the current pad (call again when a pad appears or goes)
   walls(pad2) {
     this.pad = pad2;
     const l = this.land, W = this.win;
     if (l && this.fire?.ok) this.fire.wall(wallsOf(l, pad2, W.gx, W.gy, W.x0, W.y0, W.cell, this.cells));
   }
-  // what's loose in the air, gone on by so long (the game's clock)
+  // advance loose debris by dt of game time
   step(dt) {
     this.fx.step(dt, this.world);
   }
-  // (the readout: the air's last step on the GPU, ms, 0 with none; and whether it's being timed)
-  // (the air's steps and draws timed on the GPU since this was last asked, ms each)
+  // GPU times (ms) for the air's steps and draws since last asked
   airMs() {
     const F = this.fire;
     if (!F) return { step: [], draw: [] };
@@ -4396,10 +4361,9 @@ var Painter = class {
       this.fire.spent = { step: [], draw: [] };
     }
   }
-  // ---- what happens in a flight, given its look ----
-  // Blown up, where it struck: the air's own explosion there, thrown out from that surface; and the booster in pieces.
-  // At a side of the view there's nothing there to throw it out from: it goes off where it is, in the air, every way
-  // at once, and its pieces are thrown straight out from where each was (what goes past the side, out of sight)
+  // ---- flight events ----
+  // Explosion where it struck: the air's blast, thrown out from that surface, and the craft in pieces. At a side of
+  // the view there's no surface, so it goes off in the air in all directions and pieces fly straight out.
   explode(s) {
     const l = this.land, F = this.fire, h = s.hit;
     if (!l || !h) return;
@@ -4422,8 +4386,7 @@ var Painter = class {
     this.fx.explode({ x: s.x, y: s.y, vx: 0, vy: 0, a: s.a }, s.craft.body, s.mass, nx, ny, 1, 1, false);
     this.vents.length = 0;
   }
-  // Gas let out of its vents, both sides at once, for a second or two and dying away: the lines bleeding off after
-  // the engine's cut, as the hiss is heard; after touchdown, as it's made safe
+  // Gas vented from both sides for a second or two, tapering: after engine cut (with the hiss) and after touchdown.
   gas(what, much = 1) {
     const t2 = this.t, y = this.cur.body.minY + 0.8;
     if (what === "cut") this.vents.push({ from: t2 + 0.5, to: t2 + 1.5, rate: 7 * much, y, down: 0.2, speed: 12, r: 0.7 });
@@ -4432,8 +4395,7 @@ var Painter = class {
       this.vents.push({ from: t2 + 1.1, to: t2 + 2.9, rate: 7, y, down: 0.05, speed: 9, r: 0.6 });
     }
   }
-  // Touchdown on a hill: each foot comes down in dust, and throws up what's under it, out along the ground both
-  // ways, by how hard it came down. It's the air's from there: it rolls out and settles. (On the pad: nothing)
+  // Touchdown on a hill: dust thrown out along the ground under each foot, scaled by impact speed. Not called for pads.
   grit(s) {
     const F = this.fire, l = this.land;
     if (!F?.ok || !l) return;
@@ -4457,7 +4419,7 @@ var Painter = class {
   sy(y) {
     return this.cam.m22 * y + this.cam.ty;
   }
-  // dt: so much of the game's clock gone by. t: the wall's, for the pad's lamp
+  // dt: game time elapsed; t: wall-clock time, for the pad lamp
   frame(dt, l, pad2, s, t2) {
     this.flying(s.craft);
     if (s !== this.ship) {
@@ -4560,8 +4522,8 @@ var Painter = class {
       g.globalAlpha = 1;
     }
   }
-  // The air, gone on by a frame and drawn on its canvas: with those pieces of a wreck that burn (each drags air with
-  // it as it flies, and leaves fire and smoke behind; and goes on burning where it lands, a small flame and its smoke)
+  // Step the air and draw it to its canvas, with burning wreck pieces: each drags air and leaves fire and smoke while
+  // flying, and keeps burning where it lands.
   burn(dt, s) {
     const F = this.fire, l = this.land, down = !!s.on || s.dead;
     if (!F?.ok || !l) return;
@@ -4602,8 +4564,7 @@ var Painter = class {
     rewall();
     if (this.gpu) F.draw(this.cam, this.flame);
   }
-  // and its canvas (the air, and each engine's flame over it) laid into the picture: under the booster, and only the
-  // part of it that was drawn on
+  // Composite the air canvas (and engine flames) under the craft, copying only the drawn region.
   lay() {
     const g = this.g, F = this.fire;
     if (!F || !this.gpu || !F.used) return;
@@ -4614,14 +4575,7 @@ var Painter = class {
     const [x0, y0, x1, y1] = F.dirty, rx = this.front.width / F.canvas.width, ry = this.front.height / F.canvas.height;
     if (x1 > x0 && y1 > y0) g.drawImage(F.canvas, x0, y0, x1 - x0, y1 - y0, x0 * rx, y0 * ry, (x1 - x0) * rx, (y1 - y0) * ry);
   }
-  // Its exhaust, and what it does to the ground and the air. For each of its thrusters: its mouth and the way
-  // its exhaust goes, in the world; what that line first meets within 120 m, and how that surface lies; its plume
-  // stepped (ended at the surface, for the engine: the air takes it on from there); then, by the surface: its jet
-  // through the air, from its mouth to the ground or as far as it reaches, as wide as its mouth and going as fast as
-  // it's burning; and where that strikes, out along the surface both ways: a thin sheet, nearly as fast, hot, dust
-  // made under it. Every engine on the throttle does so (Surveyor's three); a side jet doesn't. The shimmer behind the
-  // exhaust is the strongest engine's
-  // The others' engines, as yours are run: each its own plumes and nozzles' heat, feeding the one air
+  // Other players' engines, run like the local craft's, each with its own plumes and nozzle heat, all feeding one air.
   engines(l, pad2, dt) {
     for (const o of this.others) {
       if (o.s.dead) continue;
@@ -4645,6 +4599,10 @@ var Painter = class {
     }
   }
   kits = /* @__PURE__ */ new WeakMap();
+  // A craft's thrusters: for each, its nozzle and exhaust direction, what that line hits within 120 m and the surface's
+  // slope, and its plume stepped (cut at the surface for main engines; the air takes over there). Main engines near the
+  // ground drive a jet through the air and a hot, dusty sheet out along the surface both ways; side jets don't. The heat
+  // shimmer follows the strongest main engine.
   craft(s, l, pad2, dt, own) {
     const g = this.g, c = this.cam, b = s.craft.body, F = this.fire, cs = Math.cos(s.a), sn = Math.sin(s.a), S2 = this.surf, d = this.dpr;
     const fast = smooth(0.05, 0.65, Math.hypot(s.vx, s.vy) / 300);
@@ -4708,9 +4666,8 @@ var Painter = class {
     if (own) this.wake.frame(dt, SHIMMER, shim < 0.045 ? null : { x: shimX, y: shimY, dx: shimDx, dy: shimDy, thrust: shim, clearance: clear });
     if (!struck) this.sheet = Math.max(0, this.sheet - 40 * dt);
   }
-  // Itself, in the air: the air where it is goes with it, so what's blown at it goes round it and closes in behind.
-  // Its shape as three fat strokes up its middle, each as wide as it is there; and its flat base, a slab across.
-  // (It doesn't keep the air going by itself, either)
+  // The craft as an obstacle in the air, moving with it so flow goes around and closes behind: three thick strokes up
+  // its middle, each as wide as the body there, plus a slab across its base. Doesn't keep the air alive on its own.
   body(s, F, firm) {
     const b = s.craft.body, mid = (b.minX + b.maxX) / 2, half2 = b.core / 2, was = F.live;
     const put = (x0, y0, x1, y1, r) => F.jet(worldX(s, x0, y0), worldY(s, x0, y0), worldX(s, x1, y1), worldY(s, x1, y1), r, s.vx, s.vy, -1, 0, firm, 0, 0, 3);
@@ -4724,10 +4681,9 @@ var Painter = class {
     put(mid - half2 * 0.55, b.minY + half2 * 0.42, mid + half2 * 0.55, b.minY + half2 * 0.42, half2 * 0.42);
     F.live = was;
   }
-  // Gas let out of a port in its side: where (bx, by, in its own frame) and which way it points there (dx, dy); how
-  // fast it leaves, m/s; how wide the port's jet, m; how much, a second. Cold gas into warm, damp air: the air it
-  // touches is chilled to fog, which is pushed out with it, falls, and is gone as it warms; and the booster going,
-  // it's left behind in the air, so it streams back down its side
+  // Gas from a side port at (bx, by) in the craft's frame, pointing (dx, dy): speed, m/s; jet width r, m; amount per
+  // second. Cold gas chills the damp air to fog, which falls and clears as it warms; left behind in still air, it
+  // streams down the side.
   port(s, bx, by, dx, dy, speed, r, much, dt) {
     const x = worldX(s, bx, by), y = worldY(s, bx, by), [wx, wy] = this.dirAt(s, dx, dy), W = this.fire;
     if (!W?.ok) {
@@ -4784,14 +4740,20 @@ var Painter = class {
     }
     g.globalAlpha = 1;
   }
-  // (a drawing, simpler and its silhouette stronger: its seams left out (the fainter open lines); every edge drawn
-  // three times as thick, light, then every shape filled over it, so only the outer half of the outside edge shows,
-  // 1.5 px; then the edges inside it, faint)
-  kept = /* @__PURE__ */ new Map();
-  crisp(list) {
-    const g = this.g, w = g.lineWidth;
-    let kept = this.kept.get(list);
+  // Simplified drawing with a stronger silhouette: seams (faint open lines) dropped; every edge stroked at triple
+  // width in the edge colour, then shapes filled over so only the outer 1.5 px shows; then interior edges, faint.
+  // Keyed by look and part list, so a hull drawn every frame is filtered once.
+  kept = /* @__PURE__ */ new WeakMap();
+  crisp(look2, parts) {
+    const g = this.g, w = g.lineWidth, key = parts.join();
+    let byParts = this.kept.get(look2);
+    if (!byParts) {
+      byParts = /* @__PURE__ */ new Map();
+      this.kept.set(look2, byParts);
+    }
+    let kept = byParts.get(key);
     if (!kept) {
+      const list = parts.flatMap((p) => look2.parts[p]);
       const nums = (d) => (d.src.match(/-?[\d.]+/g) ?? []).map(Number), boxes = list.filter((d) => d.closed && !/[aA]/.test(d.src)).map((d) => {
         const n = nums(d), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
         return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -4804,7 +4766,7 @@ var Painter = class {
         for (let i = 0; i + 1 < n.length; i += 2) if (!inside(n[i], n[i + 1])) return true;
         return false;
       });
-      this.kept.set(list, kept);
+      byParts.set(key, kept);
     }
     g.lineJoin = "round";
     g.lineCap = "round";
@@ -4824,8 +4786,8 @@ var Painter = class {
     this.g.scale(D.scale, -D.scale);
     this.g.translate(-D.cx, -D.feet);
   }
-  // a nozzle run hard, glowing: its cone (traced by whoever calls) filled with the colour of how hot it is, from its
-  // throat (x0, y0), fainter, to its lip (x1, y1)
+  // a hot nozzle glowing: fills the caller's traced cone with its heat colour, fainter at the throat (x0, y0) than
+  // at the lip (x1, y1)
   glowing(T, heat, x0, y0, x1, y1) {
     const N = KINDS2[T.plume].nozzle, h = clamp(heat, 0, 1), a = Math.min(1, h * 1.5 * N.glow);
     if (a < 0.02) return;
@@ -4841,12 +4803,8 @@ var Painter = class {
     g.stroke();
     g.globalCompositeOperation = "source-over";
   }
-  // What you're flying, where it is: a lander's legs (each its own look, Craft.look), its engines' and jets' nozzles,
-  // glowing by how hot (an engine that swings, swung as far as it is), then its outlines, solid, so what's behind
-  // doesn't show through: the capsule's base bowed down into a heat shield, as it has flying alone; then the
-  // booster's legs, over its sides
-  // A plain outline, as wide as the rocket is, as tall as the mockup drew it (a column for the booster, 5.3 times as
-  // tall as wide; a capsule's cone, 1.1; a lander's box and cabin, 0.93), with its feet where they are.
+  // A plain outline as wide as the rocket and TALL times as high (booster column 5.3, capsule cone 1.1, lander box
+  // and cabin 0.93), feet where they are.
   outline(s) {
     const g = this.g, d = this.dpr, b = s.craft.body, c = this.cam, kind2 = s.craft.kind;
     g.setTransform(d * c.m11, 0, 0, d * c.m22, d * c.tx, d * c.ty);
@@ -4882,8 +4840,8 @@ var Painter = class {
       shape([mid - half2 * 0.57, box2, mid + half2 * 0.57, box2, mid + half2 * 0.43, top, mid - half2 * 0.43, top]);
     }
   }
-  // (a capsule's cone, with some depth: lit from up and to the left of the view whichever way it's turned, shaded
-  // across from its lit side to its dark one, its lit edge brighter; a heat shield bowed under its base; a window)
+  // capsule cone with some depth: lit from the view's upper left whatever its rotation, shaded across, lit edge
+  // brighter; heat shield and window
   cone(s, mid, half2, y0, top) {
     const g = this.g, h = top - y0, lx = -0.6 * Math.cos(s.a) - 0.8 * Math.sin(s.a), ly = 0.8 * Math.cos(s.a) - 0.6 * Math.sin(s.a);
     const P = [mid - half2, y0, mid + half2, y0, mid + half2 * 0.6, top, mid - half2 * 0.6, top], cy = y0 + h / 2;
@@ -4932,8 +4890,8 @@ var Painter = class {
     g.strokeStyle = `rgba(225,233,236,${(0.35 + 0.5 * Math.abs(lx)).toFixed(2)})`;
     g.stroke();
   }
-  // (rockets that didn't make it: a capsule on its side or a length of booster, half in the ground (the ground's drawn
-  // over them), dark, their outlines faint; a bent leg, a few pieces round them)
+  // wrecks of earlier rockets: a capsule on its side or a booster section, half buried (the ground is drawn over them),
+  // dark with faint outlines, plus a bent leg and debris
   wrecks(l) {
     const g = this.g, h = this.h, k = l.k;
     g.lineJoin = "round";
@@ -4987,6 +4945,8 @@ var Painter = class {
       g.restore();
     }
   }
+  // The craft in place: lander legs (styled by Craft.look), nozzles glowing by heat, then solid outlines so nothing
+  // shows through (the capsule with its heat-shield base), then booster legs over its sides.
   hull(s) {
     const crisp = s.craft.kind === "apollo";
     if (this.simple && !crisp) {
@@ -5079,7 +5039,7 @@ var Painter = class {
       g.save();
       this.toDrawing();
       g.lineWidth = 1 / (K * this.cur.drawing.scale);
-      this.crisp(b.parts.flatMap((p) => look2.parts[p]));
+      this.crisp(look2, b.parts);
       g.restore();
       return;
     }
@@ -5092,7 +5052,7 @@ var Painter = class {
     }
     if (s.craft.kind === "booster") this.legs(s);
   }
-  // (its legs, as the flight has them: folded by so much, each foot where its spring has it)
+  // booster legs: deployed by so much, each foot where its spring puts it
   legs(s) {
     const g = this.g, u = this.cur.drawing.scale, px = 1 / K, out2 = s.legs;
     g.lineJoin = "round";
@@ -5190,10 +5150,7 @@ var Painter = class {
     }
     g.restore();
   }
-  // the pad: a slab as long as the rocket's pads are (Craft.pad, px) and 8 thick, yellow and black in slanted bands, a lamp on a short mast at its right end. Amber,
-  // blinking (lit a quarter of every second), till something comes in near it: then steady, green while it's coming
-  // in as it should to land, amber while it isn't; green once it's been landed on. It comes and goes over 0.3 s
-  // Another's rocket: its hull as yours is drawn, with no glow (its exhaust is run with yours: engines())
+  // Another player's rocket: hull drawn like the local one, without nozzle glow (its exhaust runs in engines()).
   other(s) {
     const cur = this.cur, look2 = this.look, hot = this.hot;
     this.cur = s.craft;
@@ -5204,7 +5161,7 @@ var Painter = class {
     this.look = look2;
     this.hot = hot;
   }
-  // (each other's name, plain text, 18 px over the top of their rocket)
+  // each player's name, 18 px above their rocket
   names(me) {
     if (!this.simple) return;
     const g = this.g, c = this.cam;
@@ -5231,6 +5188,8 @@ var Painter = class {
       }
     }
   }
+  // A pad: a slab p.len long and PAD_THICK thick in slanted yellow and black bands, a lamp on a mast at its right end
+  // and a windsock at its left. Fades in and out over 0.3 s. grey: a plain grey slab (multiplayer launch pad).
   slab(p, t2, s, l, grey = false) {
     const g = this.g, PAD_LEN = Math.round(p.len * K), x = Math.round(p.x * K - PAD_LEN / 2), y = Math.round(this.h - p.y * K);
     const shown = Math.min(1, (t2 - p.born) / 0.3) * (p.gone ? Math.max(0, 1 - (t2 - p.gone) / 0.3) : 1);
@@ -5285,8 +5244,8 @@ var Painter = class {
     this.sock(x + 3, y, windAt(l, p.x, p.y + 1), t2, p.x);
     g.globalAlpha = 1;
   }
-  // (a pad's lamp: amber, blinking, till you're near and as you should be to land, then green; out once you're down
-  // on it. In the dark it's always lit, a speck to steer for)
+  // pad lamp: blinks amber until approached, then steady (green on a good approach, else amber); green once used;
+  // always lit on a night pad in the dark; off if the pad is dark
   lamp(p, t2, s, lx, ly, a) {
     const g = this.g, near = !s ? -1 : s.on === "pad" ? 1 : approach(s, p), lit = !p.dark && (p.used || near >= 0 || t2 % 1 < 0.25 || !!p.night && this.dim > 0.5), LAMP = p.used || near === 1 ? GO : AMBER;
     g.globalAlpha = a;
@@ -5302,11 +5261,7 @@ var Painter = class {
     g.arc(lx, ly, 1.75, 0, Math.PI * 2);
     g.fill();
   }
-  // Flying to a pad in the dark (dim, 0 to 1, how dark): the ground's edge lit only where the engine lights it, warm, by
-  // how hard it burns and how near; sonar finds the rest, a ping every DARK.every s out to DARK.reach m at 156 m/s, what it
-  // reaches and can see lit as dots that fade over DARK.stays s and the further they are from you (the pad's top in yellow); and
-  // while the pad's further off than sonar reaches, a yellow chevron 30 px out pointing at it
-  // (how far into a cave's dark you are: 0 outside it or under the open sky, 1 past its fade in from the mouth)
+  // depth into a cave's darkness: 0 outside or under open sky, 1 past the fade-in from its mouth
   cave = 0;
   caveAt(l, s) {
     const k = l.k, px = s.x * k, i = Math.round(px), roof = l.roof?.[Math.min(l.top.length - 1, Math.max(0, i))];
@@ -5318,6 +5273,9 @@ var Painter = class {
     }
     return 0;
   }
+  // Night or cave darkness: the ground's edge lit only near the engine, warm, by thrust and height. Sonar pings every
+  // DARK.every s out to DARK.reach m at 156 m/s, lighting what they reach as dots that fade over DARK.stays s and with
+  // distance (the pad's top in yellow). A yellow chevron 30 px out points to the pad when it is beyond sonar range.
   dark(l, pad2, s, t2) {
     const g = this.g, h = this.h, D = Math.max(this.dim, this.cave), k = l.k, PING = DARK.every, REACH = DARK.reach, SOUND = 156, LAST = DARK.stays;
     const X = (x) => x * k, Y = (y) => h - y * k;
@@ -5405,12 +5363,7 @@ var Painter = class {
     }
     g.globalAlpha = 1;
   }
-  // (a ping from x, y: each point of the ground's edge within reach, a point every 1.5 m along it, the rock's over a
-  // cave too, and the pad's top, that a straight line from there reaches without going through rock; when the ping gets
-  // there; and whether it's the pad; and whether it's been kept for the flight's map yet: x, y, when, pad, kept, five to a point)
-  // (how far along a line of the ground each pixel column is, metres, up and down counted: kept till a crater dents it)
-  // (a dot kept for the flight's map, once: the same places come back ping after ping, so each is kept by where it is)
-  // (a flight's map, every frame, dark or not: begun again as it lifts off; down on a pad, it joins the course's)
+  // Each frame: on liftoff, reset the flight's map; on landing on a pad, merge it into the course map.
   track(s, t2) {
     const on2 = s.dead ? null : s.on;
     if (this.wasOn && !on2 && !s.dead) {
@@ -5431,8 +5384,7 @@ var Painter = class {
     this.wasOn = on2;
   }
   found = /* @__PURE__ */ new Set();
-  // (how lit a spot on the ground is, 0 to 1, in the dark: by the engine's light, as the ground's edge is, and by a ping
-  // that's reached it, fading as its dots do)
+  // how lit a ground point is at night, 0 to 1: by the engine's light and by pings that reached it, fading like their dots
   glowAt = { x: 0, y: 0, r: 1, a: 0 };
   now = 0;
   litAt = (x, y) => {
@@ -5446,12 +5398,14 @@ var Painter = class {
     }
     return Math.min(1, v);
   };
+  // keep a dot for the flight's map once; pings revisit the same spots, so dots are keyed by position
   keep(x, y, pad2) {
     const key = Math.round(x * 8) * 65536 + Math.round(y * 8) + 32768;
     if (this.found.has(key)) return;
     this.found.add(key);
     this.mapped.push(x, y, pad2);
   }
+  // arc length along a ground line at each pixel column, m, cached until a crater changes it
   arcs = /* @__PURE__ */ new WeakMap();
   arcOf(a, k) {
     let out2 = this.arcs.get(a);
@@ -5467,6 +5421,8 @@ var Painter = class {
     this.arcs.set(a, out2);
     return out2;
   }
+  // A ping from (x, y): points along the ground and cave rock, plus the pad's top, within reach and line of sight.
+  // Five numbers per point: x, y, arrival time, is-pad, kept-for-map.
   ping(l, pad2, x, y, t2, reach, sound) {
     const k = l.k, n = l.top.length - 1, back = [], roof = l.roof, cap = l.cap;
     const col = (m) => Math.min(n, Math.max(0, Math.round(m * k)));
@@ -5507,9 +5463,8 @@ var Painter = class {
     if (pad2) for (let px = pad2.x - pad2.len / 2; px <= pad2.x + pad2.len / 2; px += 1.5) take(px, pad2.y, 1);
     return { t: t2, x, y, reach, back };
   }
-  // (a windsock at a pad's other end: a pole 16 px tall, the same as the lamp's mast, and a sock off its top, red and
-  // white in four bands, 11 px long, narrowing from 4 px to 2. Hanging down in still air, out level by 7 m/s, the way
-  // the wind blows; fluttering, more the stronger)
+  // Windsock at a pad's left end: a 16 px pole (as tall as the lamp mast) and an 11 px sock in four red and white
+  // bands, narrowing from 4 px to 2. Hangs down in still air, level at 7 m/s, flutters more in stronger wind.
   sock(x, y, wind, t2, seed2) {
     const g = this.g, top = y - 16, s = Math.min(1, Math.abs(wind) / 7), dir = wind < 0 ? -1 : 1;
     g.fillStyle = "rgba(255,255,255,0.35)";
