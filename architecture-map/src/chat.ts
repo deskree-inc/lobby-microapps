@@ -1,16 +1,18 @@
 // The chat that takes the panel's place: a conversation with the person's agent about the map, the box a question
 // is written in, and the list of a project's conversations. It is built from Lobby's own components (Panel header,
-// Message, Prose, Source card, Chat input), so it is set as they are everywhere else. An answer comes in as it is written and is set as text
-// (said.ts); when the agent drew a map, the answer ends in a rectangle with the map's name, and a click shows it.
+// Message, Prose, Source card, Chat input), so it is set as they are everywhere else. A reply comes in as it is
+// written and is set as text (said.ts): what the agent says on the way, dimmed, and then its answer; when the agent
+// drew a map, the answer ends in a rectangle with the map's name, and a click shows it.
 // What is kept, one value a project: its newest conversations, and the maps they made.
 import { count } from './card';
 import { el, icon, spinner } from './icons';
 import { mapOf, type About, type ArchMap } from './read';
 import { plain, said, type Said } from './said';
 
-// One exchange: what was asked, about what, the answer's words, the map it made (by id), and a line on how it
-// ended when it did not end well.
-export interface Turn { q: string; about?: About; a: string; made?: string; note?: string; at: number }
+// One exchange: what was asked, about what, what the agent said on the way to its answer, the answer's words, the
+// map it made (by id), and a line on how it ended when it did not end well.
+export interface Turn { q: string; about?: About; way?: string[]; a: string; made?: string; note?: string; at: number }
+export const WAY = 24, WAY_TEXT = 4000;
 export interface Talk { id: string; at: number; turns: Turn[] }
 export interface Made { id: string; name: string; at: number; talk: string; map: ArchMap }
 export interface Kept { v: 1; talks: Talk[]; made: Made[] }
@@ -28,7 +30,8 @@ export function keptOf(raw: unknown): Kept {
       const q = text(u.q, 4000), a = (u.about && typeof u.about === 'object' ? u.about : {}) as Record<string, unknown>;
       const about = ABOUT.includes(a.what as About['what']) && text(a.id, 40) ? { what: a.what as About['what'], id: text(a.id, 40), name: text(a.name, 80) } : undefined;
       const made = text(u.made, 40), note = text(u.note, 200);
-      return q ? { q, ...(about ? { about } : {}), a: text(u.a, 48 * 1024), ...(made ? { made } : {}), ...(note ? { note } : {}), at: typeof u.at === 'number' ? u.at : 0 } : undefined;
+      const way = (Array.isArray(u.way) ? u.way : []).map((w) => text(w, WAY_TEXT)).filter(Boolean).slice(0, WAY);
+      return q ? { q, ...(about ? { about } : {}), ...(way.length ? { way } : {}), a: text(u.a, 48 * 1024), ...(made ? { made } : {}), ...(note ? { note } : {}), at: typeof u.at === 'number' ? u.at : 0 } : undefined;
     });
     return id && turns.length ? { id, at: typeof t.at === 'number' ? t.at : 0, turns } : undefined;
   }).slice(0, TALKS);
@@ -51,7 +54,8 @@ export interface ChatActs {
   show(made: string): void;      // a map a conversation made, on the stage
   forget(): void;                // ask about nothing in particular
 }
-// What it shows: the list or the open conversation; the exchange on its way in it, if one is; whether any task of
+// What it shows: the list of conversations (where the chat opens) or the open conversation, each with the box to
+// ask in under it; the exchange on its way in it, if one is; whether any task of
 // this page runs (one question at a time); what the question will be about; which made map is on the stage.
 export interface ChatState {
   view: 'talk' | 'list';
@@ -80,8 +84,11 @@ export function chatPanel(acts: ChatActs) {
   const root = el('div', 'chat'), head = el('div', 'x-ph'), log = el('div', 'chat-log'), foot = el('footer');
   root.append(head, log, foot);
   let state: ChatState | null = null, drawn = '';
-  // The answer on its way, and the line under it that says what the agent is doing.
-  let live: { said: Said; tick: HTMLElement; at: number; drawing: boolean } | null = null;
+  // The reply on its way: one element for each message the agent has written so far, and the line under them
+  // that says what the agent is doing.
+  let live: { saids: Said[]; doing: HTMLElement; tick: HTMLElement; at: number; drawing: boolean; size: number; wrote: number } | null = null;
+  // What the agent said on the way to an answer (Lobby's Prose, as words on the way).
+  const onTheWay = (words: string) => { const s = said(); s.set(words); s.node.classList.add('interim'); return s.node; };
 
   // ---- the box a question is written in (Lobby's Chat input): one line to start; past a line the words take the
   // box's width and the button sits under them. Return sends, Shift and Return starts a line. While an answer is
@@ -136,56 +143,55 @@ export function chatPanel(acts: ChatActs) {
     state = s;
     live = null;
     const listing = s.view === 'list', names = el('div'), btns = el('div', 'acts');
-    names.append(el('div', 't', listing ? 'Conversations' : s.talk ? titleOf(s.talk) : 'Chat'));
-    if (!listing && s.talks.length) btns.append(ibtn('history', 'Conversations', () => acts.list(true)));
-    if (listing || s.talk) btns.append(ibtn('plus', 'New conversation', acts.fresh));
+    names.append(el('div', 't', listing ? (s.talks.length ? 'Conversations' : 'Chat') : s.talk?.turns.length ? titleOf(s.talk) : s.running ? plain(s.running.q, 60) : 'New conversation'));
+    if (!listing) btns.append(ibtn('history', 'Conversations', () => acts.list(true)));
+    if (!listing && s.talk) btns.append(ibtn('plus', 'New conversation', acts.fresh));
     btns.append(ibtn('close', 'Close chat', acts.close));
     head.replaceChildren(names, btns);
     // (drawn again for the same conversation, as when a map is picked from it: the log stays where it was read)
     const what = `${s.view}|${s.talk?.id ?? ''}|${s.talk?.turns.length ?? 0}|${!!s.running}`, at = what === drawn ? log.scrollTop : -1;
     drawn = what;
 
+    // What an empty chat says, in the list's place or a new conversation's.
+    const none = () => {
+      const d = el('div', 'chat-none');
+      d.append(el('p', '', 'Ask about this map, or ask for a new one. Click anything on the map to ask about it.'));
+      return d;
+    };
+    const thread = el('div', 'x-thread');
     if (listing) {
+      // A conversation a line: its first question, and when it was last asked in.
       const ul = el('ul', 'talks');
       for (const t of s.talks) {
-        const li = el('li'), b = el('button', `c-item${t.id === s.talk?.id ? ' on' : ''}`), body = el('div', 'body');
+        const li = el('li'), b = el('button', `c-item${t.id === s.talk?.id ? ' on' : ''}`);
         b.type = 'button';
-        body.append(el('div', 't', titleOf(t)), el('div', 'd', `${s.ago(t.at)} · ${count(t.turns.length, 'question')}`));
-        b.append(body);
+        b.append(el('div', 't', titleOf(t)), el('div', 'd', s.ago(t.at)));
         b.addEventListener('click', () => acts.open(t.id));
         li.append(b);
-        for (const m of s.made.filter((x) => x.talk === t.id)) li.append(mapButton(m, m.id === s.shown));
         ul.append(li);
       }
-      log.replaceChildren(ul);
+      log.replaceChildren(s.talks.length ? ul : none());
       log.scrollTop = Math.max(at, 0);
-      foot.replaceChildren();
-      return;
-    }
-
-    const thread = el('div', 'x-thread');
-    for (const t of s.talk?.turns ?? []) {
-      const d = el('div', 'x-turn'), made = t.made ? s.made.find((m) => m.id === t.made) : undefined;
-      d.append(...asked(t.q, t.about));
-      if (t.a) { const a = said(); a.set(t.a); d.append(a.node); }
-      if (made) d.append(mapButton(made, made.id === s.shown));
-      if (t.note) d.append(el('p', 'note', t.note));
-      thread.append(d);
+    } else {
+      for (const t of s.talk?.turns ?? []) {
+        const d = el('div', 'x-turn'), made = t.made ? s.made.find((m) => m.id === t.made) : undefined;
+        d.append(...asked(t.q, t.about), ...(t.way ?? []).map(onTheWay));
+        if (t.a) { const a = said(); a.set(t.a); d.append(a.node); }
+        if (made) d.append(mapButton(made, made.id === s.shown));
+        if (t.note) d.append(el('p', 'note', t.note));
+        thread.append(d);
     }
     if (s.running) {
-      const d = el('div', 'x-turn'), a = said(), doing = el('p', 'doing'), tick = el('span');
+      const d = el('div', 'x-turn'), doing = el('p', 'doing'), tick = el('span');
       doing.append(spinner(), tick);
-      d.append(...asked(s.running.q, s.running.about), a.node, doing);
+      d.append(...asked(s.running.q, s.running.about), doing);
       thread.append(d);
-      live = { said: a, tick, at: s.running.at, drawing: false };
+      live = { saids: [], doing, tick, at: s.running.at, drawing: false, size: 0, wrote: 0 };
       beat();
     }
-    if (!thread.childElementCount) {
-      const none = el('div', 'chat-none');
-      none.append(el('p', '', 'Ask about anything on this map, or ask for another map of the project: one feature, one flow, the inside of a part.'), el('p', '', 'To ask about one thing, pick it on the map first.'));
-      log.replaceChildren(none);
-    } else log.replaceChildren(thread);
+    log.replaceChildren(thread.childElementCount ? thread : none());
     log.scrollTop = at >= 0 ? at : log.scrollHeight;
+    }
 
     foot.replaceChildren();
     if (s.trouble) {
@@ -210,22 +216,33 @@ export function chatPanel(acts: ChatActs) {
     button();
   }
 
-  // The line under an answer on its way: what the agent is at, and for how long.
+  // The line under a reply on its way: what the agent is at, and for how long. Lobby says nothing of the tools a
+  // task uses, so a pause in the words is taken as the agent reading.
   function beat() {
     if (!live) return;
-    live.tick.textContent = `${live.drawing ? 'Drawing the map' : live.said.node.childElementCount ? 'Writing' : 'Reading the project'}… ${Math.round((Date.now() - live.at) / 1000)}s`;
+    live.tick.textContent = `${live.drawing ? 'Drawing the map' : Date.now() - live.wrote < 1500 ? 'Writing' : 'Reading the project'}… ${Math.round((Date.now() - live.at) / 1000)}s`;
   }
   setInterval(beat, 1000);
 
   return {
     root,
     draw,
-    // The answer so far. The log follows it down unless the person has scrolled up to read.
-    stream(words: string, drawing: boolean) {
+    // The reply so far, a string for each message the agent has written. The last is the one being written; each
+    // one before it turned out to be something said on the way, and is dimmed once the next begins. The log follows
+    // the words down unless the person has scrolled up to read.
+    stream(parts: string[], drawing: boolean) {
       if (!live) return;
-      const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-      live.said.set(words, true);
-      live.drawing = drawing;
+      const now = live, follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+      parts.forEach((words, i) => {
+        let s = now.saids[i];
+        if (!s) { s = said(); now.saids.push(s); now.doing.before(s.node); }
+        if (i === parts.length - 1) s.set(words, true);
+        else if (!s.node.classList.contains('interim')) { s.set(words); s.node.classList.add('interim'); }
+      });
+      const size = parts.reduce((n, p) => n + p.length, parts.length);
+      if (size !== now.size || (drawing && !now.drawing)) now.wrote = Date.now();
+      now.size = size;
+      now.drawing = drawing;
       beat();
       if (follow) log.scrollTop = log.scrollHeight;
     },

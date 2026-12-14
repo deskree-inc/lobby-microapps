@@ -2,7 +2,7 @@
 // that worked in them; the picked project's map beside it, full width once the panel is folded. A map is built by the
 // person's agent, on their click, and kept until they rebuild it.
 import { count, partCard, projectCard, type Acts } from './card';
-import { chatPanel, keptOf, TALKS, type Kept, type Made, type Talk, type Turn } from './chat';
+import { chatPanel, keptOf, TALKS, WAY, WAY_TEXT, type Kept, type Made, type Talk, type Turn } from './chat';
 import { floorSvg, halfwayOf, layoutOf, midOf, partsSvg, type Layout } from './draw';
 import { el, icon, spinner } from './icons';
 import { chatData, chatPrompt, judge, keptForRead, movedOf, promptFor, readAnswer, readReply, replyWords, savedOf, type About, type ArchMap, type Saved } from './read';
@@ -66,7 +66,9 @@ let chat = false, chatView: 'talk' | 'list' = 'talk', chatHid = false, chatFor: 
 const kept = new Map<string, Kept>(), talkOf = new Map<string, string>(), shownOf = new Map<string, string>();
 // The question on its way: one at a time.
 // (shown: how much of the answer's text has been let out to the page; ended: how its task ended, once it has)
-interface Asking { project: string; talk: Talk; q: string; about?: About; text: string; shown: number; ended?: 'completed' | 'failed' | 'cancelled'; taskId?: string; at: number }
+// (msgs: the reply so far, one entry for each message the agent has written, by the number Lobby gives it; shown:
+// how many of their characters, counted across them in order, are let out)
+interface Asking { project: string; talk: Talk; q: string; about?: About; msgs: { n: number; text: string }[]; shown: number; ended?: 'completed' | 'failed' | 'cancelled'; taskId?: string; at: number }
 let asking: Asking | null = null;
 const chatTrouble = new Map<string, { text: string; allow: boolean }>();
 let layersOpen = false;
@@ -372,12 +374,13 @@ function drawActs() {
   talk.setAttribute('aria-pressed', String(chat));
   talk.append(icon('chat', 16));
   talk.addEventListener('click', () => setChat(!chat));
-  const show = el('button', 'c-ibtn show');
+  // (while the chat has the panel, Show panel puts the panel back in its place)
+  const show = el('button', `c-ibtn show${chat ? ' in-chat' : ''}`);
   show.type = 'button';
   show.title = 'Show panel';
   show.setAttribute('aria-label', 'Show panel');
   show.append(icon('panel', 16));
-  show.addEventListener('click', () => hidePanel(false));
+  show.addEventListener('click', () => { if (chat) setChat(false, true); else hidePanel(false); });
   acts.replaceChildren(...out, talk, show);   // (not append: two of these draws can overlap)
 }
 function closeLayers() {
@@ -400,11 +403,12 @@ function showMade(id: string | null) {
   if (s) drawMap(p, s);
 }
 
-// The chat takes the panel, bringing it back if it was put away; closed, the panel is as it was.
+// The chat takes the panel, bringing it back if it was put away, and opens on the project's conversations with the
+// box to ask in under them; closed, the panel is as it was.
 function setChat(on: boolean, keep = false) {
   if (chat === on) return;
   chat = on;
-  if (on) { chatView = 'talk'; chatHid = ui.hidden; if (ui.hidden) hidePanel(false); }
+  if (on) { chatView = 'list'; chatHid = ui.hidden; if (ui.hidden) hidePanel(false); }
   else if (chatHid && !keep) hidePanel(true);
   cardFor = null;
   chatFor = null;
@@ -636,9 +640,9 @@ stage.addEventListener('click', (e) => {
   if (!to && !picked) open = null;
   picked = to;
   pressed = null;
-  // (a part picked while the chat is open: its panel takes the chat's place, and the chat button brings the
-  // conversation back, to ask about that part)
-  if (to && chat) setChat(false, true); else redraw();
+  // (a part picked while the chat is open: the chat stays, and the next question is about that part. Its panel
+  // is a click on Show panel, or on Close chat, away.)
+  redraw();
 });
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || (!picked && !open)) return;
@@ -715,13 +719,24 @@ function aboutOf(map: ArchMap): About | null {
     : what === 'weak' ? map.weak.find((x) => x.id === id)?.what : what === 'rule' ? map.rules.find((x) => x.id === id)?.what : undefined;
   return name ? { what, id, name: cut(name) } : null;
 }
+// A reply's messages as far as they are let out: each one's words, the last one's without the map it may end in.
+const sizeOf = (run: Asking) => run.msgs.reduce((n, m) => n + m.text.length, 0);
+function outOf(run: Asking): { parts: string[]; drawing: boolean } {
+  const parts: string[] = [];
+  let left = run.shown;
+  for (const m of run.msgs) { if (left <= 0) break; parts.push(m.text.slice(0, left)); left -= m.text.length; }
+  if (!parts.length) return { parts, drawing: false };
+  const last = replyWords(parts.pop()!);
+  return { parts: [...parts, last.words], drawing: last.drawing };
+}
 const openTalk = (p: Project): Talk | null => {
   const id = talkOf.get(p.id);
   return !id ? null : kept.get(p.id)?.talks.find((t) => t.id === id) ?? (asking?.project === p.id && asking.talk.id === id ? asking.talk : null);
 };
 
 const panel = chatPanel({
-  send: (words) => { const p = current(); if (p) void ask(p, words); },
+  // (a question written under the list of conversations starts a new one)
+  send: (words) => { const p = current(); if (!p) return; if (chatView === 'list') { talkOf.delete(p.id); chatView = 'talk'; } void ask(p, words); },
   stop: () => { if (asking?.taskId) void lobby.agent.cancel(asking.taskId); },
   close: () => setChat(false),
   fresh: () => { const p = current(); if (p) talkOf.delete(p.id); chatView = 'talk'; redraw(); panel.focus(); },
@@ -748,7 +763,7 @@ function drawChat(s: Saved) {
     busy: !!asking || !!building, about, shown: shownOf.get(p.id) ?? null, ago,
     ...(trouble ? { trouble: { text: trouble.text, ...(trouble.allow ? { allow: () => void allow(p).then(() => { chatTrouble.delete(p.id); redraw(); }) } : {}) } } : {}),
   });
-  if (running) { const r = replyWords(running.text.slice(0, running.shown)); panel.stream(r.words, r.drawing); }
+  if (running) { const r = outOf(running); panel.stream(r.parts, r.drawing); }
 }
 
 async function ask(p: Project, words: string) {
@@ -756,32 +771,38 @@ async function ask(p: Project, words: string) {
   if (!k || !s || asking || building) return;
   chatTrouble.delete(p.id);
   const talk = openTalk(p) ?? { id: uid(), at: Date.now(), turns: [] }, about = aboutOf(s.map), folder = folderOf(p);
-  const run: Asking = { project: p.id, talk, q: words, ...(about ? { about } : {}), text: '', shown: 0, at: Date.now() };
+  const run: Asking = { project: p.id, talk, q: words, ...(about ? { about } : {}), msgs: [], shown: 0, at: Date.now() };
   asking = run;
   talkOf.set(p.id, talk.id);
   redraw();
   const said = talk.turns.map((t) => ({ asked: t.q, answered: t.a, ...(t.made ? { drew: k.made.find((m) => m.id === t.made)?.name ?? 'a map' } : {}) }));
-  // An answer is let out a little each frame, and only while its conversation is shown. Some agents send it in
-  // many small pieces and some a whole message at once: either way it comes in at a pace that can be read, about a
-  // second for a whole answer, and its end waits for the last of it.
+  // A reply is let out a little each frame, and only while its conversation is shown. Lobby sends it in pieces of
+  // a few words as the agent writes it (an earlier Lobby, a whole message at once): either way it comes in evenly,
+  // and its end waits for the last of it.
   let frame = 0;
   unpaced = () => { if (frame) { cancelAnimationFrame(frame); step(); } };
   const seen = () => asking === run && chat && chatView === 'talk' && !document.hidden && current()?.id === p.id && openTalk(p) === talk;
   const step = () => {
     frame = 0;
-    if (!seen()) run.shown = run.text.length;
-    else if (run.shown < run.text.length) {
-      run.shown = Math.min(run.text.length, run.shown + Math.max(4, Math.ceil((run.text.length - run.shown) / 24)));
-      const r = replyWords(run.text.slice(0, run.shown));
-      panel.stream(r.words, r.drawing);
+    const size = sizeOf(run);
+    if (!seen()) run.shown = size;
+    else if (run.shown < size) {
+      run.shown = Math.min(size, run.shown + Math.max(4, Math.ceil((size - run.shown) / 24)));
+      const r = outOf(run);
+      panel.stream(r.parts, r.drawing);
     }
-    if (run.shown < run.text.length) frame = requestAnimationFrame(step);
+    if (run.shown < size) frame = requestAnimationFrame(step);
     else if (run.ended) void answered(p, run, run.ended);
   };
   const started = await lobby.agent.run(
     { prompt: chatPrompt(folder), data: chatData(s.map, madeOn(p)?.name ?? 'Project map', about, said, words), project: folder },
     (e) => {
-      if (e.type === 'text') run.text += e.text; else run.ended = e.outcome;
+      // (what the agent writes after it has used a tool is a new message, with a higher number: the last one is
+      // its answer, the ones before it what it said on the way. A Lobby that gives no number sends one message.)
+      if (e.type === 'text') {
+        const n = e.message ?? 0, m = run.msgs.find((x) => x.n === n);
+        if (m) m.text += e.text; else run.msgs.push({ n, text: e.text });
+      } else run.ended = e.outcome;
       // (a page that is not shown draws no frames: nothing is paced there)
       if (document.hidden) { cancelAnimationFrame(frame); step(); } else frame ||= requestAnimationFrame(step);
     },
@@ -794,14 +815,16 @@ async function ask(p: Project, words: string) {
   } else run.taskId = started.taskId;
 }
 
-// An answer's end: its words and its map are kept with the conversation, the newest conversations are kept, and
+// A reply's end: what was said on the way, the answer's words and its map are kept with the conversation, the newest conversations are kept, and
 // the maps of a conversation that is dropped go with it. A map just made goes on the stage.
 async function answered(p: Project, run: Asking, outcome: 'completed' | 'failed' | 'cancelled') {
   const k = kept.get(p.id);
   if (asking === run) asking = null;
   if (!k) return;
-  const r = outcome === 'completed' ? readReply(run.text) : { words: replyWords(run.text).words };
-  const turn: Turn = { q: run.q, ...(run.about ? { about: run.about } : {}), a: r.words.trim(), at: Date.now() };
+  const texts = run.msgs.map((m) => m.text), last = texts.pop() ?? '';
+  const way = texts.map((t) => t.trim().slice(0, WAY_TEXT)).filter(Boolean).slice(-WAY);
+  const r = outcome === 'completed' ? readReply(last) : { words: replyWords(last).words };
+  const turn: Turn = { q: run.q, ...(run.about ? { about: run.about } : {}), ...(way.length ? { way } : {}), a: r.words.trim(), at: Date.now() };
   if (outcome === 'cancelled') turn.note = 'Stopped.';
   else if (outcome === 'failed') turn.note = 'The agent stopped before it finished. Ask again.';
   else if ('lost' in r && r.lost) turn.note = 'The map could not be drawn. Ask again.';

@@ -159,6 +159,7 @@ button { font: inherit; }
 .acts .show { opacity: 0; visibility: hidden; transition: opacity .1s, visibility 0s .1s; }
 .app.is-bare .acts .show { opacity: 1; visibility: visible; transition: opacity .25s .3s cubic-bezier(.4, 0, .2, 1), visibility 0s .3s; }
 @media (prefers-reduced-motion: reduce) { .acts .show, .app.is-bare .acts .show { transition: none; } }
+.acts .show.in-chat { opacity: 1; visibility: visible; transition: none; }
 .acts .show .ic, .card:not(.is-chat) .hide .ic { width: 16px; height: 16px; transform: scaleX(-1); }
 .app.is-bare .card { margin-right: calc(-1 * var(--card-w, 320px)); }
 .app.is-sizing .card { transition: none; }
@@ -243,7 +244,7 @@ button { font: inherit; }
 .chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat .x-ph { flex: none; }
 .chat .x-ph > div:first-child { min-width: 0; }
-.chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--lobby-space-16); }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--lobby-space-16) var(--lobby-space-24) var(--lobby-space-48); }
 .chat .x-thread { max-width: none; }
 .chat .x-user { max-width: 85%; overflow-wrap: anywhere; }
 /* (what a question was about, over its bubble) */
@@ -257,6 +258,8 @@ button { font: inherit; }
 .chat .x-src .top { position: static; z-index: auto; align-items: center; padding: 0; pointer-events: auto; }
 .chat .x-src .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); color: var(--lobby-color-text-faint); }
 .chat .x-src:focus-visible, .chat .talks .c-item:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
+/* What the agent said on the way dims as its next message begins. */
+.chat .x-prose { transition: opacity .28s; }
 /* An answer's words fade in as they come. */
 .chat .x-prose.is-streaming .w.is-new { animation: word-in .24s ease-out both; }
 @keyframes word-in { from { opacity: 0; } }
@@ -268,7 +271,7 @@ button { font: inherit; }
 .chat .x-prose th { font-weight: var(--lobby-prose-heading-weight); color: var(--lobby-color-text); }
 .chat .x-prose tbody tr:last-child td { border-bottom: 0; }
 /* Under the conversation: what the question will be about, and the box it is written in. */
-.chat > footer { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--lobby-space-8); padding: 0 var(--lobby-space-12) var(--lobby-space-12); }
+.chat > footer { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--lobby-space-8); padding: var(--lobby-space-8) var(--lobby-space-12) var(--lobby-space-12); }
 .chat > footer:empty { display: none; }
 .chat > footer .trouble { margin: 0; }
 .chat .x-chip { max-width: 100%; box-sizing: border-box; cursor: default; }
@@ -279,9 +282,10 @@ button { font: inherit; }
 .chat .x-chip button .ic { width: 12px; height: 12px; }
 .chat .x-composer .send:disabled { cursor: default; }
 .chat .x-composer .send:disabled:hover { background: transparent; }
-/* The list of conversations: each with the maps it made under it. */
-.chat .talks { display: flex; flex-direction: column; gap: var(--lobby-space-4); margin: 0 calc(-1 * var(--lobby-space-8)); padding: 0; list-style: none; }
-.chat .talks li { display: flex; flex-direction: column; gap: var(--lobby-space-6); }
+/* The list of conversations, a line each: its name, and when on the right. The names stand where a message's
+   words do; a row's own edge is outside them. */
+.chat .talks { display: flex; flex-direction: column; gap: var(--lobby-space-4); margin: 0 calc(-1 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); padding: 0; list-style: none; }
+.chat .talks .c-item .t { flex: 1; min-width: 0; }
+.chat .talks .c-item .d { flex: none; font-variant-numeric: tabular-nums; }
 .chat .talks .c-item { box-sizing: border-box; background: transparent; font: inherit; color: inherit; text-align: left; transition: background-color .15s; }
 .chat .talks .c-item:hover, .chat .talks .c-item.on { background: var(--lobby-color-hover); }
-.chat .talks .x-src { margin: 0 var(--lobby-space-8) var(--lobby-space-6); width: auto; }

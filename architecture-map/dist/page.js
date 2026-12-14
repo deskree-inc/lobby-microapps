@@ -348,7 +348,7 @@ function chatPrompt(folder) {
     "",
     "Answer the question. Start from the map, and open the project's files when the map does not settle it; say only what the code shows, and say so when it does not show it. About 20 tool calls for an answer in words.",
     "",
-    'How to write. Your whole reply is shown to the person as it comes, so write nothing until you have finished looking: no "let me check", no notes on what you are doing. Plain, short words, in Markdown. Lead with the answer in a sentence or two. After that, only if it helps: a short list, or short paragraphs under "###" headings. Name a place in the code as `path:line`. No table wider than three columns. Under 200 words unless they ask for depth.',
+    'How to write. The person reads what you write as you write it. When you have to open files, first say in one short sentence what you are going to look at, and when you find something that changes the answer, say it in one short sentence before you look further: at most one sentence between tool calls, none when the map already settles the question, and never a list of files. Your last message, written once you have finished looking, is the answer. It stands on its own: it repeats nothing from those sentences and does not point back at them. Plain, short words, in Markdown. Lead with the answer in a sentence or two. After that, only if it helps: a short list, or short paragraphs under "###" headings. Name a place in the code as `path:line`. No table wider than three columns. Under 200 words unless they ask for depth.',
     "",
     'When they ask to see something drawn (another map, one feature, one flow, only what keeps state, the inside of a part: "show me", "draw", "map", "visualise"), make a map of it. A map is drawn as blocks (its parts) joined by lines (its links), so whatever they ask for becomes parts and links: for a sequence, the parts it passes through and one flow of its steps; for the inside of a part, what runs and keeps state in it, with each thing it touches outside as a part of kind "outside". Read the code it needs, about 40 tool calls. Then write one or two sentences on what the map shows, and after them the map as one JSON object in a fenced block marked map, with nothing after the block:',
     "",
@@ -807,6 +807,8 @@ function said() {
 var plain = (text2, max) => text2.replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/[*_`#>|]+/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 
 // src/chat.ts
+var WAY = 24;
+var WAY_TEXT = 4e3;
 var TALKS = 20;
 var text = (v, max) => typeof v === "string" ? v.slice(0, max) : "";
 var ABOUT = ["part", "flow", "decision", "weak", "rule"];
@@ -822,7 +824,8 @@ function keptOf(raw) {
       const q = text(u.q, 4e3), a = u.about && typeof u.about === "object" ? u.about : {};
       const about = ABOUT.includes(a.what) && text(a.id, 40) ? { what: a.what, id: text(a.id, 40), name: text(a.name, 80) } : void 0;
       const made2 = text(u.made, 40), note = text(u.note, 200);
-      return q ? { q, ...about ? { about } : {}, a: text(u.a, 48 * 1024), ...made2 ? { made: made2 } : {}, ...note ? { note } : {}, at: typeof u.at === "number" ? u.at : 0 } : void 0;
+      const way = (Array.isArray(u.way) ? u.way : []).map((w) => text(w, WAY_TEXT)).filter(Boolean).slice(0, WAY);
+      return q ? { q, ...about ? { about } : {}, ...way.length ? { way } : {}, a: text(u.a, 48 * 1024), ...made2 ? { made: made2 } : {}, ...note ? { note } : {}, at: typeof u.at === "number" ? u.at : 0 } : void 0;
     });
     return id && turns.length ? { id, at: typeof t.at === "number" ? t.at : 0, turns } : void 0;
   }).slice(0, TALKS);
@@ -847,6 +850,12 @@ function chatPanel(acts2) {
   root.append(head2, log, foot);
   let state = null, drawn = "";
   let live = null;
+  const onTheWay = (words3) => {
+    const s = said();
+    s.set(words3);
+    s.node.classList.add("interim");
+    return s.node;
+  };
   const form = el("div", "x-composer"), grid = el("div", "grid"), ed = el("div", "ed"), go = el("button", "cb send");
   go.type = "button";
   ed.setAttribute("contenteditable", "plaintext-only");
@@ -911,57 +920,55 @@ function chatPanel(acts2) {
     state = s;
     live = null;
     const listing = s.view === "list", names = el("div"), btns = el("div", "acts");
-    names.append(el("div", "t", listing ? "Conversations" : s.talk ? titleOf(s.talk) : "Chat"));
-    if (!listing && s.talks.length) btns.append(ibtn("history", "Conversations", () => acts2.list(true)));
-    if (listing || s.talk) btns.append(ibtn("plus", "New conversation", acts2.fresh));
+    names.append(el("div", "t", listing ? s.talks.length ? "Conversations" : "Chat" : s.talk?.turns.length ? titleOf(s.talk) : s.running ? plain(s.running.q, 60) : "New conversation"));
+    if (!listing) btns.append(ibtn("history", "Conversations", () => acts2.list(true)));
+    if (!listing && s.talk) btns.append(ibtn("plus", "New conversation", acts2.fresh));
     btns.append(ibtn("close", "Close chat", acts2.close));
     head2.replaceChildren(names, btns);
     const what = `${s.view}|${s.talk?.id ?? ""}|${s.talk?.turns.length ?? 0}|${!!s.running}`, at = what === drawn ? log.scrollTop : -1;
     drawn = what;
+    const none = () => {
+      const d = el("div", "chat-none");
+      d.append(el("p", "", "Ask about this map, or ask for a new one. Click anything on the map to ask about it."));
+      return d;
+    };
+    const thread = el("div", "x-thread");
     if (listing) {
       const ul = el("ul", "talks");
       for (const t of s.talks) {
-        const li = el("li"), b = el("button", `c-item${t.id === s.talk?.id ? " on" : ""}`), body = el("div", "body");
+        const li = el("li"), b = el("button", `c-item${t.id === s.talk?.id ? " on" : ""}`);
         b.type = "button";
-        body.append(el("div", "t", titleOf(t)), el("div", "d", `${s.ago(t.at)} \xB7 ${count(t.turns.length, "question")}`));
-        b.append(body);
+        b.append(el("div", "t", titleOf(t)), el("div", "d", s.ago(t.at)));
         b.addEventListener("click", () => acts2.open(t.id));
         li.append(b);
-        for (const m of s.made.filter((x) => x.talk === t.id)) li.append(mapButton(m, m.id === s.shown));
         ul.append(li);
       }
-      log.replaceChildren(ul);
+      log.replaceChildren(s.talks.length ? ul : none());
       log.scrollTop = Math.max(at, 0);
-      foot.replaceChildren();
-      return;
-    }
-    const thread = el("div", "x-thread");
-    for (const t of s.talk?.turns ?? []) {
-      const d = el("div", "x-turn"), made = t.made ? s.made.find((m) => m.id === t.made) : void 0;
-      d.append(...asked(t.q, t.about));
-      if (t.a) {
-        const a = said();
-        a.set(t.a);
-        d.append(a.node);
+    } else {
+      for (const t of s.talk?.turns ?? []) {
+        const d = el("div", "x-turn"), made = t.made ? s.made.find((m) => m.id === t.made) : void 0;
+        d.append(...asked(t.q, t.about), ...(t.way ?? []).map(onTheWay));
+        if (t.a) {
+          const a = said();
+          a.set(t.a);
+          d.append(a.node);
+        }
+        if (made) d.append(mapButton(made, made.id === s.shown));
+        if (t.note) d.append(el("p", "note", t.note));
+        thread.append(d);
       }
-      if (made) d.append(mapButton(made, made.id === s.shown));
-      if (t.note) d.append(el("p", "note", t.note));
-      thread.append(d);
+      if (s.running) {
+        const d = el("div", "x-turn"), doing = el("p", "doing"), tick = el("span");
+        doing.append(spinner(), tick);
+        d.append(...asked(s.running.q, s.running.about), doing);
+        thread.append(d);
+        live = { saids: [], doing, tick, at: s.running.at, drawing: false, size: 0, wrote: 0 };
+        beat();
+      }
+      log.replaceChildren(thread.childElementCount ? thread : none());
+      log.scrollTop = at >= 0 ? at : log.scrollHeight;
     }
-    if (s.running) {
-      const d = el("div", "x-turn"), a = said(), doing = el("p", "doing"), tick = el("span");
-      doing.append(spinner(), tick);
-      d.append(...asked(s.running.q, s.running.about), a.node, doing);
-      thread.append(d);
-      live = { said: a, tick, at: s.running.at, drawing: false };
-      beat();
-    }
-    if (!thread.childElementCount) {
-      const none = el("div", "chat-none");
-      none.append(el("p", "", "Ask about anything on this map, or ask for another map of the project: one feature, one flow, the inside of a part."), el("p", "", "To ask about one thing, pick it on the map first."));
-      log.replaceChildren(none);
-    } else log.replaceChildren(thread);
-    log.scrollTop = at >= 0 ? at : log.scrollHeight;
     foot.replaceChildren();
     if (s.trouble) {
       const t = el("p", "trouble", s.trouble.text);
@@ -991,18 +998,35 @@ function chatPanel(acts2) {
   }
   function beat() {
     if (!live) return;
-    live.tick.textContent = `${live.drawing ? "Drawing the map" : live.said.node.childElementCount ? "Writing" : "Reading the project"}\u2026 ${Math.round((Date.now() - live.at) / 1e3)}s`;
+    live.tick.textContent = `${live.drawing ? "Drawing the map" : Date.now() - live.wrote < 1500 ? "Writing" : "Reading the project"}\u2026 ${Math.round((Date.now() - live.at) / 1e3)}s`;
   }
   setInterval(beat, 1e3);
   return {
     root,
     draw: draw2,
-    // The answer so far. The log follows it down unless the person has scrolled up to read.
-    stream(words3, drawing) {
+    // The reply so far, a string for each message the agent has written. The last is the one being written; each
+    // one before it turned out to be something said on the way, and is dimmed once the next begins. The log follows
+    // the words down unless the person has scrolled up to read.
+    stream(parts, drawing) {
       if (!live) return;
-      const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-      live.said.set(words3, true);
-      live.drawing = drawing;
+      const now = live, follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+      parts.forEach((words3, i) => {
+        let s = now.saids[i];
+        if (!s) {
+          s = said();
+          now.saids.push(s);
+          now.doing.before(s.node);
+        }
+        if (i === parts.length - 1) s.set(words3, true);
+        else if (!s.node.classList.contains("interim")) {
+          s.set(words3);
+          s.node.classList.add("interim");
+        }
+      });
+      const size2 = parts.reduce((n, p) => n + p.length, parts.length);
+      if (size2 !== now.size || drawing && !now.drawing) now.wrote = Date.now();
+      now.size = size2;
+      now.drawing = drawing;
       beat();
       if (follow) log.scrollTop = log.scrollHeight;
     },
@@ -2336,12 +2360,15 @@ function drawActs() {
   talk.setAttribute("aria-pressed", String(chat));
   talk.append(icon("chat", 16));
   talk.addEventListener("click", () => setChat(!chat));
-  const show = el("button", "c-ibtn show");
+  const show = el("button", `c-ibtn show${chat ? " in-chat" : ""}`);
   show.type = "button";
   show.title = "Show panel";
   show.setAttribute("aria-label", "Show panel");
   show.append(icon("panel", 16));
-  show.addEventListener("click", () => hidePanel(false));
+  show.addEventListener("click", () => {
+    if (chat) setChat(false, true);
+    else hidePanel(false);
+  });
   acts.replaceChildren(...out, talk, show);
 }
 function closeLayers() {
@@ -2368,7 +2395,7 @@ function setChat(on, keep = false) {
   if (chat === on) return;
   chat = on;
   if (on) {
-    chatView = "talk";
+    chatView = "list";
     chatHid = ui.hidden;
     if (ui.hidden) hidePanel(false);
   } else if (chatHid && !keep) hidePanel(true);
@@ -2616,8 +2643,7 @@ stage.addEventListener("click", (e) => {
   if (!to && !picked) open = null;
   picked = to;
   pressed = null;
-  if (to && chat) setChat(false, true);
-  else redraw();
+  redraw();
 });
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !picked && !open) return;
@@ -2698,14 +2724,33 @@ function aboutOf(map) {
   const name = what === "flow" ? map.flows.find((x) => x.id === id)?.name : what === "decision" ? map.decisions.find((x) => x.id === id)?.what : what === "weak" ? map.weak.find((x) => x.id === id)?.what : what === "rule" ? map.rules.find((x) => x.id === id)?.what : void 0;
   return name ? { what, id, name: cut(name) } : null;
 }
+var sizeOf = (run) => run.msgs.reduce((n, m) => n + m.text.length, 0);
+function outOf(run) {
+  const parts = [];
+  let left = run.shown;
+  for (const m of run.msgs) {
+    if (left <= 0) break;
+    parts.push(m.text.slice(0, left));
+    left -= m.text.length;
+  }
+  if (!parts.length) return { parts, drawing: false };
+  const last = replyWords(parts.pop());
+  return { parts: [...parts, last.words], drawing: last.drawing };
+}
 var openTalk = (p) => {
   const id = talkOf.get(p.id);
   return !id ? null : kept.get(p.id)?.talks.find((t) => t.id === id) ?? (asking?.project === p.id && asking.talk.id === id ? asking.talk : null);
 };
 var panel = chatPanel({
+  // (a question written under the list of conversations starts a new one)
   send: (words3) => {
     const p = current();
-    if (p) void ask(p, words3);
+    if (!p) return;
+    if (chatView === "list") {
+      talkOf.delete(p.id);
+      chatView = "talk";
+    }
+    void ask(p, words3);
   },
   stop: () => {
     if (asking?.taskId) void lobby.agent.cancel(asking.taskId);
@@ -2760,8 +2805,8 @@ function drawChat(s) {
     }) } : {} } } : {}
   });
   if (running) {
-    const r = replyWords(running.text.slice(0, running.shown));
-    panel.stream(r.words, r.drawing);
+    const r = outOf(running);
+    panel.stream(r.parts, r.drawing);
   }
 }
 async function ask(p, words3) {
@@ -2769,7 +2814,7 @@ async function ask(p, words3) {
   if (!k || !s || asking || building) return;
   chatTrouble.delete(p.id);
   const talk = openTalk(p) ?? { id: uid(), at: Date.now(), turns: [] }, about = aboutOf(s.map), folder = folderOf(p);
-  const run = { project: p.id, talk, q: words3, ...about ? { about } : {}, text: "", shown: 0, at: Date.now() };
+  const run = { project: p.id, talk, q: words3, ...about ? { about } : {}, msgs: [], shown: 0, at: Date.now() };
   asking = run;
   talkOf.set(p.id, talk.id);
   redraw();
@@ -2784,20 +2829,24 @@ async function ask(p, words3) {
   const seen = () => asking === run && chat && chatView === "talk" && !document.hidden && current()?.id === p.id && openTalk(p) === talk;
   const step = () => {
     frame2 = 0;
-    if (!seen()) run.shown = run.text.length;
-    else if (run.shown < run.text.length) {
-      run.shown = Math.min(run.text.length, run.shown + Math.max(4, Math.ceil((run.text.length - run.shown) / 24)));
-      const r = replyWords(run.text.slice(0, run.shown));
-      panel.stream(r.words, r.drawing);
+    const size = sizeOf(run);
+    if (!seen()) run.shown = size;
+    else if (run.shown < size) {
+      run.shown = Math.min(size, run.shown + Math.max(4, Math.ceil((size - run.shown) / 24)));
+      const r = outOf(run);
+      panel.stream(r.parts, r.drawing);
     }
-    if (run.shown < run.text.length) frame2 = requestAnimationFrame(step);
+    if (run.shown < size) frame2 = requestAnimationFrame(step);
     else if (run.ended) void answered(p, run, run.ended);
   };
   const started = await lobby.agent.run(
     { prompt: chatPrompt(folder), data: chatData(s.map, madeOn(p)?.name ?? "Project map", about, said2, words3), project: folder },
     (e) => {
-      if (e.type === "text") run.text += e.text;
-      else run.ended = e.outcome;
+      if (e.type === "text") {
+        const n = e.message ?? 0, m = run.msgs.find((x) => x.n === n);
+        if (m) m.text += e.text;
+        else run.msgs.push({ n, text: e.text });
+      } else run.ended = e.outcome;
       if (document.hidden) {
         cancelAnimationFrame(frame2);
         step();
@@ -2815,8 +2864,10 @@ async function answered(p, run, outcome) {
   const k = kept.get(p.id);
   if (asking === run) asking = null;
   if (!k) return;
-  const r = outcome === "completed" ? readReply(run.text) : { words: replyWords(run.text).words };
-  const turn = { q: run.q, ...run.about ? { about: run.about } : {}, a: r.words.trim(), at: Date.now() };
+  const texts = run.msgs.map((m) => m.text), last = texts.pop() ?? "";
+  const way = texts.map((t) => t.trim().slice(0, WAY_TEXT)).filter(Boolean).slice(-WAY);
+  const r = outcome === "completed" ? readReply(last) : { words: replyWords(last).words };
+  const turn = { q: run.q, ...run.about ? { about: run.about } : {}, ...way.length ? { way } : {}, a: r.words.trim(), at: Date.now() };
   if (outcome === "cancelled") turn.note = "Stopped.";
   else if (outcome === "failed") turn.note = "The agent stopped before it finished. Ask again.";
   else if ("lost" in r && r.lost) turn.note = "The map could not be drawn. Ask again.";
