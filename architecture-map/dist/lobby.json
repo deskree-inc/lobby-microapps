@@ -1,0 +1,13 @@
+{
+  "id": "architecture-map",
+  "name": "Architecture map",
+  "version": "1.0.0",
+  "description": "A map of a project's parts and how they connect, read by your agent. Pick a project, build its map, and zoom around it.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small"]
+  },
+  "permissions": ["agent-read", "agent-projects"]
+}

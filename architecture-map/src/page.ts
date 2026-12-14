@@ -1,0 +1,337 @@
+// The architecture map's page: the person's projects on the left, in a panel that folds away, filtered by the agent
+// that worked in them; the picked project's map beside it, full width once the panel is folded. A map is built by the
+// person's agent, on their click, and kept until they rebuild it.
+import { cardOf } from './card';
+import { floorSvg, layoutOf, partsSvg, wireOf, type Layout } from './draw';
+import { el, icon, spinner } from './icons';
+import { keptForRead, promptFor, readAnswer, savedOf, type Saved } from './map';
+import { createView, type View } from './view';
+
+type Harness = Project['harnesses'][number];
+type Filter = 'all' | Harness;
+const HARNESS_NAME: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor' };
+const HARNESSES: Harness[] = ['claude-code', 'codex', 'cursor'];
+const lobby = window.lobby;
+
+// ---- what is kept: the panel's state, and each project's map under a key of its own, with a short list of the
+// maps for the widget
+interface Ui { filter: Filter; selected: string | null; collapsed: boolean }
+interface IndexEntry { project: string; name: string; at: number; parts: number }
+const keyOf = (project: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < project.length; i++) h = Math.imul(h ^ project.charCodeAt(i), 0x01000193);
+  return `map:${(h >>> 0).toString(16)}`;
+};
+const uiOf = (raw: unknown): Ui => {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    filter: o.filter === 'all' || HARNESSES.includes(o.filter as Harness) ? (o.filter as Filter) : 'all',
+    selected: typeof o.selected === 'string' ? o.selected : null,
+    collapsed: o.collapsed === true,
+  };
+};
+const indexOf = (raw: unknown): IndexEntry[] => (Array.isArray(raw) ? raw.filter((x): x is IndexEntry => !!x && typeof x === 'object' && typeof x.project === 'string' && typeof x.at === 'number') : []);
+
+// ---- the page's parts
+const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
+const app = $<HTMLElement>('.app'), list = $<HTMLElement>('.list'), seg = $<HTMLElement>('.filter');
+const stage = $<HTMLElement>('.stage'), svg = $<SVGSVGElement>('.arch-svg'), floor = $<SVGGElement>('.floor'), partsG = $<SVGGElement>('.parts');
+const tags = $<HTMLElement>('.tags'), card = $<HTMLElement>('.card'), empty = $<HTMLElement>('.empty'), head = $<HTMLElement>('.head');
+const acts = $<HTMLElement>('.acts'), hint = $<HTMLElement>('.hint');
+$<HTMLElement>('.fold').append(icon('panel'));
+$<HTMLElement>('.unfold').append(icon('panel'));
+
+let ui: Ui = { filter: 'all', selected: null, collapsed: false };
+let projects: Project[] = [];
+let index: IndexEntry[] = [];
+const saved = new Map<string, Saved | null>();         // a project's map, null when it has none; absent: not read yet
+let building: { project: string; taskId?: string; at: number; text: string } | null = null;
+const problem = new Map<string, { text: string; allow: boolean }>();
+let layout: Layout | null = null, shownFor: string | null = null;
+let hover: string | null = null, hoverLink: number | null = null, picked: string | null = null;
+const view: View = createView(stage, svg, tags);
+
+const saveUi = () => void lobby.state.set('ui', { ...ui }).catch(() => undefined);
+const current = () => projects.find((p) => p.id === ui.selected) ?? null;
+const folderOf = (p: Project) => (p.places.find((x) => !x.worktree) ?? p.places[0])?.folder ?? p.id;
+const ago = (at: number) => {
+  const m = Math.max(0, Math.round((Date.now() - at) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+};
+
+async function mapFor(p: Project): Promise<Saved | null> {
+  if (saved.has(p.id)) return saved.get(p.id) ?? null;
+  const got = savedOf(await lobby.state.get(keyOf(p.id)).catch(() => undefined));
+  const s = got && got.project === p.id ? got : null;
+  saved.set(p.id, s);
+  return s;
+}
+
+// ---- the projects panel
+function drawFilter() {
+  const present = HARNESSES.filter((h) => projects.some((p) => p.harnesses.includes(h)));
+  seg.replaceChildren();
+  seg.hidden = present.length === 0;
+  for (const f of ['all', ...present] as Filter[]) {
+    const s = el('span', f === ui.filter ? 'on' : '', f === 'all' ? 'All' : HARNESS_NAME[f]);
+    s.setAttribute('role', 'button');
+    s.tabIndex = 0;
+    const pick = () => { ui.filter = f; saveUi(); drawFilter(); drawList(); };
+    s.addEventListener('click', pick);
+    s.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    seg.append(s);
+  }
+}
+
+function drawList() {
+  const shown = projects.filter((p) => ui.filter === 'all' || p.harnesses.includes(ui.filter));
+  list.replaceChildren();
+  if (!shown.length) list.append(el('p', 'none', projects.length ? `No projects ${HARNESS_NAME[ui.filter as Harness]} worked in.` : 'No projects yet.'));
+  for (const p of shown) {
+    const row = el('button', `c-row${p.id === ui.selected ? ' on' : ''}`);
+    row.type = 'button';
+    row.title = folderOf(p);
+    row.append(el('span', 'grow', p.name));
+    if (building?.project === p.id) row.append(spinner());
+    else {
+      const kept = index.find((x) => x.project === p.id);
+      if (kept) row.append(el('span', 'trail', `${kept.parts} parts`));
+    }
+    row.addEventListener('click', () => select(p.id));
+    list.append(row);
+  }
+}
+
+async function select(id: string) {
+  if (ui.selected === id) return;
+  ui.selected = id;
+  picked = null;
+  saveUi();
+  drawList();
+  await drawMain();
+}
+
+function fold(collapsed: boolean) {
+  ui.collapsed = collapsed;
+  app.classList.toggle('is-folded', collapsed);
+  saveUi();
+}
+$<HTMLElement>('.fold').addEventListener('click', () => fold(true));
+$<HTMLElement>('.unfold').addEventListener('click', () => fold(false));
+
+// ---- the main area: the map, or what stands in for it
+function button(text: string, cls: string, onClick: () => void) {
+  const b = el('button', `c-btn ${cls}`, text);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function showEmpty(parts: (HTMLElement | string)[]) {
+  empty.replaceChildren(...parts.map((x) => (typeof x === 'string' ? el('p', '', x) : x)));
+  empty.hidden = false;
+}
+
+async function drawMain() {
+  const p = current();
+  head.replaceChildren();
+  acts.replaceChildren();
+  empty.hidden = true;
+  if (!p) { clearMap(); showEmpty(projects.length ? [el('h2', '', 'Pick a project'), 'Its map shows here.'] : await noProjects()); return; }
+  head.append(el('b', '', p.name));
+  const s = await mapFor(p);
+  if (current() !== p) return;
+  const trouble = problem.get(p.id);
+  if (building?.project === p.id) {
+    clearMap(s);
+    const row = el('div', 'reading');
+    row.append(spinner(), el('span', 'tick', readingText(p)));
+    showEmpty([row, 'Your agent reads the code and names its parts. A big project takes a few minutes.', button('Cancel', 'ghost', cancel)]);
+    return;
+  }
+  if (!s) {
+    clearMap();
+    const parts: (HTMLElement | string)[] = [el('h2', '', `Map ${p.name}`), 'Your agent reads the project, read-only, and names its parts: the apps, services, libraries and data, and how they connect.'];
+    if (trouble) parts.push(el('p', 'trouble', trouble.text));
+    parts.push(trouble?.allow ? button('Allow', 'primary', () => allow(p)) : button('Build the map', 'primary', () => build(p)));
+    showEmpty(parts);
+    return;
+  }
+  if (s.map.summary) head.append(el('span', '', s.map.summary));
+  acts.append(el('span', 'built', `Built ${ago(s.at)}`));
+  const re = button('Rebuild', '', () => build(p));
+  re.prepend(icon('rebuild', 14));
+  re.title = 'Your agent reads the project again. Parts already on the map keep their names.';
+  acts.append(re);
+  if (trouble) acts.prepend(el('span', 'trouble', trouble.text));
+  drawMap(p, s);
+}
+
+const readingText = (p: Project) => `Reading ${p.name}… ${building ? Math.round((Date.now() - building.at) / 1000) : 0}s`;
+setInterval(() => {
+  const tick = document.querySelector('.reading .tick'), p = current();
+  if (tick && p && building?.project === p.id) tick.textContent = readingText(p);
+}, 1000);
+
+async function noProjects(): Promise<(HTMLElement | string)[]> {
+  return [
+    el('h2', '', 'See your projects'),
+    'Architecture map lists every project Claude Code or Codex worked in, and has your agent read the one you pick, never changing it.',
+    button('Allow', 'primary', () => void allow(null)),
+  ];
+}
+
+async function allow(p: Project | null) {
+  const ok = await lobby.permissions.request(['agent-read', 'agent-projects']);
+  if (!ok) return;
+  if (p) problem.delete(p.id);
+  await loadProjects();
+}
+
+function clearMap(s?: Saved | null) {
+  layout = null;
+  shownFor = null;
+  floor.replaceChildren();
+  partsG.replaceChildren();
+  tags.replaceChildren();
+  card.hidden = true;
+  stage.classList.remove('has-card');
+  hint.hidden = true;
+  stage.classList.toggle('is-faded', !!s);
+}
+
+function drawMap(p: Project, s: Saved) {
+  stage.classList.remove('is-faded');
+  hint.hidden = false;
+  const fresh = shownFor !== `${p.id}@${s.at}`;
+  if (fresh) {
+    layout = layoutOf(s.map);
+    shownFor = `${p.id}@${s.at}`;
+    floor.innerHTML = floorSvg(layout, 1600);
+    svg.setAttribute('aria-label', `${s.map.summary} ${s.map.parts.length} parts, ${s.map.links.length} links.`);
+    hover = null; hoverLink = null;
+    if (picked && !layout.byId.has(picked)) picked = null;
+    view.fit(false);
+  }
+  redraw(s);
+}
+
+// The links, blocks, names and card, as what's pointed at and picked stand now.
+function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null : null) {
+  if (!layout || !s) return;
+  const L = layout, focus = picked ?? hover;
+  partsG.innerHTML = partsSvg(L, s.map, focus, picked, hoverLink);
+  const joined = picked ? new Set([picked, ...s.map.links.filter((l) => l.from === picked || l.to === picked).flatMap((l) => [l.from, l.to])]) : null;
+  tags.replaceChildren();
+  for (const b of L.boxes) {
+    const t = el('span', b.id === picked ? 'is-on' : b.id === focus ? 'is-hot' : '', b.name);
+    if (joined && !joined.has(b.id)) t.classList.add('is-dim');
+    const [x, y] = L.at([b.cx, b.cy, b.h]);
+    t.style.setProperty('--x', String(x));
+    t.style.setProperty('--y', String(y));
+    tags.append(t);
+  }
+  if (hoverLink !== null) {
+    const l = s.map.links[hoverLink], a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
+    if (l && a && b) {
+      const w = wireOf(a, b, hoverLink), [x, y] = L.at([(w[2]![0] + w[3]![0]) / 2, (w[2]![1] + w[3]![1]) / 2, 0]);
+      const t = el('span', 'is-link'), way = focus ? (l.to === focus ? 'Used by' : l.from === focus ? 'Uses' : null) : null;
+      if (way) t.append(el('i', '', way));
+      t.append(el('b', '', l.what), el('em', '', `${a.name} → ${b.name}`));
+      t.style.setProperty('--x', String(x));
+      t.style.setProperty('--y', String(y));
+      tags.append(t);
+    }
+  }
+  const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined;
+  card.hidden = !part;
+  stage.classList.toggle('has-card', !!part);
+  if (part) card.replaceChildren(...cardOf(part, s.map, (id) => { picked = id; redraw(); }, () => { picked = null; redraw(); }));
+}
+
+// What's pointed at and clicked, on the drawing.
+svg.addEventListener('pointerover', (e) => {
+  const t = e.target as Element, part = t.closest('.arch-part') as SVGGElement | null, hit = t.closest('.arch-hit') as SVGPathElement | null;
+  const h = part?.dataset.part ?? null, l = hit ? Number(hit.dataset.link) : null;
+  if (h !== hover || l !== hoverLink) { hover = h; hoverLink = l; redraw(); }
+});
+svg.addEventListener('pointerleave', () => { if (hover || hoverLink !== null) { hover = null; hoverLink = null; redraw(); } });
+// (the part pressed on, kept from the press: a hover between the press and the release draws the blocks again, and
+// the click then lands on the layer above them)
+let pressed: string | null = null;
+stage.addEventListener('pointerdown', (e) => { pressed = ((e.target as Element).closest('.arch-part') as SVGGElement | null)?.dataset.part ?? null; }, true);
+stage.addEventListener('click', (e) => {
+  if (view.wasDrag()) return;
+  const t = e.target as Element;
+  if (t.closest('[data-still]')) return;
+  picked = (t.closest('.arch-part') as SVGGElement | null)?.dataset.part ?? pressed;
+  pressed = null;
+  redraw();
+});
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked) { picked = null; redraw(); } });
+
+// ---- building a map: one read-only task on the person's agent, in the project they picked, started by their click
+async function build(p: Project) {
+  if (building) {
+    problem.set(p.id, { text: `Wait for ${projects.find((x) => x.id === building!.project)?.name ?? 'the other'} map to finish.`, allow: false });
+    await drawMain();
+    return;
+  }
+  const folder = folderOf(p), before = saved.get(p.id) ?? null;
+  problem.delete(p.id);
+  building = { project: p.id, at: Date.now(), text: '' };
+  const run = building;
+  const started = await lobby.agent.run(
+    { prompt: promptFor(folder, !!before), ...(before ? { data: keptForRead(before.map) } : {}), project: folder },
+    (e) => {
+      if (e.type === 'text') { run.text += e.text; return; }
+      if (building === run) building = null;
+      void finish(p, run.text, e.outcome);
+    },
+  );
+  if (!started.ok) {
+    if (building === run) building = null;
+    problem.set(p.id, { text: started.reason, allow: /switched off/i.test(started.reason) });
+  } else run.taskId = started.taskId;
+  drawList();
+  await drawMain();
+}
+
+async function finish(p: Project, text: string, outcome: 'completed' | 'failed' | 'cancelled') {
+  const map = outcome === 'completed' ? readAnswer(text) : undefined;
+  if (map) {
+    const s: Saved = { project: p.id, name: p.name, at: Date.now(), map };
+    saved.set(p.id, s);
+    index = [{ project: p.id, name: p.name, at: s.at, parts: map.parts.length }, ...index.filter((x) => x.project !== p.id)];
+    try {
+      await lobby.state.set(keyOf(p.id), s as unknown as JsonValue);
+      await lobby.state.set('index', index as unknown as JsonValue);
+    } catch (err) {
+      problem.set(p.id, { text: `The map is shown but could not be kept: ${(err as Error).message}`, allow: false });
+    }
+  } else if (outcome !== 'cancelled') {
+    problem.set(p.id, { text: outcome === 'failed' ? 'The agent stopped before it finished. Try again.' : 'The agent\'s answer could not be read as a map. Try again.', allow: false });
+  }
+  drawList();
+  if (current()?.id === p.id) await drawMain();
+}
+
+async function cancel() {
+  if (building?.taskId) await lobby.agent.cancel(building.taskId);
+}
+
+// ---- start
+async function loadProjects() {
+  projects = await lobby.sessions.projects().catch(() => []);
+  drawFilter();
+  drawList();
+  await drawMain();
+}
+
+(async () => {
+  ui = uiOf(await lobby.state.get('ui').catch(() => undefined));
+  index = indexOf(await lobby.state.get('index').catch(() => undefined));
+  app.classList.toggle('is-folded', ui.collapsed);
+  await loadProjects();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !building) void loadProjects(); });
+})();

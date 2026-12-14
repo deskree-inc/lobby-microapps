@@ -5,10 +5,16 @@
       "featured": true,
       "banner": "rocket/banner.jpg",
       "about": "Land on one pad after another, some down in pits, some in the dark. At night, sonar pings show the ground and a readout gives your speed and height.\n\nPress H to host a game and share the invitation. Up to 6 people fly 10 pads; whoever lands first scores most."
+    },
+    {
+      "path": "architecture-map/dist",
+      "about": "A map of a project's parts and how they connect. Pick a project Claude Code or Codex worked in, and your agent reads it, read-only, and names its parts: the apps, APIs, services, libraries and data, with what each uses and what uses it.\n\nZoom and pan round the map, and click a part for its routes, tables, settings, biggest files and packages. The map is kept until you rebuild it."
     }
   ],
   "soon": [
-    { "name": "Architecture map", "description": "A live map of your project's parts and how they connect." },
-    { "name": "Obysphere", "description": "Obysphere, from inside Lobby." }
+    {
+      "name": "Obysphere",
+      "description": "Obysphere, from inside Lobby."
+    }
   ]
 }
