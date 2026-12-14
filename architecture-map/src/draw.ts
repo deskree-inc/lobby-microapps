@@ -1,5 +1,5 @@
-// The map drawn as the IDE drew it: a project's parts as blocks on the floor, the links between them as lines along
-// it, ported from its architecture view.
+// The map as an isometric drawing: a project's parts as blocks on the floor, the links between them as lines along
+// it.
 //   a block        a part; its footprint and height by how much of the code it is (1 to 3); shared code is small
 //   its column     what it is, left to right: what runs, what keeps state, what is outside, shared code. Within a
 //                  column, the parts in the order the flows reach them
@@ -14,10 +14,11 @@ export const W = 560, H = 440;
 const PAD = 12, STRIP = 18;
 const SIDE = [0, 58, 70, 82], TALL = [0, 12, 20, 30];
 const COL = 156, ROW = 132, GAP = 44;
-export const HATCH = 3, HATCH_W = 0.6, ACTUAL = 1.6;
+const HATCH = 3, HATCH_W = 0.6;
+export const ACTUAL = 1.6;
 
-export type Box = Part & { size: number; plan: k.Plan; h: number; cx: number; cy: number };
-type Group = { key: string; kind: Kind; where?: string; plan: k.Plan };
+export type Box = Part & { plan: k.Plan; h: number; cx: number; cy: number };
+type Group = { kind: Kind; where?: string; plan: k.Plan };
 
 // (its size, 1 to 3: a third of the biggest part's files or more is 3, a tenth or more 2. What is outside and shared
 // code are 1)
@@ -33,7 +34,7 @@ function sizesOf(parts: Part[]): Map<string, number> {
 // the blocks: a column per kind present, the parts in it one behind another in the order the flows reach them, those
 // in the same place next to each other; a kind with more than 6 parts takes columns of 5 at most, side by side. GAP
 // more floor sets apart two columns of different kinds, and two places down one column.
-export function boxesOf(map: ArchMap): Box[] {
+function boxesOf(map: ArchMap): Box[] {
   const sizes = sizesOf(map.parts), reached = new Map<string, number>();
   for (const f of map.flows) for (const s of f.steps) for (const id of [s.from, s.to]) if (!reached.has(id)) reached.set(id, reached.size);
   const rank = (p: Part) => reached.get(p.id) ?? Infinity;
@@ -58,7 +59,7 @@ export function boxesOf(map: ArchMap): Box[] {
     const ys = run(col.parts, ROW, (a, b) => (a.where ?? '') !== (b.where ?? ''));
     return col.parts.map((p, r) => {
       const size = sizes.get(p.id) ?? 1, s = SIDE[size]!, cx = xs[c]!, cy = ys[r]!;
-      return { ...p, size, plan: { x: cx - s / 2, y: cy - s / 2, w: s, d: s, r: 5 }, h: TALL[size]!, cx, cy };
+      return { ...p, plan: { x: cx - s / 2, y: cy - s / 2, w: s, d: s, r: 5 }, h: TALL[size]!, cx, cy };
     });
   });
 }
@@ -69,7 +70,7 @@ function groupsOf(boxes: Box[]): Group[] {
   for (const b of boxes) {
     const g = out[out.length - 1];
     if (g && g.kind === b.kind && g.where === b.where && g.boxes[0]!.cx === b.cx) g.boxes.push(b);
-    else out.push({ key: `${b.kind}:${b.where ?? ''}:${b.cx}`, kind: b.kind, where: b.where, plan: b.plan, boxes: [b] });
+    else out.push({ kind: b.kind, where: b.where, plan: b.plan, boxes: [b] });
   }
   return out.map(({ boxes: bs, ...g }) => {
     const x0 = Math.min(...bs.map((b) => b.plan.x)) - PAD, x1 = Math.max(...bs.map((b) => b.plan.x + b.plan.w)) + PAD + STRIP;
@@ -79,7 +80,7 @@ function groupsOf(boxes: Box[]): Group[] {
 }
 
 // a link's line on the floor, both ends on a block's front edge; n sets it a few units off the others
-export function wireOf(a: Box, b: Box, n: number): k.Point3[] {
+function wireOf(a: Box, b: Box, n: number): k.Point3[] {
   const off = ((n % 5) - 2) * 4, ya = a.cy + ROW / 2 + off, yb = b.cy + ROW / 2 + off, xl = a.cx + Math.sign(b.cx - a.cx || 1) * (COL / 2) + off;
   const ax = a.cx + off, bx = b.cx - off;
   return [[ax, a.cy + a.plan.d / 2, 0], [ax, ya, 0], [xl, ya, 0], [xl, yb, 0], [bx, yb, 0], [bx, b.cy + b.plan.d / 2, 0]];
@@ -118,14 +119,12 @@ export interface Layout {
   byId: Map<string, Box>;
   P: k.Projection;
   at(p: k.Point3): k.Flat;
-  unit: number;          // drawing units per floor unit, for the grid's reach
 }
 
 export function layoutOf(map: ArchMap): Layout {
   const boxes = boxesOf(map);
   const P = k.fitProjection(boxes.length ? boxes.flatMap((b) => [...k.boxCorners(b.plan, 0, b.h), [b.cx, b.cy + ROW / 2 + 10, 0] as k.Point3]) : [[0, 0, 0]], W, H, { pad: 30, azimuth: 40 });
-  const a = k.iso([0, 0, 0], P), b = k.iso([40, 0, 0], P);
-  return { boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => k.iso(p, P), unit: Math.hypot(b[0] - a[0], b[1] - a[1]) / 40 || 1 };
+  return { boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => k.iso(p, P) };
 }
 
 // The floor: grid, hatch patterns and rings with their names. Drawn once a map; reach is how far the grid runs.

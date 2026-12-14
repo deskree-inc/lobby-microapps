@@ -77,7 +77,7 @@ export function promptFor(folder: string, ask: Ask = {}): string {
     'Size. Read first what declares the system (manifests, entry points, deploy and CI config, route tables), then follow each trigger with Grep only as far as naming what it reaches. Do not read every file. About 60 tool calls, however big the project is.',
     '',
     ...(ask.again
-      ? ['A map of this was made before. It is in the data below. Keep the id of every part, decision, weak spot and rule that is still true, change what the code changed, and drop what is gone.', '']
+      ? ['A map of this was made before. It is in the data below. Keep the id of every part, flow, decision, weak spot and rule that is still true, change what the code changed, and drop what is gone.', '']
       : []),
     ...(ask.refused?.length
       ? [`Your last answer was refused for these reasons. Put them right: ${ask.refused.join(' ')}`, '']
@@ -96,8 +96,8 @@ const num = (v: unknown): number | undefined => (typeof v === 'number' && Number
 const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
 const list = <T>(v: unknown, max: number, each: (x: Record<string, unknown>) => T | undefined): T[] =>
   (Array.isArray(v) ? v.map((x) => { const o = obj(x); return o && each(o); }).filter((x): x is T => x !== undefined).slice(0, max) : []);
-const words = (v: unknown, max: number, len: number) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, len)).filter(Boolean))].slice(0, max) : []);
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+const words = (v: unknown, max: number, len: number, each = (s: string) => s) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, len)).filter(Boolean).map(each))].slice(0, max) : []);
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');   // (cut at 40, it must not end on a dash: the id would not read back the same)
 const one = <T extends string>(v: unknown, of: readonly T[]): T | undefined => (of.includes(v as T) ? (v as T) : undefined);
 const tidy = (p: string) => p.replace(/^\.\//, '').replace(/\/+$/, '') || '.';
 
@@ -123,11 +123,13 @@ function named<T extends { id: string }>(items: T[], fallback: string): T[] {
 export function mapOf(raw: unknown): ArchMap | undefined {
   const o = obj(raw);
   if (!o) return undefined;
-  const parts = named(list(o.parts, 16, (x): Part | undefined => {
+  // (more parts are read than a map may have, so that judge can say there are too many: cut here, the parts past
+  // the limit and every link to them would go without a word)
+  const parts = named(list(o.parts, 24, (x): Part | undefined => {
     const name = str(x.name, 40);
     if (!name) return undefined;
     const kind = one(x.kind, KINDS) ?? 'code';
-    const part: Part = { id: slug(str(x.id, 40)) || slug(name), name, kind, about: str(x.about, 300), paths: kind === 'outside' ? [] : words(x.paths, 24, 200).map(tidy) };
+    const part: Part = { id: slug(str(x.id, 40)) || slug(name), name, kind, about: str(x.about, 300), paths: kind === 'outside' ? [] : words(x.paths, 24, 200, tidy) };
     const where = str(x.where, 40), starts = str(x.starts, 80), at = atOf(x.at), files = num(x.files), inside = num(x.inside);
     if (where) part.where = where;
     if (starts && kind === 'runs') part.starts = starts;
@@ -228,13 +230,13 @@ function loose(text: string): unknown {
 }
 
 // The agent's answer as a map: the JSON object in it, checked. It may sit in a fence, be the whole answer, or come
-// after a first try the agent gave up on, so every object that starts a line is tried, the last first; then again
-// with a slip forgiven.
+// after a first try the agent gave up on, so every object that starts a line is tried, the last first; then a few of
+// them again with a slip forgiven.
 export function readAnswer(text: string): ArchMap | undefined {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/g, tries: string[] = [];
+  const fenced = /```(?:json)?([\s\S]*?)```/g, tries: string[] = [];
   for (let m = fenced.exec(text); m; m = fenced.exec(text)) tries.push(m[1]!);
   const b = text.lastIndexOf('}'), starts = /^[ \t]*\{/gm;
-  for (let m = starts.exec(text); m && tries.length < 12; m = starts.exec(text)) if (b > m.index) tries.push(text.slice(m.index, b + 1));
+  for (let m = starts.exec(text); m && tries.length < 400; m = starts.exec(text)) if (b > m.index) tries.push(text.slice(m.index, b + 1));
   tries.reverse();
   for (const t of tries) {
     try {
@@ -242,9 +244,12 @@ export function readAnswer(text: string): ArchMap | undefined {
       if (map) return map;
     } catch { /* the next */ }
   }
-  for (const t of tries) {
-    const map = mapOf(loose(t));
-    if (map) return map;
+  // (the last few and the first few: a whole answer is among them, and the rest are objects inside one)
+  for (const t of tries.length > 12 ? [...tries.slice(0, 6), ...tries.slice(-6)] : tries) {
+    try {
+      const map = mapOf(loose(t));
+      if (map) return map;
+    } catch { /* a number JSON does not have, or brackets nested thousands deep: the next */ }
   }
   return undefined;
 }
@@ -293,8 +298,7 @@ export function judge(m: ArchMap): Verdict {
 
 // ---- two answers that need no read
 
-// What a change to one part touches: the parts linked to it, the parts that lean on it through those, and the
-// flows, rules, decisions and weak spots on it.
+// What a change to one part touches: the parts linked to it, and the parts that lean on it through those.
 export function touches(m: ArchMap, part: string) {
   // A caller leans on what it calls, asks, reads or starts; a listener and a store's reader lean on who sends or writes.
   const leans = (l: Link): [string, string] => (l.how === 'event' || l.how === 'writes' ? [l.to, l.from] : [l.from, l.to]);
@@ -306,14 +310,7 @@ export function touches(m: ArchMap, part: string) {
       if (on === at && who !== part && !far.has(who)) { far.add(who); queue.push(who); }
     }
   }
-  return {
-    near: [...near],
-    far: [...far].filter((p) => !near.has(p)),
-    flows: m.flows.filter((f) => f.steps.some((s) => s.from === part || s.to === part)).map((f) => f.id),
-    rules: m.rules.filter((r) => r.parts.includes(part)).map((r) => r.id),
-    decisions: m.decisions.filter((d) => d.part === part).map((d) => d.id),
-    weak: m.weak.filter((w) => w.part === part).map((w) => w.id),
-  };
+  return { near: [...near], far: [...far].filter((p) => !near.has(p)) };
 }
 
 // What moved between two reads of one project: what is new, what is gone, and each rule that is held by less than it was.
@@ -370,6 +367,7 @@ export function savedOf(raw: unknown): Saved | undefined {
 export const keptForRead = (m: ArchMap) => JSON.stringify({
   summary: m.summary,
   parts: m.parts.map(({ id, name, kind, about, paths }) => ({ id, name, kind, about, paths })),
+  flows: m.flows.map(({ id, name }) => ({ id, name })),
   decisions: m.decisions.map(({ id, part, what }) => ({ id, part, what })),
   weak: m.weak.map(({ id, part, kind, what }) => ({ id, part, kind, what })),
   rules: m.rules.map(({ id, what, held }) => ({ id, what, held })),

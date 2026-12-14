@@ -7,10 +7,10 @@ kept until you rebuild it.
 
 ## How to use it
 
-- **Projects** on the left lists every project Claude Code or Codex worked in. Filter it by agent at the top, and fold
-  the panel away to give the map the full width.
-- **Build the map** has your agent read the project. It reads only; it never changes a file. This usually
-  takes a few minutes.
+- **Projects** on the left lists every project your agents worked in. Filter it by agent or search it by name, and
+  fold the panel away to give the map the full width.
+- **Build map** has your agent read the project. It reads only; it never changes a file. This usually takes a few
+  minutes.
 - **On the map**, each block is a part: something that runs, something that keeps state, something outside the
   project, or shared code. Blocks in the same place are ringed together. A line is a link, and says what passes and
   how; a dashed line is a guess, with no line of the project behind it.
@@ -18,11 +18,11 @@ kept until you rebuild it.
   - Double-click the floor, or press 0, to fit it again. + and − zoom too.
   - Point at a block or a line to light its links.
 - **The panel on the right** holds the project's folder and what it is, what each colour on the map stands for, and
-  **Rebuild**, which reads the project again; then its flows, decisions, weak spots
-  and rules. Each list folds under its title, and only the first is open to begin with. Open a row to light its place on the map, move in on it, and see the
-  line of the project it stands on; a flow lights its path, numbered in order. Click a block for the same rows for
-  that part alone, what starts it, what it reaches, and what a change to it touches. Drag the panel's left edge to
-  resize it, and put it away with the button at its top.
+  **Rebuild**; then its flows, decisions, weak spots and rules. Each list folds under its title, and all start
+  folded. Open a row to light its place on the map, move in on it, and see the line of the project it stands on; a
+  flow lights its path, numbered in order. Click a block for the same rows for that part alone, what starts it, what
+  it reaches, and what a change to it touches. Drag the panel's left edge to resize it, and put it away with the
+  button at its top. The project's name stays over the map.
 - **Rebuild** reads the project again. Parts already on the map keep their names, and the panel lists what changed
   since the last read.
 
@@ -55,6 +55,8 @@ npm run check       # build, then validate dist/ with Lobby's CLI
 | `src/card.ts` | The panel for the project, and for a part |
 | `src/page.ts` | The projects panel, building a map, and keeping it |
 | `src/widget.ts` | Home screen widget |
+| `src/icons.ts` | The icons the page draws |
+| `src/lobby.d.ts` | Types for `window.lobby` |
 | `static/` | Manifest (`lobby.json`), HTML, CSS and icon |
 | `dist/` | Build output, committed |
 

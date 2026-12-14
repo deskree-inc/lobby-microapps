@@ -68,8 +68,13 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   let auto = true, dragged = false, framed = false;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
+  let shown = '';
   const show = () => {
     const x = v.cx - box.w / 2 / v.s, y = v.cy - box.h / 2 / v.s;
+    // (a draw that changes nothing is not a move: a scroll over the panel ends in one, and would stop the fades)
+    const now = `${x} ${y} ${v.s} ${box.w} ${box.h}`;
+    if (now === shown) return;
+    shown = now;
     if (box.w && box.h) svg.setAttribute('viewBox', `${x} ${y} ${box.w / v.s} ${box.h / v.s}`);
     svg.setAttribute('width', String(box.w));
     svg.setAttribute('height', String(box.h));
@@ -413,10 +418,10 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   };
 
   const wheel = (e: WheelEvent) => {
-    // the card and the bar over the map scroll as pages do; only the map itself pans and zooms
+    // the bar over the map and what stands in a map's place scroll as pages do; only the map itself pans and zooms
     if ((e.target as Element).closest('[data-still]') && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    cancelAnimationFrame(fitFrame);
+    if (fitFrame) { cancelAnimationFrame(fitFrame); fitFrame = 0; auto = false; }   // (a fit cut short is not a fit: the next resize must not finish it)
     framed = false;
     const now = performance.now(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
     if (e.ctrlKey || e.metaKey) {
@@ -450,6 +455,8 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || (e.target as Element).closest('[data-still]')) return;
     // a press catches a glide or spring where it is
+    if (fitFrame) auto = false;
+    dragged = false;   // (a drag that ended with no click after it must not eat this one)
     stopAll();
     paceStop();
     clearTimeout(restTimer);
@@ -460,6 +467,8 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   };
   const move = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return;
+    // (let go outside the map before it was caught: no pointerup came)
+    if (!(e.buttons & 1)) { drag = null; stage.classList.remove('is-dragging'); return; }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     if (!drag.moved) { drag.moved = true; framed = false; stage.setPointerCapture(e.pointerId); stage.classList.add('is-dragging'); }

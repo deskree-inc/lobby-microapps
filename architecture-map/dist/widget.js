@@ -6,7 +6,7 @@ async function draw() {
   const last = Array.isArray(raw) ? raw.find((x) => !!x && typeof x === "object" && !Array.isArray(x) && x.v === 2) : void 0;
   if (last && typeof last === "object" && !Array.isArray(last) && typeof last.name === "string" && typeof last.parts === "number") {
     name.textContent = last.name;
-    sub.textContent = `${last.parts} parts`;
+    sub.textContent = `${last.parts} ${last.parts === 1 ? "part" : "parts"}`;
   } else {
     name.textContent = "No map yet";
     sub.textContent = "Click to pick a project";

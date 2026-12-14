@@ -62,7 +62,7 @@ function promptFor(folder, ask = {}) {
     "",
     "Size. Read first what declares the system (manifests, entry points, deploy and CI config, route tables), then follow each trigger with Grep only as far as naming what it reaches. Do not read every file. About 60 tool calls, however big the project is.",
     "",
-    ...ask.again ? ["A map of this was made before. It is in the data below. Keep the id of every part, decision, weak spot and rule that is still true, change what the code changed, and drop what is gone.", ""] : [],
+    ...ask.again ? ["A map of this was made before. It is in the data below. Keep the id of every part, flow, decision, weak spot and rule that is still true, change what the code changed, and drop what is gone.", ""] : [],
     ...ask.refused?.length ? [`Your last answer was refused for these reasons. Put them right: ${ask.refused.join(" ")}`, ""] : [],
     "Answer with one JSON object and nothing else, in this shape:",
     SHAPE,
@@ -76,8 +76,8 @@ var list = (v, max, each) => Array.isArray(v) ? v.map((x) => {
   const o = obj(x);
   return o && each(o);
 }).filter((x) => x !== void 0).slice(0, max) : [];
-var words = (v, max, len) => Array.isArray(v) ? [...new Set(v.map((x) => str(x, len)).filter(Boolean))].slice(0, max) : [];
-var slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+var words = (v, max, len, each = (s) => s) => Array.isArray(v) ? [...new Set(v.map((x) => str(x, len)).filter(Boolean).map(each))].slice(0, max) : [];
+var slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
 var one = (v, of) => of.includes(v) ? v : void 0;
 var tidy = (p) => p.replace(/^\.\//, "").replace(/\/+$/, "") || ".";
 function atOf(raw) {
@@ -98,11 +98,11 @@ function named(items, fallback) {
 function mapOf(raw) {
   const o = obj(raw);
   if (!o) return void 0;
-  const parts = named(list(o.parts, 16, (x) => {
+  const parts = named(list(o.parts, 24, (x) => {
     const name = str(x.name, 40);
     if (!name) return void 0;
     const kind = one(x.kind, KINDS) ?? "code";
-    const part = { id: slug(str(x.id, 40)) || slug(name), name, kind, about: str(x.about, 300), paths: kind === "outside" ? [] : words(x.paths, 24, 200).map(tidy) };
+    const part = { id: slug(str(x.id, 40)) || slug(name), name, kind, about: str(x.about, 300), paths: kind === "outside" ? [] : words(x.paths, 24, 200, tidy) };
     const where = str(x.where, 40), starts = str(x.starts, 80), at = atOf(x.at), files2 = num(x.files), inside = num(x.inside);
     if (where) part.where = where;
     if (starts && kind === "runs") part.starts = starts;
@@ -217,10 +217,10 @@ function loose(text) {
   return value();
 }
 function readAnswer(text) {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/g, tries = [];
+  const fenced = /```(?:json)?([\s\S]*?)```/g, tries = [];
   for (let m = fenced.exec(text); m; m = fenced.exec(text)) tries.push(m[1]);
   const b = text.lastIndexOf("}"), starts = /^[ \t]*\{/gm;
-  for (let m = starts.exec(text); m && tries.length < 12; m = starts.exec(text)) if (b > m.index) tries.push(text.slice(m.index, b + 1));
+  for (let m = starts.exec(text); m && tries.length < 400; m = starts.exec(text)) if (b > m.index) tries.push(text.slice(m.index, b + 1));
   tries.reverse();
   for (const t of tries) {
     try {
@@ -229,9 +229,12 @@ function readAnswer(text) {
     } catch {
     }
   }
-  for (const t of tries) {
-    const map = mapOf(loose(t));
-    if (map) return map;
+  for (const t of tries.length > 12 ? [...tries.slice(0, 6), ...tries.slice(-6)] : tries) {
+    try {
+      const map = mapOf(loose(t));
+      if (map) return map;
+    } catch {
+    }
   }
   return void 0;
 }
@@ -276,14 +279,7 @@ function touches(m, part) {
       }
     }
   }
-  return {
-    near: [...near],
-    far: [...far].filter((p) => !near.has(p)),
-    flows: m.flows.filter((f) => f.steps.some((s) => s.from === part || s.to === part)).map((f) => f.id),
-    rules: m.rules.filter((r) => r.parts.includes(part)).map((r) => r.id),
-    decisions: m.decisions.filter((d) => d.part === part).map((d) => d.id),
-    weak: m.weak.filter((w) => w.part === part).map((w) => w.id)
-  };
+  return { near: [...near], far: [...far].filter((p) => !near.has(p)) };
 }
 function changes(before, after) {
   const moved = (a, b, key) => {
@@ -332,13 +328,14 @@ function savedOf(raw) {
 var keptForRead = (m) => JSON.stringify({
   summary: m.summary,
   parts: m.parts.map(({ id, name, kind, about, paths }) => ({ id, name, kind, about, paths })),
+  flows: m.flows.map(({ id, name }) => ({ id, name })),
   decisions: m.decisions.map(({ id, part, what }) => ({ id, part, what })),
   weak: m.weak.map(({ id, part, kind, what }) => ({ id, part, kind, what })),
   rules: m.rules.map(({ id, what, held }) => ({ id, what, held }))
 });
 
 // src/card.ts
-var count = (n, one2, many = `${one2}s`) => `${n} ${n === 1 ? one2 : many}`;
+var count = (n, one2) => `${n} ${n === 1 ? one2 : `${one2}s`}`;
 var WEAK_NAME = { untested: "No test", assumes: "Taken for granted", twice: "Done twice", big: "Too big" };
 var HELD_NAME = { code: "A check in the code keeps it", test: "Only a test keeps it", words: "Only words keep it" };
 var WAY_NAME = { new: "New", gone: "Gone", looser: "Kept by less" };
@@ -354,16 +351,14 @@ var fact = (label, text) => {
   p.append(el("i", "", label), document.createTextNode(text));
   return p;
 };
-var drawn = [];
-function section(out, a, key, title, items, cls = "", always = false) {
+function section(out, a, key, title, items, cls = "") {
   if (!items.length) return;
-  const shut = a.lists ? !a.lists.has(key) : !always && drawn.some((d) => !d.always), s = el("section", shut ? "is-shut" : ""), h = el("h4"), b = el("button");
-  const mine = drawn;
-  mine.push({ key, open: !shut, always });
+  const shut = !a.lists.has(key), s = el("section", shut ? "is-shut" : ""), h = el("h4"), b = el("button");
   b.type = "button";
   b.setAttribute("aria-expanded", String(!shut));
   b.append(el("span", "", title), el("em", "", String(items.length)), icon("chevron", 14));
-  b.addEventListener("click", () => a.fold(key, mine.filter((d) => d.open).map((d) => d.key)));
+  b.dataset.k = `list:${key}`;
+  b.addEventListener("click", () => a.fold(key));
   h.append(b);
   s.append(h);
   if (!shut) {
@@ -379,6 +374,7 @@ function row(a, key, words2, under, inside) {
   b.setAttribute("aria-expanded", String(on));
   b.append(el("b", "", words2));
   if (under) b.append(el("span", "", under));
+  b.dataset.k = key;
   b.addEventListener("click", () => a.toggle(key));
   li.append(b);
   if (on) {
@@ -413,7 +409,6 @@ function rows(out, map, a, only) {
 }
 function projectCard(of, map, a, gaps, moved) {
   const out = [];
-  drawn = [];
   const head2 = el("header");
   const folder = el("p", "folder");
   folder.title = of.folder;
@@ -448,7 +443,11 @@ function projectCard(of, map, a, gaps, moved) {
     row2.append(b, el("span", "built", of.built));
     out.push(row2);
   }
-  if (of.trouble) out.push(el("p", "trouble", of.trouble));
+  if (of.trouble) {
+    const t = el("p", "trouble", of.trouble);
+    t.setAttribute("role", "alert");
+    out.push(t);
+  }
   if (gaps.length) {
     const s = el("section", "gaps");
     s.append(el("h4", "", "Gaps in this map"));
@@ -471,14 +470,13 @@ function projectCard(of, map, a, gaps, moved) {
     const li = el("li");
     li.append(el("b", "", `${WAY_NAME[m.way]} ${MOVED_NAME[m.what]}`), el("span", "", m.name));
     return li;
-  }), "moved", true);
+  }), "moved");
   rows(out, map, a);
   return out;
 }
 function partCard(part, map, a) {
   const byId = new Map(map.parts.map((p) => [p.id, p]));
   const out = [];
-  drawn = [];
   const head2 = el("header");
   head2.append(el("h3", "", part.name));
   const x = el("button", "c-ibtn");
@@ -808,7 +806,7 @@ function boxesOf(map) {
     const ys = run(col.parts, ROW, (a, b) => (a.where ?? "") !== (b.where ?? ""));
     return col.parts.map((p, r) => {
       const size = sizes.get(p.id) ?? 1, s = SIDE[size], cx = xs[c], cy = ys[r];
-      return { ...p, size, plan: { x: cx - s / 2, y: cy - s / 2, w: s, d: s, r: 5 }, h: TALL[size], cx, cy };
+      return { ...p, plan: { x: cx - s / 2, y: cy - s / 2, w: s, d: s, r: 5 }, h: TALL[size], cx, cy };
     });
   });
 }
@@ -817,7 +815,7 @@ function groupsOf(boxes) {
   for (const b of boxes) {
     const g = out[out.length - 1];
     if (g && g.kind === b.kind && g.where === b.where && g.boxes[0].cx === b.cx) g.boxes.push(b);
-    else out.push({ key: `${b.kind}:${b.where ?? ""}:${b.cx}`, kind: b.kind, where: b.where, plan: b.plan, boxes: [b] });
+    else out.push({ kind: b.kind, where: b.where, plan: b.plan, boxes: [b] });
   }
   return out.map(({ boxes: bs, ...g }) => {
     const x0 = Math.min(...bs.map((b) => b.plan.x)) - PAD, x1 = Math.max(...bs.map((b) => b.plan.x + b.plan.w)) + PAD + STRIP;
@@ -854,9 +852,8 @@ function gridOf(boxes, P, pad) {
 var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function layoutOf(map) {
   const boxes = boxesOf(map);
-  const P = fitProjection(boxes.length ? boxes.flatMap((b2) => [...boxCorners(b2.plan, 0, b2.h), [b2.cx, b2.cy + ROW / 2 + 10, 0]]) : [[0, 0, 0]], W, H, { pad: 30, azimuth: 40 });
-  const a = iso([0, 0, 0], P), b = iso([40, 0, 0], P);
-  return { boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => iso(p, P), unit: Math.hypot(b[0] - a[0], b[1] - a[1]) / 40 || 1 };
+  const P = fitProjection(boxes.length ? boxes.flatMap((b) => [...boxCorners(b.plan, 0, b.h), [b.cx, b.cy + ROW / 2 + 10, 0]]) : [[0, 0, 0]], W, H, { pad: 30, azimuth: 40 });
+  return { boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => iso(p, P) };
 }
 function floorSvg(L, reach) {
   const groups = groupsOf(L.boxes), out = [];
@@ -953,8 +950,12 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
   const box = { w: 0, h: 0 };
   let auto = true, dragged = false, framed = false;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  let shown = "";
   const show = () => {
     const x = v.cx - box.w / 2 / v.s, y = v.cy - box.h / 2 / v.s;
+    const now = `${x} ${y} ${v.s} ${box.w} ${box.h}`;
+    if (now === shown) return;
+    shown = now;
     if (box.w && box.h) svg2.setAttribute("viewBox", `${x} ${y} ${box.w / v.s} ${box.h / v.s}`);
     svg2.setAttribute("width", String(box.w));
     svg2.setAttribute("height", String(box.h));
@@ -963,7 +964,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
     tags2.style.setProperty("--s", String(v.s));
     onMove2?.();
   };
-  const span = (lo, whole, shown) => shown >= whole ? [lo + whole / 2, lo + whole / 2] : [lo + shown / 2, lo + whole - shown / 2];
+  const span = (lo, whole, shown2) => shown2 >= whole ? [lo + whole / 2, lo + whole / 2] : [lo + shown2 / 2, lo + whole - shown2 / 2];
   const lims = () => ({ x: span(bounds.x, bounds.w, box.w / v.s), y: span(bounds.y, bounds.h, box.h / v.s) });
   const page = () => ({ x: box.w / v.s, y: box.h / v.s });
   const fitOf = () => {
@@ -1025,8 +1026,8 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
   const zoomFrame = (z, now) => {
     const t = (now - z.t0) / 1e3, [lo, hi] = zl();
     if (z.kind === "coast") {
-      const e = Math.exp(-t / z.tau), raw = z.l0 + z.v0 * z.tau * (1 - e), vel2 = z.v0 * e, shown = resist(raw, lo, hi);
-      setZoom(Math.exp(shown));
+      const e = Math.exp(-t / z.tau), raw = z.l0 + z.v0 * z.tau * (1 - e), vel2 = z.v0 * e, shown2 = resist(raw, lo, hi);
+      setZoom(Math.exp(shown2));
       if (z.v0 > 0 && raw >= hi || z.v0 < 0 && raw <= lo) return springZoom(vel2);
       return Math.abs(vel2) < 0.05 ? springZoom(0) : z;
     }
@@ -1283,7 +1284,11 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
   const wheel = (e) => {
     if (e.target.closest("[data-still]") && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    cancelAnimationFrame(fitFrame);
+    if (fitFrame) {
+      cancelAnimationFrame(fitFrame);
+      fitFrame = 0;
+      auto = false;
+    }
     framed = false;
     const now = performance.now(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
     if (e.ctrlKey || e.metaKey) {
@@ -1312,6 +1317,8 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
   let drag = null;
   const down = (e) => {
     if (e.button !== 0 || e.target.closest("[data-still]")) return;
+    if (fitFrame) auto = false;
+    dragged = false;
     stopAll();
     paceStop();
     clearTimeout(restTimer);
@@ -1322,6 +1329,11 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
   };
   const move = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    if (!(e.buttons & 1)) {
+      drag = null;
+      stage2.classList.remove("is-dragging");
+      return;
+    }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     if (!drag.moved) {
@@ -1484,6 +1496,7 @@ var uiOf = (raw) => {
 var indexOf = (raw) => Array.isArray(raw) ? raw.filter((x) => !!x && typeof x === "object" && x.v === 2 && typeof x.project === "string" && typeof x.at === "number") : [];
 var $ = (sel) => document.querySelector(sel);
 var app = $(".app");
+var side = $(".side");
 var list2 = $(".list");
 var seg = $(".filter");
 var find = $(".find");
@@ -1521,7 +1534,7 @@ var hover = null;
 var hoverLink = null;
 var picked = null;
 var open = null;
-var lists = null;
+var lists = /* @__PURE__ */ new Set();
 var listsFor = "";
 var moving = 0;
 var pointer = null;
@@ -1559,7 +1572,7 @@ function drawFilter() {
   b.type = "button";
   b.setAttribute("aria-haspopup", "menu");
   b.setAttribute("aria-expanded", String(filterOpen));
-  b.setAttribute("aria-label", "Agent");
+  b.setAttribute("aria-label", `Agent: ${FILTER_NAME(ui.filter)}`);
   const chev = icon("chevron", 14);
   chev.classList.add("chev");
   b.append(el("span", "", FILTER_NAME(ui.filter)), chev);
@@ -1601,8 +1614,9 @@ function drawFilter() {
 function closeFilter() {
   if (!filterOpen) return;
   filterOpen = false;
+  const within = seg.contains(document.activeElement);
   drawFilter();
-  seg.querySelector(".c-selector")?.focus();
+  if (within) seg.querySelector(".c-selector")?.focus();
 }
 document.addEventListener("click", () => closeFilter());
 window.addEventListener("keydown", (e) => {
@@ -1620,12 +1634,13 @@ function drawList() {
   for (const p of shown) {
     const row2 = el("button", `c-row${p.id === ui.selected ? " on" : ""}`);
     row2.type = "button";
+    if (p.id === ui.selected) row2.setAttribute("aria-current", "true");
     row2.title = folderOf(p);
     row2.append(el("span", "grow", p.name));
     if (building?.project === p.id) row2.append(spinner());
     else {
       const kept = index.find((x) => x.project === p.id);
-      if (kept) row2.append(el("span", "trail", `${kept.parts} parts`));
+      if (kept) row2.append(el("span", "trail", count(kept.parts, "part")));
     }
     row2.addEventListener("click", () => select(p.id));
     list2.append(row2);
@@ -1643,6 +1658,7 @@ async function select(id) {
 function fold(collapsed) {
   ui.collapsed = collapsed;
   app.classList.toggle("is-folded", collapsed);
+  side.inert = collapsed;
   saveUi();
 }
 $(".fold").addEventListener("click", () => fold(true));
@@ -1650,7 +1666,12 @@ $(".unfold").addEventListener("click", () => fold(false));
 var grip = $(".grip");
 function hidePanel(hidden) {
   ui.hidden = hidden;
+  if (!hidden && lists.size) {
+    lists = /* @__PURE__ */ new Set();
+    redraw();
+  }
   app.classList.toggle("is-bare", hidden);
+  card.inert = hidden;
   saveUi();
 }
 function widen(px) {
@@ -1669,8 +1690,7 @@ grip.addEventListener("pointerdown", (e) => {
     saveUi();
   };
   grip.addEventListener("pointermove", move);
-  grip.addEventListener("pointerup", up, { once: true });
-  grip.addEventListener("pointercancel", up, { once: true });
+  grip.addEventListener("lostpointercapture", up, { once: true });
 });
 grip.addEventListener("dblclick", () => {
   widen(WIDE.first);
@@ -1693,7 +1713,7 @@ async function drawMain() {
   empty.hidden = true;
   if (!p) {
     clearMap();
-    showEmpty(projects.length ? [el("h2", "", "Pick a project"), "Its map shows here."] : await noProjects());
+    showEmpty(projects.length ? [el("h2", "", "Pick a project"), "Its map shows here."] : noProjects());
     return;
   }
   const title = el("div", "title"), about = el("div", "about");
@@ -1722,14 +1742,18 @@ async function drawMain() {
   if (building?.project === p.id) {
     clearMap(s);
     const row2 = el("div", "reading");
-    row2.append(spinner(), el("span", "tick", readingText(p)));
+    row2.append(spinner(), el("span", "tick", readingText()));
     showEmpty([row2, "This usually takes a few minutes.", button("Cancel", "", cancel)]);
     return;
   }
   if (!s) {
     clearMap();
     const parts = [el("h2", "", "No map yet"), "Build it now? It uses your default agent and only reads the project."];
-    if (trouble) parts.push(el("p", "trouble", trouble.text));
+    if (trouble) {
+      const t = el("p", "trouble", trouble.text);
+      t.setAttribute("role", "alert");
+      parts.push(t);
+    }
     parts.push(trouble?.allow ? button("Allow", "primary", () => allow(p)) : button("Build map", "primary", () => build(p)));
     showEmpty(parts);
     return;
@@ -1740,15 +1764,15 @@ async function drawMain() {
   show.setAttribute("aria-label", "Show panel");
   show.append(icon("panel", 16));
   show.addEventListener("click", () => hidePanel(false));
-  acts.append(show);
+  acts.replaceChildren(show);
   drawMap(p, s);
 }
-var readingText = (_p) => `Building architecture map\u2026 ${building ? Math.round((Date.now() - building.at) / 1e3) : 0}s`;
+var readingText = () => `Building architecture map\u2026 ${building ? Math.round((Date.now() - building.at) / 1e3) : 0}s`;
 setInterval(() => {
   const tick = document.querySelector(".reading .tick"), p = current();
-  if (tick && p && building?.project === p.id) tick.textContent = readingText(p);
+  if (tick && p && building?.project === p.id) tick.textContent = readingText();
 }, 1e3);
-async function noProjects() {
+function noProjects() {
   return [
     el("h2", "", "See your projects"),
     "Allow access to list the projects your agents worked in.",
@@ -1764,6 +1788,7 @@ async function allow(p) {
 function clearMap(s) {
   layout = null;
   shownFor = null;
+  svg.removeAttribute("aria-label");
   floor.replaceChildren();
   partsG.replaceChildren();
   tags.replaceChildren();
@@ -1796,14 +1821,14 @@ function drawMap(p, s) {
     linkTag.className = "is-link";
     tags.append(linkTag);
     stepsFor = null;
-    svg.setAttribute("aria-label", `${s.map.summary} ${s.map.parts.length} parts, ${s.map.links.length} links.`);
+    svg.setAttribute("aria-label", `${s.map.summary} ${count(s.map.parts.length, "part")}, ${count(s.map.links.length, "link")}.`);
     hover = null;
     hoverLink = null;
     if (picked && !layout.byId.has(picked)) picked = null;
     if (open && !lightOf(s.map, open)) open = null;
   }
   if (fresh) {
-    const b = svg.querySelector("g.parts").getBBox(), pad = 16;
+    const b = partsG.getBBox(), pad = 16;
     view.bound({ x: b.x - pad, y: b.y - pad, w: b.width + pad * 2, h: b.height + pad * 2 });
     view.fit(false);
     framedFor = `${shownFor}||`;
@@ -1902,15 +1927,16 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
   const subject = `${shownFor}|${picked ?? ""}`;
   if (subject !== listsFor) {
     listsFor = subject;
-    lists = null;
+    lists = /* @__PURE__ */ new Set();
   }
   const p = current(), built = `Built ${ago(s.at)}`, trouble = p ? problem.get(p.id)?.text : void 0;
-  const key = `${lighted}|${lists ? [...lists].join(",") : "-"}|${built}|${trouble ?? ""}`;
+  const key = `${lighted}|${[...lists].join(",")}|${built}|${trouble ?? ""}`;
   card.hidden = false;
   app.classList.add("has-card");
   if (key === cardFor) return;
   const turned = cardFor?.split("|")[1] !== (picked ?? "");
   cardFor = key;
+  const gaps = judge(s.map).problems;
   const acts2 = {
     open,
     go: (id) => {
@@ -1922,16 +1948,18 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
       redraw();
     },
     lists,
-    fold: (k, wasOpen) => {
-      lists = new Set(wasOpen);
+    fold: (k) => {
+      lists = new Set(lists);
       if (!lists.delete(k)) lists.add(k);
       redraw();
     },
     hide: () => hidePanel(true),
-    ...p ? { again: () => void build(p, judge(s.map).problems), rebuild: () => void build(p) } : {}
+    ...p ? { again: () => void build(p, gaps), rebuild: () => void build(p) } : {}
   };
   const of = { folder: p ? folderOf(p) : "", short: p ? shortPath(folderOf(p)) : "", built, ...trouble ? { trouble } : {} };
-  card.replaceChildren(...part ? partCard(part, s.map, acts2) : projectCard(of, s.map, acts2, judge(s.map).problems, s.moved));
+  const held = card.contains(document.activeElement) ? document.activeElement.dataset.k : void 0;
+  card.replaceChildren(...part ? partCard(part, s.map, acts2) : projectCard(of, s.map, acts2, gaps, s.moved));
+  if (held) card.querySelector(`[data-k="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
   if (turned) card.scrollTop = 0;
 }
 function point(t) {
@@ -1980,6 +2008,7 @@ window.addEventListener("keydown", (e) => {
   redraw();
 });
 async function build(p, refused) {
+  if (building?.project === p.id) return;
   if (building) {
     problem.set(p.id, { text: `Wait for ${projects.find((x) => x.id === building.project)?.name ?? "the other"} map to finish.`, allow: false });
     await drawMain();
@@ -1997,9 +2026,13 @@ async function build(p, refused) {
         return;
       }
       if (building === run) building = null;
-      void finish(p, run.text, e.outcome, before);
+      void finish(p, run.text, e.outcome, before).catch(() => {
+        problem.set(p.id, { text: "The agent's answer could not be read as a map. Try again.", allow: false });
+        drawList();
+        void drawMain();
+      });
     }
-  );
+  ).catch((err) => ({ ok: false, reason: `The build could not start: ${err.message}` }));
   if (!started.ok) {
     if (building === run) building = null;
     problem.set(p.id, { text: started.reason, allow: /switched off/i.test(started.reason) });
@@ -2010,6 +2043,7 @@ async function build(p, refused) {
 async function finish(p, text, outcome, before) {
   const map = outcome === "completed" ? readAnswer(text) : void 0;
   if (map) {
+    problem.delete(p.id);
     const moved = before ? movedOf(before.map, map) : [];
     const s = { v: 2, project: p.id, name: p.name, at: Date.now(), map, ...moved.length ? { moved } : {} };
     saved.set(p.id, s);
@@ -2040,6 +2074,8 @@ async function loadProjects() {
   index = indexOf(await lobby.state.get("index").catch(() => void 0));
   app.classList.toggle("is-folded", ui.collapsed);
   app.classList.toggle("is-bare", ui.hidden);
+  side.inert = ui.collapsed;
+  card.inert = ui.hidden;
   app.style.setProperty("--card-w", `${ui.wide}px`);
   await loadProjects();
   document.addEventListener("visibilitychange", () => {

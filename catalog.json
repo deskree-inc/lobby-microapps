@@ -8,7 +8,7 @@
     },
     {
       "path": "architecture-map/dist",
-      "about": "A map of a project's parts and how they connect. Pick a project Claude Code or Codex worked in, and your agent reads it, read-only, and names its parts: the apps, APIs, services, libraries and data, with what each uses and what uses it.\n\nZoom and pan round the map, and click a part for its routes, tables, settings, biggest files and packages. The map is kept until you rebuild it."
+      "about": "A map of how a project works: what the folders don't say. Pick a project your agents worked in, and your agent reads it, read-only, and names what runs, what keeps state and what is outside, with what passes between them.\n\nBeside the map are the project's flows, the decisions built into its code, its weak spots and the rules that must stay true, each with the line of the project that shows it. Open one to light its place on the map, or click a part to see what a change to it touches. The map is kept until you rebuild it."
     }
   ],
   "soon": [
