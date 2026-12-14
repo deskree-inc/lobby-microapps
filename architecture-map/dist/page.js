@@ -727,37 +727,38 @@ function createView(stage2, svg2, tags2, onMove) {
     else rest();
   };
   let restTimer = 0, zoomTimer = 0, watchFrame = 0;
-  const wp = { t: 0, size: 0, fades: 0, vx: 0, vy: 0, bounced: false };
   const zg = { t: 0, stepMs: 12, samples: [] };
+  const wp = { t: 0, sizes: [], trail: [], taken: false };
   const panWheel = (dx, dy, size, now) => {
-    const gap = now - wp.t;
-    if (wp.bounced && gap < 300 && size <= wp.size * 1.25 + 0.5) {
+    const gap = now - wp.t, lastSize = wp.sizes[wp.sizes.length - 1] ?? 0;
+    if (wp.taken && gap < 120 && size <= lastSize * 1.3 + 1) {
       wp.t = now;
-      wp.size = size;
+      wp.sizes = [size];
       return;
     }
-    wp.bounced = false;
-    const fresh = gap > 150;
-    wp.fades = !fresh && size < wp.size * 0.98 ? wp.fades + 1 : 0;
+    const fresh = wp.taken || gap > 150;
+    wp.taken = false;
+    if (fresh) {
+      wp.sizes = [];
+      wp.trail = [];
+    }
     if (zm?.kind === "coast") settleZoom();
     ax = ay = null;
     clearTimeout(restTimer);
-    const r = lims(), d = page(), was = { x: v.cx, y: v.cy };
-    const inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
+    const r = lims(), d = page();
     v.cx = stepAxis(v.cx, dx, r.x, d.x);
     v.cy = stepAxis(v.cy, dy, r.y, d.y);
-    const dt = clamp(fresh ? 8 : gap, 4, 34) / 1e3;
-    const vx = (v.cx - was.x) / dt, vy = (v.cy - was.y) / dt;
-    wp.vx = fresh ? vx : wp.vx * 0.5 + vx * 0.5;
-    wp.vy = fresh ? vy : wp.vy * 0.5 + vy * 0.5;
     wp.t = now;
-    wp.size = size;
-    const ox = past(v.cx, r.x), oy = past(v.cy, r.y);
-    if (wp.fades >= 3 && (ox || oy)) {
-      if (ox && inX) v.cx -= ox;
-      if (oy && inY) v.cy -= oy;
-      wp.bounced = true;
-      rest(ox ? inX ? dx / dt : wp.vx : 0, oy ? inY ? dy / dt : wp.vy : 0);
+    wp.sizes.push(size);
+    if (wp.sizes.length > 5) wp.sizes.shift();
+    wp.trail.push({ t: now, x: dx, y: dy });
+    while (wp.trail.length > 2 && now - wp.trail[0].t > 80) wp.trail.shift();
+    const z = wp.sizes, gliding = z.length >= 4 && z.every((q, i) => i === 0 || q <= z[i - 1] + 0.01) && z[z.length - 1] <= z[0] * 0.85;
+    if (gliding) {
+      const pts = wp.trail.filter((p) => now - p.t <= 60), span2 = Math.max(0.016, (now - pts[0].t) / 1e3);
+      const vx = pts.slice(1).reduce((a, p) => a + p.x, 0) / span2, vy = pts.slice(1).reduce((a, p) => a + p.y, 0) / span2;
+      wp.taken = true;
+      launch(vx, vy);
       return;
     }
     show();
@@ -832,6 +833,21 @@ function createView(stage2, svg2, tags2, onMove) {
       panWheel(e.deltaX * unit / v.s, e.deltaY * unit / v.s, Math.hypot(e.deltaX, e.deltaY), now);
     }
   };
+  const launch = (vx, vy) => {
+    const most = 6e3 / v.s, r = lims(), d = page(), t0 = performance.now();
+    const go = (x, vel, rr, dd) => {
+      vel = clamp(vel, -most, most);
+      const o = past(x, rr);
+      if (o) return springAxis(o > 0 ? rr[1] : rr[0], o, vel, dd);
+      return !reduce.matches && Math.abs(vel) * v.s > 60 ? { kind: "glide", p0: x, v0: vel, t0 } : null;
+    };
+    ax = go(v.cx, vx, r.x, d.x);
+    ay = go(v.cy, vy, r.y, d.y);
+    if (!ax && past(v.cx, r.x)) v.cx -= past(v.cx, r.x);
+    if (!ay && past(v.cy, r.y)) v.cy -= past(v.cy, r.y);
+    if (ax || ay) run();
+    else show();
+  };
   let drag = null;
   const down = (e) => {
     if (e.button !== 0 || e.target.closest("[data-still]")) return;
@@ -873,21 +889,7 @@ function createView(stage2, svg2, tags2, onMove) {
         vy = (end.y - from.y) / dt;
       }
     }
-    const most = 6e3 / v.s;
-    vx = clamp(vx, -most, most);
-    vy = clamp(vy, -most, most);
-    const r = lims(), d = page(), t0 = performance.now();
-    const go = (x, vel, rr, dd) => {
-      const o = past(x, rr);
-      if (o) return springAxis(o > 0 ? rr[1] : rr[0], o, vel, dd);
-      return !reduce.matches && Math.abs(vel) * v.s > 60 ? { kind: "glide", p0: x, v0: vel, t0 } : null;
-    };
-    ax = go(v.cx, vx, r.x, d.x);
-    ay = go(v.cy, vy, r.y, d.y);
-    if (!ax && past(v.cx, r.x)) v.cx -= past(v.cx, r.x);
-    if (!ay && past(v.cy, r.y)) v.cy -= past(v.cy, r.y);
-    if (ax || ay) run();
-    else show();
+    launch(vx, vy);
   };
   const fit = (animate) => {
     auto = true;

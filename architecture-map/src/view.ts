@@ -175,42 +175,41 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
 
   // ---- the wheel: two fingers pan; pinched (Ctrl) or ⌘ with a mouse wheel, it zooms
   let restTimer = 0, zoomTimer = 0, watchFrame = 0;
-  const wp = { t: 0, size: 0, fades: 0, vx: 0, vy: 0, bounced: false };
   const zg = { t: 0, stepMs: 12, samples: [] as { t: number; l: number }[] };
 
+  // Two fingers pan like a drag: 1:1, and through the band past an edge. A flick is a drag let go: once macOS's glide
+  // after it starts (its steps shrink, never grow: four of them, down by 15% or more), the view takes over with a
+  // glide of its own at the speed the steps were going, exactly as a flicked drag does, and lets the rest of macOS's
+  // glide go. Fingers lifted with no glide: the view springs back within its edges.
+  const wp = { t: 0, sizes: [] as number[], trail: [] as { t: number; x: number; y: number }[], taken: false };
   const panWheel = (dx: number, dy: number, size: number, now: number) => {
-    const gap = now - wp.t;
-    // the rest of a glide that has bounced off an edge (a pause, or a step bigger than the last, is a new push)
-    if (wp.bounced && gap < 300 && size <= wp.size * 1.25 + 0.5) { wp.t = now; wp.size = size; return; }
-    wp.bounced = false;
-    const fresh = gap > 150;
-    // macOS's glide after a flick sends steps that shrink every time: three in a row, and it is gliding
-    wp.fades = !fresh && size < wp.size * 0.98 ? wp.fades + 1 : 0;
+    const gap = now - wp.t, lastSize = wp.sizes[wp.sizes.length - 1] ?? 0;
+    // the rest of a glide the view has taken over (a pause, or a step bigger than the last, is a new push)
+    if (wp.taken && gap < 120 && size <= lastSize * 1.3 + 1) { wp.t = now; wp.sizes = [size]; return; }
+    const fresh = wp.taken || gap > 150;
+    wp.taken = false;
+    if (fresh) { wp.sizes = []; wp.trail = []; }
     if (zm?.kind === 'coast') settleZoom();
-    ax = ay = null;
+    ax = ay = null;   // fingers on the trackpad catch a glide or spring where it is
     clearTimeout(restTimer);
-    const r = lims(), d = page(), was = { x: v.cx, y: v.cy };
-    const inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
+    const r = lims(), d = page();
     v.cx = stepAxis(v.cx, dx, r.x, d.x);
     v.cy = stepAxis(v.cy, dy, r.y, d.y);
-    const dt = clamp(fresh ? 8 : gap, 4, 34) / 1000;
-    const vx = (v.cx - was.x) / dt, vy = (v.cy - was.y) / dt;
-    wp.vx = fresh ? vx : wp.vx * 0.5 + vx * 0.5;
-    wp.vy = fresh ? vy : wp.vy * 0.5 + vy * 0.5;
     wp.t = now;
-    wp.size = size;
-    const ox = past(v.cx, r.x), oy = past(v.cy, r.y);
-    if (wp.fades >= 3 && (ox || oy)) {
-      // A glide reaching an edge stops at it, moving at the glide's speed, and carries on past it from there;
-      // one already past it (the fingers lifted out there) springs back at the speed it had.
-      if (ox && inX) v.cx -= ox;
-      if (oy && inY) v.cy -= oy;
-      wp.bounced = true;
-      rest(ox ? (inX ? dx / dt : wp.vx) : 0, oy ? (inY ? dy / dt : wp.vy) : 0);
+    wp.sizes.push(size);
+    if (wp.sizes.length > 5) wp.sizes.shift();
+    wp.trail.push({ t: now, x: dx, y: dy });
+    while (wp.trail.length > 2 && now - wp.trail[0]!.t > 80) wp.trail.shift();
+    const z = wp.sizes, gliding = z.length >= 4 && z.every((q, i) => i === 0 || q <= z[i - 1]! + 0.01) && z[z.length - 1]! <= z[0]! * 0.85;
+    if (gliding) {
+      // (the steps' speed over their last 60ms: what they moved after the first, over the time since it)
+      const pts = wp.trail.filter((p) => now - p.t <= 60), span = Math.max(0.016, (now - pts[0]!.t) / 1000);
+      const vx = pts.slice(1).reduce((a, p) => a + p.x, 0) / span, vy = pts.slice(1).reduce((a, p) => a + p.y, 0) / span;
+      wp.taken = true;
+      launch(vx, vy);
       return;
     }
     show();
-    // fingers lifted with no glide: back within the edges
     restTimer = window.setTimeout(() => rest(), 120);
   };
 
@@ -277,6 +276,22 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     }
   };
 
+  // Let go at speed (vx, vy): inside the edges it glides on and slows; past one, it springs back starting at that speed.
+  const launch = (vx: number, vy: number) => {
+    const most = 6000 / v.s, r = lims(), d = page(), t0 = performance.now();
+    const go = (x: number, vel: number, rr: Range, dd: number): Axis | null => {
+      vel = clamp(vel, -most, most);
+      const o = past(x, rr);
+      if (o) return springAxis(o > 0 ? rr[1] : rr[0], o, vel, dd);
+      return !reduce.matches && Math.abs(vel) * v.s > 60 ? { kind: 'glide', p0: x, v0: vel, t0 } : null;
+    };
+    ax = go(v.cx, vx, r.x, d.x);
+    ay = go(v.cy, vy, r.y, d.y);
+    if (!ax && past(v.cx, r.x)) v.cx -= past(v.cx, r.x);
+    if (!ay && past(v.cy, r.y)) v.cy -= past(v.cy, r.y);
+    if (ax || ay) run(); else show();
+  };
+
   // ---- dragging
   let drag: { id: number; x: number; y: number; moved: boolean; trail: { t: number; x: number; y: number }[] } | null = null;
   const down = (e: PointerEvent) => {
@@ -314,20 +329,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
       const from = trail.find((p) => end.t - p.t <= 80) ?? end, dt = (end.t - from.t) / 1000;
       if (dt > 0) { vx = (end.x - from.x) / dt; vy = (end.y - from.y) / dt; }
     }
-    const most = 6000 / v.s;
-    vx = clamp(vx, -most, most);
-    vy = clamp(vy, -most, most);
-    const r = lims(), d = page(), t0 = performance.now();
-    const go = (x: number, vel: number, rr: Range, dd: number): Axis | null => {
-      const o = past(x, rr);
-      if (o) return springAxis(o > 0 ? rr[1] : rr[0], o, vel, dd);
-      return !reduce.matches && Math.abs(vel) * v.s > 60 ? { kind: 'glide', p0: x, v0: vel, t0 } : null;
-    };
-    ax = go(v.cx, vx, r.x, d.x);
-    ay = go(v.cy, vy, r.y, d.y);
-    if (!ax && past(v.cx, r.x)) v.cx -= past(v.cx, r.x);
-    if (!ay && past(v.cy, r.y)) v.cy -= past(v.cy, r.y);
-    if (ax || ay) run(); else show();
+    launch(vx, vy);
   };
 
   // ---- fit, keys, resizing
