@@ -191,7 +191,7 @@ async function drawMain() {
   }
   if (!s) {
     clearMap();
-    const parts: (HTMLElement | string)[] = [el('h2', '', 'No map yet'), 'Build it now? It uses your default agent and only reads the project.'];
+    const parts: (HTMLElement | string)[] = [el('h2', '', 'No map yet'), 'Build it now? It uses your default agent and only reads the project. Works best with Claude Sonnet or Opus at medium effort.'];
     if (trouble) parts.push(el('p', 'trouble', trouble.text));
     parts.push(trouble?.allow ? button('Allow', 'primary', () => allow(p)) : button('Build map', 'primary', () => build(p)));
     showEmpty(parts);
