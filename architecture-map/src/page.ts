@@ -191,7 +191,7 @@ async function drawMain() {
   }
   if (!s) {
     clearMap();
-    const parts: (HTMLElement | string)[] = [el('h2', '', 'No map yet'), 'Build it now? It uses your default agent and only reads the project. Works best with Claude Sonnet or Opus at medium effort.'];
+    const parts: (HTMLElement | string)[] = [lines('Build it now? It uses your default agent and only reads the project.', 'Works best with Claude Opus at medium effort.')];
     if (trouble) parts.push(el('p', 'trouble', trouble.text));
     parts.push(trouble?.allow ? button('Allow', 'primary', () => allow(p)) : button('Build map', 'primary', () => build(p)));
     showEmpty(parts);
@@ -212,6 +212,13 @@ setInterval(() => {
   const tick = document.querySelector('.reading .tick'), p = current();
   if (tick && p && building?.project === p.id) tick.textContent = readingText(p);
 }, 1000);
+
+// One paragraph, a line each.
+function lines(...text: string[]) {
+  const p = el('p', '');
+  text.forEach((t, i) => p.append(...(i ? [document.createElement('br'), t] : [t])));
+  return p;
+}
 
 async function noProjects(): Promise<(HTMLElement | string)[]> {
   return [

@@ -116,7 +116,7 @@ button { font: inherit; }
 /* In place of a map: what to do next. */
 .empty { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--lobby-space-12); padding: var(--lobby-space-40); text-align: center; cursor: default; }
 .empty h2 { margin: 0; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
-.empty p { max-width: 360px; margin: 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
+.empty p { max-width: 440px; margin: 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
 .empty .reading { display: flex; align-items: center; gap: var(--lobby-space-8); font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); font-variant-numeric: tabular-nums; }
 
 .hint { position: absolute; z-index: 2; left: var(--lobby-space-16); bottom: var(--lobby-space-12); margin: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); pointer-events: none; }

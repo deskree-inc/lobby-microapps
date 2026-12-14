@@ -196,14 +196,14 @@ function cardOf(part, map, go, close) {
   });
   section("Uses", linkItems(map.links.filter((l) => l.from === part.id), (l) => l.to));
   section("Used by", linkItems(map.links.filter((l) => l.to === part.id), (l) => l.from));
-  const lines = (xs) => (xs ?? []).map((t) => {
+  const lines2 = (xs) => (xs ?? []).map((t) => {
     const li = el("li");
     li.append(el("code", "", t));
     return li;
   });
-  section("Routes it serves", lines(part.routes), "lines");
-  section("Database tables", lines(part.tables), "lines");
-  section("Environment variables it reads", lines(part.env), "lines");
+  section("Routes it serves", lines2(part.routes), "lines");
+  section("Database tables", lines2(part.tables), "lines");
+  section("Environment variables it reads", lines2(part.env), "lines");
   section("Biggest files", (part.top ?? []).map((f) => {
     const li = el("li"), c = el("code", "", tail(f.path));
     c.title = f.path;
@@ -954,7 +954,7 @@ async function drawMain() {
   }
   if (!s) {
     clearMap();
-    const parts = [el("h2", "", "No map yet"), "Build it now? It uses your default agent and only reads the project. Works best with Claude Sonnet or Opus at medium effort."];
+    const parts = [lines("Build it now? It uses your default agent and only reads the project.", "Works best with Claude Opus at medium effort.")];
     if (trouble) parts.push(el("p", "trouble", trouble.text));
     parts.push(trouble?.allow ? button("Allow", "primary", () => allow(p)) : button("Build map", "primary", () => build(p)));
     showEmpty(parts);
@@ -974,6 +974,11 @@ setInterval(() => {
   const tick = document.querySelector(".reading .tick"), p = current();
   if (tick && p && building?.project === p.id) tick.textContent = readingText(p);
 }, 1e3);
+function lines(...text) {
+  const p = el("p", "");
+  text.forEach((t, i) => p.append(...i ? [document.createElement("br"), t] : [t]));
+  return p;
+}
 async function noProjects() {
   return [
     el("h2", "", "See your projects"),
