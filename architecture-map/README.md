@@ -30,7 +30,7 @@ kept until you rebuild it.
   go on with it. Ask about anything on the map; to ask about one part, click it, and its name shows over the box
   while the chat stays open. Each question is one read-only task, and the answer cites the lines of the project it
   stands on. The reply comes in as your agent writes it: what it says on the way (what it is looking at, what it
-  found) stays above the answer, dimmed. Close the chat, or click Show panel, and the panel is back.
+  found) stays above the answer, dimmed. Close the chat and the panel is back.
 - **Ask for another map** in the chat (one feature, one flow, the inside of a part) and your agent draws it in the
   same way. The answer ends in a rectangle with the map's name; click it to put that map on the stage. **Maps**,
   the button beside Chat, lists the project's own map and every map a conversation made. Click a block on a made

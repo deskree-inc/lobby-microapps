@@ -158,8 +158,11 @@ button { font: inherit; }
 /* (the button that brings the panel back fades in as the panel slides away, and goes at once when it returns) */
 /* Show panel takes no room while the panel is out: Maps and Chat sit at the edge, and move over as it comes in. */
 .acts .show { width: 0; margin-left: calc(-1 * var(--lobby-space-8)); overflow: hidden; opacity: 0; visibility: hidden; transition: width .35s cubic-bezier(.2, .7, .2, 1), margin-left .35s cubic-bezier(.2, .7, .2, 1), opacity .1s, visibility 0s .3s; }
-.app.is-bare .acts .show, .acts .show.in-chat { width: var(--lobby-icon-button-size); margin-left: 0; opacity: 1; visibility: visible; transition: width .35s cubic-bezier(.2, .7, .2, 1), margin-left .35s cubic-bezier(.2, .7, .2, 1), opacity .25s .15s cubic-bezier(.4, 0, .2, 1), visibility 0s; }
+.app.is-bare .acts .show { width: var(--lobby-icon-button-size); margin-left: 0; opacity: 1; visibility: visible; transition: width .35s cubic-bezier(.2, .7, .2, 1), margin-left .35s cubic-bezier(.2, .7, .2, 1), opacity .25s .15s cubic-bezier(.4, 0, .2, 1), visibility 0s; }
 @media (prefers-reduced-motion: reduce) { .acts .show, .app.is-bare .acts .show { transition: none; } }
+/* Icon buttons drawn as Lobby's own toolbars draw them: the text's colour, a 2px line. */
+.c-ibtn:not(.chev) { color: var(--lobby-color-text); }
+.c-ibtn .ic { stroke-width: 2; }
 .acts .show .ic, .card:not(.is-chat) .hide .ic { width: 16px; height: 16px; transform: scaleX(-1); }
 .app.is-bare .card { margin-right: calc(-1 * var(--card-w, 320px)); }
 .app.is-sizing .card { transition: none; }
@@ -289,7 +292,7 @@ button { font: inherit; }
 /* The list of conversations, 48px under the header: a History label, then a line each, its name and when on the
    right, with a line between. The names stand where a message's words do; a row's own edge is outside them. */
 .chat .x-ph.bare { border-bottom-color: transparent; }
-.chat-log.is-list { padding-top: var(--lobby-space-48); }
+.chat-log.is-list { padding: var(--lobby-space-48) var(--lobby-space-32); }
 /* (dimmed as the home panel's own section labels are) */
 .chat-log.is-list .c-sh { height: auto; margin-bottom: var(--lobby-space-8); padding: 0; color: var(--lobby-color-text-faint); }
 .chat .talks { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }

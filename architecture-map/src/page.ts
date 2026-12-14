@@ -374,13 +374,12 @@ function drawActs() {
   talk.setAttribute('aria-pressed', String(chat));
   talk.append(icon('chat', 16));
   talk.addEventListener('click', () => setChat(!chat));
-  // (while the chat has the panel, Show panel puts the panel back in its place)
-  const show = el('button', `c-ibtn show${chat ? ' in-chat' : ''}`);
+  const show = el('button', 'c-ibtn show');
   show.type = 'button';
   show.title = 'Show panel';
   show.setAttribute('aria-label', 'Show panel');
   show.append(icon('panel', 16));
-  show.addEventListener('click', () => { if (chat) setChat(false, true); else hidePanel(false); });
+  show.addEventListener('click', () => hidePanel(false));
   acts.replaceChildren(...out, talk, show);   // (not append: two of these draws can overlap)
 }
 function closeLayers() {
