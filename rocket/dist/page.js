@@ -5474,15 +5474,7 @@ var Painter = class {
     }
     if (pad2) for (let px = pad2.x - pad2.len / 2; px <= pad2.x + pad2.len / 2; px += 1.5) take(px, pad2.y, 1);
     const slabs = [pad2, l.launch].filter((b) => !!b);
-    const hits = (px, py) => {
-      if (py < heightAt(l, px)) return true;
-      if (roof && cap) {
-        const i = col(px), r = roof[i];
-        if (!Number.isNaN(r) && py > r && py < cap[i]) return true;
-      }
-      for (const b of slabs) if (Math.abs(px - b.x) <= b.len / 2 && py <= b.y && py >= b.y - b.thick) return true;
-      return false;
-    };
+    const hits = (px, py) => solid(px, py) || slabs.some((b) => Math.abs(px - b.x) <= b.len / 2 && py <= b.y && py >= b.y - b.thick);
     const stop = new Float32Array(RAYS).fill(reach);
     for (let i = 0; i < RAYS; i++) {
       const ux = Math.cos(i / RAYS * Math.PI * 2), uy = Math.sin(i / RAYS * Math.PI * 2);
