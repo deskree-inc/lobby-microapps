@@ -85,15 +85,20 @@ button { font: inherit; }
 .stage { --fade-in-line: .45s cubic-bezier(.5, 0, .3, 1); }
 /* (after the two rules above, or they would win) */
 @media (prefers-reduced-motion: reduce) { .stage { --fade-in: 0s; --fade-out: 0s; --fade-in-line: 0s; } }
-.arch-part, .arch-link, .arch-lit, .arch-rest { transition: opacity var(--fade-out); }
+/* (each fade runs on --fo, which only opacity reads: a fade of opacity itself has the browser lift every block that
+   fades onto a layer of its own and put them back when it ends, and the page is drawn anew each time, so on a map
+   zoomed in, a frame shows with blocks, names and the bar over the map missing) */
+@property --fo { syntax: '<number>'; inherits: false; initial-value: 1; }
+.arch-part, .arch-link, .arch-lit, .arch-rest, .tags span { opacity: var(--fo); }
+.arch-part, .arch-link, .arch-lit, .arch-rest { transition: --fo var(--fade-out); }
 .arch-part { cursor: pointer; }
 /* While the map moves, nothing on it fades: a fade then drops the blocks and names from some frames (page.ts). */
 .stage.is-moving :is(.arch-part, .arch-link, .arch-lit, .arch-rest), .stage.is-moving .tags span { transition: none !important; }
 /* (a link's resting line is solid, or dotted when it leads into what is pointed at; its lit line, likewise, shows
    over it while it leads to or from what is pointed at) */
-.arch-lit, .arch-rest.is-used, .arch-link.is-used .arch-rest:not(.is-used) { opacity: 0; }
+.arch-lit, .arch-rest.is-used, .arch-link.is-used .arch-rest:not(.is-used) { --fo: 0; }
 .arch-link.is-used .arch-rest.is-used, .arch-part.is-hot .arch-lit,
-.arch-link.is-on:not(.is-used) .arch-lit:not(.is-used), .arch-link.is-on.is-used .arch-lit.is-used { opacity: 1; transition: opacity var(--fade-in-line); }
+.arch-link.is-on:not(.is-used) .arch-lit:not(.is-used), .arch-link.is-on.is-used .arch-lit.is-used { --fo: 1; transition: --fo var(--fade-in-line); }
 .arch-link.is-off .arch-hit { pointer-events: none; }
 /* A link with no line of the project behind it is a guess: dashed. */
 .arch-link.is-guess .iso-line:not([data-dotted]) { stroke-dasharray: 5 4; }
@@ -105,23 +110,23 @@ button { font: inherit; }
 .arch-part[data-kind="outside"] .arch-hatch { fill: url(#arch-hatch-outside); }
 .arch-part[data-kind="code"] .arch-hatch { fill: url(#arch-hatch-code); }
 .arch-hatch-line { stroke: color-mix(in srgb, var(--role) 80%, #5a5a5a); }
-.arch-part.is-dim { opacity: .25; transition: opacity var(--fade-in); }
+.arch-part.is-dim { --fo: .25; transition: --fo var(--fade-in); }
 .arch-link { pointer-events: none; }
-.arch-link.is-dim { opacity: .15; transition: opacity var(--fade-in-line); }
+.arch-link.is-dim { --fo: .15; transition: --fo var(--fade-in-line); }
 .arch-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 
 /* Each block's name over it, in screen pixels, placed by the view's three variables. */
 .tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.tags span { --tx: calc((var(--x) - var(--vx)) * var(--s) * 1px); --ty: calc((var(--y) - var(--vy)) * var(--s) * 1px); position: absolute; left: 0; top: 0; padding: 1px 5px; border-radius: var(--lobby-radius-4); background: color-mix(in srgb, var(--lobby-color-bg) 72%, transparent); color: color-mix(in srgb, var(--lobby-color-text) 72%, transparent); font-size: clamp(9px, calc(9px + (var(--s, 1.6) / 1.6 - 1) * 3px), 12px); line-height: 1.45; white-space: nowrap; transform: translate(var(--tx), var(--ty)) translate(-50%, -50%); transition: opacity var(--fade-out), color var(--fade-out), background-color var(--fade-out); }
-.tags span.is-hot { color: var(--lobby-color-text); transition: opacity var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
-.tags span.is-on { background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-weight: 600; transition: opacity var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
-.tags span.is-dim { opacity: .25; transition: opacity var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+.tags span { --tx: calc((var(--x) - var(--vx)) * var(--s) * 1px); --ty: calc((var(--y) - var(--vy)) * var(--s) * 1px); position: absolute; left: 0; top: 0; padding: 1px 5px; border-radius: var(--lobby-radius-4); background: color-mix(in srgb, var(--lobby-color-bg) 72%, transparent); color: color-mix(in srgb, var(--lobby-color-text) 72%, transparent); font-size: clamp(9px, calc(9px + (var(--s, 1.6) / 1.6 - 1) * 3px), 12px); line-height: 1.45; white-space: nowrap; transform: translate(var(--tx), var(--ty)) translate(-50%, -50%); transition: --fo var(--fade-out), color var(--fade-out), background-color var(--fade-out); }
+.tags span.is-hot { color: var(--lobby-color-text); transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+.tags span.is-on { background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-weight: 600; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
+.tags span.is-dim { --fo: .25; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
 /* An open flow's step numbers, each on the link its step goes along. */
 .tags span.is-step { z-index: 1; min-width: 14px; padding: 1px 5px; border-radius: 999px; background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-size: var(--lobby-text-11); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; animation: step-in var(--fade-in) both; }
 @keyframes step-in { from { opacity: 0; } }
 /* A link's label shows only while its link is pointed at, and keeps its words as it fades out. */
-.tags span.is-link:not(.is-shown) { opacity: 0; }
-.tags span.is-link.is-shown { transition: opacity var(--fade-in); }
+.tags span.is-link:not(.is-shown) { --fo: 0; }
+.tags span.is-link.is-shown { transition: --fo var(--fade-in); }
 .tags span.is-link { z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 9px; border-radius: var(--lobby-radius-8); background: var(--lobby-color-popover); color: var(--lobby-color-text); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); transform: translate(var(--tx), var(--ty)) translate(-50%, calc(-100% - 6px)); box-shadow: var(--lobby-shadow-popover); }
 .tags span.is-link b { font-weight: var(--lobby-weight-550); }
 .tags span.is-link i { margin-bottom: 2px; color: var(--lobby-color-text-muted); font-size: var(--lobby-text-11); font-style: normal; letter-spacing: .06em; text-transform: uppercase; }

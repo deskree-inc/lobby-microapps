@@ -83,7 +83,7 @@ const ibtn = (name: Parameters<typeof icon>[0], label: string, onClick: () => vo
 export function chatPanel(acts: ChatActs) {
   const root = el('div', 'chat'), head = el('div', 'x-ph'), log = el('div', 'chat-log'), foot = el('footer');
   root.append(head, log, foot);
-  let state: ChatState | null = null, drawn = '';
+  let state: ChatState | null = null, drawn = '', wasRunning = false;
   // The reply on its way: one element for each message the agent has written so far, and the line under them
   // that says what the agent is doing.
   let live: { saids: Said[]; doing: HTMLElement; tick: HTMLElement; at: number; drawing: boolean; size: number; wrote: number } | null = null;
@@ -107,7 +107,7 @@ export function chatPanel(acts: ChatActs) {
     const filled = !!written(), stop = !!state?.running && !filled, ready = filled && !state?.busy, label = stop ? 'Stop' : 'Send';
     go.className = `cb send${stop ? ' stop' : ready ? ' ready' : ''}`;
     go.disabled = !stop && !ready;
-    if (go.title !== label) { go.title = label; go.setAttribute('aria-label', label); go.replaceChildren(icon(stop ? 'stop' : 'send', stop ? 12 : 18, stop ? 2.4 : 1.8)); }
+    if (go.title !== label) { go.title = label; go.setAttribute('aria-label', label); go.replaceChildren(icon(stop ? 'stop' : 'send', stop ? 12 : 18, 1.8)); }
   };
   const send = () => {
     const words = written();
@@ -151,9 +151,13 @@ export function chatPanel(acts: ChatActs) {
     if (!listing && s.talk) btns.append(ibtn('plus', 'New conversation', acts.fresh));
     btns.append(ibtn('close', 'Close chat', acts.close));
     head.replaceChildren(names, btns);
-    // (drawn again for the same conversation, as when a map is picked from it: the log stays where it was read)
-    const what = `${s.view}|${s.talk?.id ?? ''}|${s.talk?.turns.length ?? 0}|${!!s.running}`, at = what === drawn ? log.scrollTop : -1;
+    // (drawn again for the same conversation, as when a map is picked from it or an answer ends: the log stays where
+    // it was read, unless it was read to the end; a question just asked, or another conversation, opens at the end)
+    const what = `${s.view}|${s.talk?.id ?? ''}`, justAsked = !!s.running && !wasRunning;
+    const end = !listing && log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+    const at = what === drawn && !justAsked && !end ? log.scrollTop : -1;
     drawn = what;
+    wasRunning = !!s.running;
 
     // What an empty chat says, in the list's place or a new conversation's.
     const none = () => {

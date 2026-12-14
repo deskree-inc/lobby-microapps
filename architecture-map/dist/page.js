@@ -12,7 +12,8 @@ var SHAPES = {
   layers: [["path", { d: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" }], ["path", { d: "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" }], ["path", { d: "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" }]],
   plus: [["path", { d: "M5 12h14" }], ["path", { d: "M12 5v14" }]],
   send: [["path", { d: "m5 12 7-7 7 7" }], ["path", { d: "M12 19V5" }]],
-  stop: [["rect", { x: "5", y: "5", width: "14", height: "14", rx: "2" }]],
+  stop: [["rect", { x: "5", y: "5", width: "14", height: "14", rx: "3", fill: "currentColor", stroke: "none" }]],
+  // (solid, as a stop button's square is)
   history: [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }], ["path", { d: "M12 7v5l4 2" }]]
 };
 function icon(name, size = 16, stroke = 1.75) {
@@ -879,7 +880,7 @@ var ibtn = (name, label, onClick) => {
 function chatPanel(acts2) {
   const root = el("div", "chat"), head2 = el("div", "x-ph"), log = el("div", "chat-log"), foot = el("footer");
   root.append(head2, log, foot);
-  let state = null, drawn = "";
+  let state = null, drawn = "", wasRunning = false;
   let live = null;
   const onTheWay = (words3) => {
     const s = said();
@@ -903,7 +904,7 @@ function chatPanel(acts2) {
     if (go.title !== label) {
       go.title = label;
       go.setAttribute("aria-label", label);
-      go.replaceChildren(icon(stop ? "stop" : "send", stop ? 12 : 18, stop ? 2.4 : 1.8));
+      go.replaceChildren(icon(stop ? "stop" : "send", stop ? 12 : 18, 1.8));
     }
   };
   const send = () => {
@@ -958,8 +959,11 @@ function chatPanel(acts2) {
     if (!listing && s.talk) btns.append(ibtn("plus", "New conversation", acts2.fresh));
     btns.append(ibtn("close", "Close chat", acts2.close));
     head2.replaceChildren(names, btns);
-    const what = `${s.view}|${s.talk?.id ?? ""}|${s.talk?.turns.length ?? 0}|${!!s.running}`, at = what === drawn ? log.scrollTop : -1;
+    const what = `${s.view}|${s.talk?.id ?? ""}`, justAsked = !!s.running && !wasRunning;
+    const end = !listing && log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+    const at = what === drawn && !justAsked && !end ? log.scrollTop : -1;
     drawn = what;
+    wasRunning = !!s.running;
     const none = () => {
       const d = el("div", "chat-none");
       d.append(el("p", "", "Ask about this map, or ask for a new one. Click anything on the map to ask about it."));
