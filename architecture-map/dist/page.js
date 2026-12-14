@@ -729,7 +729,7 @@ function createView(stage2, svg2, tags2, onMove) {
   };
   let restTimer = 0, zoomTimer = 0, watchFrame = 0;
   const zg = { t: 0, stepMs: 12, samples: [] };
-  const wp = { t: 0, sizes: [], trail: [], vx: 0, vy: 0, dx: 0, dy: 0, gliding: false, bounced: false, lifted: false };
+  const wp = { t: 0, sizes: [], trail: [], vx: 0, vy: 0, dx: 0, dy: 0, gliding: false, bounced: false, lifted: false, slowest: Infinity, faster: 0 };
   const PACE_MS = 25;
   const pace = { x: 0, y: 0, rate: null, last: 0, lastFrame: 0, frame: 0 };
   const paceStop = () => {
@@ -782,6 +782,8 @@ function createView(stage2, svg2, tags2, onMove) {
         ay = springAxis(v.cy, 0, wp.vy, d.y);
       }
       wp.bounced = true;
+      wp.slowest = Infinity;
+      wp.faster = 0;
       paceStop();
       run();
       return false;
@@ -792,14 +794,18 @@ function createView(stage2, svg2, tags2, onMove) {
   const panWheel = (dx, dy, size, now) => {
     const gap = now - wp.t, last = wp.sizes[wp.sizes.length - 1] ?? 0;
     if (wp.bounced) {
-      const back = dx * wp.dx + dy * wp.dy < 0;
-      if (gap < 60 && size <= last * 2.5 + 2 && !back) {
+      const rate = size / Math.max(4, gap), back = dx * wp.dx + dy * wp.dy < 0;
+      wp.faster = rate > wp.slowest * 1.6 + 0.06 ? wp.faster + 1 : 0;
+      if (gap < 60 && !back && wp.faster < 2) {
+        wp.slowest = Math.min(wp.slowest, rate);
         wp.t = now;
         wp.sizes = [size];
         return;
       }
       wp.bounced = false;
       wp.gliding = false;
+      wp.slowest = Infinity;
+      wp.faster = 0;
     }
     const fresh = gap > 150;
     if (fresh) {
@@ -830,6 +836,8 @@ function createView(stage2, svg2, tags2, onMove) {
       if (ox || oy) {
         paceStop();
         wp.bounced = true;
+        wp.slowest = Infinity;
+        wp.faster = 0;
         if (ox) ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, Math.sign(wp.vx) === Math.sign(ox) ? wp.vx * slow(ox, b.x) : 0, d.x);
         if (oy) ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, Math.sign(wp.vy) === Math.sign(oy) ? wp.vy * slow(oy, b.y) : 0, d.y);
         if (!ax && ox) v.cx -= ox;

@@ -189,7 +189,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   // macOS's glide is told by its steps: they shrink, never grow (four of them, down by 15% or more). Some time into a
   // glide macOS sends a step every other frame at twice the size, so only a pause, a step 2.5× the last, or one the
   // other way is a new push.
-  const wp = { t: 0, sizes: [] as number[], trail: [] as { t: number; x: number; y: number }[], vx: 0, vy: 0, dx: 0, dy: 0, gliding: false, bounced: false, lifted: false };
+  const wp = { t: 0, sizes: [] as number[], trail: [] as { t: number; x: number; y: number }[], vx: 0, vy: 0, dx: 0, dy: 0, gliding: false, bounced: false, lifted: false, slowest: Infinity, faster: 0 };
 
   // A pan is drawn once a frame, at the speed of its recent steps, not step by step as they come: macOS's steps aren't
   // in time with the frames (one frame gets two, the next none), and the view would judder. It never goes past what
@@ -235,6 +235,8 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
       if (hitX) { v.cx -= ox; ax = springAxis(v.cx, 0, wp.vx, d.x); }
       if (hitY) { v.cy -= oy; ay = springAxis(v.cy, 0, wp.vy, d.y); }
       wp.bounced = true;
+      wp.slowest = Infinity;
+      wp.faster = 0;
       paceStop();
       run();
       return false;
@@ -246,10 +248,15 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   const panWheel = (dx: number, dy: number, size: number, now: number) => {
     const gap = now - wp.t, last = wp.sizes[wp.sizes.length - 1] ?? 0;
     if (wp.bounced) {
-      const back = dx * wp.dx + dy * wp.dy < 0;
-      if (gap < 60 && size <= last * 2.5 + 2 && !back) { wp.t = now; wp.sizes = [size]; return; }
+      // A glide only slows (its speed, px a ms, holds through the doubled steps), so two steps in a row clearly faster
+      // than its slowest are fingers back on the trackpad; so is a pause, or a step the other way.
+      const rate = size / Math.max(4, gap), back = dx * wp.dx + dy * wp.dy < 0;
+      wp.faster = rate > wp.slowest * 1.6 + 0.06 ? wp.faster + 1 : 0;
+      if (gap < 60 && !back && wp.faster < 2) { wp.slowest = Math.min(wp.slowest, rate); wp.t = now; wp.sizes = [size]; return; }
       wp.bounced = false;
       wp.gliding = false;
+      wp.slowest = Infinity;
+      wp.faster = 0;
     }
     const fresh = gap > 150;
     if (fresh) { wp.sizes = []; wp.trail = []; wp.gliding = false; }
@@ -279,6 +286,8 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
       if (ox || oy) {
         paceStop();
         wp.bounced = true;
+        wp.slowest = Infinity;
+        wp.faster = 0;
         if (ox) ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, Math.sign(wp.vx) === Math.sign(ox) ? wp.vx * slow(ox, b.x) : 0, d.x);
         if (oy) ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, Math.sign(wp.vy) === Math.sign(oy) ? wp.vy * slow(oy, b.y) : 0, d.y);
         if (!ax && ox) v.cx -= ox;
