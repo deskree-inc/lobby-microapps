@@ -321,8 +321,10 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
         return;
       }
     }
-    // (a slow pinch pauses between steps; only 120ms with none means the fingers let go)
-    if (gap >= 120) { zg.samples = []; settleZoom(); return; }
+    // (the page is never told when the fingers lift: a pinch held still sends a tiny step about every 250ms, so past a
+    // limit only 350ms with none means they let go; within the limits 120ms will do)
+    const [lo2, hi2] = zl(), l2 = Math.log(v.s), beyond = l2 > hi2 + 1e-4 || l2 < lo2 - 1e-4;
+    if (gap >= (beyond ? 350 : 120)) { zg.samples = []; settleZoom(); return; }
     watchFrame = requestAnimationFrame(watchPinch);
   };
   const zoomWheel = (k: number, x: number, y: number, pinch: boolean, now: number) => {

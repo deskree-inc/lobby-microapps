@@ -874,7 +874,8 @@ function createView(stage2, svg2, tags2, onMove) {
         return;
       }
     }
-    if (gap >= 120) {
+    const [lo2, hi2] = zl(), l2 = Math.log(v.s), beyond = l2 > hi2 + 1e-4 || l2 < lo2 - 1e-4;
+    if (gap >= (beyond ? 350 : 120)) {
       zg.samples = [];
       settleZoom();
       return;
