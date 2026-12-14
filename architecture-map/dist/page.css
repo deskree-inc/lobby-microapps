@@ -260,7 +260,7 @@ button { font: inherit; }
 .chat .note, .chat .chat-none p { margin: 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
 /* (with nothing in it yet, the chat's one line sits dimmed in the middle of the room above the box) */
 .chat-log.is-empty { display: flex; flex-direction: column; justify-content: center; padding-top: var(--lobby-space-24); padding-bottom: var(--lobby-space-24); }
-.chat .chat-none { display: flex; flex-direction: column; gap: var(--lobby-space-8); text-align: center; }
+.chat .chat-none { text-align: center; }
 .chat .chat-none p { color: var(--lobby-color-text-faint); }
 .chat .doing { display: flex; align-items: center; gap: var(--lobby-space-8); margin: 0; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); font-variant-numeric: tabular-nums; }
 /* A map the agent drew: a rectangle with its name; the one on the stage is edged. */
@@ -283,7 +283,6 @@ button { font: inherit; }
 .chat .x-prose tbody tr:last-child td { border-bottom: 0; }
 /* Under the conversation: what the question will be about, and the box it is written in. */
 .chat > footer { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--lobby-space-8); padding: var(--lobby-space-8) var(--lobby-space-12) var(--lobby-space-12); }
-.chat > footer:empty { display: none; }
 .chat > footer .trouble { margin: 0; }
 .chat .x-chip { max-width: 100%; box-sizing: border-box; cursor: default; }
 .chat .x-chip span { color: var(--lobby-color-text-muted); font-weight: var(--lobby-weight-400); }
@@ -302,8 +301,7 @@ button { font: inherit; }
 .chat .talks { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .chat .talks li { padding: var(--lobby-space-4) 0; }
 .chat .talks li + li { border-top: var(--lobby-separator-width) solid var(--lobby-separator-color); }
-.chat .talks .c-item { margin: 0 calc(-1 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); width: calc(100% + 2 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); }
 .chat .talks .c-item .t { flex: 1; min-width: 0; }
 .chat .talks .c-item .d { flex: none; font-variant-numeric: tabular-nums; }
-.chat .talks .c-item { box-sizing: border-box; background: transparent; font: inherit; color: inherit; text-align: left; transition: background-color .15s; }
+.chat .talks .c-item { box-sizing: border-box; margin: 0 calc(-1 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); width: calc(100% + 2 * (var(--lobby-item-padding-x) + var(--lobby-border-1))); background: transparent; font: inherit; color: inherit; text-align: left; transition: background-color .15s; }
 .chat .talks .c-item:hover, .chat .talks .c-item.on { background: var(--lobby-color-hover); }

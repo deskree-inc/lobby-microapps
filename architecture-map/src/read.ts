@@ -446,7 +446,7 @@ export function settled(m: ArchMap, c: Checked): ArchMap {
 // What the person picked on the map before asking.
 export interface About { what: 'part' | 'flow' | 'decision' | 'weak' | 'rule'; id: string; name: string }
 // One exchange as the next question is given it.
-export interface Said { asked: string; answered: string; drew?: string }
+interface Exchange { asked: string; answered: string; drew?: string }
 
 const MAP_SHAPE = `{"name": "<2-4 words naming this map>", ${SHAPE.slice(1)}`;
 export function chatPrompt(folder: string): string {
@@ -470,7 +470,7 @@ export function chatPrompt(folder: string): string {
 }
 
 // The data a question goes with: the map without the lines' text (the file and number are enough to find them).
-export function chatData(m: ArchMap, name: string, about: About | null, talk: Said[], question: string): string {
+export function chatData(m: ArchMap, name: string, about: About | null, talk: Exchange[], question: string): string {
   const at = (a?: At) => (a ? { at: `${a.file}:${a.line}` } : {});
   return JSON.stringify({
     map: {
@@ -501,7 +501,8 @@ export function replyWords(text: string): { words: string; drawing: boolean } {
 // A finished reply: its words, and the map it made, if it made one that can be drawn.
 export function readReply(text: string): { words: string; made?: { name: string; map: ArchMap }; lost?: true } {
   const { words, drawing } = replyWords(text);
-  if (!drawing) return { words };
+  // (finished, a reply with no map is all words: a code block it ends with keeps its closing fence)
+  if (!drawing) return { words: text };
   const body = text.slice(MAP_FENCE.exec(text)!.index).replace(/^.*\n/, '').replace(/\n {0,3}(?:```|~~~)[\s\S]*$/, '');
   for (const read of [JSON.parse, loose]) {
     try {

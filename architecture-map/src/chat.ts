@@ -50,7 +50,7 @@ export interface ChatActs {
   close(): void;
   fresh(): void;                 // a new conversation
   open(talk: string): void;      // an earlier one
-  list(on: boolean): void;       // the list of conversations, or back to the open one
+  list(): void;                  // the list of conversations
   show(made: string): void;      // a map a conversation made, on the stage
   forget(): void;                // ask about nothing in particular
 }
@@ -147,7 +147,7 @@ export function chatPanel(acts: ChatActs) {
     if (!listing) names.append(el('div', 't', s.talk?.turns.length ? titleOf(s.talk) : s.running ? plain(s.running.q, 60) : 'New conversation'));
     head.classList.toggle('bare', listing);
     log.classList.toggle('is-list', listing);
-    if (!listing) btns.append(ibtn('history', 'Conversations', () => acts.list(true)));
+    if (!listing) btns.append(ibtn('history', 'Conversations', acts.list));
     if (!listing && s.talk) btns.append(ibtn('plus', 'New conversation', acts.fresh));
     btns.append(ibtn('close', 'Close chat', acts.close));
     head.replaceChildren(names, btns);
@@ -185,20 +185,23 @@ export function chatPanel(acts: ChatActs) {
         if (made) d.append(mapButton(made, made.id === s.shown));
         if (t.note) d.append(el('p', 'note', t.note));
         thread.append(d);
-    }
-    if (s.running) {
-      const d = el('div', 'x-turn'), doing = el('p', 'doing'), tick = el('span');
-      doing.append(spinner(), tick);
-      d.append(...asked(s.running.q, s.running.about), doing);
-      thread.append(d);
-      live = { saids: [], doing, tick, at: s.running.at, drawing: false, size: 0, wrote: 0 };
-      beat();
-    }
-    log.replaceChildren(thread.childElementCount ? thread : none());
-    log.classList.toggle('is-empty', !thread.childElementCount);
-    log.scrollTop = at >= 0 ? at : log.scrollHeight;
+      }
+      if (s.running) {
+        const d = el('div', 'x-turn'), doing = el('p', 'doing'), tick = el('span');
+        doing.append(spinner(), tick);
+        d.append(...asked(s.running.q, s.running.about), doing);
+        thread.append(d);
+        live = { saids: [], doing, tick, at: s.running.at, drawing: false, size: 0, wrote: 0 };
+        beat();
+      }
+      log.replaceChildren(thread.childElementCount ? thread : none());
+      log.classList.toggle('is-empty', !thread.childElementCount);
+      log.scrollTop = at >= 0 ? at : log.scrollHeight;
     }
 
+    // (the box is put back in place, and keeps the caret if it had it: a question may be under way while an
+    // answer ends)
+    const typing = document.activeElement === ed;
     foot.replaceChildren();
     if (s.trouble) {
       const t = el('p', 'trouble', s.trouble.text);
@@ -218,6 +221,7 @@ export function chatPanel(acts: ChatActs) {
     }
     ed.dataset.ph = s.about ? `Ask about ${s.about.name}` : 'Ask anything';
     foot.append(form);
+    if (typing) ed.focus({ preventScroll: true });
     size();
     button();
   }

@@ -34,7 +34,20 @@ interface Item { text: string; kids: Block[] }
 
 const FENCE = /^ {0,3}(```|~~~)/, ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/, HEAD = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const RULE = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/, ROW = /^\s*\|.*\|\s*$/, SPLIT = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-const cells = (line: string) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+// A row's cells: split at each pipe that is not escaped and not inside `code`.
+const cells = (line: string) => {
+  const out: string[] = [];
+  let cell = '', code = '';
+  const s = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (c === '\\' && s[i + 1] === '|') { cell += '|'; i++; continue; }
+    if (c === '`') { const run = /^`+/.exec(s.slice(i))![0]; code = code === run ? '' : code || run; cell += run; i += run.length - 1; continue; }
+    if (c === '|' && !code) { out.push(cell.trim()); cell = ''; continue; }
+    cell += c;
+  }
+  return [...out, cell.trim()];
+};
 
 function blocksOf(lines: string[]): Block[] {
   const out: Block[] = [];
@@ -58,7 +71,8 @@ function blocksOf(lines: string[]): Block[] {
     if (ROW.test(line) && SPLIT.test(lines[i + 1] ?? '')) {
       const head = cells(line), rows: string[][] = [];
       i += 2;
-      while (i < lines.length && ROW.test(lines[i]!)) rows.push(cells(lines[i++]!));
+      // (a row may leave off its closing pipe, as one still being written does)
+      while (i < lines.length && /^\s*\|/.test(lines[i]!)) rows.push(cells(lines[i++]!));
       out.push({ kind: 'table', src: src(), head, rows });
       continue;
     }
@@ -82,14 +96,16 @@ function blocksOf(lines: string[]): Block[] {
         // (lines that only carry the item's sentence on are part of it; the rest are blocks under it)
         let text = m[3]!;
         while (inner.length && inner[0]!.trim() && !ITEM.test(inner[0]!) && !FENCE.test(inner[0]!)) text += ` ${inner.shift()!.trim()}`;
-        items.push({ text, kids: blocksOf(inner) });
+        // (set in under the item, its lines are read as if they began at the edge, so a code block in it is one)
+        const cut = Math.min(...inner.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length));
+        items.push({ text, kids: blocksOf(Number.isFinite(cut) ? inner.map((l) => l.slice(cut)) : inner) });
         while (i < lines.length && !lines[i]!.trim() && ITEM.test(lines[i + 1] ?? '') && ITEM.exec(lines[i + 1]!)![1]!.length === base) i++;
       }
       out.push({ kind: 'list', src: src(), items, ordered, start: ordered ? parseInt(first[2]!, 10) || 1 : 1 });
       continue;
     }
     const body: string[] = [];
-    while (i < lines.length && lines[i]!.trim() && !FENCE.test(lines[i]!) && !HEAD.test(lines[i]!) && !(body.length && ITEM.test(lines[i]!)) && !(ROW.test(lines[i]!) && SPLIT.test(lines[i + 1] ?? ''))) {
+    while (i < lines.length && lines[i]!.trim() && !FENCE.test(lines[i]!) && !HEAD.test(lines[i]!) && !RULE.test(lines[i]!) && !(body.length && ITEM.test(lines[i]!)) && !(ROW.test(lines[i]!) && SPLIT.test(lines[i + 1] ?? ''))) {
       body.push(lines[i++]!.trim().replace(/^>\s?/, ''));   // (a quote reads as the words round it)
     }
     out.push({ kind: 'p', src: src(), text: body.join('\n') });
@@ -97,14 +113,18 @@ function blocksOf(lines: string[]): Block[] {
   return out;
 }
 
-// ---- the words in a block. seen counts the words already shown from this block: only those past it fade in.
-interface Seen { left: number }
+// ---- the words in a block. born holds when each of the block's words was first shown, in order; a word shown
+// less than FADE ago, while the answer streams, goes on fading from where it was when its block is drawn again.
+const FADE = 240;
+interface Seen { at: number; born: number[]; now: number; streaming: boolean }
 const INLINE = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([^\s*][\s\S]*?)\*\*|__([^\s_][\s\S]*?)__|\*([^\s*](?:[\s\S]*?[^\s*])?)\*|(?<![A-Za-z0-9])_([^\s_](?:[\s\S]*?[^\s_])?)_(?![A-Za-z0-9])|~~([\s\S]+?)~~|\[([^\]]+)\]\(([^)\s]*)\)|\\([\\`*_{}[\]()#+\-.!|~])/g;
 function words(into: Node, text: string, seen: Seen) {
   for (const w of text.split(/(\s+)/)) {
     if (!w) continue;
     if (/^\s+$/.test(w)) { into.appendChild(w.includes('\n') ? el('br') : document.createTextNode(' ')); continue; }
-    into.appendChild(el('span', seen.left-- > 0 ? 'w' : 'w is-new', w));
+    const k = seen.at++, age = seen.now - (seen.born[k] ??= seen.streaming ? seen.now : -Infinity), word = el('span', 'w', w);
+    if (age < FADE) { word.classList.add('is-new'); if (age > 0) word.style.animationDelay = `-${Math.round(age)}ms`; }
+    into.appendChild(word);
   }
 }
 function inline(into: Node, text: string, seen: Seen) {
@@ -112,7 +132,8 @@ function inline(into: Node, text: string, seen: Seen) {
   for (const m of text.matchAll(INLINE)) {
     if (m.index > at) words(into, text.slice(at, m.index), seen);
     at = m.index + m[0].length;
-    if (m[2] !== undefined) { const c = el('code', 'tok'); words(c, m[2].trim(), seen); into.appendChild(c); }
+    // (code is one piece of text, spaces and all, as a code block is)
+    if (m[2] !== undefined) into.appendChild(el('code', 'tok', m[2].trim()));
     else if (m[3] ?? m[4]) { const b = el('strong'); inline(b, (m[3] ?? m[4])!, seen); into.appendChild(b); }
     else if (m[5] ?? m[6]) { const i = el('em'); inline(i, (m[5] ?? m[6])!, seen); into.appendChild(i); }
     else if (m[7]) { const d = el('del'); inline(d, m[7], seen); into.appendChild(d); }
@@ -158,7 +179,7 @@ export interface Said { node: HTMLElement; set(text: string, streaming?: boolean
 const LIMIT = 48 * 1024;
 export function said(): Said {
   const node = el('div', 'x-prose');
-  let kept: { src: string; node: HTMLElement }[] = [];
+  let kept: { src: string; node: HTMLElement; born: number[] }[] = [];
   return {
     node,
     set(text, streaming = false) {
@@ -167,8 +188,9 @@ export function said(): Said {
       const next = blocksOf((streaming ? closed(text) : text).replace(/\r\n?/g, '\n').split('\n')).map((b, i) => {
         const was = kept[i];
         if (was && was.src === b.src) return was;
-        // (the block being written: the words it already showed stay as they are)
-        return { src: b.src, node: draw(b, { left: streaming && was ? was.node.querySelectorAll('.w').length : streaming ? 0 : Infinity }) };
+        // (the block being written: the words it already showed keep the time they first showed)
+        const born = streaming && was ? was.born : [];
+        return { src: b.src, born, node: draw(b, { at: 0, born, now: performance.now(), streaming }) };
       });
       next.forEach((b, i) => { if (node.children[i] !== b.node) node.insertBefore(b.node, node.children[i] ?? null); });
       while (node.children.length > next.length) node.lastElementChild!.remove();

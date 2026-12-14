@@ -65,10 +65,10 @@ let building: { project: string; taskId?: string; at: number; text: string } | n
 let chat = false, chatView: 'talk' | 'list' = 'talk', chatHid = false, chatFor: string | null = null;
 const kept = new Map<string, Kept>(), talkOf = new Map<string, string>(), shownOf = new Map<string, string>();
 // The question on its way: one at a time.
-// (shown: how much of the answer's text has been let out to the page; ended: how its task ended, once it has)
 // (msgs: the reply so far, one entry for each message the agent has written, by the number Lobby gives it; shown:
-// how many of their characters, counted across them in order, are let out)
-interface Asking { project: string; talk: Talk; q: string; about?: About; msgs: { n: number; text: string }[]; shown: number; ended?: 'completed' | 'failed' | 'cancelled'; taskId?: string; at: number }
+// how many of their characters, counted across them in order, are let out; ended: how its task ended, once it has;
+// stop: Stop was pressed before the task had its id)
+interface Asking { project: string; talk: Talk; q: string; about?: About; msgs: { n: number; text: string }[]; shown: number; ended?: 'completed' | 'failed' | 'cancelled'; taskId?: string; stop?: true; at: number }
 let asking: Asking | null = null;
 const chatTrouble = new Map<string, { text: string; allow: boolean }>();
 let layersOpen = false;
@@ -736,11 +736,11 @@ const openTalk = (p: Project): Talk | null => {
 const panel = chatPanel({
   // (a question written under the list of conversations starts a new one)
   send: (words) => { const p = current(); if (!p) return; if (chatView === 'list') { talkOf.delete(p.id); chatView = 'talk'; } void ask(p, words); },
-  stop: () => { if (asking?.taskId) void lobby.agent.cancel(asking.taskId); },
+  stop: () => { if (!asking) return; if (asking.taskId) void lobby.agent.cancel(asking.taskId); else asking.stop = true; },
   close: () => setChat(false),
   fresh: () => { const p = current(); if (p) talkOf.delete(p.id); chatView = 'talk'; redraw(); panel.focus(); },
   open: (id) => { const p = current(); if (p) talkOf.set(p.id, id); chatView = 'talk'; redraw(); },
-  list: (on) => { chatView = on ? 'list' : 'talk'; redraw(); },
+  list: () => { chatView = 'list'; redraw(); },
   show: (id) => showMade(id),
   forget: () => { picked = null; open = null; redraw(); },
 });
@@ -811,7 +811,10 @@ async function ask(p: Project, words: string) {
     if (!talk.turns.length && talkOf.get(p.id) === talk.id) talkOf.delete(p.id);
     chatTrouble.set(p.id, { text: started.reason, allow: /switched off/i.test(started.reason) });
     redraw();
-  } else run.taskId = started.taskId;
+  } else {
+    run.taskId = started.taskId;
+    if (run.stop) void lobby.agent.cancel(run.taskId);
+  }
 }
 
 // A reply's end: what was said on the way, the answer's words and its map are kept with the conversation, the newest conversations are kept, and
@@ -838,6 +841,8 @@ async function answered(p: Project, run: Asking, outcome: 'completed' | 'failed'
   const talks = [run.talk, ...k.talks.filter((t) => t.id !== run.talk.id)].slice(0, TALKS);
   const next: Kept = { v: 1, talks, made: [...(made ? [made] : []), ...k.made].filter((m) => talks.some((t) => t.id === m.talk)) };
   kept.set(p.id, next);
+  // (a conversation open in the panel that the newest twenty no longer hold is closed with them)
+  if (talkOf.has(p.id) && !talks.some((t) => t.id === talkOf.get(p.id))) talkOf.delete(p.id);
   if (shownOf.has(p.id) && !next.made.some((m) => m.id === shownOf.get(p.id))) shownOf.delete(p.id);
   try {
     await lobby.state.set(chatKeyOf(p.id), next as unknown as JsonValue);

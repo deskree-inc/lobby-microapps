@@ -386,7 +386,7 @@ function replyWords(text2) {
 }
 function readReply(text2) {
   const { words: words3, drawing } = replyWords(text2);
-  if (!drawing) return { words: words3 };
+  if (!drawing) return { words: text2 };
   const body = text2.slice(MAP_FENCE.exec(text2).index).replace(/^.*\n/, "").replace(/\n {0,3}(?:```|~~~)[\s\S]*$/, "");
   for (const read of [JSON.parse, loose]) {
     try {
@@ -616,7 +616,33 @@ var HEAD = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 var RULE = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
 var ROW = /^\s*\|.*\|\s*$/;
 var SPLIT = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-var cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+var cells = (line) => {
+  const out = [];
+  let cell = "", code = "";
+  const s = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "\\" && s[i + 1] === "|") {
+      cell += "|";
+      i++;
+      continue;
+    }
+    if (c === "`") {
+      const run = /^`+/.exec(s.slice(i))[0];
+      code = code === run ? "" : code || run;
+      cell += run;
+      i += run.length - 1;
+      continue;
+    }
+    if (c === "|" && !code) {
+      out.push(cell.trim());
+      cell = "";
+      continue;
+    }
+    cell += c;
+  }
+  return [...out, cell.trim()];
+};
 function blocksOf(lines) {
   const out = [];
   for (let i = 0; i < lines.length; ) {
@@ -650,7 +676,7 @@ function blocksOf(lines) {
     if (ROW.test(line) && SPLIT.test(lines[i + 1] ?? "")) {
       const head2 = cells(line), rows2 = [];
       i += 2;
-      while (i < lines.length && ROW.test(lines[i])) rows2.push(cells(lines[i++]));
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows2.push(cells(lines[i++]));
       out.push({ kind: "table", src: src(), head: head2, rows: rows2 });
       continue;
     }
@@ -678,20 +704,22 @@ function blocksOf(lines) {
         }
         let text2 = m[3];
         while (inner.length && inner[0].trim() && !ITEM.test(inner[0]) && !FENCE.test(inner[0])) text2 += ` ${inner.shift().trim()}`;
-        items.push({ text: text2, kids: blocksOf(inner) });
+        const cut = Math.min(...inner.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length));
+        items.push({ text: text2, kids: blocksOf(Number.isFinite(cut) ? inner.map((l) => l.slice(cut)) : inner) });
         while (i < lines.length && !lines[i].trim() && ITEM.test(lines[i + 1] ?? "") && ITEM.exec(lines[i + 1])[1].length === base) i++;
       }
       out.push({ kind: "list", src: src(), items, ordered, start: ordered ? parseInt(first[2], 10) || 1 : 1 });
       continue;
     }
     const body = [];
-    while (i < lines.length && lines[i].trim() && !FENCE.test(lines[i]) && !HEAD.test(lines[i]) && !(body.length && ITEM.test(lines[i])) && !(ROW.test(lines[i]) && SPLIT.test(lines[i + 1] ?? ""))) {
+    while (i < lines.length && lines[i].trim() && !FENCE.test(lines[i]) && !HEAD.test(lines[i]) && !RULE.test(lines[i]) && !(body.length && ITEM.test(lines[i])) && !(ROW.test(lines[i]) && SPLIT.test(lines[i + 1] ?? ""))) {
       body.push(lines[i++].trim().replace(/^>\s?/, ""));
     }
     out.push({ kind: "p", src: src(), text: body.join("\n") });
   }
   return out;
 }
+var FADE = 240;
 var INLINE = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([^\s*][\s\S]*?)\*\*|__([^\s_][\s\S]*?)__|\*([^\s*](?:[\s\S]*?[^\s*])?)\*|(?<![A-Za-z0-9])_([^\s_](?:[\s\S]*?[^\s_])?)_(?![A-Za-z0-9])|~~([\s\S]+?)~~|\[([^\]]+)\]\(([^)\s]*)\)|\\([\\`*_{}[\]()#+\-.!|~])/g;
 function words2(into, text2, seen) {
   for (const w of text2.split(/(\s+)/)) {
@@ -700,7 +728,12 @@ function words2(into, text2, seen) {
       into.appendChild(w.includes("\n") ? el("br") : document.createTextNode(" "));
       continue;
     }
-    into.appendChild(el("span", seen.left-- > 0 ? "w" : "w is-new", w));
+    const k = seen.at++, age = seen.now - (seen.born[k] ??= seen.streaming ? seen.now : -Infinity), word = el("span", "w", w);
+    if (age < FADE) {
+      word.classList.add("is-new");
+      if (age > 0) word.style.animationDelay = `-${Math.round(age)}ms`;
+    }
+    into.appendChild(word);
   }
 }
 function inline(into, text2, seen) {
@@ -708,11 +741,8 @@ function inline(into, text2, seen) {
   for (const m of text2.matchAll(INLINE)) {
     if (m.index > at) words2(into, text2.slice(at, m.index), seen);
     at = m.index + m[0].length;
-    if (m[2] !== void 0) {
-      const c = el("code", "tok");
-      words2(c, m[2].trim(), seen);
-      into.appendChild(c);
-    } else if (m[3] ?? m[4]) {
+    if (m[2] !== void 0) into.appendChild(el("code", "tok", m[2].trim()));
+    else if (m[3] ?? m[4]) {
       const b = el("strong");
       inline(b, m[3] ?? m[4], seen);
       into.appendChild(b);
@@ -794,7 +824,8 @@ function said() {
       const next = blocksOf((streaming ? closed(text2) : text2).replace(/\r\n?/g, "\n").split("\n")).map((b, i) => {
         const was = kept2[i];
         if (was && was.src === b.src) return was;
-        return { src: b.src, node: draw(b, { left: streaming && was ? was.node.querySelectorAll(".w").length : streaming ? 0 : Infinity }) };
+        const born = streaming && was ? was.born : [];
+        return { src: b.src, born, node: draw(b, { at: 0, born, now: performance.now(), streaming }) };
       });
       next.forEach((b, i) => {
         if (node.children[i] !== b.node) node.insertBefore(b.node, node.children[i] ?? null);
@@ -923,7 +954,7 @@ function chatPanel(acts2) {
     if (!listing) names.append(el("div", "t", s.talk?.turns.length ? titleOf(s.talk) : s.running ? plain(s.running.q, 60) : "New conversation"));
     head2.classList.toggle("bare", listing);
     log.classList.toggle("is-list", listing);
-    if (!listing) btns.append(ibtn("history", "Conversations", () => acts2.list(true)));
+    if (!listing) btns.append(ibtn("history", "Conversations", acts2.list));
     if (!listing && s.talk) btns.append(ibtn("plus", "New conversation", acts2.fresh));
     btns.append(ibtn("close", "Close chat", acts2.close));
     head2.replaceChildren(names, btns);
@@ -974,6 +1005,7 @@ function chatPanel(acts2) {
       log.classList.toggle("is-empty", !thread.childElementCount);
       log.scrollTop = at >= 0 ? at : log.scrollHeight;
     }
+    const typing = document.activeElement === ed;
     foot.replaceChildren();
     if (s.trouble) {
       const t = el("p", "trouble", s.trouble.text);
@@ -998,6 +1030,7 @@ function chatPanel(acts2) {
     }
     ed.dataset.ph = s.about ? `Ask about ${s.about.name}` : "Ask anything";
     foot.append(form);
+    if (typing) ed.focus({ preventScroll: true });
     size();
     button2();
   }
@@ -2755,7 +2788,9 @@ var panel = chatPanel({
     void ask(p, words3);
   },
   stop: () => {
-    if (asking?.taskId) void lobby.agent.cancel(asking.taskId);
+    if (!asking) return;
+    if (asking.taskId) void lobby.agent.cancel(asking.taskId);
+    else asking.stop = true;
   },
   close: () => setChat(false),
   fresh: () => {
@@ -2771,8 +2806,8 @@ var panel = chatPanel({
     chatView = "talk";
     redraw();
   },
-  list: (on) => {
-    chatView = on ? "list" : "talk";
+  list: () => {
+    chatView = "list";
     redraw();
   },
   show: (id) => showMade(id),
@@ -2860,7 +2895,10 @@ async function ask(p, words3) {
     if (!talk.turns.length && talkOf.get(p.id) === talk.id) talkOf.delete(p.id);
     chatTrouble.set(p.id, { text: started.reason, allow: /switched off/i.test(started.reason) });
     redraw();
-  } else run.taskId = started.taskId;
+  } else {
+    run.taskId = started.taskId;
+    if (run.stop) void lobby.agent.cancel(run.taskId);
+  }
 }
 async function answered(p, run, outcome) {
   const k = kept.get(p.id);
@@ -2884,6 +2922,7 @@ async function answered(p, run, outcome) {
   const talks = [run.talk, ...k.talks.filter((t) => t.id !== run.talk.id)].slice(0, TALKS);
   const next = { v: 1, talks, made: [...made ? [made] : [], ...k.made].filter((m) => talks.some((t) => t.id === m.talk)) };
   kept.set(p.id, next);
+  if (talkOf.has(p.id) && !talks.some((t) => t.id === talkOf.get(p.id))) talkOf.delete(p.id);
   if (shownOf.has(p.id) && !next.made.some((m) => m.id === shownOf.get(p.id))) shownOf.delete(p.id);
   try {
     await lobby.state.set(chatKeyOf(p.id), next);
