@@ -15,7 +15,10 @@ button { font: inherit; }
 .side { flex: none; display: flex; flex-direction: column; gap: var(--lobby-space-8); width: 248px; box-sizing: border-box; padding: var(--lobby-space-12); border-right: var(--lobby-border-1) solid var(--lobby-color-border); overflow: hidden; transition: margin-left .35s cubic-bezier(.2, .7, .2, 1); }
 .app.is-folded .side { margin-left: -248px; }
 .side-head { display: flex; align-items: center; justify-content: space-between; height: var(--lobby-size-32); padding-left: var(--lobby-space-10); }
-.side-title { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); }
+.side-title { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-faint); }
+.find { display: flex; flex: none; }
+.find[hidden] { display: none; }
+.find .ic { width: var(--lobby-size-14); height: var(--lobby-size-14); }
 .pick { position: relative; flex: none; }
 .pick > .c-selector { justify-content: space-between; }
 .pick .c-menu { position: absolute; left: 0; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 6; min-width: 0; box-sizing: border-box; }
@@ -105,7 +108,7 @@ button { font: inherit; }
 .top { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; gap: var(--lobby-space-8); padding: var(--lobby-space-12) var(--lobby-space-16); pointer-events: none; }
 .top > * { pointer-events: auto; }
 .stage.has-card .top { right: 300px; }
-.head { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-top: 5px; }
+.head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--lobby-space-8); padding-top: 5px; }
 .head b { font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); font-weight: var(--lobby-weight-550); }
 .head span { max-width: 560px; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
 .acts { flex: none; display: flex; align-items: center; gap: var(--lobby-space-8); }

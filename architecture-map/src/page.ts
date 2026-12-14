@@ -36,6 +36,11 @@ const indexOf = (raw: unknown): IndexEntry[] => (Array.isArray(raw) ? raw.filter
 // ---- the page's parts
 const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
 const app = $<HTMLElement>('.app'), list = $<HTMLElement>('.list'), seg = $<HTMLElement>('.filter');
+const find = $<HTMLLabelElement>('.find'), search = find.querySelector('input')!;
+find.prepend(icon('search', 14));
+search.addEventListener('input', () => drawList());
+// Escape clears what was typed; the agent menu's Escape handler closes that menu.
+search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; drawList(); } });
 const stage = $<HTMLElement>('.stage'), svg = $<SVGSVGElement>('.arch-svg'), floor = $<SVGGElement>('.floor'), partsG = $<SVGGElement>('.parts');
 const tags = $<HTMLElement>('.tags'), card = $<HTMLElement>('.card'), empty = $<HTMLElement>('.empty'), head = $<HTMLElement>('.head');
 const acts = $<HTMLElement>('.acts'), hint = $<HTMLElement>('.hint');
@@ -124,9 +129,15 @@ document.addEventListener('click', () => closeFilter());
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFilter(); });
 
 function drawList() {
-  const shown = projects.filter((p) => ui.filter === 'all' || p.harnesses.includes(ui.filter));
+  const q = search.value.trim().toLowerCase();
+  const byAgent = projects.filter((p) => ui.filter === 'all' || p.harnesses.includes(ui.filter));
+  const shown = q ? byAgent.filter((p) => p.name.toLowerCase().includes(q)) : byAgent;
+  find.hidden = projects.length === 0;
   list.replaceChildren();
-  if (!shown.length) list.append(el('p', 'none', projects.length ? `No projects ${HARNESS_NAME[ui.filter as Harness]} worked in.` : 'No projects yet.'));
+  if (!shown.length) {
+    list.append(el('p', 'none', q && byAgent.length ? `No projects match “${search.value.trim()}”.`
+      : projects.length ? `No projects ${HARNESS_NAME[ui.filter as Harness]} worked in.` : 'No projects yet.'));
+  }
   for (const p of shown) {
     const row = el('button', `c-row${p.id === ui.selected ? ' on' : ''}`);
     row.type = 'button';

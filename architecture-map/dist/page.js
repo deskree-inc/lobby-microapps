@@ -5,6 +5,7 @@ var SHAPES = {
   close: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]],
   rebuild: [["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }]],
   chevron: [["path", { d: "m6 9 6 6 6-6" }]],
+  search: [["path", { d: "m21 21-4.34-4.34" }], ["circle", { cx: "11", cy: "11", r: "8" }]],
   tick: [["path", { d: "M20 6 9 17l-5-5" }]]
 };
 function icon(name, size = 16, stroke = 1.75) {
@@ -792,6 +793,17 @@ var $ = (sel) => document.querySelector(sel);
 var app = $(".app");
 var list2 = $(".list");
 var seg = $(".filter");
+var find = $(".find");
+var search = find.querySelector("input");
+find.prepend(icon("search", 14));
+search.addEventListener("input", () => drawList());
+search.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && search.value) {
+    e.stopPropagation();
+    search.value = "";
+    drawList();
+  }
+});
 var stage = $(".stage");
 var svg = $(".arch-svg");
 var floor = $(".floor");
@@ -889,9 +901,14 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeFilter();
 });
 function drawList() {
-  const shown = projects.filter((p) => ui.filter === "all" || p.harnesses.includes(ui.filter));
+  const q = search.value.trim().toLowerCase();
+  const byAgent = projects.filter((p) => ui.filter === "all" || p.harnesses.includes(ui.filter));
+  const shown = q ? byAgent.filter((p) => p.name.toLowerCase().includes(q)) : byAgent;
+  find.hidden = projects.length === 0;
   list2.replaceChildren();
-  if (!shown.length) list2.append(el("p", "none", projects.length ? `No projects ${HARNESS_NAME[ui.filter]} worked in.` : "No projects yet."));
+  if (!shown.length) {
+    list2.append(el("p", "none", q && byAgent.length ? `No projects match \u201C${search.value.trim()}\u201D.` : projects.length ? `No projects ${HARNESS_NAME[ui.filter]} worked in.` : "No projects yet."));
+  }
   for (const p of shown) {
     const row = el("button", `c-row${p.id === ui.selected ? " on" : ""}`);
     row.type = "button";

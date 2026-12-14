@@ -1,10 +1,11 @@
-// Lucide's panel-left, x, rotate-cw, chevron-down and check icons (ISC, see LICENSE.txt).
+// Lucide's panel-left, x, rotate-cw, chevron-down, check and search icons (ISC, see LICENSE.txt).
 const NS = 'http://www.w3.org/2000/svg';
-const SHAPES: Record<'panel' | 'close' | 'rebuild' | 'chevron' | 'tick', [string, Record<string, string>][]> = {
+const SHAPES: Record<'panel' | 'close' | 'rebuild' | 'chevron' | 'tick' | 'search', [string, Record<string, string>][]> = {
   panel: [['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }], ['path', { d: 'M9 3v18' }]],
   close: [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],
   rebuild: [['path', { d: 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8' }], ['path', { d: 'M21 3v5h-5' }]],
   chevron: [['path', { d: 'm6 9 6 6 6-6' }]],
+  search: [['path', { d: 'm21 21-4.34-4.34' }], ['circle', { cx: '11', cy: '11', r: '8' }]],
   tick: [['path', { d: 'M20 6 9 17l-5-5' }]],
 };
 
