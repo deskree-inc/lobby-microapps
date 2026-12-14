@@ -58,7 +58,9 @@ button { font: inherit; }
 .iso-line[data-dotted] { stroke-dasharray: .01 3.5; stroke-width: 1; }
 
 /* The stage: the map moves under it. */
-.stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; contain: strict; container-type: inline-size; }
+.stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; contain: strict; container-type: inline-size; user-select: none; -webkit-user-select: none; }
+/* A drag on the map moves it and selects nothing; the card and the bar over it keep their text selectable. */
+.stage [data-still] { user-select: text; -webkit-user-select: text; }
 /* A narrow map keeps only the project's name and Rebuild over it. */
 @container (max-width: 520px) { .head .about, .head .chev, .acts .built, .hint { display: none; } }
 .stage.is-dragging { cursor: grabbing; }
