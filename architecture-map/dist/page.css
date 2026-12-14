@@ -80,10 +80,10 @@ button { font: inherit; }
 .arch-group-name { fill: color-mix(in srgb, var(--role) 70%, #2a2a2a); font-family: var(--lobby-font-ui); font-weight: 600; letter-spacing: .08em; pointer-events: none; }
 /* Pointing at a block or a link fades its light in, easing in and out so it does not jump, and out again; the rest
    fades back and forth the same way. Each element carries the fade out; a state's class swaps in the fade in. */
-.stage { --fade-in: .4s cubic-bezier(.4, 0, .2, 1); --fade-out: .45s cubic-bezier(.3, .6, .2, 1); }
+.stage { --fade-in: .3s cubic-bezier(.4, 0, .2, 1); --fade-out: .45s cubic-bezier(.3, .6, .2, 1); }
 /* (a thin bright line looks lit at a quarter of its opacity, so the lit lines, on blocks and links, fade in longer
    and slower at the start) */
-.stage { --fade-in-line: .65s cubic-bezier(.6, 0, .3, 1); }
+.stage { --fade-in-line: .45s cubic-bezier(.5, 0, .3, 1); }
 .arch-part, .arch-link, .arch-lit, .arch-rest { transition: opacity var(--fade-out); }
 .arch-part { cursor: pointer; }
 /* (a link's resting line is solid, or dotted when it leads into what is pointed at; its lit line, likewise, shows
