@@ -5,7 +5,7 @@
   font-display: block;
 }
 
-/* The game's own night sky fills the window, whatever Lobby's theme: the page is always dark. */
+/* Always dark, whatever Lobby's theme. */
 html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0b0b; color: var(--lobby-color-text); font-family: var(--lobby-font-mono); -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 
@@ -15,7 +15,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0b0b; col
 .ground { z-index: 2; transform: translateY(48px); cursor: default; }
 .is-in .stars, .is-in .sky, .is-in .ground { opacity: 1; transform: none; }
 
-/* The heat over the exhaust: patches that refract what's behind them (paint.ts places them). */
+/* Heat shimmer over the exhaust; paint.ts positions the patches. */
 .filter { position: absolute; pointer-events: none; }
 .wake { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .wake i { position: absolute; top: 0; left: 0; transform-origin: top left; backdrop-filter: url(#refraction); mask-image: radial-gradient(ellipse closest-side, black 18%, transparent 100%); }
@@ -31,12 +31,12 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0b0b; col
 .best { display: flex; align-items: center; gap: 8px; }
 .best b { color: #ccc; font-variant-numeric: tabular-nums; }
 
-/* How to fly, until the first key that flies it. */
+/* Controls hint, hidden after the first flight key. */
 .hint { position: absolute; z-index: 3; left: 0; right: 0; top: 38%; margin: 0; text-align: center; color: var(--lobby-color-text-muted); font: 400 var(--lobby-text-12)/16px var(--lobby-font-mono); pointer-events: none; transition: opacity 400ms ease-out; }
 .hint kbd { display: inline-block; min-width: 18px; padding: 1px 4px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 4px; color: #ccc; font: inherit; text-align: center; }
 .hint.is-gone { opacity: 0; }
 
-/* in the dark: how fast down and across, and how high, beside your rocket; a speed too fast to land on in amber */
+/* Night readout beside the rocket: speeds and altitude, amber when too fast to land. */
 .read { position: absolute; z-index: 3; top: 0; margin: 0; display: grid; transform: translateY(-50%); white-space: pre; color: #ddd; font: 400 var(--lobby-text-12)/16px var(--lobby-font-mono); pointer-events: none; opacity: 0; transition: opacity 400ms ease-out; }
 .read.is-on { opacity: 0.7; }
 .read b { font-weight: 400; }
@@ -51,13 +51,13 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0b0b; col
 .night:disabled:hover { color: var(--lobby-color-text-muted); background: none; }
 .quit { right: 76px; }
 .copy { right: 108px; }
-/* live: a green dot left of the buttons; amber while reconnecting */
+/* Connection dot: green when live, amber while reconnecting. */
 .live { position: absolute; z-index: 3; top: 23px; width: 6px; height: 6px; border-radius: 50%; background: #34c759; right: 119px; }
 .live:has(~ .copy:not([hidden])) { right: 151px; }
 .live.is-off { background: var(--lobby-color-waiting); }
 
 
-/* A game together: what it's at, in the middle; everyone, in the corner. */
+/* Shared game: status message in the middle, scoreboard in the corner. */
 .say { position: absolute; z-index: 3; left: 0; right: 0; top: 30%; margin: 0; text-align: center; pointer-events: none; transition: opacity 300ms ease-out; }
 .say.is-dim { opacity: 0.3; }
 .say span { display: block; color: #eee; font: 400 var(--lobby-text-18, 18px)/24px var(--lobby-font-mono); }
@@ -69,14 +69,15 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0b0b; col
 .board b { font-weight: 400; font-variant-numeric: tabular-nums; }
 .board .is-ok b { color: #34c759; }
 .is-together .best { display: none; }
-/* the pad, out of sight: a yellow arrow at that side, at its height */
+/* Points toward the pad when it is off screen. */
 .arrow { position: absolute; z-index: 3; right: 10px; width: 0; height: 0; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 14px solid #ffd60a; pointer-events: none; animation: nudge 900ms ease-in-out infinite alternate; }
 .arrow.is-left { right: auto; left: 10px; border-left: 0; border-right: 14px solid #ffd60a; animation-name: nudge-left; }
 @keyframes nudge { to { transform: translateX(4px); } }
 @keyframes nudge-left { to { transform: translateX(-4px); } }
 
-@media (prefers-reduced-motion: reduce) { .stars, .sky, .ground, .hud, .hint, 
-/* the readout (P): frame and air times, for tuning */
+@media (prefers-reduced-motion: reduce) { .stars, .sky, .ground, .hud, .hint, .say { transition: none; } .arrow { animation: none; } }
+
+/* Developer readout (P) and tuning panel (T). */
 .tune { position: absolute; z-index: 3; right: 20px; top: 56px; width: 300px; max-height: calc(100% - 120px); overflow: auto; margin: 0; padding: 10px 12px; border-radius: 6px; background: rgba(0,0,0,0.72); color: #cfd6d8; font: 400 11px/1.45 "Space Mono", monospace; }
 .tune h3 { margin: 8px 0 4px; color: #fff; font: inherit; }
 .tune h3:first-child { margin-top: 0; }

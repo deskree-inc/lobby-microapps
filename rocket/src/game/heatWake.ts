@@ -1,4 +1,6 @@
-// How the shimmer behind the exhaust was tuned in Mission Control (its Shimmer panel).
+// Heat shimmer behind the exhaust: CSS patches that refract the page along the path of the hot exhaust.
+
+// length, width, speed and flutter are percentages; a strength of 0 turns the effect off.
 export type Shimmer = { enabled: boolean; strength: number; length: number; width: number; speed: number; flutter: number };
 export const SHIMMER: Shimmer = { enabled: true, strength: 24, length: 200, width: 200, speed: 114, flutter: 100 };
 
@@ -15,8 +17,8 @@ export class HeatWake {
   private untilEmission = 0;
 
   constructor(private layer: HTMLElement) {
-    // (the layer's never taken away, and one patch of it, a pixel in the dark corner, always bends what's under it: when
-    // the first one came, the page was put together on screen another way, and the sky's shades shifted as it did)
+    // A permanent 1 px patch in the corner keeps the layer composited. Without it, the sky's colours shift when the
+    // first real patch appears.
     layer.hidden = false;
     const keep = document.createElement('i');
     keep.style.cssText = 'width:1px;height:1px;top:auto;bottom:0;mask-image:none';

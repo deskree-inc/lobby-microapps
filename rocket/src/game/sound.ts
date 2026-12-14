@@ -1,7 +1,6 @@
-// The way out for the game's sound (audio.ts): one audio context, made with the page's sound; everything through one gain, 4 times what the sounds are written at, and a
-// limiter after it, so the loud ones, an explosion, don't crack; and two seconds of white noise for whoever wants it.
-// Muted is everything: what's sounding stops with it, in a fiftieth of a second so it doesn't click, and what's still
-// going when it's put back on is heard again. The page keeps the choice (page.ts).
+// Audio output for audio.ts: one AudioContext, a ×4 gain into a limiter so loud sounds like explosions don't clip,
+// then a master gain used for muting, plus a shared 2 s white-noise buffer.
+// Muting fades out over 20 ms to avoid a click. page.ts persists the choice.
 
 let on = true;
 let ctx: AudioContext | null = null, out: GainNode | null = null, master: GainNode | null = null, hiss: AudioBuffer | null = null;
@@ -9,13 +8,12 @@ let ctx: AudioContext | null = null, out: GainNode | null = null, master: GainNo
 export function setSound(v: boolean) {
   on = v;
   if (ctx && master) { master.gain.setTargetAtTime(v ? 1 : 0, ctx.currentTime, 0.02); if (v && ctx.state === 'suspended') void ctx.resume(); }
-  // (muted, and faded out: the whole of it stopped, not run on at no volume, which kept a core and the Mac's sound
-  // busy for nothing. A sound asked for meanwhile isn't made at all, so none is waiting to go off when it's back)
+  // Once faded, suspend the context so a silent graph doesn't keep the CPU and audio device busy.
   if (!v) setTimeout(() => { if (!on && ctx) void ctx.suspend(); }, 150);
 }
 export const soundOn = () => on;
 
-// (the context, the way out and the noise: made quiet if it's muted, to be heard if it's unmuted)
+// Builds the audio graph on first use, silent if muted. Returns null if Web Audio is unavailable.
 export function mixer() {
   try {
     if (!ctx) {
@@ -34,7 +32,7 @@ export function mixer() {
   } catch { return null; }
 }
 
-// (the page out of sight: everything that's sounding held where it is, and let go again once it's back)
+// Pauses all audio while the page is hidden and resumes it when shown, unless muted.
 export function hold(held: boolean) {
   if (!ctx) return;
   if (held) void ctx.suspend(); else if (on) void ctx.resume();

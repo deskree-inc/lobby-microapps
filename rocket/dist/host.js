@@ -1,41 +1,39 @@
-// Rocket's host.js: the one place a game together is decided, on the host's Mac. It keeps who plays, who's ready,
-// which pad the game is on, who has landed on it and in what order, the clock, and the points; and passes each
-// rocket's position on to everyone. It knows nothing of the ground: every page builds the same hills from the seed and
-// the world's size it sends, and works out the deck and each pad from them, so all it sends is numbers.
-// Names and messages are other people's words: checked, kept as text, passed on, never acted on.
+// Runs a shared game on the host's machine: players, readiness, the current pad, landing order, the clock and points.
+// It also relays each rocket's position. It never sees the terrain: every page builds the same ground from the seed
+// and world size it sends.
+// Names and messages come from other people: validate them, keep them as text, never act on them.
 const host = window.lobby.host;
 
-// (everyone flies the capsule: one rocket, so a game is about the flying)
 const KIND = "apollo";
-const FLYING = 6;            // the most who fly; anyone past that watches
-const PADS = 10;             // pads in a game
-const WAIT_MS = 30_000;      // after the first lands on a pad, how long the rest have to lift off
-const LAST_MS = 60_000;      // after that, the most a run in the air gets (its fuel ends it sooner)
-const COUNT_MS = 3_000;      // the countdown before the clamps let go
-const BETWEEN_MS = 2_000;    // all down: this long before the next pad
-const SEND_MS = 50;          // how often it looks for a run that's ended
+const FLYING = 6;            // the most players who fly; the rest watch
+const PADS = 10;             // pads per game
+const WAIT_MS = 30_000;      // after the first landing, how long the rest have to lift off
+const LAST_MS = 60_000;      // after that, the longest a rocket still in the air gets
+const COUNT_MS = 3_000;      // countdown before launch
+const BETWEEN_MS = 2_000;    // pause between pads
+const SEND_MS = 50;          // how often to retry owed updates and check for a finished pad
 
-// participant -> { name, kind, ready, flying, spot, points, landed (order on this pad, 0 not yet), at }
+// participant -> { name, kind, ready, flying, spot, points, landed (landing order on this pad, 0 if not yet), at }
 const players = new Map();
 const game = {
   seed: Math.floor(Math.random() * 0x7fffffff),
-  w: 0, h: 0,                // the world, px, from the host's own window when it opened
+  w: 0, h: 0,                // world size in px, set once by the host's page
   phase: "waiting",          // waiting, count, play, between, over
-  spots: 1,                  // how many spots the launch deck was built with (fixed once a game starts)
-  round: 0,                  // the pad the game is on, 1 to PADS
-  ends: 0,                   // when the countdown, the wait or the pause ends: Date.now() ms, 0 none
+  spots: 1,                  // launch spots on the deck, fixed once a game starts
+  round: 0,                  // current pad, 1 to PADS
+  ends: 0,                   // when the current timer ends, Date.now() ms; 0 for none
   order: 0,                  // how many have landed on this pad
-  closed: false,             // the takeoff window has shut: who's in the air finishes, no one lifts off again
-  night: true,               // every pad in the dark, for everyone: as the host's own page has it
-  over: 0,                   // when the game ended: Date.now() ms
+  closed: false,             // takeoff window shut: rockets in the air finish, no one lifts off again
+  night: true,               // set by the host's page, applies to everyone
+  over: 0,                   // when the game ended, Date.now() ms
 };
 let timer = 0;
 
 const nameOf = (p) => players.get(p)?.name || (p === 0 ? "Host" : `Player ${p}`);
 const flyers = () => [...players.values()].filter((x) => x.flying);
 
-// Everyone, as each page needs it: reliable, on every change. Refused (Lobby's limit on how much host.js sends, or a
-// guest far behind), it's said again at the next look, 50 ms on, as it is then: no page left on a phase that's gone
+// Sends the full game state to everyone. If Lobby refuses the send (rate limit or a slow guest),
+// the next tick resends the then-current state.
 let owed = false;
 function tell() {
   owed = false;
@@ -44,7 +42,7 @@ function tell() {
     .then((r) => { if (!r?.ok) owed = true; }, () => { owed = true; });
 }
 
-// The spots on the deck, in the order people came, for those who fly; the deck as wide as they need while waiting.
+// While waiting, the first FLYING players get spots in join order and the deck is sized to fit them.
 function seat() {
   let spot = 0;
   for (const x of players.values()) {
@@ -56,7 +54,7 @@ function seat() {
 
 function join(p, name) {
   if (players.has(p)) return;
-  // (a latecomer watches till the next game)
+  // Latecomers watch until the next game.
   players.set(p, { name: typeof name === "string" ? name.slice(0, 32) : "", kind: KIND, ready: false, flying: false, spot: -1, points: 0, landed: 0, at: null });
   seat();
   tell();
@@ -70,10 +68,10 @@ function at(phase, ms) {
   tell();
 }
 
-// The clock ran out: what comes after where the game is.
+// Called when the phase timer runs out.
 function next() {
   if (game.phase === "count") return pad(1);
-  // (the takeoff window shut: those in the air finish their run, up to LAST_MS)
+  // Takeoff window shut: rockets in the air get up to LAST_MS to finish.
   if (game.phase === "play" && !game.closed) { game.closed = true; game.ends = Date.now() + LAST_MS; timer = setTimeout(next, LAST_MS); tell(); return check(); }
   if (game.phase === "play") return roundOver();
   if (game.phase === "between") { if (game.round < PADS) return pad(game.round + 1); game.over = Date.now(); return at("over", 0); }
@@ -84,33 +82,31 @@ function pad(n) {
   game.order = 0;
   game.closed = false;
   for (const x of players.values()) x.landed = 0;
-  at("play", 0);   // (no clock till the first lands)
+  at("play", 0);   // the clock starts at the first landing
 }
 
 function roundOver() {
   at("between", BETWEEN_MS);
 }
 
-// (a flyer's done with this pad: landed on it; or, once the window's shut, crashed or standing anywhere)
-// (or not heard from for 5 s: its page closed, it won't come down)
+// A player is silent after 5 s with no message, usually because their page closed.
+// A flyer is done with the pad once landed, or after the window shuts if crashed, standing still or silent.
 const silent = (x) => x.heard !== undefined && Date.now() - x.heard > 5000;
 const done = (x) => x.landed > 0 || (game.closed && (!x.at || x.at.d === 1 || x.at.on === 1 || silent(x)));
 
-// All who fly are done with the pad: it's over.
 function check() {
   if (game.phase === "waiting") {
-    // (one not heard from for 5 s, its page closed without leaving, holds no one up)
+    // Silent players don't hold up the start.
     const f = flyers().filter((x) => !silent(x));
     if (f.length > 0 && f.every((x) => x.ready)) start();
     return;
   }
-  // (the game over and the host's page closed: only it can say "again", so after 10 s it's said for it)
+  // Only the host can restart, so if the host's page has gone silent, restart 10 s after the game ends.
   if (game.phase === "over" && Date.now() - game.over > 10_000 && players.has(0) && silent(players.get(0))) again();
   if (game.phase === "play" && flyers().length > 0 && flyers().every(done)) roundOver();
 }
 
-// (another game: new ground, so no crater, wreck or map of the last one's left in it, and one who joins now builds the
-// same ground as everyone)
+// A new seed gives fresh ground, so nothing from the last game is left and late joiners build the same terrain.
 function again() {
   game.round = 0;
   game.seed = Math.floor(Math.random() * 0x7fffffff);
@@ -137,7 +133,7 @@ host.onLeave((p) => {
 
 host.onMessage((from, data) => {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return;
-  // (one heard from before Lobby said they'd joined: in, with their name once Lobby has it)
+  // A message can arrive before Lobby reports the join: add the sender now and fill in the name from people().
   if (!players.has(from)) {
     join(from, "");
     void host.people().then((people) => { for (const person of people) { const y = players.get(person.participant); if (y && !y.name) y.name = String(person.name).slice(0, 32); } tell(); });
@@ -149,7 +145,7 @@ host.onMessage((from, data) => {
     case "here":
       return;
     case "hello":
-      // (the host's own page sets the world's size once, from its window)
+      // Only the host's page sets the world size, once.
       if (from === 0 && game.w === 0 && Number.isFinite(data.w) && Number.isFinite(data.h)) {
         game.w = Math.round(Math.min(Math.max(data.w, 4000), 16000));
         game.h = Math.round(Math.min(Math.max(data.h, 400), 3000));
@@ -166,7 +162,7 @@ host.onMessage((from, data) => {
       if (from === 0 && game.phase === "over") again();
       return;
     case "landed":
-      // (on this pad, once each, while it's in play: points by the order they came down in)
+      // Counts once per player per pad; earlier landings score more.
       if (game.phase === "play" && x.flying && x.landed === 0 && data.round === game.round) {
         game.order += 1;
         x.landed = game.order;
@@ -177,30 +173,27 @@ host.onMessage((from, data) => {
       }
       return;
     case "night":
-      // (the host's day or night is everyone's)
       if (from === 0) { game.night = data.on === true; tell(); }
       return;
     case "ping":
-      // (straight back to who asked: how long a message takes, there and back)
-      // (once a second at most: a page asks every two; more is someone else's, and would spend what host.js may send)
+      // Echoed to the sender to measure round-trip time. Pages ping every 2 s; replies are capped at about 1/s
+      // per player so a misbehaving page can't spend host.js's send budget.
       if (Number.isFinite(data.n) && Date.now() - (x.ponged ?? 0) >= 900) { x.ponged = Date.now(); void host.send(from, { t: "pong", n: data.n }, { fast: true }); }
       return;
     case "at":
-      // (where it is now, as its page has it: passed on as it is, numbers only)
+      // Position update: numbers only, relayed to everyone immediately.
       if (x.flying && [data.x, data.y, data.a].every(Number.isFinite)) {
         const n = (v) => (Number.isFinite(v) ? v : 0);
         x.at = { x: data.x, y: data.y, a: data.a, vx: n(data.vx), vy: n(data.vy), w: n(data.w), lv: n(data.lv), l: Number.isFinite(data.l) ? data.l : 1, on: data.on === 1 ? 1 : 0, d: data.d === 1 ? 1 : 0, hx: n(data.hx), hy: n(data.hy) };
-        // (straight on to everyone, as it comes: not held for a round of all of them, which kept it up to 50 ms. No more
-        // than one every 40 ms from each: a page sends one every 50, and one sending more would spend what host.js may
-        // send, 200 a second for all it says, and leave nothing for the game's own news)
+        // At most one relay per player every 40 ms (pages send every 50 ms). host.js may send 200 messages a
+        // second in total, and game-state updates need their share.
         if (Date.now() - (x.relayed ?? 0) >= 40) { x.relayed = Date.now(); void host.send("all", { t: "pos", list: [{ p: from, kind: x.kind, ...x.at }] }, { fast: true }); }
       }
       return;
   }
 });
 
-// (a run that ended after the window shut, and news that couldn't be sent: looked for every so often)
 setInterval(() => { if (owed) tell(); check(); }, SEND_MS);
 
-// The host is in from the start, under the name it has in Lobby.
+// The host joins under its Lobby name.
 void host.people().then((people) => { for (const person of people) join(person.participant, person.name); });

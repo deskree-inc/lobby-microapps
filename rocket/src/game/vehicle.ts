@@ -1,55 +1,52 @@
 import type { Shape } from './drawing';
 
-// A rocket as the physics sees it, worked out from its drawing. A rocket is drawn in parts (drawing.ts); each part's
-// closed outlines are taken as plates of even thickness, so its mass sits where its shape puts it: the centre of
-// gravity and how hard it is to turn both come from the outlines, as does where the air pushes on it (the middle of
-// its side-on area). Thrusters are mounted by rule, not by coordinate (under the part's lowest centre shape, or on a
-// flank some way up it), and a stage's landing legs are the legs drawn on another part, made smaller and hinged at
-// its own base. So a rocket of another shape flies with nothing else changed: draw it, say what each part weighs and
-// which stage it belongs to (a RocketSpec), and the rest follows.
+// Rigid-body properties of a rocket, derived from its drawing (drawing.ts). Each closed outline is treated
+// as a plate of uniform thickness, which gives the mass, centre of gravity, moment of inertia and centre of
+// pressure. Thrusters are placed by rule (under a part's lowest centreline shape, or partway up a flank),
+// so a new rocket needs only a drawing and a RocketSpec.
 //
 // Body frame, in metres: x to the right, y up the rocket from where its feet stand.
 
-export type Frame = { cx: number; feet: number; scale: number };   // the drawing's centre line, its feet's y, metres per unit
-export type Poly = { pts: [number, number][]; area: number; cx: number; cy: number; iz: number };   // (iz: its second moment of area about its own centre)
+export type Frame = { cx: number; feet: number; scale: number };   // drawing centreline x, feet y, metres per drawing unit
+export type Poly = { pts: [number, number][]; area: number; cx: number; cy: number; iz: number };   // iz: second moment of area about the centroid
 
-export type PartSpec = { dry: number; ballast?: number };           // kg, spread over its outlines; ballast: more along its base (a heat shield)
+export type PartSpec = { dry: number; ballast?: number };           // kg spread over the outlines; ballast: extra kg at the base (a heat shield)
 export type Mount = 'base' | 'left' | 'right';
-export type PlumeName = 'main' | 'vac' | 'jet';                     // how its exhaust is drawn: a big engine's; a small engine's; a small jet
+export type PlumeName = 'main' | 'vac' | 'jet';                     // exhaust style: large engine, small engine, jet
 export type ThrusterSpec = {
-  part: number; mount: Mount; at?: number;   // (at: how far up its part a flank mount sits, 0 its base, 1 its top)
-  role: 'main' | 'side' | 'split';   // main: burns with the throttle. side: fires to turn it. split: burns with the throttle, and turning throttles the one on the side it's turning to down
-  cant: number;                 // degrees its exhaust leans outward from straight down the rocket
-  thrust: number; ve: number;   // newtons at full; exhaust speed, m/s (so what it burns: thrust / ve, kg/s)
-  gimbal: number;               // degrees it can swing either way to steer
-  spool: number;                // seconds to answer the throttle
-  mouth?: number;               // its nozzle's width, m, if not the width of what it's mounted under
+  part: number; mount: Mount; at?: number;   // at: flank mount height, 0 base to 1 top
+  role: 'main' | 'side' | 'split';   // main: on the throttle. side: fires to turn. split: on the throttle, reduced on the turning side
+  cant: number;                 // degrees outward from straight down
+  thrust: number; ve: number;   // N at full throttle; exhaust velocity, m/s (burn rate = thrust / ve, kg/s)
+  gimbal: number;               // degrees either way
+  spool: number;                // throttle response time constant, s
+  mouth?: number;               // nozzle width, m; defaults to the mount's width
   plume: PlumeName;
 };
 export type StageSpec = {
-  name: string; parts: number[];      // (parts: indexes into the drawing's, top down)
-  prop: number; tank: number;         // propellant, kg, and the part it's carried in
+  name: string; parts: number[];      // indexes into the drawing's parts, top down
+  prop: number; tank: number;         // propellant, kg; index of the part that holds it
   thrusters: ThrusterSpec[];
-  gear?: { legs: number; scale: number };   // legs that fold out from its base: those drawn on that part, at this scale
-  fold?: boolean;                     // its own legs (drawn on its lowest part) fold up along it once it's off the ground
-  cd: { nose: number; tail: number; side: number };   // drag, flying nose first, tail first, and side on
-  sas: number;                        // how fast its attitude control stops a spin, per second
+  gear?: { legs: number; scale: number };   // landing legs copied from part `legs`, at this scale
+  fold?: boolean;                     // legs drawn on its lowest part fold up after liftoff
+  cd: { nose: number; tail: number; side: number };   // drag coefficients: nose first, tail first, side on
+  sas: number;                        // attitude-control spin damping, 1/s
 };
-export type RocketSpec = { parts: PartSpec[]; stages: StageSpec[] };   // (stages: the one that burns first, first)
+export type RocketSpec = { parts: PartSpec[]; stages: StageSpec[] };   // stages in firing order
 
 export type Thruster = { x: number; y: number; dx: number; dy: number; thrust: number; ve: number; gimbal: number; spool: number; plume: PlumeName; width: number; roll: number; side: boolean; split: boolean };
 export type Tank = { stage: number; x: number; y: number; w: number; h: number };
-// a leg: its shapes on the drawing it's taken from, the point of that drawing it swings about, where that point is
-// hinged on this body, where its foot is from the hinge once it's down, and how far it turns to stow (anticlockwise +);
-// one that folds in two, where its knee is (on the drawing, as the pivot is) and how far its lower half folds there
+// A leg: its shapes on the source drawing, the drawing point it pivots about, its hinge on this body, the
+// foot's offset from the hinge when deployed, and its stow rotation (anticlockwise positive). A leg that
+// folds in two also has a knee (in drawing coordinates, like the pivot) and how far the lower half folds there.
 export type Leg = { side: -1 | 1; shapes: number[]; pivot: [number, number]; hinge: [number, number]; foot: [number, number]; stow: number; knee: [number, number]; bend: number };
 export type Gear = { part: number; scale: number; legs: Leg[] };
 export type Body = {
   stage: number; parts: number[]; polys: Poly[]; hull: Float64Array;
-  dry: number; dx: number; dy: number; di: number;        // dry mass, where its centre is, its inertia about that
-  tanks: Tank[]; thrusters: Thruster[]; gear: Gear | null; fold: Gear | null;   // (fold: its own legs, that fold up after lift-off)
-  minX: number; maxX: number; minY: number; maxY: number; length: number; core: number;   // (core: its width without legs)
-  side: number; front: number; cpx: number; cpy: number;  // side-on and head-on area, m²; where the air's push acts
+  dry: number; dx: number; dy: number; di: number;        // dry mass, its centre, moment of inertia about that centre
+  tanks: Tank[]; thrusters: Thruster[]; gear: Gear | null; fold: Gear | null;   // fold: legs that fold up after liftoff
+  minX: number; maxX: number; minY: number; maxY: number; length: number; core: number;   // core: width without legs
+  side: number; front: number; cpx: number; cpy: number;  // side and frontal area, m²; centre of pressure
   cd: StageSpec['cd']; sas: number;
 };
 export type Mass = { m: number; cx: number; cy: number; i: number };
@@ -57,7 +54,7 @@ type PartLeg = { side: -1 | 1; shapes: number[]; top: [number, number]; foot: [n
 type PartGeo = { polys: Poly[]; minX: number; maxX: number; minY: number; maxY: number; area: number; legs: PartLeg[] };
 export type Rocket = { spec: RocketSpec; frame: Frame; parts: PartGeo[] };
 
-// a path's outlines as points (straight segments as drawn; a curve by its end point)
+// Parses SVG path data into point lists. Curves are approximated by their end points.
 function rings(d: string): { pts: [number, number][]; closed: boolean }[] {
   const toks = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e-?\d+)?/g) ?? [], out: { pts: [number, number][]; closed: boolean }[] = [];
   const SKIP: Record<string, number> = { C: 4, S: 2, Q: 2, T: 0, A: 5 };
@@ -72,7 +69,7 @@ function rings(d: string): { pts: [number, number][]; closed: boolean }[] {
     else if (c === 'H') { x = (rel ? x : 0) + num(); cur.push([x, y]); }
     else if (c === 'V') { y = (rel ? y : 0) + num(); cur.push([x, y]); }
     else if (c === 'L' || c in SKIP) { i += SKIP[c] ?? 0; x = (rel ? x : 0) + num(); y = (rel ? y : 0) + num(); cur.push([x, y]); }
-    if (i === from) i++;   // (nothing it knows: on to the next)
+    if (i === from) i++;   // skip an unrecognised token
   }
   if (cur.length) out.push({ pts: cur, closed: false });
   return out;
@@ -100,15 +97,15 @@ export function rocketOf(shapes: Shape[][], frame: Frame, spec: RocketSpec): Roc
       for (const r of rings(s.d)) {
         const pts = r.pts.map(([x, y]) => [(x - frame.cx) * frame.scale, (frame.feet - y) * frame.scale] as [number, number]);
         all.push(...pts); closed ||= r.closed;
-        // (mass from its outlines, not its fills: a fill repeats an outline that's there already)
+        // Mass comes from stroked outlines only; fills duplicate them.
         if (s.stroke && r.closed) { const p = polyOf(pts); if (p) polys.push(p); }
       }
       each.push({ pts: all, closed, stroke: !!s.stroke });
     }
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, area = 0;
     for (const p of polys) { area += p.area; for (const [x, y] of p.pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); } }
-    // its legs, if it's drawn with any: the closed shapes well off its centre line, a set each side. A leg swings
-    // about its topmost point; its foot is the middle of its lowest points
+    // Legs: closed shapes well off the centreline, one set per side. A leg pivots about its topmost point;
+    // its foot is the mean of its lowest points.
     const mid = (minX + maxX) / 2, half = (maxX - minX) / 2, legs: PartLeg[] = [];
     for (const side of [-1, 1] as const) {
       const mine: number[] = [], pts: [number, number][] = [];
@@ -122,7 +119,7 @@ export function rocketOf(shapes: Shape[][], frame: Frame, spec: RocketSpec): Roc
   return { spec, frame, parts };
 }
 
-// a part's flank at some height: the outermost its outlines reach there, on one side
+// Outermost x of a part's outlines at height y, on one side.
 function flank(p: PartGeo, y: number, side: -1 | 1) {
   let x = (p.minX + p.maxX) / 2;
   for (const q of p.polys) for (let i = 0; i < q.pts.length; i++) {
@@ -133,8 +130,8 @@ function flank(p: PartGeo, y: number, side: -1 | 1) {
   }
   return x;
 }
-// where a thruster goes on a part: under the lowest of its shapes that sits on the centre line (a bell, not a leg),
-// or on a flank, so far up it
+// Thruster position on a part: under its lowest centreline shape (a bell, not a leg), or on a flank at a
+// fraction of its height.
 function mountOf(p: PartGeo, where: Mount, up = 0.1) {
   const mid = (p.minX + p.maxX) / 2, half = (p.maxX - p.minX) / 2;
   if (where === 'base') {
@@ -148,7 +145,7 @@ function mountOf(p: PartGeo, where: Mount, up = 0.1) {
   return { x: mid + (x - mid) * 0.97, y, w: half * 0.16 };
 }
 
-// what flies: the stages from one up to another, stacked; the lowest of them is the one whose engines burn
+// The flying body: stages from..to stacked; the lowest one's engines burn.
 export function bodyOf(r: Rocket, from: number, to = r.spec.stages.length): Body {
   const stages = r.spec.stages.slice(from, to), parts = stages.flatMap((s) => s.parts), st = stages[0];
   const polys: Poly[] = [], pts: number[] = [];
@@ -178,23 +175,22 @@ export function bodyOf(r: Rocket, from: number, to = r.spec.stages.length): Body
     const at = mountOf(r.parts[t.part], t.mount, t.at), c = (t.cant * Math.PI) / 180, out = t.mount === 'left' ? -1 : t.mount === 'right' ? 1 : 0;
     return { x: at.x, y: at.y, dx: out * Math.sin(c), dy: -Math.cos(c), thrust: t.thrust, ve: t.ve, gimbal: (t.gimbal * Math.PI) / 180, spool: t.spool, plume: t.plume, width: t.mouth ?? at.w, roll: -out, side: t.role === 'side', split: t.role === 'split' };
   });
-  // (a jet fires for the way it turns it: one above the centre of gravity, pushing out, turns the nose away from its
-  // side; one below it, toward it. So which way the stick asks of each one is worked out from where it is)
+  // A side jet's steering sign comes from its torque: above the centre of gravity, pushing out turns the nose
+  // away from its side; below, toward it.
   for (const T of thrusters) if (T.side) { const rx = T.x - dx, ry = T.y - dy, tz = rx * -T.dy - ry * -T.dx; T.roll = tz < 0 ? 1 : -1; }
-  // (legs, for a stage that lands on its own: another part's, smaller, hinged just inside its base's corners)
+  // Landing legs copied from another part, scaled and hinged just inside the base corners.
   let gear: Gear | null = null;
   if (st.gear) {
     const low = r.parts[st.parts[st.parts.length - 1]], src = r.parts[st.gear.legs], sc = st.gear.scale, mid = (low.minX + low.maxX) / 2, y = low.minY + (low.maxY - low.minY) * 0.04;
     gear = { part: st.gear.legs, scale: sc, legs: src.legs.map((l): Leg => ({ side: l.side, shapes: l.shapes, pivot: l.top, hinge: [mid + (flank(low, y, l.side) - mid) * 0.93, y], foot: [(l.foot[0] - l.top[0]) * sc, (l.foot[1] - l.top[1]) * sc], stow: l.side * STOW, knee: l.top, bend: 0 })) };
   }
-  // (its own legs, folding in two: each one's lower half folds up about its knee, outside it, till it lies along its
-  // upper half; and the whole swings in about its top till it hangs down the flank, 5° out; folded, the lower half
-  // leans 10° out from straight up)
+  // Folding legs: the lower half folds about the knee to lie along the upper half, and the whole leg swings
+  // in about its top to hang down the flank, 5° out. Folded, the lower half leans 10° out from vertical.
   let fold: Gear | null = null;
   if (st.fold) {
     const at = st.parts[st.parts.length - 1], d = Math.PI / 180;
     fold = { part: at, scale: 1, legs: r.parts[at].legs.map((l): Leg => {
-      const fx = l.foot[0] - l.top[0], fy = l.foot[1] - l.top[1], out = Math.atan2(l.side * fx, -fy);   // (out: how far it leans from straight down)
+      const fx = l.foot[0] - l.top[0], fy = l.foot[1] - l.top[1], out = Math.atan2(l.side * fx, -fy);   // out: lean from straight down
       return { side: l.side, shapes: l.shapes, pivot: l.top, hinge: l.top, foot: [fx, fy], stow: l.side * (5 * d - out), knee: [l.top[0] + fx / 2, l.top[1] + fy / 2], bend: l.side * (165 * d) };
     }) };
   }
@@ -205,7 +201,7 @@ export function bodyOf(r: Rocket, from: number, to = r.spec.stages.length): Body
   };
 }
 
-// its mass right now: dry, and what's left in each tank (a tank's propellant as a block the size of the tank)
+// Current mass properties: dry mass plus each tank's propellant as a uniform block the size of the tank.
 export function massOf(b: Body, props: ArrayLike<number>, out: Mass): Mass {
   let m = b.dry, mx = b.dry * b.dx, my = b.dry * b.dy;
   for (const t of b.tanks) { const p = props[t.stage]; m += p; mx += p * t.x; my += p * t.y; }
@@ -216,8 +212,7 @@ export function massOf(b: Body, props: ArrayLike<number>, out: Mass): Mass {
   return out;
 }
 
-// A leg, folded out by so much (0 stowed up its flank, 1 down): how far it's turned from down, and where that puts
-// its foot
+// Leg rotation for a deploy fraction (0 stowed, 1 deployed), and the resulting foot position.
 const STOW = (160 * Math.PI) / 180;
 const legTurn = (l: Leg, out: number) => l.stow * (1 - out);
 export function footOf(l: Leg, out: number, to: [number, number]): [number, number] {
@@ -226,11 +221,9 @@ export function footOf(l: Leg, out: number, to: [number, number]): [number, numb
   return to;
 }
 
-// The lander (drawing.ts): an engine stage that carries it up and is let go, and the capsule that flies on and lands.
-// The capsule has one engine under it, straight down its length, and a small jet high on each flank, leaning a
-// little downward: a jet pushes its side of the nose across (and up a little), which turns the capsule. Its legs are
-// the booster's own, at 0.36 of their size. (The engine stage is never flown here: the capsule flies from stage 1,
-// and takes only its legs from it. Its folding legs are Mission Control's, kept with it.)
+// The lander: an engine stage, then the capsule that flies on and lands. The capsule has one main engine and
+// a small canted jet high on each flank that pushes the nose sideways to turn it. Its legs are the booster's,
+// at 0.36 scale. Only the capsule (stage 1) is flown; the engine stage supplies its legs.
 export const LANDER_SPEC: RocketSpec = {
   parts: [{ dry: 500 }, { dry: 3600, ballast: 2000 }, { dry: 26_000 }, { dry: 32_000 }],   // nose, capsule, tank, engine
   stages: [
@@ -245,9 +238,8 @@ export const LANDER_SPEC: RocketSpec = {
   ],
 };
 
-// Apollo's lunar module (drawing.ts): wide and squat, heavy at its descent stage. One engine under it that swings a
-// little (6° either way, as the real one did), and jets on the corners of its ascent stage. Light for its size, so it
-// lifts off and turns briskly; wide, so steady to land.
+// Apollo lunar module: wide and squat, heavy at the descent stage. One engine gimballed 6° either way and jets
+// on the ascent stage's corners. Light for its size, so it lifts and turns briskly; wide, so it lands steadily.
 export const APOLLO_SPEC: RocketSpec = {
   parts: [{ dry: 1500 }, { dry: 1300, ballast: 500 }],   // ascent stage, descent stage
   stages: [
@@ -259,8 +251,7 @@ export const APOLLO_SPEC: RocketSpec = {
       ] },
   ],
 };
-// Mercury (drawing.ts): small and light, its heat shield heavy at its base. Its retro pack is its engine; jets on its
-// nose turn it, fast.
+// Mercury: small and light, with a heavy heat shield at the base. The retro pack is its engine; nose jets turn it fast.
 export const MERCURY_SPEC: RocketSpec = {
   parts: [{ dry: 300 }, { dry: 1100, ballast: 600 }],   // nose, cone
   stages: [
@@ -273,8 +264,8 @@ export const MERCURY_SPEC: RocketSpec = {
   ],
 };
 
-// The Flying Bedstead (drawing.ts): an open frame round a jet engine, which takes seconds to answer the throttle; small
-// jets out on its frame's corners, pointing mostly down, turn it. Nothing holds it steady: a spin goes on till you stop it.
+// The Flying Bedstead: an open frame around a slow-spooling jet engine, turned by small, mostly downward jets on
+// the frame's corners. No attitude control, so a spin continues until countered.
 export const BEDSTEAD_SPEC: RocketSpec = {
   parts: [{ dry: 3000 }],
   stages: [
@@ -286,8 +277,8 @@ export const BEDSTEAD_SPEC: RocketSpec = {
       ] },
   ],
 };
-// Luna 16 (drawing.ts): its return rocket stacked on its landing base, and its fuel up there with it: top-heavy, the
-// more so the fuller it is. Jets out on its base's sides, pointing mostly down, turn it.
+// Luna 16: the return rocket and its fuel sit on top of the landing base, so it's top-heavy, more so when full.
+// Mostly downward jets on the base's sides turn it.
 export const LUNA_SPEC: RocketSpec = {
   parts: [{ dry: 1600 }, { dry: 1400 }],   // return rocket and capsule, landing base
   stages: [
@@ -299,8 +290,8 @@ export const LUNA_SPEC: RocketSpec = {
       ] },
   ],
 };
-// Surveyor (drawing.ts): an engine under its middle and one under each side, all on the throttle; it turns by
-// throttling the side it turns toward down, so it loses lift as it turns, and doesn't turn at all with the engines off.
+// Surveyor: a centre engine and one under each side, all on the throttle. It turns by throttling down the side
+// it turns toward, so it loses lift while turning and can't turn with the engines off.
 export const SURVEYOR_SPEC: RocketSpec = {
   parts: [{ dry: 300 }, { dry: 900 }],   // mast, panel and dish; frame
   stages: [
@@ -313,10 +304,8 @@ export const SURVEYOR_SPEC: RocketSpec = {
   ],
 };
 
-// The booster (drawing.ts): one stage that flies and lands, heavier than the capsule and slower to answer. No jets on
-// its sides: its one engine swings (up to 12° either way), and that's what turns it. Its thrust pushed across its base
-// turns it about its centre of gravity, so it only turns while it burns. Heavy at its base, as an engine is. Its legs
-// are drawn and moved by the game (flight.ts), not here.
+// The booster: one stage that flies and lands, heavier and slower to respond than the capsule. No side jets;
+// its single engine gimbals up to 12°, so it only turns while burning. Its legs are handled in flight.ts.
 export const BOOSTER_SPEC: RocketSpec = {
   parts: [{ dry: 900 }, { dry: 4300 }, { dry: 1800, ballast: 1000 }],   // top, tank, engine
   stages: [

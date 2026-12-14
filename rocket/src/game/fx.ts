@@ -1,33 +1,29 @@
 import type { Body, Mass } from './vehicle';
 
-// Everything loose in the air: smoke and dust blown out by an engine, the fire and sparks of an explosion, the pieces
-// of what blew up. All of it lives in the world, in metres, and is moved by the same things the rocket is: the
-// pull, the air (smoke stops in it and rises; in a vacuum nothing is slowed), the ground.
-// (Mission Control's, flight/fx.ts there, but for the ground: there a round planet, here whatever the game says is
-// under a point, the hills or the pad, and which way is out of it. The pull is straight down, and the wreckage
-// stays where it comes down, every attempt's, the oldest let go past WRECKS pieces.)
-// Specks are kept in fixed arrays made once (no objects made or thrown away as it runs), each drawn as one stamped
-// soft dot; when frames run long, fewer are made (quality).
+// Loose particles and debris: engine smoke and dust, explosion fire and sparks, and wreck pieces. Everything is in
+// world space, in metres, under the same gravity, air and ground as the rocket: smoke slows and rises in air, and
+// nothing is slowed in vacuum. Gravity points straight down; the ground is whatever World.surface reports.
+// Wreckage from every attempt stays where it lands, up to WRECKS pieces, oldest dropped first.
+// Particles live in preallocated typed arrays so nothing is allocated per frame, each drawn as a stamped soft dot;
+// fewer are spawned when frames run long (quality).
 
-// (GAS: cold gas let out of a vent, white, gone in a second; GRIT: a planet's dust kicked up off the ground, settling back)
-// (EMBER: a spark torn off something going fast through air: slowed toward the air going by, at its own rate, so it
-// turns from the way it was thrown to the way the air takes it, and curves as it goes)
+// GAS: cold vented gas, white, gone in about a second. GRIT: surface dust kicked up, settling back.
+// EMBER: a spark shed at speed in air; it relaxes toward the passing air's velocity at its own rate, so its path curves.
 const SMOKE = 0, DUST = 1, FIRE = 2, SPARK = 3, GAS = 4, GRIT = 5, EMBER = 6;
-// The ground and the air all of it is in: the pull, m/s², straight down; how thick the air is; and how far a point
-// is above whatever's under it, and which way is out of that (surface: filled in and given back)
+// g: gravity in m/s², straight down. rho: air density. surface() fills `out` with a point's height above the ground
+// and the outward normal there, and returns it.
 export type Surf = { d: number; nx: number; ny: number };
 export type World = { g: number; rho: number; surface(x: number, y: number, out: Surf): Surf };
 const MAX = 2600;
-// A piece of a wreck: its outline (as a path to draw, and its corners, about its own middle, in metres); where it
-// is, how it's going, which way up and how fast it's turning (a, w: clockwise); how hot; how big it's drawn (k: how
-// many times its size); how far any corner is from its middle; how much it bounces; how long it's been lying
-// still and in contact with the ground; how visible it is; and how much longer it can burn.
+// A wreck piece: outline as a Path2D and as corners about its centre, in metres; position, velocity, angle and spin
+// (a, w: clockwise); heat; draw scale k; rad, the furthest corner from the centre; bounciness; time still and time in
+// ground contact; opacity; and remaining burn time.
 type Piece = { path: Path2D; pts: Float32Array; rad: number; x: number; y: number; vx: number; vy: number; a: number; w: number; hot: number; rest: boolean; settledFor: number; k: number; bounce: number; calm: number; contactTime: number; opacity: number; burns: boolean; fuel: number };
 type Pt = [number, number];
-const PIECES = 38;    // about how many pieces one wreck is in (a rocket's; less of it, fewer)
-const WRECK_BURN = 4.5;  // how long a burning piece on the ground burns at least, simulation seconds
-const WRECKS = 480;     // pieces kept on the ground at most: about a dozen wrecks
-// the part of a shape on one side of a line (through q; n points to the side that's kept)
+const PIECES = 38;    // rough piece count per wreck; fewer for a smaller craft
+const WRECK_BURN = 4.5;  // minimum burn time once a burning piece is grounded, simulation seconds
+const WRECKS = 480;     // most pieces kept on the ground, about a dozen wrecks
+// Clips a polygon to one side of a line through q; n points to the side kept.
 function half(pts: Pt[], qx: number, qy: number, nx: number, ny: number): Pt[] {
   const out: Pt[] = [];
   for (let i = 0; i < pts.length; i++) {
@@ -38,9 +34,9 @@ function half(pts: Pt[], qx: number, qy: number, nx: number, ny: number): Pt[] {
   return out;
 }
 const areaOf = (pts: Pt[]) => { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
-// A shape broken up: cut across its longer side, near its middle and a little askew, and each part again, till
-// none is longer than size (a rocket doesn't come apart into its own panels, whole: it's torn). vary: how unlike
-// each other they're left (0: all about size; 0.5: from half of it to half as much again)
+// Recursively cuts a shape across its longer side, near the middle and slightly askew, until no part is longer than
+// size, so it looks torn rather than split into whole panels. vary: size spread (0: all about size; 0.5: from half to
+// one and a half times size).
 function shatter(pts: Pt[], size: number, out: Pt[][], vary = 0, depth = 0) {
   if (pts.length < 3) return;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -50,7 +46,7 @@ function shatter(pts: Pt[], size: number, out: Pt[][], vary = 0, depth = 0) {
   const a = (w > h ? 0 : Math.PI / 2) + (Math.random() - 0.5), nx = Math.cos(a), ny = Math.sin(a), off = (Math.random() - 0.5) * long * 0.3, qx = (x0 + x1) / 2 + nx * off, qy = (y0 + y1) / 2 + ny * off;
   shatter(half(pts, qx, qy, nx, ny), size, out, vary, depth + 1); shatter(half(pts, qx, qy, -nx, -ny), size, out, vary, depth + 1);
 }
-export type Cam = { m11: number; m12: number; m21: number; m22: number; tx: number; ty: number; k: number; w: number; h: number; vx?: number; vy?: number };   // (vx, vy: how the view itself is going, in the world)
+export type Cam = { m11: number; m12: number; m21: number; m22: number; tx: number; ty: number; k: number; w: number; h: number; vx?: number; vy?: number };   // vx, vy: the camera's own world velocity
 
 const dot = (stops: [number, string][]) => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -64,7 +60,7 @@ export class Fx {
   private x = new Float32Array(MAX); private y = new Float32Array(MAX); private vx = new Float32Array(MAX); private vy = new Float32Array(MAX);
   private age = new Float32Array(MAX); private life = new Float32Array(MAX); private size = new Float32Array(MAX); private grow = new Float32Array(MAX);
   private kind = new Uint8Array(MAX); private n = 0;
-  private wx = new Float32Array(MAX); private wy = new Float32Array(MAX);   // (an ember's: the air's going, that it's slowed toward)
+  private wx = new Float32Array(MAX); private wy = new Float32Array(MAX);   // ember target: the air velocity it relaxes toward
   private sprite = [
     dot([[0, 'rgba(182,180,178,0.3)'], [0.45, 'rgba(160,158,158,0.2)'], [0.78, 'rgba(140,140,144,0.06)'], [1, 'rgba(120,120,128,0)']]),
     dot([[0, 'rgba(150,142,132,0.2)'], [0.5, 'rgba(128,120,112,0.09)'], [1, 'rgba(110,104,98,0)']]),
@@ -78,8 +74,8 @@ export class Fx {
   rings: { x: number; y: number; t: number; size: number }[] = [];
   flash = 0; shake = 0;
   quality = 1;
-  fluid = false;   // (fire and smoke are fire.ts's: none made here)
-  // (in the dark, 0 to 1, a cold piece's outline is seen only so far as something lights it where it lies: 0 to 1)
+  fluid = false;   // true when fire.ts draws fire and smoke, so none are spawned here
+  // Darkness 0..1. In the dark a cold piece's outline shows only as much as lit() (0..1) lights its position.
   dark = 0; lit: (x: number, y: number) => number = () => 0;
 
   add(kind: number, x: number, y: number, vx: number, vy: number, life: number, size: number, grow: number) {
@@ -93,24 +89,24 @@ export class Fx {
     for (let i = this.n - 1; i >= 0; i--) {
       age[i] += dt;
       if (age[i] >= life[i]) {
-        // (the last one takes its place: no gap, nothing moved but one)
+        // Swap-remove: the last particle fills the gap.
         const j = --this.n;
         if (i !== j) { x[i] = x[j]; y[i] = y[j]; vx[i] = vx[j]; vy[i] = vy[j]; age[i] = age[j]; life[i] = life[j]; size[i] = size[j]; grow[i] = grow[j]; kind[i] = kind[j]; this.wx[i] = this.wx[j]; this.wy[i] = this.wy[j]; }
         continue;
       }
       const k = kind[i];
       if (k === SPARK) { vx[i] -= ux * g * dt; vy[i] -= uy * g * dt; const d = Math.exp(-rho * 0.5 * dt); vx[i] *= d; vy[i] *= d; }
-      // (an ember: brought toward the air's going, by so much a second (its grow), and falling)
+      // Ember: relaxes toward the air velocity at a rate of grow per second, and falls.
       else if (k === EMBER) { const q = 1 - Math.exp(-grow[i] * dt); vx[i] += (this.wx[i] - vx[i]) * q - ux * g * dt; vy[i] += (this.wy[i] - vy[i]) * q - uy * g * dt; }
-      // (vented gas: cold, so a little heavier than the air, and stopped by it fast; in a vacuum nothing stops it. Grit:
-      // fine dust, held up by the air a while, falling back as it slows)
+      // Vented gas is cold, so slightly heavier than air and stopped quickly by it; nothing stops it in vacuum. Grit
+      // is fine dust held up by the air for a while, falling back as it slows.
       else if (k === GAS) { const d = Math.exp(-(0.3 + rho * 3.2) * dt); vx[i] = vx[i] * d - ux * g * 0.05 * rho * dt; vy[i] = vy[i] * d - uy * g * 0.05 * rho * dt; }
       else if (k === GRIT) { const d = Math.exp(-(0.6 + rho * 1.6) * dt); vx[i] = vx[i] * d - ux * g * 0.12 * dt; vy[i] = vy[i] * d - uy * g * 0.12 * dt; }
       else if (k === FIRE) { const d = Math.exp(-(1.2 + rho * 2.5) * dt); vx[i] = vx[i] * d + ux * rho * 7 * dt; vy[i] = vy[i] * d + uy * rho * 7 * dt; }
       else { const d = Math.exp(-(0.25 + rho * 1.3) * dt); vx[i] = vx[i] * d + ux * (rho * 1.3 - (1 - Math.min(1, rho)) * g * 0.4) * dt; vy[i] = vy[i] * d + uy * (rho * 1.3 - (1 - Math.min(1, rho)) * g * 0.4) * dt; }
       x[i] += vx[i] * dt; y[i] += vy[i] * dt; if (k !== EMBER) size[i] += grow[i] * dt;
       if (w.surface(x[i], y[i], S).d < size[i] * 0.3) {
-        // (the ground: along it, not through it)
+        // Ground contact: slide along it, not through it.
         const vn = vx[i] * S.nx + vy[i] * S.ny, lift = size[i] * 0.3 - S.d;
         x[i] += S.nx * lift; y[i] += S.ny * lift;
         if (vn < 0) { const b = k === SPARK || k === EMBER ? 1.35 : 1; vx[i] -= S.nx * vn * b; vy[i] -= S.ny * vn * b; }
@@ -134,18 +130,16 @@ export class Fx {
     this.flash *= Math.exp(-dt * 7); this.shake *= Math.exp(-dt * 4.5);
   }
 
-  // A piece of a wreck, gone on by h seconds. Every piece falls the same: the pull, whatever
-  // its size (times how much bigger than life it's drawn, so it looks the same pull), and the air hardly slows
-  // any of them. At the ground it's a body, not a point: whichever of its corners is lowest is what strikes, so
-  // none of it goes under; it's knocked back up off that corner (less than it came down), dragged by the ground
-  // there, and turned by both, so it tumbles, comes down on an edge, rocks and lies flat. Lying still on two
-  // corners for a quarter of a second, it's left where it is.
+  // Advances a wreck piece by h seconds. Gravity is multiplied by the draw scale so oversized pieces still appear to
+  // fall at the right rate; air barely slows them. At the ground a piece is a rigid body: its lowest corner takes the
+  // hit, so nothing sinks, and the impulse there bounces it (less than it came down), applies friction and spins it,
+  // so it tumbles, lands on an edge, rocks and lies flat. Still on two corners for 0.25 s, it comes to rest.
   private fall(d: Piece, w: World, h: number) {
     const S = this.surf, g = w.g * d.k, drag = Math.exp(-w.rho * 0.04 * h);
     d.vx *= drag; d.vy = (d.vy - g * h) * drag; d.x += d.vx * h; d.y += d.vy * h; d.a += d.w * h;
     if (w.surface(d.x, d.y, S).d > d.rad * d.k + 3) { d.calm = 0; return; }
     const c = Math.cos(d.a), s = Math.sin(d.a), pts = d.pts, k = d.k;
-    // (whichever corner is furthest into what's under it, and which way is out of that there)
+    // Find the corner deepest into the ground and the surface normal there.
     let low = Infinity, lx = 0, ly = 0, down = 0, ux = 0, uy = 1;
     for (let j = 0; j < pts.length; j += 2) {
       const ox = (pts[j] * c + pts[j + 1] * s) * k, oy = (-pts[j] * s + pts[j + 1] * c) * k, up = w.surface(d.x + ox, d.y + oy, S).d;
@@ -155,17 +149,17 @@ export class Fx {
     if (low < 0) {
       if (uy > 0.2) d.contactTime += h;
       d.x -= ux * low; d.y -= uy * low;
-      // (that corner's own speed: the piece's, and its turning's)
+      // Velocity of that corner, including spin.
       const cvx = d.vx + d.w * ly, cvy = d.vy - d.w * lx, vn = cvx * ux + cvy * uy;
       if (vn < 0) {
         const I = 0.3 * d.rad * d.rad * k * k, rn = lx * uy - ly * ux, j = (-(1 + (vn < -2.5 * k ? d.bounce : 0)) * vn) / (1 + (rn * rn) / I);
         const tx = uy, ty = -ux, rt = lx * ty - ly * tx, jt = Math.max(-0.55 * j, Math.min(0.55 * j, -(cvx * tx + cvy * ty) / (1 + (rt * rt) / I))), Jx = ux * j + tx * jt, Jy = uy * j + ty * jt;
         d.vx += Jx; d.vy += Jy; d.w = (d.w - (lx * Jy - ly * Jx) / I) * 0.985;
-        // (struck hard: sparks off it)
+        // A hard hit on a hot piece throws sparks.
         if (j > 14 * k && d.hot > 0.15) for (let i = 0; i < 2; i++) this.add(SPARK, d.x + lx, d.y + ly, d.vx * 0.4 + tx * (Math.random() - 0.5) * 26 * k + ux * Math.random() * 14 * k, d.vy * 0.4 + ty * (Math.random() - 0.5) * 26 * k + uy * Math.random() * 14 * k, 0.25 + Math.random() * 0.4, 0.8 * k, 0);
       }
-      // (down on two corners, the ground takes the last of its going and its turning out of it: or it rocks from one
-      // to the other for ever. On one corner it's left alone: it has still to fall over)
+      // On two corners, ground friction bleeds off the remaining motion, or it would rock forever. On one corner it's
+      // left alone, since it still has to topple.
       if (down >= 2) { const ease = Math.exp(-h * 3.5); d.vx *= ease; d.vy *= ease; d.w *= Math.exp(-h * 5); }
     }
     d.calm = Math.hypot(d.vx, d.vy) < 1.5 * k && Math.abs(d.w) < 1.2 && down >= 2 ? d.calm + h : 0;
@@ -178,8 +172,8 @@ export class Fx {
     }
   }
 
-  // gas let out of a vent at (x, y), the way (dx, dy) points, from something going (vx, vy): in air a jet that slows
-  // and spreads in a second or so; in a vacuum it bursts out wide and fast and thins to nothing
+  // Vents gas at (x, y) in direction (dx, dy) from a body moving at (vx, vy). In air it's a jet that slows and spreads
+  // within a second or so; in vacuum it bursts out wide and fast and thins away.
   vent(x: number, y: number, dx: number, dy: number, vx: number, vy: number, rho: number, n: number, speed: number, size: number) {
     const air = Math.min(1, rho / 0.6), spread = 0.3 + 0.7 * (1 - air), rnd = Math.random;
     for (let i = 0; i < n * this.quality + rnd() - 0.5; i++) {
@@ -188,12 +182,11 @@ export class Fx {
     }
   }
 
-  // Something blown up: a ball of fire, sparks thrown far, smoke that stays, a ring of pressure going out, and what
-  // it was made of, in pieces: three bigger than the rest and each a size of its own (9 m, 7 and 5), that come down
-  // near where it was; the rest torn small, no two alike (1 to 5 m), thrown out sideways as much as up, one in
-  // five of them clean out of sight. All spinning, glowing till they cool; a third burn, as they fly and on where they land.
-  // big: how many times its true size it's all drawn (what blew up was drawn that much bigger); aloft: nowhere near
-  // the ground, so no dust thrown along it
+  // An explosion: fireball, far-flung sparks, lingering smoke, an expanding pressure ring, and the body in pieces.
+  // Three large pieces (up to 9, 7 and 5 m) land near the blast; the rest are torn small (1 to 5 m) and thrown
+  // sideways as much as up, one in five clean out of view. All spin and glow until they cool; about a third burn, in
+  // flight and where they land. big: draw-scale multiplier matching the oversized craft. aloft: far from the ground,
+  // so no dust.
   explode(at: { x: number; y: number; vx: number; vy: number; a: number }, body: Body | null, mass: Mass | null, ux: number, uy: number, scale: number, big = 1, aloft = false) {
     const q = this.quality, rnd = Math.random, B = scale * big, soft = !this.fluid;
     if (soft) for (let i = 0; i < 150 * q * scale; i++) {
@@ -209,15 +202,15 @@ export class Fx {
       this.add(SMOKE, at.x + (rnd() - 0.5) * 10 * big, at.y + (rnd() - 0.5) * 10 * big, Math.cos(a) * sp + ux * 9 * big, Math.sin(a) * sp + uy * 9 * big, 1.6 + rnd() * 2.4, (3 + rnd() * 5) * B, 4 * B);
     }
     if (soft && !aloft) for (let i = 0; i < 90 * q * scale; i++) { const dir = rnd() < 0.5 ? -1 : 1, sp = 10 + rnd() * 70; this.add(DUST, at.x, at.y, -uy * dir * sp + ux * rnd() * 12, ux * dir * sp + uy * rnd() * 12, 1.5 + rnd() * 2.5, 3 + rnd() * 4, 7); }
-    if (soft) this.rings.push({ x: at.x, y: at.y, t: 0, size: 190 * B });   // (a ring going out: but where the fire's worked out, its front is, and is drawn there)
+    if (soft) this.rings.push({ x: at.x, y: at.y, t: 0, size: 190 * B });   // pressure ring; when fire.ts runs, its simulation draws the front instead
     this.flash = Math.max(this.flash, 0.85 * Math.min(1, scale)); this.shake = Math.max(this.shake, 16 * scale);
     if (!body || !mass) return;
     const c = Math.cos(at.a), n = Math.sin(at.a), all = body.polys.reduce((sum, q) => sum + q.area, 0), most = Math.max(14, Math.min(PIECES, Math.round(all / 14))), room = most;
-    // (the oldest let go for the new: they're first in the list)
+    // Drop the oldest pieces, which are first in the list.
     if (this.pieces.length + room > WRECKS) this.pieces.splice(0, this.pieces.length + room - WRECKS);
-    // First into chunks, none longer than 9 m. The biggest of those is the big piece; the next two are cut down to 7
-    // and to 5, and the biggest part of each is the second and the third. All that's left is torn small, each chunk
-    // to a size of its own and its pieces unlike each other. Too many: some are left out, any but the three.
+    // Cut into chunks no longer than 9 m. The largest is the first big piece; the next two are cut to 7 and 5 m and
+    // the largest part of each becomes the second and third. Everything else is torn small with varied sizes. If there
+    // are too many, random extras are dropped, never the big three.
     const chunks: Pt[][] = [], bits: Pt[][] = [], rest: Pt[][] = [];
     for (const poly of body.polys) shatter(poly.pts, 9, chunks);
     chunks.sort((p, q) => areaOf(q) - areaOf(p));
@@ -237,14 +230,13 @@ export class Fx {
       const path = new Path2D(), pts = new Float32Array(bit.length * 2);
       bit.forEach(([px, py], i) => { pts[i * 2] = px - mx; pts[i * 2 + 1] = py - my; rad = Math.max(rad, Math.hypot(px - mx, py - my)); if (i) path.lineTo(px - mx, py - my); else path.moveTo(px - mx, py - my); });
       path.closePath();
-      // How it's thrown (rad: from its middle to its furthest corner).
-      // In the air: straight out from the middle of what it was, give or take half a radian: a 2 m piece at 50 to
-      // 130 m/s, a 6 m one at 18 to 48, the big ones at 8 to 20.
-      // On the ground: out along it, to the side it was on (mostly), as much as up or more: a blast goes sideways
-      // too. The three big ones at 3 to 12 m/s out: they come down beside where it stood. Of the small, one in five
-      // is blown clean away (55 to 150 out: gone from sight in a second); the rest at 2 to 18, the smaller the
-      // faster, so they land scattered all across the view (it's 60 m to its edge) and a few of them past it. None
-      // but those blown away is thrown up harder than brings it down again in three seconds.
+      // Launch velocity; rad is the distance from centre to furthest corner.
+      // Aloft: straight out from the body's centre, within half a radian: a 2 m piece at 50 to 130 m/s, a 6 m one at
+      // 18 to 48, the big ones at 8 to 20.
+      // On the ground: along it, mostly to the side the piece was on, as much as up or more. The big three go 3 to
+      // 12 m/s out and land beside the site. One in five small pieces is blown clean away (55 to 150 m/s, out of view
+      // within a second); the rest go 2 to 18 m/s, smaller ones faster, scattering across the view (60 m to its edge)
+      // and a little past it. Apart from the blown-away ones, none is thrown up harder than lands within three seconds.
       const bx = mx - mass.cx, by = my - mass.cy, wx = bx * c + by * n, wy = -bx * n + by * c, away = Math.hypot(wx, wy) || 1;
       let pvx: number, pvy: number;
       if (aloft) { const turn = (rnd() - 0.5) * 1.1, tc = Math.cos(turn), ts = Math.sin(turn), sp = (18 + rnd() * 30) * Math.pow(3 / Math.max(0.8, rad), 0.9) * big; pvx = ((wx / away) * tc - (wy / away) * ts) * sp; pvy = ((wx / away) * ts + (wy / away) * tc) * sp; }
@@ -257,13 +249,12 @@ export class Fx {
     }
   }
 
-  // Drawn onto the screen (the context's transform at one unit a CSS pixel): what's behind the rocket first.
-  // Smoke, dust and fire are soft and there's a lot of each, most of it overlapping: drawn straight on at a retina
-  // screen's size that is tens of millions of pixels a frame, and frames are dropped. So they're drawn on a layer a
-  // third the size, and the layer is laid over the view once (soft things lose nothing by it). Sparks are small and
-  // sharp: straight on.
+  // Draws to the screen, with the context at one unit per CSS pixel; the pass behind the rocket comes first. Smoke,
+  // dust and fire are soft, numerous and overlapping: drawn directly at retina size that's tens of millions of pixels
+  // a frame. So they go to a layer at LOW scale, composited over the view once, which soft particles survive
+  // unharmed. Sparks are small and sharp, so they're drawn directly.
   private layer = document.createElement('canvas'); private lg = this.layer.getContext('2d')!;
-  // (the ground under them changed, a crater: whatever lay there falls again)
+  // The ground changed (a crater), so resting pieces fall again.
   wake() { for (const d of this.pieces) { d.rest = false; d.calm = 0; d.contactTime = 0; } }
 
   draw(g: CanvasRenderingContext2D, cam: Cam, front: boolean) {
@@ -280,8 +271,8 @@ export class Fx {
       if (sx < -r || sy < -r || sx > cam.w + r || sy > cam.h + r) continue;
       const a = age[i] / life[i];
       if (hard && this.fluid) {
-        // (with the fire drawn sharp, a soft dot is the odd one out: a short streak, the way it's going: as it's seen
-        // to go, by a view that's going too. An ember's is the stretch it's just come along: curved, as it's turning)
+        // With fire.ts drawing sharp fire, a soft dot looks out of place, so draw a short streak along the velocity
+        // relative to the moving camera. An ember's streak is the curved path it just travelled.
         const rx = vx[i] - (cam.vx ?? 0), ry = vy[i] - (cam.vy ?? 0), T = k === EMBER ? 0.05 : 0.035;
         let tx = (cam.m11 * rx + cam.m12 * ry) * T, ty = (cam.m21 * rx + cam.m22 * ry) * T;
         const len = Math.hypot(tx, ty), up = len < 2 ? 2 / (len || 1) : 1;
@@ -308,16 +299,16 @@ export class Fx {
     for (const d of this.pieces) {
       const sx = cam.m11 * d.x + cam.m12 * d.y + cam.tx, sy = cam.m21 * d.x + cam.m22 * d.y + cam.ty;
       if (sx < -80 || sy < -80 || sx > cam.w + 80 || sy > cam.h + 80) continue;
-      const s = Math.max(cam.k * d.k, 0.5);   // (never smaller than half a pixel a metre: a piece stays a piece)
+      const s = Math.max(cam.k * d.k, 0.5);   // at least half a pixel per metre, so a piece stays visible
       g.save();
       g.transform((cam.m11 / cam.k) * s, (cam.m21 / cam.k) * s, (cam.m12 / cam.k) * s, (cam.m22 / cam.k) * s, sx, sy);
       g.rotate(-d.a);
       g.lineWidth = 1 / s; g.fillStyle = '#0b0b0b';
-      // (hot, orange and bright; cold, a quiet grey, below the rockets' own lines)
+      // Hot pieces glow orange; cold ones are a quiet grey, dimmer than the rockets' own lines.
       const h = Math.min(1, d.hot);
       g.strokeStyle = `rgb(${Math.round(120 + 135 * h)},${Math.round(128 + 13 * h)},${Math.round(131 - 76 * h)})`;
-      // (in the dark: seen while it glows, and once it's cold, only where sonar or an engine's light finds it, so the
-      // wrecks give no more of the ground away than the ground itself does)
+      // In the dark a piece shows while it glows; once cold, only where sonar or engine light reaches, so wrecks reveal
+      // no more of the ground than the ground itself does.
       const seen = this.dark > 0 ? 1 - this.dark * (1 - Math.max(Math.min(1, d.hot / 0.25), this.lit(d.x, d.y))) : 1;
       g.globalAlpha = d.opacity; g.fill(d.path); g.globalAlpha = (0.55 + 0.3 * h) * d.opacity * seen; if (g.globalAlpha > 0.004) g.stroke(d.path);
       g.restore();

@@ -1,4 +1,4 @@
-// The rocket's widget: its rocket icon. A click anywhere opens the game.
+// The board widget: a rocket icon. A click anywhere opens the game page.
 
 import { icon } from './icons';
 

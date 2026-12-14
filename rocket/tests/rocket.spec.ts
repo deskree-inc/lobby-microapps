@@ -6,11 +6,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
-// The rocket as a person adds it: the built folder (dist/) chosen in Lobby's "Add a microapp" dialog, from a folder,
-// approved, its widget put on Home, its page opened from there. Lobby is the built app in a Lobby checkout, at
-// LOBBY_DIR (its apps/lobby folder; by default the checkout beside this one). Every launch gets temp folders of its
-// own: the profile, the home folder, a Claude Code settings path that does not exist, and a stand-in `git` first on
-// PATH that fails, so nothing here reads or writes a real file.
+// End-to-end tests: install dist/ through Lobby's "Add a microapp" dialog, put the widget on Home and open the page.
+// Lobby is the built app at LOBBY_DIR (its apps/lobby folder; defaults to a sibling checkout).
+// Each launch uses temp folders for the profile, home and Claude Code settings, plus a failing stand-in `git`,
+// so no real files are read or written.
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(here, "../dist");
 const lobbyDir = path.resolve(process.env.LOBBY_DIR ?? path.join(here, "../../../lobby/apps/lobby"));
@@ -37,14 +36,14 @@ test.beforeAll(() => {
 
 test.beforeEach(() => {
   userData = temp("rocket-e2e-");
-  // Home starts empty, so the rocket's widget has the first cell.
+  // Start with an empty Home so the widget gets the first cell.
   fs.writeFileSync(path.join(userData, "board.json"), JSON.stringify({ widgets: [] }));
 });
 
 test.afterEach(async () => {
   await app?.close();
   app = undefined;
-  // Removed only after the app has exited: Chromium writes the profile during its own shutdown.
+  // Remove only after the app exits: Chromium writes to the profile while shutting down.
   for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true });
   temps = [];
 });
@@ -69,7 +68,7 @@ async function launch(): Promise<Page> {
   return app.firstWindow();
 }
 
-// ---- the settings view, which is a view of its own: driven through its webContents, with real pointer events ----
+// The settings view is a separate webContents, driven with real input events.
 const settingsId = () => app!.evaluate(({ webContents }, url) =>
   webContents.getAllWebContents().find((w: { id: number; getURL(): string }) => w.getURL().startsWith(url))?.id, SETTINGS_URL);
 const inView = <T>(id: number, code: string): Promise<T> => app!.evaluate(({ webContents }, [wcId, js]) =>
@@ -94,8 +93,8 @@ async function click(id: number, selector: string): Promise<void> {
   }, [id, at.x, at.y] as const);
 }
 
-// Settings, Microapps, Add a microapp, From a folder, Choose folder… (the system's dialog answered with dist/), and the
-// review of what it is.
+// Opens Settings > Microapps > Add a microapp > From a folder, answers the folder picker with dist/,
+// and stops at the review step.
 async function chooseRocket(board: Page): Promise<number> {
   await board.locator("button.settings").click();
   let id: number | undefined;
@@ -119,7 +118,7 @@ type Run = (name: string, input?: unknown) => Promise<{ ok: boolean }>;
 const run = (board: Page, name: string, input?: unknown) =>
   board.evaluate(([n, i]) => (window as unknown as { lobbyBoard: { run: Run } }).lobbyBoard.run(n as string, i), [name, input] as const);
 
-// The rocket added from its folder and its widget on Home. Gives back the board, as loaded again after the install.
+// Installs the rocket and adds its widget to Home. Returns the board.
 async function installed(): Promise<Page> {
   const board = await launch();
   const id = await chooseRocket(board);
@@ -130,7 +129,7 @@ async function installed(): Promise<Page> {
   return board;
 }
 
-// Back to Home, as Lobby's close does it: the page's process ends and the board is in front again.
+// Closes the page the way Lobby does, returning to Home.
 async function closePage(board: Page, page: Page): Promise<void> {
   expect(await run(board, "close_microapp", { id: "rocket" })).toMatchObject({ ok: true });
   await expect.poll(() => page.isClosed(), LOADED).toBe(true);
@@ -138,7 +137,7 @@ async function closePage(board: Page, page: Page): Promise<void> {
 
 const widget = (board: Page) => board.frameLocator('iframe[data-microapp="rocket"]');
 
-// The page, opened as a person opens it: a click on the widget.
+// Opens the page by clicking the widget.
 async function openPage(board: Page): Promise<Page> {
   await painted(board);
   await widget(board).locator(".widget").click();
@@ -149,7 +148,7 @@ async function openPage(board: Page): Promise<Page> {
   return found!;
 }
 
-// A click reaches the widget only once its page has been drawn (Lobby's e2e widget-frame.ts says why).
+// The widget only receives clicks after its first paint (see Lobby's e2e widget-frame.ts).
 async function painted(board: Page): Promise<void> {
   const frame = await (await board.locator('iframe[data-microapp="rocket"]').elementHandle())?.contentFrame();
   if (!frame) throw new Error("the rocket has no widget on Home");
@@ -160,18 +159,18 @@ const state = (page: Page, key: string) =>
   page.evaluate((k) => (window as unknown as { lobby: { state: { get(k: string): Promise<unknown> } } }).lobby.state.get(k), key);
 const fuel = async (page: Page) => Number(await page.getByRole("meter", { name: "Fuel" }).getAttribute("aria-valuenow"));
 
-test("Lobby's check passes the built folder, tools and all", () => {
+test("lobby check passes on dist", () => {
   const cli = path.join(lobbyDir, "out", "cli", "lobby.mjs");
   const result = spawnSync(process.execPath, [cli, "check", dist, "--json", "--tools"], { cwd: lobbyDir, encoding: "utf8" });
   expect(result.status, result.stderr).toBe(0);
   const report = JSON.parse(result.stdout.trim().split("\n").pop()!);
   expect(report.ok).toBe(true);
   expect(report.findings).toEqual([]);
-  // Nothing to build or install in it: the folder is the page, the widget and what they load.
+  // dist/ holds only what Lobby serves.
   expect(fs.readdirSync(dist).sort()).toEqual(["LICENSE.txt", "icon.svg", "lobby.json", "page.css", "page.html", "page.js", "widget.css", "widget.html", "widget.js"]);
 });
 
-test("added from its folder, the review names it and asks for no permission", async () => {
+test("install review shows the name and no permissions", async () => {
   const id = await chooseRocket(await launch());
   expect(await text(id, "#s-dialog-title")).toBe("Rocket");
   expect(await inView<number>(id, `document.querySelectorAll('${ADD} [data-key^="add:switch:"]').length`)).toBe(0);
@@ -180,13 +179,13 @@ test("added from its folder, the review names it and asks for no permission", as
   await expect.poll(() => fs.existsSync(path.join(userData, "microapps", "rocket", "lobby.json")), LOADED).toBe(true);
 });
 
-test("its widget shows the rocket, and a click opens the game", async () => {
+test("widget shows the rocket and opens the game", async () => {
   const board = await installed();
   await expect(widget(board).locator(".mark svg")).toBeVisible();
   await openPage(board);
 });
 
-test("the game opens on its own sky with a full tank, says how to fly, and the engine burns fuel", async () => {
+test("game opens with a full tank and the engine burns fuel", async () => {
   const page = await openPage(await installed());
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -194,7 +193,7 @@ test("the game opens on its own sky with a full tank, says how to fly, and the e
   await expect(page.locator(".hint")).toContainText("fire");
   expect(await fuel(page)).toBe(100);
   await expect(page.getByRole("status")).toHaveAccessibleName("Your best: 0 pads landed in a row");
-  // Nothing of Mission Control under it: the page is the game alone.
+  // The page contains only the game.
   expect(await page.evaluate(() => [...document.body.children].map((e) => e.tagName))).toEqual(["MAIN"]);
 
   await page.keyboard.down("ArrowUp");
@@ -204,7 +203,7 @@ test("the game opens on its own sky with a full tank, says how to fly, and the e
   expect(errors).toEqual([]);
 });
 
-test("M mutes it, and it stays muted the next time the page opens", async () => {
+test("mute persists across page opens", async () => {
   const board = await installed();
   let page = await openPage(board);
   const mute = page.locator(".mute");
@@ -217,29 +216,25 @@ test("M mutes it, and it stays muted the next time the page opens", async () => 
   await closePage(board, page);
   page = await openPage(board);
   await expect(page.locator(".mute")).toHaveAttribute("aria-pressed", "true");
-  // The button does the same.
+  // The button toggles it too.
   await page.locator(".mute").click();
   await expect(page.locator(".mute")).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => state(page, "sound")).toBe(true);
 });
 
-test("each one's best run, kept in Lobby, shows on the page when it opens again", async () => {
+test("best scores are restored when the page reopens", async () => {
   const board = await installed();
   const page = await openPage(board);
   await page.evaluate(async () => {
     const state = (window as unknown as { lobby: { state: { set(k: string, v: unknown): Promise<void> } } }).lobby.state;
-    await state.set("best:booster", 3);
-    await state.set("best:capsule", 5);
+    await state.set("best:apollo", 3);
   });
   await closePage(board, page);
 
   const again = await openPage(board);
   await expect(again.getByRole("status")).toHaveAccessibleName("Your best: 3 pads landed in a row");
   await expect(again.locator(".best b")).toHaveText("3");
-  await again.keyboard.press("KeyC");
-  await expect(again.getByRole("status")).toHaveAccessibleName("Your best: 5 pads landed in a row");
-  await expect(again.locator(".best b")).toHaveText("5");
-  // The widget shows the rocket alone, never the score.
+  // The widget never shows the score.
   await closePage(board, again);
   await expect(widget(board).locator(".best")).toHaveCount(0);
 });
