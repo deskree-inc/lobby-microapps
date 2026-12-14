@@ -1,11 +1,13 @@
-// The map moves under the page as a page does in Safari, on the same rules as the deepresearch canvas:
+// The map moves under the page as a page does in Safari:
 // - dragged, it follows the pointer 1:1; past an edge, each pixel counts for less (the band), and back toward the
 //   edge it is 1:1 again. Flicked, it glides on and slows. A glide that reaches an edge carries past it as far as its
 //   speed takes it, then springs back.
-// - two fingers on a trackpad pan the same way. macOS's own glide after a flick is followed; once it reaches an edge
-//   the view carries on at its speed, springs back, and the rest of that glide is let go.
+// - two fingers on a trackpad pan it 1:1, macOS's own glide after a flick included. Past an edge it gives through the
+//   same band while it is pushed, a spring pulling it back all the while: a flick bounces, a slow push leans out, and
+//   it comes back as the push dies away (see the wheel).
 // - pinched (or ⌘ and the wheel), it zooms round the pointer, from the whole map in view to 4× the drawing's size;
-//   past either limit it gives a little, and a quick pinch let go coasts on, out half as far as in.
+//   past either limit it gives a little and holds while the fingers do, and a quick pinch let go coasts on, out half
+//   as far as in. Zooming never pushes the map out past an edge: it slides to stay inside as it shrinks.
 // Springs are critically damped (back in about 0.3s, no wobble) and start at the speed the view had. Every frame the
 // SVG's viewBox is set straight on the page and the names follow by three CSS variables, so nothing is laid out again.
 import { ACTUAL, H, W } from './draw';
@@ -55,7 +57,8 @@ const stepZoom = (l: number, k: number, lo: number, hi: number) => {
   return resist(unresist(l, lo, hi) + k, lo, hi);
 };
 
-export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLElement, onMove?: () => void): View {
+// pinchEnds: Lobby's word that a trackpad pinch has ended (window.lobby.onPinchEnd), where Lobby has it.
+export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLElement, onMove?: () => void, pinchEnds?: (cb: () => void) => () => void): View {
   const v = { cx: W / 2, cy: H / 2, s: ACTUAL };
   // (the part of the drawing the map's blocks and links take up: the pan and the fit keep to it)
   let bounds = { x: 0, y: 0, w: W, h: H };
@@ -83,18 +86,33 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   };
   const lims = () => ({ x: span(bounds.x, bounds.w, box.w / v.s), y: span(bounds.y, bounds.h, box.h / v.s) });
   const page = () => ({ x: box.w / v.s, y: box.h / v.s });
-  // (how far past an edge the pan may stretch: half the page at most, so the stretch is firm)
-  const reach = () => ({ x: box.w / v.s / 2, y: box.h / v.s / 2 });
-  // The whole map in view: the furthest out the zoom goes.
-  const fitOf = () => Math.max(LEAST, Math.min(ROOMY, (Math.min(box.w / bounds.w, box.h / bounds.h) || 1) * 0.85));
+  // The whole map in view: the furthest out the zoom goes. (The smaller of the two ratios, taken softly: as the page is
+  // resized, a map kept fitted goes over from following its width to following its height without a jolt. Where the two
+  // are equal this is 6% under the smaller; with the two 20% apart it is the smaller within 1%.)
+  const fitOf = () => {
+    const a = box.w / bounds.w, b = box.h / bounds.h, least = a > 0 && b > 0 ? (a ** -12 + b ** -12) ** (-1 / 12) : 1;
+    return Math.max(LEAST, Math.min(ROOMY, least * 0.85));
+  };
   const zl = (): Range => [Math.log(fitOf()), Math.log(MOST)];
   // (zoomed to s round a point on the page: the drawing's point under it stays there)
+  // Zooming never pushes the view out past an edge, or further past one than it was (was, in drawing units): zoomed
+  // out round a point near the map's side, the map slides to stay inside the page as it shrinks, in the one move,
+  // instead of ending off to the side and being pulled back after.
+  const keep = (x: number, r: Range, was: number) => {
+    const o = past(x, r);
+    if (!o) return x;
+    return x - o + (Math.sign(o) === Math.sign(was) ? Math.sign(o) * Math.min(Math.abs(o), Math.abs(was)) : 0);
+  };
   let anchor = { x: 0, y: 0 };
   const setZoom = (s: number) => {
+    const r0 = lims(), wasX = past(v.cx, r0.x) * v.s, wasY = past(v.cy, r0.y) * v.s;
     const ox = anchor.x - box.w / 2, oy = anchor.y - box.h / 2;
     v.cx += ox / v.s - ox / s;
     v.cy += oy / v.s - oy / s;
     v.s = s;
+    const r = lims();
+    v.cx = keep(v.cx, r.x, wasX / s);
+    v.cy = keep(v.cy, r.y, wasY / s);
   };
 
   // ---- motion: each axis of the pan glides or springs, and the zoom coasts or springs, on one frame loop
@@ -107,10 +125,15 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     frame = fitFrame = 0;
   };
   // (an outward speed carries the view past the edge first: never further than a quarter of the page)
-  const springAxis = (to: number, p0: number, v0: number, d: number): Axis | null => {
+  const springAxis = (to: number, p0: number, v0: number, d: number, t0 = performance.now()): Axis | null => {
     if (reduce.matches) return null;
     const most = d * 0.25 * OMEGA * Math.E;
-    return { kind: 'spring', to, p0, v0: clamp(v0, -most, most), t0: performance.now() };
+    return { kind: 'spring', to, p0, v0: clamp(v0, -most, most), t0 };
+  };
+  // (where a spring is at a time, from its rest, and how fast)
+  const sprung = (a: { p0: number; v0: number; t0: number }, now: number): [number, number] => {
+    const t = (now - a.t0) / 1000, e = Math.exp(-OMEGA * t), k = a.v0 + OMEGA * a.p0;
+    return [(a.p0 + k * t) * e, (a.v0 - OMEGA * k * t) * e];
   };
   const axisFrame = (a: Axis, key: 'cx' | 'cy', r: Range, d: number, now: number): Axis | null => {
     const t = (now - a.t0) / 1000;
@@ -120,8 +143,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
       if (o) return springAxis(o > 0 ? r[1] : r[0], o, vel, d) ?? ((v[key] = pos - o), null);
       return Math.abs(vel) * v.s < 8 ? null : a;
     }
-    const e = Math.exp(-OMEGA * t), p = (a.p0 + (a.v0 + OMEGA * a.p0) * t) * e;
-    const vel = (a.v0 - OMEGA * (a.v0 + OMEGA * a.p0) * t) * e;
+    const [p, vel] = sprung(a, now);
     if (t > 0.05 && Math.abs(p) * v.s < 0.1 && Math.abs(vel) * v.s < 2) { v[key] = a.to; return null; }
     v[key] = a.to + p;
     return a;
@@ -135,8 +157,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
       if ((z.v0 > 0 && raw >= hi) || (z.v0 < 0 && raw <= lo)) return springZoom(vel);
       return Math.abs(vel) < 0.05 ? springZoom(0) : z;
     }
-    const e = Math.exp(-OMEGA * t), p = (z.p0 + (z.v0 + OMEGA * z.p0) * t) * e;
-    const vel = (z.v0 - OMEGA * (z.v0 + OMEGA * z.p0) * t) * e;
+    const [p, vel] = sprung(z, now);
     if (t > 0.05 && Math.abs(p) < 5e-4 && Math.abs(vel) < 0.01) { setZoom(Math.exp(z.to)); return null; }
     setZoom(Math.exp(z.to + p));
     return z;
@@ -157,8 +178,9 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   // Back within the edges, each axis past one on a spring starting at speed (vx, vy).
   const rest = (vx = 0, vy = 0) => {
     const r = lims(), d = page(), ox = past(v.cx, r.x), oy = past(v.cy, r.y);
-    if (ox) { ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, vx, d.x); if (!ax) v.cx -= ox; }
-    if (oy) { ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, vy, d.y); if (!ay) v.cy -= oy; }
+    // (an axis already on a spring is left to it: starting it again from rest would be seen as a second bounce)
+    if (ox && ax?.kind !== 'spring') { ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, vx, d.x); if (!ax) v.cx -= ox; }
+    if (oy && ay?.kind !== 'spring') { ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, vy, d.y); if (!ay) v.cy -= oy; }
     if (ax || ay) run(); else show();
   };
   // The zoom back within its limits on a spring starting at speed v0 (log zoom a second), round the anchor.
@@ -176,20 +198,38 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
   };
 
   // ---- the wheel: two fingers pan; pinched (Ctrl) or ⌘ with a mouse wheel, it zooms
-  let restTimer = 0, zoomTimer = 0, watchFrame = 0;
-  const zg = { t: 0, stepMs: 12, size: 0, samples: [] as { t: number; l: number }[] };
+  let restTimer = 0, zoomTimer = 0, pinchTimer = 0;
 
-  // Two fingers pan as a page in Safari does, on the deepresearch canvas's rules:
-  // - with the fingers down, the view follows them 1:1, through the band past an edge;
-  // - after a flick, macOS's own glide is followed, inside the edges, just as it comes;
-  // - a glide that reaches an edge stops at it, moving at the glide's speed, carries on past it as far as that speed
-  //   takes it, and springs back; the rest of macOS's glide is let go. One that starts while already past an edge
-  //   springs back the same way at its speed;
-  // - fingers lifted past an edge with no glide: back within the edges.
-  // macOS's glide is told by its steps: they shrink, never grow (four of them, down by 15% or more). Some time into a
-  // glide macOS sends a step every other frame at twice the size, so only a pause, a step 2.5× the last, or one the
-  // other way is a new push.
-  const wp = { t: 0, sizes: [] as number[], trail: [] as { t: number; x: number; y: number }[], vx: 0, vy: 0, dx: 0, dy: 0, gliding: false, bounced: false, lifted: false, slowest: Infinity, faster: 0 };
+  // Two fingers pan 1:1 inside the edges, macOS's own glide after a flick included, just as it comes. Past an edge a
+  // step counts for less (the drag's band), and a spring pulls the view back the whole time. So while it is pushed the
+  // view leans out, further the faster the push; as the push dies away the spring wins and it comes back. A flick's
+  // glide is a push that only slows, so a flick bounces once.
+  // The page is never told when two fingers lift (the browser keeps that to itself, and drops it when a glide
+  // follows), so nothing here waits for a lift or guesses one.
+  // Once the view has come back 5% from its furthest it is let go: steps on into that edge, the rest of the glide, do
+  // nothing more. A step back inward moves it 1:1. A new push stretches it again: one after a pause, or one a third
+  // faster than the pan had got down to. (Measured on recorded flicks: a glide only slows, no step more than a tenth
+  // bigger than the one before, and it pauses only once its steps are down to 3px.)
+  const wp = { t: 0, size: 0, least: Infinity, trail: [] as { t: number; x: number; y: number }[], vx: 0, vy: 0, lifted: false };
+  const wall = { x: 0, y: 0 };   // the side (-1 or 1) each axis was let go at, until a new push
+  const top = { x: 0, y: 0 };    // the furthest this push has had each axis past its edge, in px
+  const shove = { x: 0, y: 0 };  // how fast its last step moved it, a second
+  const pushed = { x: 0, y: 0 }; // when that was
+
+  // Trackpad steps come in whole pixels, so as a glide slows to 1–3px steps the rounding bends it: a 38° flick ends at
+  // 45°, then wobbles along the axes. Small steps keep their length and take their direction from the recent ones, the
+  // bigger counting for more (they are rounded the least). A step against the motion starts over.
+  const dir = { x: 0, y: 0 };
+  const steady = (dx: number, dy: number): [number, number] => {
+    const m = Math.hypot(dx, dy);
+    if (!m) return [0, 0];
+    if (dir.x * dx + dir.y * dy <= 0) dir.x = dir.y = 0;
+    dir.x = dir.x * 0.97 + dx * m;
+    dir.y = dir.y * 0.97 + dy * m;
+    if (m >= 7) return [dx, dy];
+    const len = Math.hypot(dir.x, dir.y), along = Math.max(0, (dx * dir.x + dy * dir.y) / len);
+    return [(dir.x / len) * along, (dir.y / len) * along];
+  };
 
   // A pan is drawn once a frame, at the speed of its recent steps, not step by step as they come: macOS's steps aren't
   // in time with the frames (one frame gets two, the next none), and the view would judder. It never goes past what
@@ -212,7 +252,7 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     const mx = (pace.x / left) * move, my = (pace.y / left) * move;
     pace.x -= mx;
     pace.y -= my;
-    if (!applyPan(mx, my)) return;
+    applyPan(mx, my, t, dt / 1000);
     pace.frame = requestAnimationFrame(paceFrame);
   };
   const paceStep = (dx: number, dy: number, now: number) => {
@@ -225,85 +265,73 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     pace.y += dy;
     if (!pace.frame) pace.frame = requestAnimationFrame(paceFrame);
   };
-  // One frame's share of the pan. False when a glide has just reached an edge and bounced off it.
-  const applyPan = (dx: number, dy: number) => {
-    const r = lims(), d = page(), b = reach(), inX = !past(v.cx, r.x), inY = !past(v.cy, r.y);
-    v.cx = stepAxis(v.cx, dx, r.x, b.x);
-    v.cy = stepAxis(v.cy, dy, r.y, b.y);
-    const ox = past(v.cx, r.x), oy = past(v.cy, r.y), hitX = !!ox && inX, hitY = !!oy && inY;
-    if (wp.gliding && (hitX || hitY)) {
-      if (hitX) { v.cx -= ox; ax = springAxis(v.cx, 0, wp.vx, d.x); }
-      if (hitY) { v.cy -= oy; ay = springAxis(v.cy, 0, wp.vy, d.y); }
-      wp.bounced = true;
-      wp.slowest = Infinity;
-      wp.faster = 0;
-      paceStop();
-      run();
-      return false;
+  // One axis of one frame's share of the pan (d: the page's length, dt: the frame's, in seconds).
+  const panAxis = (key: 'cx' | 'cy', k: 'x' | 'y', step: number, r: Range, d: number, now: number, dt: number) => {
+    if (!step || (wall[k] && Math.sign(step) === wall[k])) return;
+    wall[k] = 0;
+    const a = k === 'x' ? ax : ay, put = (to: Axis | null) => { if (k === 'x') ax = to; else ay = to; };
+    // (where its spring has it by now, and how fast: the push is added to that)
+    let vel = 0;
+    if (a?.kind === 'spring') { const [p, sv] = sprung(a, now); v[key] = a.to + p; vel = sv; }
+    const o = past(v[key], r), edge = o > 0 ? r[1] : r[0];
+    if (now - pushed[k] > 30) top[k] = 0;   // (steps after a break are a push of their own)
+    pushed[k] = now;
+    if (o && Math.sign(step) === Math.sign(o) && Math.abs(o) * v.s < top[k] * 0.95 - 1) {
+      // Let go. It carries on as it was seen moving, its spring's speed less the push's, so nothing jumps as the
+      // push stops counting.
+      wall[k] = Math.sign(o);
+      top[k] = 0;
+      wp.least = Infinity;
+      const spring = springAxis(edge, o + shove[k] * dt, vel + shove[k], d, now);
+      v[key] = spring ? edge + spring.p0 : edge;
+      put(spring);
+      return;
     }
+    const next = stepAxis(v[key], step, r, d), over = past(next, r);
+    shove[k] = (next - v[key]) / dt;
+    top[k] = over && Math.sign(step) === Math.sign(over) ? Math.max(top[k], Math.abs(over) * v.s) : Math.abs(over) * v.s;
+    const spring = over ? springAxis(over > 0 ? r[1] : r[0], over, vel, d, now) : null;
+    v[key] = spring || !over ? next : next - over;
+    put(spring);
+  };
+  const applyPan = (dx: number, dy: number, now: number, dt: number) => {
+    const r = lims(), d = page();
+    panAxis('cx', 'x', dx, r.x, d.x, now, dt);
+    panAxis('cy', 'y', dy, r.y, d.y, now, dt);
     show();
-    return true;
+    if (ax || ay) run();
   };
 
   const panWheel = (dx: number, dy: number, size: number, now: number) => {
-    const gap = now - wp.t, last = wp.sizes[wp.sizes.length - 1] ?? 0;
-    if (wp.bounced) {
-      // A glide only slows (its speed, px a ms, holds through the doubled steps), so two steps in a row clearly faster
-      // than its slowest are fingers back on the trackpad; so is a pause, or a step the other way.
-      const rate = size / Math.max(4, gap), back = dx * wp.dx + dy * wp.dy < 0;
-      wp.faster = rate > wp.slowest * 1.6 + 0.06 ? wp.faster + 1 : 0;
-      if (gap < 60 && !back && wp.faster < 2) { wp.slowest = Math.min(wp.slowest, rate); wp.t = now; wp.sizes = [size]; return; }
-      wp.bounced = false;
-      wp.gliding = false;
-      wp.slowest = Infinity;
-      wp.faster = 0;
-    }
-    const fresh = gap > 150;
-    if (fresh) { wp.sizes = []; wp.trail = []; wp.gliding = false; }
-    if (zm?.kind === 'coast') settleZoom();
-    if (ax || ay) ax = ay = null;   // fingers on the trackpad catch a spring where it is
+    const gap = now - wp.t;
+    if (gap > 150) { wp.trail = []; dir.x = dir.y = 0; }
+    if (zm?.kind === 'coast') settleZoom();   // a pan stops a zoom still coasting after a pinch
     clearTimeout(restTimer);
     wp.lifted = false;
     wp.t = now;
-    wp.dx = dx;
-    wp.dy = dy;
-    wp.sizes.push(size);
-    if (wp.sizes.length > 5) wp.sizes.shift();
     wp.trail.push({ t: now, x: dx, y: dy });
     while (wp.trail.length > 2 && now - wp.trail[0]!.t > 80) wp.trail.shift();
     // (the steps' speed over their last 60ms: what they moved after the first, over the time since it)
     const pts = wp.trail.filter((p) => now - p.t <= 60), span = Math.max(0.016, (now - pts[0]!.t) / 1000);
     wp.vx = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.x, 0) / span : dx / 0.016;
     wp.vy = pts.length > 1 ? pts.slice(1).reduce((a, p) => a + p.y, 0) / span : dy / 0.016;
-    const z = wp.sizes;
-    const w4 = z.slice(-4);
-    if (!wp.gliding && w4.length === 4 && w4.every((q, i) => i === 0 || q <= w4[i - 1]! + 1) && w4[3]! <= w4[0]! * 0.92) {
-      wp.gliding = true;
-      // a glide starting while already past an edge springs back, carried on first if it is moving outward
-      const r = lims(), d = page(), b = reach(), ox = past(v.cx, r.x), oy = past(v.cy, r.y);
-      // (in the stretch the view moves slower than the fingers: by the band's slope where it is)
-      const slow = (o: number, bb: number) => BAND * (1 - Math.min(1, Math.abs(o) / bb)) ** 2;
-      if (ox || oy) {
-        paceStop();
-        wp.bounced = true;
-        wp.slowest = Infinity;
-        wp.faster = 0;
-        if (ox) ax = springAxis(ox > 0 ? r.x[1] : r.x[0], ox, Math.sign(wp.vx) === Math.sign(ox) ? wp.vx * slow(ox, b.x) : 0, d.x);
-        if (oy) ay = springAxis(oy > 0 ? r.y[1] : r.y[0], oy, Math.sign(wp.vy) === Math.sign(oy) ? wp.vy * slow(oy, b.y) : 0, d.y);
-        if (!ax && ox) v.cx -= ox;
-        if (!ay && oy) v.cy -= oy;
-        if (ax || ay) run(); else show();
-        return;
-      }
-    } else if (wp.gliding && z.length >= 2 && size > z[z.length - 2]! * 2.5 + 2) {
-      wp.gliding = false;   // growing again: fingers on the trackpad
-    }
+    // A new push: after a pause, or a third faster than the pan had got down to (px a second; the speed over 60ms,
+    // since single steps jump about under moving fingers).
+    const speed = Math.hypot(wp.vx, wp.vy) * v.s;
+    if (gap > (wp.size > 3 ? 40 : 150) || speed > wp.least * 1.3 + 80) wall.x = wall.y = 0;
+    wp.least = wall.x || wall.y ? Math.min(wp.least, speed) : Infinity;
+    wp.size = size;
     paceStep(dx, dy, now);
-    // fingers lifted with no glide: back within the edges once the last steps are drawn
-    restTimer = window.setTimeout(() => { if (pace.frame) wp.lifted = true; else rest(); }, 120);
+    // (left past an edge with nothing bringing it back, as with motion reduced: back inside)
+    restTimer = window.setTimeout(() => { if (pace.frame) wp.lifted = true; else rest(); }, 150);
   };
 
-  // (how fast the pinch was going over its last 60ms: a least-squares slope, in log zoom a second)
+  // A trackpad pinch comes as the wheel with Ctrl held, in small steps, and the page is never sent "the fingers
+  // lifted". Lobby says so (pinchEnds), so the zoom lets go exactly when the fingers do: held past a limit it stays
+  // there; let go there it springs back at once, starting at the speed it had; let go quickly inside the limits it
+  // coasts on. Without Lobby's word, 150ms with no step counts as the lift.
+  const zg = { on: false, endedAt: 0, samples: [] as { t: number; l: number }[] };
+  // (how fast the fingers were zooming over their last 60ms: a least-squares slope, in log zoom a second)
   const pinchSpeed = () => {
     const end = zg.samples[zg.samples.length - 1]!.t, pts = zg.samples.filter((p) => end - p.t <= 60);
     if (pts.length < 2) return 0;
@@ -312,51 +340,49 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     for (const p of pts) { num += (p.t - mt) * (p.l - ml); den += (p.t - mt) ** 2; }
     return den ? (num / den) * 1000 : 0;
   };
-  // Every frame while pinching: a step late means the fingers let go; a quick pinch then coasts on.
-  const watchPinch = (now: number) => {
-    watchFrame = 0;
-    const last = zg.samples[zg.samples.length - 1];
-    if (!last) return;
-    const gap = now - last.t;
-    if (gap >= clamp(zg.stepMs * 1.3, 10, 30)) {
-      const speed = pinchSpeed(), [lo, hi] = zl(), l = Math.log(v.s);
-      // (no coast on outward past a limit: there it would turn straight round into the spring back)
-      const outward = (l >= hi && speed > 0) || (l <= lo && speed < 0);
-      if (Math.abs(speed) >= 0.8 && !outward && !reduce.matches) {
-        const v0 = clamp(speed, -4, 4);
-        zg.samples = [];
-        zm = { kind: 'coast', l0: unresist(Math.log(v.s), lo, hi), v0, tau: v0 > 0 ? COAST_IN : COAST_OUT, t0: now };
-        run();
-        return;
-      }
+  const pinchEnd = () => {
+    clearTimeout(pinchTimer);
+    if (!zg.on) return;
+    zg.on = false;
+    const now = performance.now(), last = zg.samples[zg.samples.length - 1];
+    zg.endedAt = now;
+    // (fingers still moving as they lift send a step every 8ms or so: a last step older than 30ms means they had stopped)
+    const speed = last && now - last.t < 30 ? pinchSpeed() : 0;
+    const [lo, hi] = zl(), l = Math.log(v.s), over = l > hi ? l - hi : l < lo ? lo - l : 0;
+    if (last && !over && Math.abs(speed) >= 0.8 && !reduce.matches) {
+      // Inside the limits it coasts on from the last step (a frame back at most), at the fingers' speed, so there is
+      // no seam; however fast, it goes no further than a speed of 4 would take it (it just slows sooner).
+      const tau = (speed > 0 ? COAST_IN : COAST_OUT) * Math.min(1, 4 / Math.abs(speed));
+      zm = { kind: 'coast', l0: last.l, v0: speed, tau, t0: Math.max(last.t, now - 10) };
+    } else {
+      // Past a limit the view shows only part of the fingers' speed: by the stretch's slope where it is.
+      zm = springZoom(speed * (1 - Math.min(1, over / OVER)));
     }
-    // (the page is never told when the fingers lift. Let go while still moving, the last steps are 1px or more: 120ms
-    // with none and it springs back. Held still, the steps fade to about 0.2px and one comes about every 250ms: past a
-    // limit, a pinch that ended that way waits 350ms, so a hold isn't pulled back while the fingers are still down.)
-    const [lo2, hi2] = zl(), l2 = Math.log(v.s), beyond = l2 > hi2 + 1e-4 || l2 < lo2 - 1e-4;
-    if (gap >= (beyond && zg.size < 0.6 ? 350 : 120)) { zg.samples = []; settleZoom(); return; }
-    watchFrame = requestAnimationFrame(watchPinch);
+    if (zm) run(); else rest();
   };
+  const offPinchEnd = pinchEnds?.(pinchEnd);
   const zoomWheel = (k: number, x: number, y: number, pinch: boolean, now: number) => {
     auto = false;
     paceStop();
-    zm = null;             // a new step catches a coast or spring where it is
+    zm = ax = ay = null;   // a new step catches a coast or spring where it is
     clearTimeout(restTimer);
     clearTimeout(zoomTimer);
+    clearTimeout(pinchTimer);
     anchor = { x, y };
-    const [lo, hi] = zl();
-    const l = stepZoom(Math.log(v.s), k, lo, hi);
+    const [lo, hi] = zl(), l = stepZoom(Math.log(v.s), k, lo, hi);
     setZoom(Math.exp(l));
-    if (ax || ay) { ax = ay = null; }
     show();
-    if (!pinch) { zoomTimer = window.setTimeout(settleZoom, 150); return; }
-    if (now - zg.t < 60) zg.stepMs = zg.stepMs * 0.7 + (now - zg.t) * 0.3;
-    zg.size = Math.abs(k) / 0.012;
-    if (now - zg.t > 200) zg.samples = [];
-    zg.t = now;
+    if (!pinch) { zg.on = false; zoomTimer = window.setTimeout(settleZoom, 150); return; }
+    // (the browser hands a step to the page a few ms after it has it, and Lobby's word comes at once: the last step of
+    // a pinch can arrive just after its end. It is that pinch's still, and ends it again from where it now is.)
+    const last = zg.samples[zg.samples.length - 1], late = !zg.on && now - zg.endedAt < 30;
+    if ((!zg.on && !late) || (last && now - last.t > 200)) zg.samples = [];
+    zg.on = true;
     zg.samples.push({ t: now, l: unresist(l, lo, hi) });
     if (zg.samples.length > 16) zg.samples.shift();
-    if (!watchFrame) watchFrame = requestAnimationFrame(watchPinch);
+    if (late) { pinchEnd(); return; }
+    // (with Lobby's word, the timer is only for a lift that never came: a pinch held still sends nothing for seconds)
+    pinchTimer = window.setTimeout(pinchEnd, offPinchEnd ? 4000 : 150);
   };
 
   const wheel = (e: WheelEvent) => {
@@ -370,7 +396,8 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
       const r = stage.getBoundingClientRect(), pinch = e.ctrlKey && !e.metaKey;
       zoomWheel(-e.deltaY * unit * (pinch ? 0.012 : 0.0025), e.clientX - r.left, e.clientY - r.top, pinch, now);
     } else {
-      panWheel((e.deltaX * unit) / v.s, (e.deltaY * unit) / v.s, Math.hypot(e.deltaX, e.deltaY), now);
+      const [dx, dy] = steady(e.deltaX * unit, e.deltaY * unit);
+      panWheel(dx / v.s, dy / v.s, Math.hypot(e.deltaX, e.deltaY) * unit, now);
     }
   };
 
@@ -398,6 +425,9 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     stopAll();
     paceStop();
     clearTimeout(restTimer);
+    clearTimeout(pinchTimer);
+    zg.on = false;
+    wall.x = wall.y = top.x = top.y = 0;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, trail: [] };
   };
   const move = (e: PointerEvent) => {
@@ -472,9 +502,11 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     else if (e.key === '0') fit(true);
   };
 
-  const ro = new ResizeObserver(() => {
-    box.w = stage.clientWidth;
-    box.h = stage.clientHeight;
+  const ro = new ResizeObserver((entries) => {
+    // (the size to a fraction of a pixel: whole pixels made the map shake as the side panel slid)
+    const size = entries?.[0]?.contentRect;
+    box.w = size ? size.width : stage.clientWidth;
+    box.h = size ? size.height : stage.clientHeight;
     if (auto) v.s = fitOf();
     else v.s = clamp(v.s, fitOf(), MOST);
     const r = lims();
@@ -498,9 +530,10 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     destroy() {
       stopAll();
       paceStop();
-      cancelAnimationFrame(watchFrame);
+      offPinchEnd?.();
       clearTimeout(restTimer);
       clearTimeout(zoomTimer);
+      clearTimeout(pinchTimer);
       ro.disconnect();
       stage.removeEventListener('wheel', wheel);
       stage.removeEventListener('pointerdown', down);

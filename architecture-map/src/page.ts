@@ -56,7 +56,8 @@ let building: { project: string; taskId?: string; at: number; text: string } | n
 const problem = new Map<string, { text: string; allow: boolean }>();
 let layout: Layout | null = null, shownFor: string | null = null;
 let hover: string | null = null, hoverLink: number | null = null, picked: string | null = null;
-const view: View = createView(stage, svg, tags);
+// (a Lobby from before onPinchEnd has none: the view then takes a pause in a pinch for its end)
+const view: View = createView(stage, svg, tags, undefined, typeof lobby.onPinchEnd === 'function' ? (cb) => lobby.onPinchEnd(cb) : undefined);
 
 const saveUi = () => void lobby.state.set('ui', { ...ui }).catch(() => undefined);
 const current = () => projects.find((p) => p.id === ui.selected) ?? null;
