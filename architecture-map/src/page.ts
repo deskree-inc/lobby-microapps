@@ -16,7 +16,7 @@ const lobby = window.lobby;
 
 // ---- what is kept: the panel's state, and each project's map under a key of its own, with a short list of the
 // maps for the widget
-interface Ui { filter: Filter; selected: string | null; collapsed: boolean }
+interface Ui { filter: Filter; selected: string | null; collapsed: boolean; brief: boolean }
 interface IndexEntry { project: string; name: string; at: number; parts: number }
 const keyOf = (project: string) => {
   let h = 0x811c9dc5;
@@ -29,6 +29,7 @@ const uiOf = (raw: unknown): Ui => {
     filter: o.filter === 'all' || HARNESSES.includes(o.filter as Harness) ? (o.filter as Filter) : 'all',
     selected: typeof o.selected === 'string' ? o.selected : null,
     collapsed: o.collapsed === true,
+    brief: o.brief === true,
   };
 };
 const indexOf = (raw: unknown): IndexEntry[] => (Array.isArray(raw) ? raw.filter((x): x is IndexEntry => !!x && typeof x === 'object' && typeof x.project === 'string' && typeof x.at === 'number') : []);
@@ -47,7 +48,7 @@ const acts = $<HTMLElement>('.acts'), hint = $<HTMLElement>('.hint');
 $<HTMLElement>('.fold').append(icon('panel'));
 $<HTMLElement>('.unfold').append(icon('panel'));
 
-let ui: Ui = { filter: 'all', selected: null, collapsed: false };
+let ui: Ui = { filter: 'all', selected: null, collapsed: false, brief: false };
 let projects: Project[] = [];
 let index: IndexEntry[] = [];
 const saved = new Map<string, Saved | null>();         // a project's map, null when it has none; absent: not read yet
@@ -60,6 +61,8 @@ const view: View = createView(stage, svg, tags);
 const saveUi = () => void lobby.state.set('ui', { ...ui }).catch(() => undefined);
 const current = () => projects.find((p) => p.id === ui.selected) ?? null;
 const folderOf = (p: Project) => (p.places.find((x) => !x.worktree) ?? p.places[0])?.folder ?? p.id;
+// A home folder shows as ~, as a shell would.
+const shortPath = (f: string) => f.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
 const ago = (at: number) => {
   const m = Math.max(0, Math.round((Date.now() - at) / 60000));
   return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
@@ -189,7 +192,27 @@ async function drawMain() {
   acts.replaceChildren();
   empty.hidden = true;
   if (!p) { clearMap(); showEmpty(projects.length ? [el('h2', '', 'Pick a project'), 'Its map shows here.'] : await noProjects()); return; }
-  head.append(el('b', '', p.name));
+  // The name, with a chevron that folds the folder and the summary away.
+  const title = el('div', 'title'), about = el('div', 'about');
+  const chev = el('button', 'c-ibtn chev');
+  chev.type = 'button';
+  chev.setAttribute('aria-expanded', String(!ui.brief));
+  chev.setAttribute('aria-label', ui.brief ? 'Show details' : 'Hide details');
+  chev.append(icon('chevron', 14));
+  chev.addEventListener('click', () => {
+    ui.brief = !ui.brief;
+    saveUi();
+    head.classList.toggle('is-brief', ui.brief);
+    chev.setAttribute('aria-expanded', String(!ui.brief));
+    chev.setAttribute('aria-label', ui.brief ? 'Show details' : 'Hide details');
+  });
+  title.append(el('b', '', p.name), chev);
+  const where = el('div', 'where');
+  where.title = folderOf(p);
+  where.append(icon('folder', 14), el('span', '', shortPath(folderOf(p))));
+  about.append(where);
+  head.classList.toggle('is-brief', ui.brief);
+  head.append(title, about);
   const s = await mapFor(p);
   if (current() !== p) return;
   const trouble = problem.get(p.id);
@@ -208,7 +231,7 @@ async function drawMain() {
     showEmpty(parts);
     return;
   }
-  if (s.map.summary) head.append(el('span', '', s.map.summary));
+  if (s.map.summary) about.append(el('p', 'summary', s.map.summary));
   acts.append(el('span', 'built', `Built ${ago(s.at)}`));
   const re = button('Rebuild', '', () => build(p));
   re.prepend(icon('rebuild', 14));

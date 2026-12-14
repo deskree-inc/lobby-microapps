@@ -5,6 +5,7 @@ var SHAPES = {
   close: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]],
   rebuild: [["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }]],
   chevron: [["path", { d: "m6 9 6 6 6-6" }]],
+  folder: [["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]],
   search: [["path", { d: "m21 21-4.34-4.34" }], ["circle", { cx: "11", cy: "11", r: "8" }]],
   tick: [["path", { d: "M20 6 9 17l-5-5" }]]
 };
@@ -785,7 +786,8 @@ var uiOf = (raw) => {
   return {
     filter: o.filter === "all" || HARNESSES.includes(o.filter) ? o.filter : "all",
     selected: typeof o.selected === "string" ? o.selected : null,
-    collapsed: o.collapsed === true
+    collapsed: o.collapsed === true,
+    brief: o.brief === true
   };
 };
 var indexOf = (raw) => Array.isArray(raw) ? raw.filter((x) => !!x && typeof x === "object" && typeof x.project === "string" && typeof x.at === "number") : [];
@@ -816,7 +818,7 @@ var acts = $(".acts");
 var hint = $(".hint");
 $(".fold").append(icon("panel"));
 $(".unfold").append(icon("panel"));
-var ui = { filter: "all", selected: null, collapsed: false };
+var ui = { filter: "all", selected: null, collapsed: false, brief: false };
 var projects = [];
 var index = [];
 var saved = /* @__PURE__ */ new Map();
@@ -831,6 +833,7 @@ var view = createView(stage, svg, tags);
 var saveUi = () => void lobby.state.set("ui", { ...ui }).catch(() => void 0);
 var current = () => projects.find((p) => p.id === ui.selected) ?? null;
 var folderOf = (p) => (p.places.find((x) => !x.worktree) ?? p.places[0])?.folder ?? p.id;
+var shortPath = (f) => f.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
 var ago = (at) => {
   const m = Math.max(0, Math.round((Date.now() - at) / 6e4));
   return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
@@ -958,7 +961,26 @@ async function drawMain() {
     showEmpty(projects.length ? [el("h2", "", "Pick a project"), "Its map shows here."] : await noProjects());
     return;
   }
-  head.append(el("b", "", p.name));
+  const title = el("div", "title"), about = el("div", "about");
+  const chev = el("button", "c-ibtn chev");
+  chev.type = "button";
+  chev.setAttribute("aria-expanded", String(!ui.brief));
+  chev.setAttribute("aria-label", ui.brief ? "Show details" : "Hide details");
+  chev.append(icon("chevron", 14));
+  chev.addEventListener("click", () => {
+    ui.brief = !ui.brief;
+    saveUi();
+    head.classList.toggle("is-brief", ui.brief);
+    chev.setAttribute("aria-expanded", String(!ui.brief));
+    chev.setAttribute("aria-label", ui.brief ? "Show details" : "Hide details");
+  });
+  title.append(el("b", "", p.name), chev);
+  const where = el("div", "where");
+  where.title = folderOf(p);
+  where.append(icon("folder", 14), el("span", "", shortPath(folderOf(p))));
+  about.append(where);
+  head.classList.toggle("is-brief", ui.brief);
+  head.append(title, about);
   const s = await mapFor(p);
   if (current() !== p) return;
   const trouble = problem.get(p.id);
@@ -977,7 +999,7 @@ async function drawMain() {
     showEmpty(parts);
     return;
   }
-  if (s.map.summary) head.append(el("span", "", s.map.summary));
+  if (s.map.summary) about.append(el("p", "summary", s.map.summary));
   acts.append(el("span", "built", `Built ${ago(s.at)}`));
   const re = button("Rebuild", "", () => build(p));
   re.prepend(icon("rebuild", 14));

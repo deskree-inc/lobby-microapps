@@ -60,7 +60,7 @@ button { font: inherit; }
 /* The stage: the map moves under it. */
 .stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; contain: strict; container-type: inline-size; }
 /* A narrow map keeps only the project's name and Rebuild over it. */
-@container (max-width: 520px) { .head span, .acts .built, .hint { display: none; } }
+@container (max-width: 520px) { .head .about, .head .chev, .acts .built, .hint { display: none; } }
 .stage.is-dragging { cursor: grabbing; }
 .arch-svg { position: absolute; left: 0; top: 0; }
 .stage.is-faded .arch-svg, .stage.is-faded .tags { opacity: .25; }
@@ -109,8 +109,16 @@ button { font: inherit; }
 .top > * { pointer-events: auto; }
 .stage.has-card .top { right: 300px; }
 .head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--lobby-space-8); padding-top: 5px; }
+.head .title { display: flex; align-items: center; gap: var(--lobby-space-4); margin-top: -4px; }
 .head b { font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); font-weight: var(--lobby-weight-550); }
-.head span { max-width: 560px; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
+.head .chev .ic { width: var(--lobby-size-14); height: var(--lobby-size-14); transform: rotate(180deg); transition: transform .2s cubic-bezier(.2, .7, .2, 1); }
+.head.is-brief .chev .ic { transform: none; }
+.head .about { display: flex; flex-direction: column; gap: var(--lobby-space-8); }
+.head.is-brief .about { display: none; }
+.head .where { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.head .where .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); }
+.head .where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head .summary { max-width: 560px; margin: 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
 .acts { flex: none; display: flex; align-items: center; gap: var(--lobby-space-8); }
 .acts .built { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .acts .ic { width: 14px; height: 14px; }
