@@ -414,7 +414,10 @@ function projectCard(of, map, a, gaps, moved) {
   const out = [];
   drawn = [];
   const head2 = el("header");
-  head2.append(el("h3", "", of.name));
+  const folder = el("p", "folder");
+  folder.title = of.folder;
+  folder.append(icon("folder", 14), el("span", "", of.short));
+  head2.append(folder);
   const x = el("button", "c-ibtn hide");
   x.type = "button";
   x.title = "Hide panel";
@@ -423,13 +426,28 @@ function projectCard(of, map, a, gaps, moved) {
   x.addEventListener("click", a.hide);
   head2.append(x);
   out.push(head2);
-  const folder = el("p", "folder");
-  folder.title = of.folder;
-  folder.append(icon("folder", 14), el("span", "", of.short));
-  out.push(folder);
   if (map.summary) out.push(el("p", "summary", map.summary));
   const guesses = map.links.filter((l) => !l.at).length;
   out.push(el("p", "where", `${count(map.parts.length, "part")} \xB7 ${count(map.links.length, "link")}${guesses ? `, ${guesses} a guess` : ""}`));
+  const legend = el("div", "legend");
+  for (const k of KINDS) {
+    if (!map.parts.some((p) => p.kind === k)) continue;
+    const item = el("span");
+    item.dataset.kind = k;
+    item.append(el("i"), document.createTextNode(KIND_NAME[k]));
+    legend.append(item);
+  }
+  out.push(legend);
+  if (a.rebuild) {
+    const row2 = el("div", "rebuild"), b = el("button", "c-btn", "Rebuild");
+    b.type = "button";
+    b.title = "Read the project again";
+    b.prepend(icon("rebuild", 14));
+    b.addEventListener("click", a.rebuild);
+    row2.append(b, el("span", "built", of.built));
+    out.push(row2);
+  }
+  if (of.trouble) out.push(el("p", "trouble", of.trouble));
   if (gaps.length) {
     const s = el("section", "gaps");
     s.append(el("h4", "", "Gaps in this map"));
@@ -1704,7 +1722,7 @@ async function drawMain() {
     clearMap(s);
     const row2 = el("div", "reading");
     row2.append(spinner(), el("span", "tick", readingText(p)));
-    showEmpty([row2, "It takes one to four minutes.", button("Cancel", "", cancel)]);
+    showEmpty([row2, "This usually takes a few minutes.", button("Cancel", "", cancel)]);
     return;
   }
   if (!s) {
@@ -1715,11 +1733,6 @@ async function drawMain() {
     showEmpty(parts);
     return;
   }
-  acts.append(el("span", "built", `Built ${ago(s.at)}`));
-  const re = button("Rebuild", "", () => build(p));
-  re.prepend(icon("rebuild", 14));
-  re.title = "Read the project again";
-  acts.append(re);
   const show = el("button", "c-ibtn show");
   show.type = "button";
   show.title = "Show panel";
@@ -1727,7 +1740,6 @@ async function drawMain() {
   show.append(icon("panel", 16));
   show.addEventListener("click", () => hidePanel(false));
   acts.append(show);
-  if (trouble) acts.prepend(el("span", "trouble", trouble.text));
   drawMap(p, s);
 }
 var readingText = (_p) => `Building architecture map\u2026 ${building ? Math.round((Date.now() - building.at) / 1e3) : 0}s`;
@@ -1891,13 +1903,13 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
     listsFor = subject;
     lists = null;
   }
-  const key = `${lighted}|${lists ? [...lists].join(",") : "-"}`;
+  const p = current(), built = `Built ${ago(s.at)}`, trouble = p ? problem.get(p.id)?.text : void 0;
+  const key = `${lighted}|${lists ? [...lists].join(",") : "-"}|${built}|${trouble ?? ""}`;
   card.hidden = false;
   app.classList.add("has-card");
   if (key === cardFor) return;
   const turned = cardFor?.split("|")[1] !== (picked ?? "");
   cardFor = key;
-  const p = current();
   const acts2 = {
     open,
     go: (id) => {
@@ -1915,9 +1927,9 @@ function redraw(s = current() ? saved.get(current().id) ?? null : null) {
       redraw();
     },
     hide: () => hidePanel(true),
-    ...p ? { again: () => void build(p, judge(s.map).problems) } : {}
+    ...p ? { again: () => void build(p, judge(s.map).problems), rebuild: () => void build(p) } : {}
   };
-  const of = { name: p?.name ?? s.name, folder: p ? folderOf(p) : "", short: p ? shortPath(folderOf(p)) : "" };
+  const of = { folder: p ? folderOf(p) : "", short: p ? shortPath(folderOf(p)) : "", built, ...trouble ? { trouble } : {} };
   card.replaceChildren(...part ? partCard(part, s.map, acts2) : projectCard(of, s.map, acts2, judge(s.map).problems, s.moved));
   if (turned) card.scrollTop = 0;
 }

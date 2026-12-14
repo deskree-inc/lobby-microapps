@@ -61,8 +61,8 @@ button { font: inherit; }
 .stage { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; contain: strict; container-type: inline-size; user-select: none; -webkit-user-select: none; }
 /* A drag on the map moves it and selects nothing; the bar over it keeps its text selectable. */
 .stage [data-still] { user-select: text; -webkit-user-select: text; }
-/* A narrow map keeps only the project's name and Rebuild over it. */
-@container (max-width: 520px) { .head .about, .head .chev, .acts .built, .hint { display: none; } }
+/* A narrow map keeps only the project's name over it. */
+@container (max-width: 520px) { .head .about, .head .chev, .hint { display: none; } }
 .stage.is-dragging { cursor: grabbing; }
 .arch-svg { position: absolute; left: 0; top: 0; }
 .stage.is-faded .arch-svg, .stage.is-faded .tags { opacity: .25; }
@@ -124,7 +124,7 @@ button { font: inherit; }
 .tags span.is-link i { margin-bottom: 2px; color: var(--lobby-color-text-muted); font-size: var(--lobby-text-11); font-style: normal; letter-spacing: .06em; text-transform: uppercase; }
 .tags span.is-link em { color: var(--lobby-color-text-muted); font-style: normal; }
 
-/* Over the map: the project's name and line at the top left, Rebuild at the top right. */
+/* Over the map: the project's name at the top left, and at the top right the button that brings the panel back. */
 .top { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; gap: var(--lobby-space-8); padding: var(--lobby-space-12) var(--lobby-space-16); pointer-events: none; }
 .top > * { pointer-events: auto; }
 .head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--lobby-space-8); padding-top: 5px; }
@@ -139,7 +139,6 @@ button { font: inherit; }
 .head .where .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); }
 .head .where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acts { flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--lobby-space-8); }
-.acts .built { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .acts .ic { width: 14px; height: 14px; }
 .trouble { color: var(--lobby-color-danger); font-size: var(--lobby-text-13); line-height: 120%; }
 
@@ -154,7 +153,7 @@ button { font: inherit; }
 
 /* The panel at the map's right: the project's, or the picked part's. The map keeps to the room beside it. It is put
    away as the projects panel is, and is as wide as its left edge is dragged. */
-.app.has-card .head { display: none; }   /* (the project's name, folder and line are in the panel, shown or put away) */
+.app.has-card .head :is(.chev, .about) { display: none; }   /* (with a map, only the name is over it: the folder and the line are in the panel) */
 .acts .show { display: none; }
 .app.is-bare .acts .show { display: inline-grid; }
 .acts .show .ic, .card .hide .ic { width: 16px; height: 16px; transform: scaleX(-1); }
@@ -172,6 +171,15 @@ button { font: inherit; }
 .card header { display: flex; align-items: center; gap: var(--lobby-space-8); }
 .card h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--lobby-text-16); line-height: 22px; font-weight: var(--lobby-weight-550); }
 .card header .c-ibtn { margin-right: -6px; }
+.card header .folder { flex: 1; margin: 0; }
+/* What each colour stands for, then the button that reads the project again and when it last was. */
+.card .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.card .legend span { display: flex; align-items: center; gap: 6px; }
+.card .legend i { width: 7px; height: 7px; border-radius: 2px; background: var(--role, #8a8a8a); }
+.card .rebuild { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.card .rebuild .ic { width: 14px; height: 14px; }
+.card .rebuild .built { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.card .trouble { margin: 10px 0 0; }
 .card .where { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--lobby-color-text-muted); }
 .card .folder { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; margin: 6px 0 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .card .folder .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); }

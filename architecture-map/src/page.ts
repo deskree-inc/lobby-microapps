@@ -273,7 +273,7 @@ async function drawMain() {
     clearMap(s);
     const row = el('div', 'reading');
     row.append(spinner(), el('span', 'tick', readingText(p)));
-    showEmpty([row, 'It takes one to four minutes.', button('Cancel', '', cancel)]);
+    showEmpty([row, 'This usually takes a few minutes.', button('Cancel', '', cancel)]);
     return;
   }
   if (!s) {
@@ -284,12 +284,7 @@ async function drawMain() {
     showEmpty(parts);
     return;
   }
-  acts.append(el('span', 'built', `Built ${ago(s.at)}`));
-  const re = button('Rebuild', '', () => build(p));
-  re.prepend(icon('rebuild', 14));
-  re.title = 'Read the project again';
-  acts.append(re);
-  // (the panel's own button puts it away; this one, shown only then, brings it back)
+  // (Rebuild is in the panel. The panel's own button puts it away; this one, shown only then, brings it back.)
   const show = el('button', 'c-ibtn show');
   show.type = 'button';
   show.title = 'Show panel';
@@ -297,7 +292,6 @@ async function drawMain() {
   show.append(icon('panel', 16));
   show.addEventListener('click', () => hidePanel(false));
   acts.append(show);
-  if (trouble) acts.prepend(el('span', 'trouble', trouble.text));
   drawMap(p, s);
 }
 
@@ -471,13 +465,13 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
   if (lighted !== framedFor) { framedFor = lighted; frame(joined ?? lit?.parts ?? null); }
   const subject = `${shownFor}|${picked ?? ''}`;
   if (subject !== listsFor) { listsFor = subject; lists = null; }
-  const key = `${lighted}|${lists ? [...lists].join(',') : '-'}`;
+  const p = current(), built = `Built ${ago(s.at)}`, trouble = p ? problem.get(p.id)?.text : undefined;
+  const key = `${lighted}|${lists ? [...lists].join(',') : '-'}|${built}|${trouble ?? ''}`;
   card.hidden = false;
   app.classList.add('has-card');
   if (key === cardFor) return;
   const turned = cardFor?.split('|')[1] !== (picked ?? '');
   cardFor = key;
-  const p = current();
   const acts: Acts = {
     open,
     go: (id) => { picked = id; redraw(); },
@@ -485,9 +479,9 @@ function redraw(s: Saved | null = current() ? saved.get(current()!.id) ?? null :
     lists,
     fold: (k, wasOpen) => { lists = new Set(wasOpen); if (!lists.delete(k)) lists.add(k); redraw(); },
     hide: () => hidePanel(true),
-    ...(p ? { again: () => void build(p, judge(s.map).problems) } : {}),
+    ...(p ? { again: () => void build(p, judge(s.map).problems), rebuild: () => void build(p) } : {}),
   };
-  const of = { name: p?.name ?? s.name, folder: p ? folderOf(p) : '', short: p ? shortPath(folderOf(p)) : '' };
+  const of = { folder: p ? folderOf(p) : '', short: p ? shortPath(folderOf(p)) : '', built, ...(trouble ? { trouble } : {}) };
   card.replaceChildren(...(part ? partCard(part, s.map, acts) : projectCard(of, s.map, acts, judge(s.map).problems, s.moved)));
   if (turned) card.scrollTop = 0;
 }

@@ -1,11 +1,12 @@
-// The panel at the map's right. With no part picked it is the project's: its name, folder and what it is, then its
+// The panel at the map's right. With no part picked it is the project's: its folder and what it is, what each colour
+// on the map stands for and the button that reads the project again, then its
 // flows, the choices built into the code, where it is weak and what must stay true, each a row that opens and lights
 // its place on the map. With a part picked it is that part's: what starts it, what it reaches and what reaches it,
 // and the same rows for it alone, then what a change to it touches. Each list folds away under its title, and only
 // the first is open when the panel turns to a project or a part. Everything in it is the agent's words, so it is set
 // as text only.
 import { el, icon } from './icons';
-import { KIND_NAME, touches, type ArchMap, type At, type Link, type Moved, type Part } from './read';
+import { KINDS, KIND_NAME, touches, type ArchMap, type At, type Link, type Moved, type Part } from './read';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const WEAK_NAME = { untested: 'No test', assumes: 'Taken for granted', twice: 'Done twice', big: 'Too big' } as const;
@@ -23,10 +24,12 @@ export interface Acts {
   lists: ReadonlySet<string> | null;
   fold(key: string, wasOpen: string[]): void;   // wasOpen: the lists open as the panel was drawn
   hide(): void;
-  again?: () => void;
+  again?: () => void;     // read again, saying what the last read left out
+  rebuild?: () => void;   // read again
 }
-// The project the panel is of: its name, and its folder in full and as shown.
-export interface Of { name: string; folder: string; short: string }
+// The project the panel is of: its folder in full and as shown, when its map was built ("Built 3m ago"), and what
+// went wrong with its last read, if anything did. (Its name is over the map.)
+export interface Of { folder: string; short: string; built: string; trouble?: string }
 
 // The line of the project a claim stands on: its file and number, and the line as it was read.
 function proof(at: At): HTMLElement {
@@ -98,7 +101,10 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
   const out: HTMLElement[] = [];
   drawn = [];
   const head = el('header');
-  head.append(el('h3', '', of.name));
+  const folder = el('p', 'folder');
+  folder.title = of.folder;
+  folder.append(icon('folder', 14), el('span', '', of.short));
+  head.append(folder);
   const x = el('button', 'c-ibtn hide');
   x.type = 'button';
   x.title = 'Hide panel';
@@ -107,13 +113,29 @@ export function projectCard(of: Of, map: ArchMap, a: Acts, gaps: string[], moved
   x.addEventListener('click', a.hide);
   head.append(x);
   out.push(head);
-  const folder = el('p', 'folder');
-  folder.title = of.folder;
-  folder.append(icon('folder', 14), el('span', '', of.short));
-  out.push(folder);
   if (map.summary) out.push(el('p', 'summary', map.summary));
   const guesses = map.links.filter((l) => !l.at).length;
   out.push(el('p', 'where', `${count(map.parts.length, 'part')} · ${count(map.links.length, 'link')}${guesses ? `, ${guesses} a guess` : ''}`));
+  // What each colour on the map stands for, in the words on its rings; only the kinds this map has.
+  const legend = el('div', 'legend');
+  for (const k of KINDS) {
+    if (!map.parts.some((p) => p.kind === k)) continue;
+    const item = el('span');
+    item.dataset.kind = k;
+    item.append(el('i'), document.createTextNode(KIND_NAME[k]));
+    legend.append(item);
+  }
+  out.push(legend);
+  if (a.rebuild) {
+    const row = el('div', 'rebuild'), b = el('button', 'c-btn', 'Rebuild');
+    b.type = 'button';
+    b.title = 'Read the project again';
+    b.prepend(icon('rebuild', 14));
+    b.addEventListener('click', a.rebuild);
+    row.append(b, el('span', 'built', of.built));
+    out.push(row);
+  }
+  if (of.trouble) out.push(el('p', 'trouble', of.trouble));
   if (gaps.length) {
     const s = el('section', 'gaps');
     s.append(el('h4', '', 'Gaps in this map'));
