@@ -947,6 +947,7 @@ function chatPanel(acts2) {
       }
       if (s.talks.length) log.replaceChildren(label, ul);
       else log.replaceChildren(none());
+      log.classList.toggle("is-empty", !s.talks.length);
       log.scrollTop = Math.max(at, 0);
     } else {
       for (const t of s.talk?.turns ?? []) {
@@ -970,6 +971,7 @@ function chatPanel(acts2) {
         beat();
       }
       log.replaceChildren(thread.childElementCount ? thread : none());
+      log.classList.toggle("is-empty", !thread.childElementCount);
       log.scrollTop = at >= 0 ? at : log.scrollHeight;
     }
     foot.replaceChildren();
@@ -2125,7 +2127,7 @@ function drawFilter() {
     mi.type = "button";
     mi.setAttribute("role", "menuitemradio");
     mi.setAttribute("aria-checked", String(on));
-    mi.append(on ? icon("tick", 14) : el("span", "tick-space"), el("span", "", FILTER_NAME(f)));
+    mi.append(el("span", "name", FILTER_NAME(f)), on ? icon("tick", 14) : el("span", "tick-space"));
     mi.addEventListener("click", () => {
       ui.filter = f;
       saveUi();
@@ -2334,7 +2336,7 @@ function drawActs() {
         mi.type = "button";
         mi.setAttribute("role", "menuitemradio");
         mi.setAttribute("aria-checked", String(sel));
-        mi.append(sel ? icon("tick", 14) : el("span", "tick-space"), el("span", "name", name), el("span", "k", when));
+        mi.append(el("span", "name", name), el("span", "k", when), sel ? icon("tick", 14) : el("span", "tick-space"));
         mi.addEventListener("click", () => {
           layersOpen = false;
           showMade(id);

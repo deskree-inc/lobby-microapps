@@ -21,7 +21,9 @@ button { font: inherit; }
 .pick { position: relative; flex: none; }
 .pick > .c-selector { justify-content: space-between; }
 .pick .c-menu { position: absolute; left: 0; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 6; min-width: 0; box-sizing: border-box; }
-:is(.pick, .layers) .mi { width: 100%; border: 0; background: transparent; font: inherit; color: var(--lobby-color-text); text-align: left; cursor: pointer; }
+/* (a button keeps the menu's own type: 13px, as in Lobby's menus; the tick on the right) */
+:is(.pick, .layers) .mi { width: 100%; border: 0; background: transparent; font-family: inherit; font-weight: inherit; color: var(--lobby-color-text); text-align: left; cursor: pointer; }
+:is(.pick, .layers) .mi .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.pick, .layers) .mi:hover { background: var(--lobby-color-hover); }
 :is(.pick, .layers) .mi .ic, :is(.pick, .layers) .tick-space { width: var(--lobby-size-14); height: var(--lobby-size-14); flex: none; }
 .pick .c-selector:focus-visible, :is(.pick, .layers) .mi:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
@@ -239,7 +241,6 @@ button { font: inherit; }
 .layers { position: relative; display: flex; }
 .layers .c-menu { position: absolute; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 6; width: max-content; min-width: 240px; max-width: 320px; max-height: 60vh; box-sizing: border-box; overflow-y: auto; }
 .layers .mi { flex: none; }
-.layers .mi .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layers .mi .k { flex: none; margin-left: var(--lobby-space-12); }
 .head .layer { min-width: 0; margin-left: var(--lobby-space-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
 
@@ -257,7 +258,10 @@ button { font: inherit; }
 /* (what a question was about, over its bubble) */
 .chat .asked-about { align-self: flex-end; max-width: 85%; margin: 0 0 calc(-1 * var(--lobby-space-10)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .chat .note, .chat .chat-none p { margin: 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
-.chat .chat-none { display: flex; flex-direction: column; gap: var(--lobby-space-8); }
+/* (with nothing in it yet, the chat's one line sits dimmed in the middle of the room above the box) */
+.chat-log.is-empty { display: flex; flex-direction: column; justify-content: center; padding-top: var(--lobby-space-24); padding-bottom: var(--lobby-space-24); }
+.chat .chat-none { display: flex; flex-direction: column; gap: var(--lobby-space-8); text-align: center; }
+.chat .chat-none p { color: var(--lobby-color-text-faint); }
 .chat .doing { display: flex; align-items: center; gap: var(--lobby-space-8); margin: 0; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); font-variant-numeric: tabular-nums; }
 /* A map the agent drew: a rectangle with its name; the one on the stage is edged. */
 .chat .x-src { display: block; width: 100%; max-width: 280px; box-sizing: border-box; font: inherit; color: inherit; text-align: left; transition: border-color .15s; }

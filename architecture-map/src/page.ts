@@ -157,7 +157,7 @@ function drawFilter() {
     mi.type = 'button';
     mi.setAttribute('role', 'menuitemradio');
     mi.setAttribute('aria-checked', String(on));
-    mi.append(on ? icon('tick', 14) : el('span', 'tick-space'), el('span', '', FILTER_NAME(f)));
+    mi.append(el('span', 'name', FILTER_NAME(f)), on ? icon('tick', 14) : el('span', 'tick-space'));
     mi.addEventListener('click', () => { ui.filter = f; saveUi(); closeFilter(); drawList(); });
     menu.append(mi);
   }
@@ -348,7 +348,7 @@ function drawActs() {
         mi.type = 'button';
         mi.setAttribute('role', 'menuitemradio');
         mi.setAttribute('aria-checked', String(sel));
-        mi.append(sel ? icon('tick', 14) : el('span', 'tick-space'), el('span', 'name', name), el('span', 'k', when));
+        mi.append(el('span', 'name', name), el('span', 'k', when), sel ? icon('tick', 14) : el('span', 'tick-space'));
         mi.addEventListener('click', () => { layersOpen = false; showMade(id); });
         menu.append(mi);
       };

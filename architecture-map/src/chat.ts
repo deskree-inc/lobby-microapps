@@ -175,6 +175,7 @@ export function chatPanel(acts: ChatActs) {
         ul.append(li);
       }
       if (s.talks.length) log.replaceChildren(label, ul); else log.replaceChildren(none());
+      log.classList.toggle('is-empty', !s.talks.length);
       log.scrollTop = Math.max(at, 0);
     } else {
       for (const t of s.talk?.turns ?? []) {
@@ -194,6 +195,7 @@ export function chatPanel(acts: ChatActs) {
       beat();
     }
     log.replaceChildren(thread.childElementCount ? thread : none());
+    log.classList.toggle('is-empty', !thread.childElementCount);
     log.scrollTop = at >= 0 ? at : log.scrollHeight;
     }
 
