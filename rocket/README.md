@@ -29,7 +29,7 @@ Press **H** to host, then use the copy button to share the invitation. Up to 6 p
 
 ## Install
 
-In Lobby, open **+ › Community apps** and add Rocket. It requests no permissions.
+In Lobby, open **+ › Community apps** and add Rocket. It asks for one permission, Shared sessions, which multiplayer needs.
 
 ## Development
 
