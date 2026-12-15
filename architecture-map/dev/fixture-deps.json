@@ -1,0 +1,13 @@
+{
+  "packages": [
+    { "name": "electron", "v": "^33.2.0", "about": "The desktop shell: windows, tray, hotkeys, clipboard.", "parts": ["main", "watcher", "picker", "settings"], "at": { "file": "package.json", "line": 21, "text": "\"electron\": \"^33.2.0\"," } },
+    { "name": "react", "v": "^19.0.0", "about": "Draws both windows.", "parts": ["picker", "settings", "ui"], "at": { "file": "package.json", "line": 14, "text": "\"react\": \"^19.0.0\"," } },
+    { "name": "better-sqlite3", "v": "^11.5.0", "about": "Opens and queries the history file.", "parts": ["history", "watcher"], "at": { "file": "package.json", "line": 12, "text": "\"better-sqlite3\": \"^11.5.0\"," } },
+    { "name": "fuse.js", "v": "^7.0.0", "about": "Fuzzy search in the picker.", "parts": ["picker"], "at": { "file": "package.json", "line": 13, "text": "\"fuse.js\": \"^7.0.0\"," } },
+    { "name": "libsodium-wrappers", "v": "^0.7.15", "about": "Encrypts items before they are sent.", "parts": ["sync"], "at": { "file": "package.json", "line": 15, "text": "\"libsodium-wrappers\": \"^0.7.15\"," } },
+    { "name": "zod", "v": "^3.23.8", "about": "Checks settings and messages between windows.", "parts": ["main", "settings", "sync"], "at": { "file": "package.json", "line": 17, "text": "\"zod\": \"^3.23.8\"," } },
+    { "name": "left-pad", "v": "^1.3.0", "about": "Named in the manifest; nothing imports it.", "parts": [] }
+  ],
+  "more": 3,
+  "dev": 14
+}

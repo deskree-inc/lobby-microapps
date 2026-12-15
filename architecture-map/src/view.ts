@@ -25,7 +25,6 @@ export interface View {
   unframe(): void;         // back to the whole map, unless the person moved the view since frame()
   bound(b: { x: number; y: number; w: number; h: number }): void;   // where the map's blocks are, in drawing units
   wasDrag(): boolean;      // true once after a drag: what it ended on is not clicked
-  destroy(): void;
 }
 
 type Range = [number, number];
@@ -576,21 +575,5 @@ export function createView(stage: HTMLElement, svg: SVGSVGElement, tags: HTMLEle
     unframe() { if (framed) fit(true); },
     bound(b) { if (b.w > 0 && b.h > 0) bounds = b; },
     wasDrag: () => { const d = dragged; dragged = false; return d; },
-    destroy() {
-      stopAll();
-      paceStop();
-      offTrackpad?.();
-      clearTimeout(restTimer);
-      clearTimeout(zoomTimer);
-      clearTimeout(pinchTimer);
-      ro.disconnect();
-      stage.removeEventListener('wheel', wheel);
-      stage.removeEventListener('pointerdown', down);
-      stage.removeEventListener('pointermove', move);
-      stage.removeEventListener('pointerup', up);
-      stage.removeEventListener('pointercancel', up);
-      stage.removeEventListener('dblclick', dbl);
-      window.removeEventListener('keydown', key);
-    },
   };
 }

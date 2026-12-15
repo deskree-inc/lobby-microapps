@@ -1,0 +1,61 @@
+{
+  "summary": "A menu-bar clipboard manager for macOS that keeps what you copy and pastes it back with a hotkey.",
+  "files": 148,
+  "parts": [
+    { "id": "main", "name": "Main process", "kind": "runs", "where": "desktop", "about": "Starts the app, owns the tray icon and the windows.", "starts": "app launch", "paths": ["src/main"], "files": 31, "at": { "file": "src/main/index.ts", "line": 12, "text": "app.whenReady().then(start)" } },
+    { "id": "watcher", "name": "Clipboard watcher", "kind": "runs", "where": "desktop", "about": "Polls the clipboard and saves each new item.", "starts": "a 400ms timer", "paths": ["src/main/watch", "src/shared/items"], "files": 9, "at": { "file": "src/main/watch/poll.ts", "line": 8, "text": "setInterval(check, 400)" } },
+    { "id": "picker", "name": "Picker window", "kind": "runs", "where": "renderer", "about": "The list a person searches and picks from.", "starts": "the hotkey", "paths": ["src/renderer/picker", "src/renderer/main.tsx"], "files": 38, "at": { "file": "src/renderer/main.tsx", "line": 5, "text": "createRoot(el).render(<Picker />)" } },
+    { "id": "settings", "name": "Settings window", "kind": "runs", "where": "renderer", "about": "Hotkey, history size and what never to keep.", "starts": "the tray menu", "paths": ["src/renderer/settings"], "files": 14, "at": { "file": "src/renderer/settings/index.tsx", "line": 3, "text": "export function Settings() {" } },
+    { "id": "sync", "name": "Sync worker", "kind": "runs", "where": "worker", "about": "Sends new items to the person's other Macs.", "starts": "a saved item", "paths": ["workers/sync"], "files": 11, "at": { "file": "workers/sync/index.ts", "line": 20, "text": "parentPort.on('message', push)" } },
+    { "id": "history", "name": "History database", "kind": "store", "where": "this Mac", "about": "One SQLite file with every kept item.", "paths": ["src/main/db", "migrations"], "files": 12, "at": { "file": "src/main/db/open.ts", "line": 6, "text": "new Database(join(userData, 'history.db'))" } },
+    { "id": "prefs", "name": "Preferences file", "kind": "store", "where": "this Mac", "about": "The settings, as one JSON file.", "paths": ["src/main/prefs.ts"], "files": 1, "at": { "file": "src/main/prefs.ts", "line": 9, "text": "readFileSync(prefsPath, 'utf8')" } },
+    { "id": "relay", "name": "Sync relay", "kind": "outside", "where": "Cloudflare", "about": "The hosted relay items pass through.", "paths": [], "at": { "file": "workers/sync/relay.ts", "line": 4, "text": "const RELAY = 'https://relay.clipdeck.app'" } },
+    { "id": "pasteboard", "name": "macOS pasteboard", "kind": "outside", "where": "macOS", "about": "The system clipboard.", "paths": [], "at": { "file": "src/main/watch/poll.ts", "line": 14, "text": "clipboard.readText()" } },
+    { "id": "ui", "name": "UI kit", "kind": "code", "about": "Buttons, lists and the theme both windows use.", "paths": ["src/renderer/ui", "src/shared/items"], "files": 17 },
+    { "id": "tooling", "name": "Tests and build", "kind": "runs", "where": "CI", "about": "Tests, the packaging script and CI.", "starts": "a push", "paths": ["tests", "scripts", ".github", "package.json"], "files": 15, "tooling": true, "at": { "file": ".github/workflows/ci.yml", "line": 3, "text": "on: [push]" } }
+  ],
+  "links": [
+    { "from": "main", "to": "watcher", "how": "starts", "what": "the poll timer", "at": { "file": "src/main/index.ts", "line": 30, "text": "startWatching()" } },
+    { "from": "watcher", "to": "pasteboard", "how": "reads", "what": "the copied text", "at": { "file": "src/main/watch/poll.ts", "line": 14, "text": "clipboard.readText()" } },
+    { "from": "watcher", "to": "history", "how": "writes", "what": "a new item", "at": { "file": "src/main/watch/poll.ts", "line": 22, "text": "db.insert(item)" } },
+    { "from": "watcher", "to": "sync", "how": "event", "what": "the saved item", "at": { "file": "src/main/watch/poll.ts", "line": 24, "text": "worker.postMessage(item)" } },
+    { "from": "sync", "to": "relay", "how": "request", "what": "an encrypted item", "at": { "file": "workers/sync/relay.ts", "line": 18, "text": "await fetch(RELAY, { method: 'POST', body })" } },
+    { "from": "main", "to": "picker", "how": "starts", "what": "the picker on the hotkey", "at": { "file": "src/main/index.ts", "line": 41, "text": "globalShortcut.register(hotkey, showPicker)" } },
+    { "from": "picker", "to": "main", "how": "request", "what": "a paste request", "at": { "file": "src/renderer/picker/list.tsx", "line": 60, "text": "ipcRenderer.invoke('paste', id)" } },
+    { "from": "main", "to": "history", "how": "reads", "what": "recent items", "at": { "file": "src/main/ipc.ts", "line": 12, "text": "db.recent(200)" } },
+    { "from": "main", "to": "pasteboard", "how": "writes", "what": "the picked item", "at": { "file": "src/main/ipc.ts", "line": 25, "text": "clipboard.writeText(item.text)" } },
+    { "from": "settings", "to": "main", "how": "request", "what": "changed settings" },
+    { "from": "main", "to": "prefs", "how": "writes", "what": "the settings", "at": { "file": "src/main/prefs.ts", "line": 20, "text": "writeFileSync(prefsPath, json)" } },
+    { "from": "tooling", "to": "main", "how": "starts", "what": "the packaged build", "at": { "file": "scripts/package.mjs", "line": 7, "text": "await build({ entry: 'src/main/index.ts' })" } }
+  ],
+  "flows": [
+    { "id": "copy", "name": "Copy is kept", "starts": "the person copies text", "steps": [
+      { "from": "watcher", "to": "pasteboard", "what": "reads the new text" },
+      { "from": "watcher", "to": "history", "what": "saves it" },
+      { "from": "watcher", "to": "sync", "what": "hands it on" },
+      { "from": "sync", "to": "relay", "what": "sends it encrypted" } ] },
+    { "id": "paste", "name": "Paste an old item", "starts": "the hotkey", "steps": [
+      { "from": "main", "to": "picker", "what": "opens the picker" },
+      { "from": "picker", "to": "main", "what": "asks to paste one" },
+      { "from": "main", "to": "history", "what": "reads the item" },
+      { "from": "main", "to": "pasteboard", "what": "puts it on the clipboard" } ] },
+    { "id": "prefs", "name": "Change a setting", "starts": "the tray menu", "steps": [
+      { "from": "settings", "to": "main", "what": "sends the change" },
+      { "from": "main", "to": "prefs", "what": "writes the file" } ] }
+  ],
+  "decisions": [
+    { "id": "poll", "part": "watcher", "what": "Polls the clipboard every 400ms", "cost": "A copy can wait 400ms, and the app wakes while idle.", "why": "macOS has no clipboard change event.", "told": true, "at": { "file": "src/main/watch/poll.ts", "line": 6, "text": "// no change event on macOS: poll" } },
+    { "id": "sqlite", "part": "history", "what": "One SQLite file is the whole history", "cost": "No sync of the file itself; a corrupt file loses everything.", "why": "Simple to ship and fast to search.", "at": { "file": "src/main/db/open.ts", "line": 6, "text": "new Database(join(userData, 'history.db'))" } },
+    { "id": "json", "part": "prefs", "what": "Settings are a JSON file written whole", "cost": "Two windows saving at once can drop a change.", "at": { "file": "src/main/prefs.ts", "line": 20, "text": "writeFileSync(prefsPath, json)" } },
+    { "id": "noretry", "part": "sync", "what": "A failed send is not retried", "cost": "An item copied offline never reaches the other Macs.", "at": { "file": "workers/sync/relay.ts", "line": 22, "text": "catch { /* dropped */ }" } }
+  ],
+  "weak": [
+    { "id": "w1", "part": "sync", "kind": "untested", "what": "Nothing tests the sync worker.", "at": { "file": "workers/sync/index.ts", "line": 20, "text": "parentPort.on('message', push)" } },
+    { "id": "w2", "part": "watcher", "kind": "assumes", "what": "Takes the clipboard to hold text.", "at": { "file": "src/main/watch/poll.ts", "line": 14, "text": "clipboard.readText()" } },
+    { "id": "w3", "part": "picker", "kind": "big", "what": "list.tsx draws, searches and handles keys in 900 lines.", "at": { "file": "src/renderer/picker/list.tsx", "line": 1, "text": "import { useEffect } from 'react'" } }
+  ],
+  "rules": [
+    { "id": "r1", "what": "A password manager's copies are never kept.", "parts": ["watcher", "history"], "held": "code", "at": { "file": "src/main/watch/poll.ts", "line": 17, "text": "if (isConcealed(types)) return" } },
+    { "id": "r2", "what": "Items leave the Mac only encrypted.", "parts": ["sync", "relay"], "held": "words", "at": { "file": "workers/sync/relay.ts", "line": 2, "text": "// always encrypt before send" } }
+  ]
+}

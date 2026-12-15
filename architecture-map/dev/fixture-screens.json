@@ -1,0 +1,26 @@
+{
+  "summary": "A person browses what they copied, pastes an item back, and sets how much is kept and whether it syncs.",
+  "screens": [
+    {"id": "menu", "name": "Menu bar menu", "route": "TrayMenu", "area": "Menu bar", "about": "Shows the last few copied items and the way into everything else.", "part": "main", "first": true, "at": {"file": "src/main/tray.ts", "line": 18, "text": "tray.setContextMenu(buildMenu(recent))"}},
+    {"id": "picker", "name": "Picker", "route": "#/picker", "area": "History", "about": "Lists what was copied; the person picks one to paste.", "part": "picker", "first": true, "at": {"file": "src/renderer/main.tsx", "line": 12, "text": "<Route path=\"/picker\" element={<Picker />} />"}},
+    {"id": "search", "name": "Search history", "route": "#/picker/search", "area": "History", "about": "Filters the history by what the person types.", "part": "picker", "at": {"file": "src/renderer/main.tsx", "line": 13, "text": "<Route path=\"/picker/search\" element={<Search />} />"}},
+    {"id": "item", "name": "Item preview", "route": "#/picker/:id", "area": "History", "about": "Shows one copied item in full, with pin and delete.", "part": "picker", "at": {"file": "src/renderer/main.tsx", "line": 14, "text": "<Route path=\"/picker/:id\" element={<Preview />} />"}},
+    {"id": "settings", "name": "Settings", "route": "#/settings", "area": "Settings", "about": "Sets the hotkey and how many items are kept.", "part": "settings", "at": {"file": "src/renderer/main.tsx", "line": 16, "text": "<Route path=\"/settings\" element={<Settings />} />"}},
+    {"id": "sync", "name": "Sync settings", "route": "#/settings/sync", "area": "Settings", "about": "Turns sync on and shows the devices that share the history.", "part": "settings", "at": {"file": "src/renderer/main.tsx", "line": 17, "text": "<Route path=\"/settings/sync\" element={<SyncTab />} />"}},
+    {"id": "pair", "name": "Pair a device", "route": "PairDialog", "area": "Settings", "about": "Shows a code to type on the other device.", "part": "settings", "at": {"file": "src/renderer/settings/sync.tsx", "line": 41, "text": "{pairing && <PairDialog onDone={refresh} />}"}},
+    {"id": "welcome", "name": "Welcome", "route": "#/welcome", "area": "First run", "about": "Asks for the accessibility permission paste needs.", "part": "picker", "at": {"file": "src/renderer/main.tsx", "line": 11, "text": "<Route path=\"/welcome\" element={<Welcome />} />"}}
+  ],
+  "moves": [
+    {"from": "menu", "to": "picker", "how": "clicks Show history", "at": {"file": "src/main/tray.ts", "line": 31, "text": "{ label: 'Show history', click: () => openPicker() }"}},
+    {"from": "menu", "to": "settings", "how": "clicks Settings…", "at": {"file": "src/main/tray.ts", "line": 33, "text": "{ label: 'Settings…', click: () => openSettings() }"}},
+    {"from": "picker", "to": "search", "how": "starts typing", "at": {"file": "src/renderer/picker/list.tsx", "line": 58, "text": "onKeyDown={() => navigate('/picker/search')}"}},
+    {"from": "search", "to": "picker", "how": "clears the search", "at": {"file": "src/renderer/picker/search.tsx", "line": 22, "text": "if (!q) navigate('/picker')"}},
+    {"from": "picker", "to": "item", "how": "presses space on an item", "at": {"file": "src/renderer/picker/list.tsx", "line": 64, "text": "navigate(`/picker/${item.id}`)"}},
+    {"from": "search", "to": "item", "how": "presses space on a result", "at": {"file": "src/renderer/picker/search.tsx", "line": 40, "text": "navigate(`/picker/${hit.id}`)"}},
+    {"from": "item", "to": "picker", "how": "presses Escape", "at": {"file": "src/renderer/picker/preview.tsx", "line": 19, "text": "useKey('Escape', () => navigate('/picker'))"}},
+    {"from": "picker", "to": "settings", "how": "clicks the gear", "at": {"file": "src/renderer/picker/list.tsx", "line": 12, "text": "<IconButton onClick={() => window.api.openSettings()} />"}},
+    {"from": "settings", "to": "sync", "how": "picks the Sync tab", "at": {"file": "src/renderer/settings/index.tsx", "line": 27, "text": "<Tab to=\"/settings/sync\">Sync</Tab>"}},
+    {"from": "sync", "to": "pair", "how": "clicks Add a device", "at": {"file": "src/renderer/settings/sync.tsx", "line": 35, "text": "<Button onClick={() => setPairing(true)}>Add a device</Button>"}},
+    {"from": "welcome", "to": "picker", "how": "after the permission is given"}
+  ]
+}

@@ -1,0 +1,97 @@
+[
+  {
+    "name": "harborbook",
+    "harness": "claude-code",
+    "ago": 2400000,
+    "map": {
+      "summary": "Table bookings for small restaurants: guests book on the restaurant's page, staff run the night from a dashboard.",
+      "files": 312,
+      "parts": [
+        { "id": "site", "name": "Booking page", "kind": "runs", "where": "Vercel", "about": "The page a guest books a table on.", "starts": "a guest opens the link", "paths": ["apps/web/app/(public)"], "files": 46, "at": { "file": "apps/web/app/(public)/[slug]/page.tsx", "line": 9, "text": "export default async function BookingPage({ params }) {" } },
+        { "id": "dash", "name": "Staff dashboard", "kind": "runs", "where": "Vercel", "about": "Tonight's tables, the waitlist and the floor plan.", "starts": "staff sign in", "paths": ["apps/web/app/(staff)"], "files": 71, "at": { "file": "apps/web/app/(staff)/tonight/page.tsx", "line": 14, "text": "export default async function Tonight() {" } },
+        { "id": "api", "name": "Bookings API", "kind": "runs", "where": "Vercel", "about": "Holds, confirms and cancels bookings.", "starts": "a request from either page", "paths": ["apps/web/app/api"], "files": 38, "at": { "file": "apps/web/app/api/bookings/route.ts", "line": 22, "text": "export async function POST(req: Request) {" } },
+        { "id": "jobs", "name": "Reminder jobs", "kind": "runs", "where": "Vercel cron", "about": "Sends reminders a day and two hours before, and frees no-shows.", "starts": "every 15 minutes", "paths": ["apps/web/app/api/cron"], "files": 9, "at": { "file": "vercel.json", "line": 4, "text": "\"schedule\": \"*/15 * * * *\"" } },
+        { "id": "db", "name": "Bookings database", "kind": "store", "where": "Supabase", "about": "Restaurants, tables, bookings and the waitlist.", "paths": ["supabase/migrations", "packages/db"], "files": 34, "at": { "file": "packages/db/client.ts", "line": 5, "text": "createClient(process.env.SUPABASE_URL!, key)" } },
+        { "id": "cache", "name": "Hold cache", "kind": "store", "where": "Upstash", "about": "A table held for five minutes while a guest books it.", "paths": ["packages/holds"], "files": 6, "at": { "file": "packages/holds/hold.ts", "line": 11, "text": "redis.set(key, guest, { ex: 300, nx: true })" } },
+        { "id": "stripe", "name": "Stripe", "kind": "outside", "where": "Stripe", "about": "Takes the deposit for large tables.", "paths": [], "at": { "file": "apps/web/app/api/bookings/deposit.ts", "line": 7, "text": "stripe.paymentIntents.create({" } },
+        { "id": "mail", "name": "Email and SMS", "kind": "outside", "where": "Resend, Twilio", "about": "Confirmations and reminders.", "paths": [], "at": { "file": "packages/notify/send.ts", "line": 3, "text": "import { Resend } from 'resend'" } },
+        { "id": "ui", "name": "Design system", "kind": "code", "about": "Buttons, the date picker and the floor plan both pages use.", "paths": ["packages/ui"], "files": 58 },
+        { "id": "tests", "name": "Tests and seeds", "kind": "runs", "where": "dev only", "about": "Playwright runs and a seeded restaurant.", "starts": "npm test", "paths": ["e2e", "supabase/seed.sql"], "files": 21, "at": { "file": "playwright.config.ts", "line": 6, "text": "testDir: 'e2e'," } }
+      ],
+      "links": [
+        { "from": "site", "to": "api", "how": "calls", "what": "hold and book a table", "at": { "file": "apps/web/app/(public)/[slug]/book.ts", "line": 18, "text": "fetch('/api/bookings', { method: 'POST' })" } },
+        { "from": "dash", "to": "api", "how": "calls", "what": "seat, move and cancel", "at": { "file": "apps/web/app/(staff)/tonight/actions.ts", "line": 9, "text": "await fetch(`/api/bookings/${id}`, { method: 'PATCH' })" } },
+        { "from": "api", "to": "cache", "how": "writes", "what": "a five-minute hold", "at": { "file": "packages/holds/hold.ts", "line": 11, "text": "redis.set(key, guest, { ex: 300, nx: true })" } },
+        { "from": "api", "to": "db", "how": "writes", "what": "the booking", "at": { "file": "apps/web/app/api/bookings/route.ts", "line": 41, "text": "await db.from('bookings').insert(row)" } },
+        { "from": "dash", "to": "db", "how": "reads", "what": "tonight's tables, live", "at": { "file": "apps/web/app/(staff)/tonight/live.ts", "line": 6, "text": "db.channel('tonight').on('postgres_changes'" } },
+        { "from": "api", "to": "stripe", "how": "calls", "what": "a deposit for 6 or more", "at": { "file": "apps/web/app/api/bookings/deposit.ts", "line": 7, "text": "stripe.paymentIntents.create({" } },
+        { "from": "stripe", "to": "api", "how": "calls", "what": "payment succeeded", "at": { "file": "apps/web/app/api/stripe/webhook/route.ts", "line": 12, "text": "case 'payment_intent.succeeded':" } },
+        { "from": "api", "to": "mail", "how": "sends", "what": "the confirmation", "at": { "file": "packages/notify/send.ts", "line": 19, "text": "await resend.emails.send(confirmation(b))" } },
+        { "from": "jobs", "to": "db", "how": "reads", "what": "bookings coming up", "at": { "file": "apps/web/app/api/cron/remind/route.ts", "line": 8, "text": "db.from('bookings').select().lte('at', soon)" } },
+        { "from": "jobs", "to": "mail", "how": "sends", "what": "reminders", "at": { "file": "apps/web/app/api/cron/remind/route.ts", "line": 21, "text": "await sms.messages.create(reminder(b))" } },
+        { "from": "site", "to": "ui", "how": "imports", "what": "the date picker", "at": { "file": "apps/web/app/(public)/[slug]/page.tsx", "line": 3, "text": "import { DatePicker } from '@harbor/ui'" } },
+        { "from": "dash", "to": "ui", "how": "imports", "what": "the floor plan", "at": { "file": "apps/web/app/(staff)/floor/page.tsx", "line": 2, "text": "import { FloorPlan } from '@harbor/ui'" } },
+        { "from": "tests", "to": "site", "how": "tests", "what": "a booking end to end" }
+      ],
+      "flows": [
+        { "id": "book", "name": "A guest books a table", "starts": "the guest picks a time", "steps": [{ "from": "site", "to": "api", "what": "asks to hold the table" }, { "from": "api", "to": "cache", "what": "holds it for five minutes" }, { "from": "api", "to": "stripe", "what": "takes a deposit, for 6 or more" }, { "from": "api", "to": "db", "what": "saves the booking" }, { "from": "api", "to": "mail", "what": "sends the confirmation" }] },
+        { "id": "remind", "name": "Reminders go out", "starts": "every 15 minutes", "steps": [{ "from": "jobs", "to": "db", "what": "finds bookings coming up" }, { "from": "jobs", "to": "mail", "what": "texts the guest" }] },
+        { "id": "seat", "name": "Staff seat a guest", "starts": "a tap on the floor plan", "steps": [{ "from": "dash", "to": "api", "what": "marks the table seated" }, { "from": "api", "to": "db", "what": "updates the booking" }, { "from": "dash", "to": "db", "what": "sees it, live" }] }
+      ],
+      "decisions": [
+        { "id": "hold", "part": "cache", "what": "A table is held for five minutes while a guest books", "cost": "A guest who walks away keeps the table from others for five minutes.", "why": "Two guests must never book the same table.", "told": true, "at": { "file": "packages/holds/hold.ts", "line": 9, "text": "// 5 min: long enough to type a phone number" } },
+        { "id": "deposit", "part": "api", "what": "Only tables of 6 or more pay a deposit", "cost": "No-shows at small tables cost the restaurant.", "why": "Most guests leave if asked to pay up front.", "at": { "file": "apps/web/app/api/bookings/deposit.ts", "line": 3, "text": "if (party < 6) return null" } },
+        { "id": "live", "part": "dash", "what": "The dashboard listens to the database directly", "cost": "Its rows follow the tables' shape: a column renamed breaks it.", "why": "Seats change by the second on a busy night.", "at": { "file": "apps/web/app/(staff)/tonight/live.ts", "line": 6, "text": "db.channel('tonight').on('postgres_changes'" } }
+      ],
+      "weak": [
+        { "id": "w1", "part": "jobs", "kind": "untested", "what": "Nothing tests the reminder jobs.", "at": { "file": "apps/web/app/api/cron/remind/route.ts", "line": 8, "text": "db.from('bookings').select().lte('at', soon)" } },
+        { "id": "w2", "part": "api", "kind": "assumes", "what": "Takes Stripe's webhook to come once.", "at": { "file": "apps/web/app/api/stripe/webhook/route.ts", "line": 12, "text": "case 'payment_intent.succeeded':" } },
+        { "id": "w3", "part": "dash", "kind": "big", "what": "The floor plan is one 1,400-line file.", "at": { "file": "apps/web/app/(staff)/floor/plan.tsx", "line": 1, "text": "'use client'" } }
+      ],
+      "rules": [
+        { "id": "r1", "what": "A table is never booked twice for the same time.", "parts": ["api", "cache", "db"], "held": "code", "at": { "file": "supabase/migrations/0007_no_overlap.sql", "line": 2, "text": "exclude using gist (table_id with =, during with &&)" } },
+        { "id": "r2", "what": "A guest's phone number is only used for this booking.", "parts": ["db", "mail"], "held": "words", "at": { "file": "packages/notify/README.md", "line": 4, "text": "Never message a guest about anything else." } }
+      ]
+    }
+  },
+  {
+    "name": "trailcast",
+    "harness": "codex",
+    "ago": 86400000,
+    "map": {
+      "summary": "An iPhone app with trail conditions and weather for the next hike, that works with no signal.",
+      "files": 186,
+      "parts": [
+        { "id": "app", "name": "iPhone app", "kind": "runs", "where": "iPhone", "about": "Trails, today's conditions and the hike planner.", "starts": "the person opens it", "paths": ["app"], "files": 74, "at": { "file": "app/_layout.tsx", "line": 7, "text": "export default function RootLayout() {" } },
+        { "id": "offline", "name": "Offline store", "kind": "store", "where": "iPhone", "about": "Saved trails and the last forecast, for no signal.", "paths": ["app/store"], "files": 11, "at": { "file": "app/store/db.ts", "line": 4, "text": "openDatabaseSync('trails.db')" } },
+        { "id": "edge", "name": "Trail API", "kind": "runs", "where": "Cloudflare", "about": "Joins trail reports with the forecast for one place.", "starts": "a request from the app", "paths": ["worker"], "files": 29, "at": { "file": "worker/src/index.ts", "line": 10, "text": "export default { async fetch(req, env) {" } },
+        { "id": "kv", "name": "Report cache", "kind": "store", "where": "Cloudflare KV", "about": "Trail reports, kept an hour.", "paths": ["worker/src/cache.ts"], "files": 1, "at": { "file": "worker/src/cache.ts", "line": 6, "text": "env.REPORTS.put(key, body, { expirationTtl: 3600 })" } },
+        { "id": "weather", "name": "Weather service", "kind": "outside", "where": "Open-Meteo", "about": "The hourly forecast.", "paths": [], "at": { "file": "worker/src/weather.ts", "line": 3, "text": "const URL = 'https://api.open-meteo.com/v1/forecast'" } },
+        { "id": "push", "name": "Push notices", "kind": "outside", "where": "Expo", "about": "Storm warnings for a planned hike.", "paths": [], "at": { "file": "worker/src/notify.ts", "line": 5, "text": "fetch('https://exp.host/--/api/v2/push/send'" } },
+        { "id": "shared", "name": "Shared types", "kind": "code", "about": "Trail and forecast types both sides use.", "paths": ["shared"], "files": 8 }
+      ],
+      "links": [
+        { "from": "app", "to": "edge", "how": "calls", "what": "a trail's conditions", "at": { "file": "app/api/trail.ts", "line": 9, "text": "fetch(`${API}/trail/${id}`)" } },
+        { "from": "app", "to": "offline", "how": "writes", "what": "the last answer", "at": { "file": "app/store/save.ts", "line": 12, "text": "db.runSync('insert or replace into trails' " } },
+        { "from": "app", "to": "offline", "how": "reads", "what": "when there is no signal" },
+        { "from": "edge", "to": "kv", "how": "reads", "what": "a fresh report", "at": { "file": "worker/src/cache.ts", "line": 3, "text": "await env.REPORTS.get(key)" } },
+        { "from": "edge", "to": "weather", "how": "calls", "what": "the hourly forecast", "at": { "file": "worker/src/weather.ts", "line": 11, "text": "await fetch(`${URL}?${q}`)" } },
+        { "from": "edge", "to": "push", "how": "sends", "what": "a storm warning", "at": { "file": "worker/src/notify.ts", "line": 5, "text": "fetch('https://exp.host/--/api/v2/push/send'" } },
+        { "from": "app", "to": "shared", "how": "imports", "what": "the types" },
+        { "from": "edge", "to": "shared", "how": "imports", "what": "the types" }
+      ],
+      "flows": [
+        { "id": "check", "name": "Check a trail", "starts": "the person opens a trail", "steps": [{ "from": "app", "to": "edge", "what": "asks for conditions" }, { "from": "edge", "to": "kv", "what": "looks for a fresh report" }, { "from": "edge", "to": "weather", "what": "gets the forecast" }, { "from": "app", "to": "offline", "what": "keeps the answer" }] }
+      ],
+      "decisions": [
+        { "id": "ttl", "part": "kv", "what": "Trail reports are kept an hour", "cost": "A closed trail can show open for up to an hour.", "why": "The report sites allow few requests.", "told": true, "at": { "file": "worker/src/cache.ts", "line": 6, "text": "env.REPORTS.put(key, body, { expirationTtl: 3600 })" } }
+      ],
+      "weak": [
+        { "id": "w1", "part": "app", "kind": "assumes", "what": "Takes the saved forecast to be today's.", "at": { "file": "app/store/load.ts", "line": 8, "text": "return rows[0]" } }
+      ],
+      "rules": [
+        { "id": "r1", "what": "A saved trail opens with no signal.", "parts": ["app", "offline"], "held": "test", "at": { "file": "app/__tests__/offline.test.ts", "line": 12, "text": "it('opens a saved trail offline'" } }
+      ]
+    }
+  }
+]
