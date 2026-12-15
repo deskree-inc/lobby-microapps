@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The invitation after the # holds a session's key. This page sends it nowhere: no outside script, style, font or
+     image, no fetch, no form, no referrer. It only hands it to Lobby as a lobby:join# link when the person presses Open. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Join in Lobby</title>
+<link rel="stylesheet" href="join.css">
+<script src="join.js" defer></script>
+</head>
+<body>
+<main>
+  <h1 id="title">Join in Lobby</h1>
+  <p id="lead">You're invited to a shared session.</p>
+  <a id="open" class="btn primary" href="#" hidden>Open in Lobby</a>
+  <p id="after" class="muted" hidden>Lobby shows what you're joining. Nothing connects until you press Join there.</p>
+  <p id="broken" class="muted" hidden>This invitation link is incomplete. Ask for it again and copy the whole link.</p>
+  <p class="muted faint">Don't have Lobby yet? Ask the person who sent you this link.</p>
+</main>
+</body>
+</html>

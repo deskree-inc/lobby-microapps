@@ -1,0 +1,67 @@
+/* Colours, type and the button from Lobby's design tokens (design/tokens.css in Lobby's repository). */
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("space-grotesk-latin.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0b0b;
+  --text: #ececec;
+  --muted: #a3a3a8;
+  --faint: #6e6e74;
+  --primary: #f0f0f0;
+  --on-primary: #111111;
+  --focus: rgba(255, 255, 255, 0.40);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --text: #0c0c0c;
+    --muted: #5f5f63;
+    --faint: #6e6e74;
+    --primary: #1a1a1a;
+    --on-primary: #f0f0f0;
+    --focus: rgba(0, 0, 0, 0.60);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+}
+main { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+h1 { margin: 0 0 4px; font-size: 24px; line-height: 32px; font-weight: 500; overflow-wrap: anywhere; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 13px; line-height: 1.2; }
+.faint { color: var(--faint); margin-top: 12px; }
+[hidden] { display: none !important; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  margin: 4px 0;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 475;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn.primary { background: var(--primary); color: var(--on-primary); border: 1px solid var(--primary); }
+.btn.primary:hover { opacity: 0.9; }
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

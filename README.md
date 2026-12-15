@@ -21,6 +21,7 @@ To add one by address instead, use **Settings › Microapps › From git**:
 
 ```
 catalog.json        Microapps listed in Lobby's Community tab
+docs/join/          The page an invitation link opens: it hands the invitation to Lobby (GitHub Pages)
 <microapp>/
   src/, static/     Source
   dist/             Built microapp (committed; this is what Lobby installs)
