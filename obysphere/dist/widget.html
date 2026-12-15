@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Obysphere on the board, two cells wide: your rock on its stage, and beside it what your Oby is answering and what
+     needs you. widget.js draws it from the console; a click opens the full page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Obysphere</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="widget.css">
+<script type="module" src="widget.js"></script>
+</head>
+<body>
+<div class="stage" id="stage" aria-hidden="true"></div>
+<div class="side">
+  <p class="label">Obysphere</p>
+  <div class="lines" id="lines" aria-live="polite"></div>
+</div>
+</body>
+</html>

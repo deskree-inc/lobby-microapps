@@ -1,0 +1,33 @@
+/* The widget, from docs/mockups/obysphere-widget.html: inside the board's frame (16 px corners, its own edge and
+   ground), your rock on the Look card's stage, and beside it the app's name over two lines, each with a dot in
+   Lobby's state colours: running's green for conversations going on, waiting's amber for what needs you, grey with
+   faint words for none. */
+@font-face { font-family: "Space Grotesk"; src: url("/_lobby/fonts/space-grotesk-latin.woff2") format("woff2"); font-weight: 300 700; font-display: block; }
+:root { color-scheme: dark; }
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+html { cursor: pointer; }
+body { box-sizing: border-box; display: flex; gap: var(--lobby-space-12); padding: var(--lobby-space-16); user-select: none; }
+p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Your rock, faded while you are away. */
+.stage { display: grid; place-items: center; flex: none; width: 104px; height: 100%; border-radius: var(--lobby-radius-12); background: var(--lobby-color-surface-raised); }
+.stage .oby { display: block; overflow: visible; width: 72px; height: 72px; }
+.rk-screen { mix-blend-mode: screen; }
+.is-away .stage .oby, .is-asleep .stage .oby { opacity: .45; }
+.stage .c-skel { width: 64px; height: 48px; border-radius: var(--lobby-radius-12); }
+
+.side { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.label { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); letter-spacing: var(--lobby-tracking-13); color: var(--lobby-color-text-muted); }
+.lines { display: flex; flex-direction: column; gap: var(--lobby-space-8); margin-top: auto; }
+.it { display: flex; align-items: center; gap: var(--lobby-space-8); min-width: 0; }
+.it .t { flex: 1; min-width: 0; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text); }
+.it.is-none .t { color: var(--lobby-color-text-faint); }
+.dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
+.dot.run { background: var(--lobby-color-running); }
+.dot.wait { background: var(--lobby-color-waiting); }
+.dot.off { background: var(--lobby-color-text-faint); }
+
+/* When the widget can't show your Oby: why, in muted words, and the one button that helps. */
+.need { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.need p { white-space: normal; font-size: var(--lobby-text-13); line-height: 1.2; letter-spacing: var(--lobby-tracking-13); color: var(--lobby-color-text-muted); }
+.skel-line { width: 100%; height: var(--lobby-size-12); }

@@ -19,12 +19,15 @@
         "architecture-map/screens/2.jpg",
         "architecture-map/screens/3.jpg"
       ]
-    }
-  ],
-  "soon": [
+    },
     {
-      "name": "Obysphere",
-      "description": "Obysphere, from inside Lobby."
+      "path": "obysphere/dist",
+      "about": "Your Obysphere Sphere, inside Lobby: what waits for you, every conversation your Oby is in, and who asked whom. Let your Oby answer, decline or approve from here, and change how it answers.\n\nOn Home, its widget shows how many conversations are active and how many need you. It needs Obysphere on this Mac with its console running.",
+      "screens": [
+        "obysphere/screens/1.jpg",
+        "obysphere/screens/2.jpg",
+        "obysphere/screens/3.jpg"
+      ]
     }
   ]
 }
