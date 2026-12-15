@@ -1,7 +1,7 @@
 {
   "id": "architecture-map",
   "name": "Architecture map",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "How a project fits together.",
   "icon": "icon.svg",
   "page": "page.html",

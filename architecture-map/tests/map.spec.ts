@@ -141,6 +141,7 @@ test("an agent that stops: Screens asks to try again over the page; Code still d
   await pick(page, "Screens");
   await expect(modal(page)).toHaveAttribute("open", "", READ);
   await expect(modal(page).locator("h3")).toHaveText("Screens weren't read");
+  await expect(modal(page)).toContainText("Claude Code is not signed in. Run claude in a terminal and type /login, then try again.");
   await expect(modal(page).locator("button")).toHaveText(["Close", "Try again"]);
   await expect(card(page).locator(".trouble")).toHaveCount(0);
   await modal(page).locator("button", { hasText: "Close" }).click();

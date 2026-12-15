@@ -72,8 +72,9 @@ window.lobby = {
         const answer = JSON.stringify(seen ? ${JSON.stringify(screens)} : more ? MORE : names ? ${JSON.stringify(code.answer)} : leans ? ${JSON.stringify(deps)} : ${JSON.stringify(map)});
         on({ type: "text", text: answer.slice(0, 200), message: 8 });
         on({ type: "text", text: answer.slice(200), message: 8 });
-        // (?fail: the agent stops before it finishes)
-        on({ type: "done", outcome: new URLSearchParams(location.search).has("fail") ? "failed" : "completed" });
+        // (?fail: the agent stops before it finishes, with Lobby's sentence for why)
+        if (new URLSearchParams(location.search).has("fail")) on({ type: "done", outcome: "failed", reason: "Claude Code is not signed in. Run claude in a terminal and type /login, then try again." });
+        else on({ type: "done", outcome: "completed" });
       }, leans ? 3000 : 1500);
       stop = () => { clearInterval(timer); on({ type: "done", outcome: "cancelled" }); };
       return { ok: true, taskId: "preview" };
