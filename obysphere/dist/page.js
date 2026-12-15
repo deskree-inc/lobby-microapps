@@ -773,6 +773,7 @@ async function start() {
   try {
     joined = await spheres();
     sphere = await open(await window.lobby?.state.get("sphere").catch(() => undefined), joined);
+    window.lobby?.state.set("sphere", sphere.id).catch(() => undefined);   // the widget reads once it is set
     why = null;
     show(steps(sphere).left > 0 ? "welcome" : "inbox");
   } catch (error) {

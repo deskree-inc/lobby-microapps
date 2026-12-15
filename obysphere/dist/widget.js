@@ -38,6 +38,7 @@ function draw(g) {
 const NEED = {
   first: ["See your Oby here", "Allow"],
   off: ["Needs permission to reach your Oby", "Allow"],
+  local: ["Turn on Talk to programs on this Mac", "Settings"],
   declined: ["Lobby needs to run obysphere to reach your Oby", "Allow"],
   missing: ["Oby isn't on this Mac yet", "Set up"],
   join: ["Join a Sphere to see your Oby here", "Open"],
@@ -52,8 +53,10 @@ function drawNeed(why) {
   stage.replaceChildren(rock(SLEEPING, { size: 72 }));
   const b = el("button", { type: "button", class: "c-btn", text: act, on: { click: async (e) => {
     e.stopPropagation();
+    if (act === "Settings") return void window.lobby.openSettings().catch(() => undefined);
     if (act !== "Allow") return void window.lobby.openPage().catch(() => undefined);
-    const allowed = await window.lobby.permissions.request(["commands", "local"]).catch(() => false);
+    // Only commands can be asked for here; local is a switch in Lobby's settings, and an off one says so on the read.
+    const allowed = await window.lobby.permissions.request(["commands"]).catch(() => false);
     if (allowed) { ready = true; refresh(); }
   } } });
   lines.replaceChildren(el("div", { class: "need" }, el("p", { text: words }), b));
@@ -63,6 +66,7 @@ function drawNeed(why) {
 function whyOf(error) {
   if (!(error instanceof Unreachable)) return undefined;
   const m = error.message;
+  if (/Talking to programs/i.test(m)) return "local";
   if (/switched off|can't run programs/i.test(m)) return "off";
   if (/chose not to run/i.test(m)) return "declined";
   if (/not found|No such file|ENOENT/i.test(m)) return "missing";
@@ -102,11 +106,13 @@ function refresh() {
 // Loading: the stage and a line in grey, until the first read lands.
 stage.replaceChildren(el("span", { class: "c-skel" }));
 lines.replaceChildren(el("span", { class: "c-skel skel-line" }));
-window.lobby.state.get("sphere").catch(() => undefined).then((sphere) => {
-  ready = sphere !== undefined;
+// Nothing is read until the person allows it here, or the page has opened a Sphere, which it notes in state.
+async function wake() {
+  if (!ready) ready = (await window.lobby.state.get("sphere").catch(() => undefined)) !== undefined;
   if (ready) refresh();
   else drawNeed("first");
-});
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
-setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 30_000);
+}
+wake();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
+setInterval(() => { if (document.visibilityState === "visible") wake(); }, 30_000);
 document.addEventListener("click", () => window.lobby.openPage().catch(() => undefined));
