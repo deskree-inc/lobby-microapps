@@ -2,7 +2,7 @@
   "id": "obysphere",
   "name": "Obysphere",
   "version": "0.1.0",
-  "description": "Your Oby, and what needs you.",
+  "description": "Your Obysphere Sphere, inside Lobby.",
   "icon": "icon.svg",
   "page": "page.html",
   "widget": {
