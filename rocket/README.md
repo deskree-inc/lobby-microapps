@@ -11,7 +11,7 @@ race friends to each pad.
 | ← → / A D | Turn |
 | M | Sound on/off |
 | N | Night / auto |
-| H | Host a game, or leave one |
+| H | Host a game (asks your name first), or leave one |
 | J | Join a game: paste the invitation you were sent |
 | R | Ready (before a game starts) |
 | S | Start, or play again (host only) |
@@ -25,7 +25,9 @@ race friends to each pad.
 
 ### Multiplayer
 
-Press **H** to host, then use the copy button to share the invitation. Friends press **J** and paste it to join.
+Press **H**, type the name others will see, and press Enter to host. Then use the copy button to share the
+invitation. Friends press **J** and paste it to join. Beside the green dot, top right: round trip to the host in
+ms, and frames per second.
 Up to 6 players fly; others watch. A game is 10 pads, scored by landing order. Everyone flies the same lander, and
 the host's night setting applies to all.
 

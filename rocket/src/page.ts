@@ -8,7 +8,7 @@ import { PAD_THICK, courseOf, crater, heightAt, nightPad, surfaceAt, type Land, 
 import { DARK, FOG, LOOK, Painter, STARS, outlineSpan } from './game/paint';
 import { hold, setSound, soundOn } from './game/sound';
 import { icon } from './icons';
-import { keepBest, keepNight, keepSound, readBest, readNight, readSound } from './state';
+import { cutName, keepBest, keepName, keepNight, keepSound, readBest, readName, readNight, readSound } from './state';
 
 const TIME = 1.5;             // game seconds per real second; at about 2 px per metre, real time looks sluggish
 const H = 1 / 120;            // max physics step, seconds
@@ -19,7 +19,7 @@ const KEY: Record<string, 'up' | 'left' | 'right'> = { ArrowUp: 'up', KeyW: 'up'
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
 const box = $<HTMLElement>('.game'), sky = $<HTMLCanvasElement>('.sky'), stars = $<HTMLCanvasElement>('.stars'), ground = $<HTMLCanvasElement>('.ground'), wake = $<HTMLDivElement>('.wake');
 const meter = $<HTMLElement>('.fuel'), track = $<HTMLElement>('.fuel-track'), bestBox = $<HTMLElement>('.best'), bestNum = $<HTMLElement>('.best b');
-const mute = $<HTMLButtonElement>('.mute'), quit = $<HTMLButtonElement>('.quit'), copy = $<HTMLButtonElement>('.copy'), live = $<HTMLElement>('.live'), hint = $<HTMLElement>('.hint'), readBox = $<HTMLElement>('.read');
+const mute = $<HTMLButtonElement>('.mute'), quit = $<HTMLButtonElement>('.quit'), copy = $<HTMLButtonElement>('.copy'), live = $<HTMLElement>('.live'), net = $<HTMLElement>('.net'), ms = $<HTMLElement>('.ms'), hint = $<HTMLElement>('.hint'), readBox = $<HTMLElement>('.read'), ask = $<HTMLFormElement>('.ask'), askName = $<HTMLInputElement>('.ask input');
 const board = $<HTMLElement>('.board'), say = $<HTMLElement>('.say'), arrow = $<HTMLElement>('.arrow');
 
 for (let i = 0; i < FUEL_TICKS; i++) track.append(Object.assign(document.createElement('i'), { className: 'is-lit' }));
@@ -284,11 +284,28 @@ const notePerf = (at: number, cpu: number) => {
   perf.textContent = `${Math.round((seen.frames * 1000) / (at - seen.since))} fps\n${line('frame', [seen.cpu / seen.frames]).replace(/worst.*/, `worst ${f(seen.cpuMax)}`)}\n${line('air  ', seen.step)}\n${line('drawn', seen.draw)}`;
   seen = fresh(); seen.since = at;
 };
+// Beside the status dot in a game: round trip to host.js (from the pongs) and frames drawn in the last second.
+let frames = 0, framesFrom = 0, fps = 0;
+const showNet = () => {
+  if (!together) return;
+  const parts = [];
+  if (together.rtt) parts.push(`${Math.max(1, Math.round(together.rtt))} ms`);
+  if (fps) parts.push(`${fps} fps`);
+  ms.textContent = parts.join(' · ');
+};
+const countFrames = (at: number) => {
+  frames++;
+  if (at - framesFrom < 1000) return;
+  // A gap over 2 s means the page was hidden and frames stopped: start counting again rather than show a low number.
+  if (at - framesFrom < 2000) { fps = Math.round((frames * 1000) / (at - framesFrom)); showNet(); }
+  frames = 0; framesFrom = at;
+};
 const frame = (at: number) => {
   requestAnimationFrame(frame);
   const real = clamp((at - last) / 1000, 0, 0.05), began = performance.now();
   last = at;
   advance(real);
+  if (together) countFrames(at);
   if (together?.game || solo) follow(real);
   if (together?.game) { others(real); tellWhere(at); talk(at); }
   if (land && ship) { night(real); paint.frame(real * TIME, land, pad, ship, t); readout(ship); if (paint.pingsMade !== pingsHeard) { pingsHeard = paint.pingsMade; voice?.ping(); } }
@@ -317,7 +334,7 @@ const lobby = () => (window as unknown as { lobby?: { shared?: Shared } }).lobby
 const SPOT = 60;                                   // px per rocket on a pad
 const WORLD = 7.5;                                 // course width in window widths (the host's window in a shared game)
 const padSize = (g: Game) => Math.min(g.w * 0.25, Math.max(180, g.spots * SPOT + 40));   // px: a spot per player plus 40, at least 180, at most a quarter of the world
-let together: { role: 'host' | 'guest'; you: number; game: Game | null; built: string; round: number; ends: number; told: number; sent: number; pads: Pad[]; lag: number; pinged: number; said: string; saidAt: number; start?: Pad } | null = null;
+let together: { role: 'host' | 'guest'; you: number; game: Game | null; built: string; round: number; ends: number; told: number; sent: number; pads: Pad[]; lag: number; rtt: number; pinged: number; named: number; said: string; saidAt: number; start?: Pad } | null = null;
 const people = new Map<number, Other>();
 const mine = () => together?.game?.players.find((x) => x.p === together!.you);
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
@@ -535,6 +552,7 @@ const fromHost = (data: unknown) => {
     build();
     if (land) pads(g);
     const me = mine();
+    if (together.role === 'host' && me && hostName && me.name !== hostName && performance.now() - together.named > 1000) { together.named = performance.now(); void lobby()?.send({ t: 'name', name: hostName }); }
     if (me && !me.flying && ship && !ship.dead) ship.dead = true;
     if (me?.flying && ship?.dead && g.phase === 'waiting') ship = placeMe() ?? ship;   // no clear spot yet: retried in 0.3 s
     together.told = 0;
@@ -542,7 +560,13 @@ const fromHost = (data: unknown) => {
   }
   if (m.t === 'pong') {
     const n = (data as { n?: unknown }).n;
-    if (typeof n === 'number' && Number.isFinite(n)) { const one = clamp((performance.now() - n) / 2000 + 0.025, 0, 0.3); together.lag += (one - together.lag) * 0.5; }
+    if (typeof n === 'number' && Number.isFinite(n)) {
+      const rtt = performance.now() - n, one = clamp(rtt / 2000 + 0.025, 0, 0.3);
+      together.lag += (one - together.lag) * 0.5;
+      // Shown beside the dot, eased the same way so one slow reply doesn't make the number jump.
+      together.rtt = together.rtt ? together.rtt + (rtt - together.rtt) * 0.5 : rtt;
+      showNet();
+    }
     return;
   }
   if (m.t === 'pos' && land) {
@@ -571,8 +595,8 @@ const enter = (now: Now) => {
   if (leaving) return;
   showState(now);
   if (together) return;
-  together = { role: now.role, you: now.you, game: null, built: '', round: -1, ends: 0, told: 0, sent: 0, pads: [], lag: 0.05, pinged: 0, said: '', saidAt: 0 };
-  say.hidden = false; board.hidden = false; quit.hidden = false; live.hidden = false;
+  together = { role: now.role, you: now.you, game: null, built: '', round: -1, ends: 0, told: 0, sent: 0, pads: [], lag: 0.05, rtt: 0, pinged: 0, named: 0, said: '', saidAt: 0 };
+  say.hidden = false; board.hidden = false; quit.hidden = false; net.hidden = false;
   copy.hidden = !(now.role === 'host' && typeof lobby()?.copyInvitation === 'function');
   // The host leaving ends the game for everyone; a guest leaving, only for them.
   const label = now.role === 'host' ? 'End the game for everyone (H)' : 'Leave the game (H)';
@@ -585,11 +609,37 @@ const enter = (now: Now) => {
 const leave = () => {
   if (!together) return;
   together = null; people.clear(); paint.others = []; paint.simple = false;
-  say.hidden = true; board.hidden = true; arrow.hidden = true; quit.hidden = true; live.hidden = true; copy.hidden = true; box.classList.remove('is-together');
+  say.hidden = true; board.hidden = true; arrow.hidden = true; quit.hidden = true; net.hidden = true; ms.textContent = ''; fps = 0; frames = 0; framesFrom = 0; copy.hidden = true; box.classList.remove('is-together');
   box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; paint.scroll = 0;
   showNight();
   fit();
 };
+// The name the host plays under: asked on H, kept for next time, and sent to host.js once the game opens.
+let hostName = '';
+const nameRead = readName().then((n) => { hostName = n; });
+const askForName = () => {
+  if (!lobby() || together || leaving || !ask.hidden) return;
+  void nameRead.then(() => {
+    askName.value = hostName; ask.hidden = false; hint.classList.add('is-gone');
+    keys.up = keys.left = keys.right = false;
+    askName.focus(); askName.select();
+  });
+};
+const stopAsking = () => { ask.hidden = true; askName.blur(); };
+// Enter is handled here, not as a form submit: Lobby's page sandbox doesn't allow forms.
+const askDone = () => {
+  const name = cutName(askName.value);
+  if (!name) return;
+  hostName = name; void keepName(name);
+  stopAsking();
+  void hostOrLeave();   // still inside the Enter key press
+};
+ask.addEventListener('submit', (e) => e.preventDefault());
+askName.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') { e.preventDefault(); askDone(); }
+  else if (e.key === 'Escape') { e.preventDefault(); stopAsking(); }
+});
 const hostOrLeave = async () => {
   const shared = lobby();
   if (!shared) return;
@@ -647,7 +697,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyN') { if (!e.repeat) toggleNight(); return; }
   if (DEV && e.code === 'KeyP') { if (!e.repeat) showPerf(perf.hidden); return; }
   if (DEV && e.code === 'KeyT') { if (!e.repeat) { if (!tune.childElementCount) buildTune(); tune.hidden = !tune.hidden; } return; }
-  if (e.code === 'KeyH') { if (!e.repeat) void hostOrLeave(); return; }
+  if (!ask.hidden) return;   // typing the host's name
+  if (e.code === 'KeyH') { e.preventDefault(); if (!e.repeat) { if (together) void hostOrLeave(); else askForName(); } return; }   // preventDefault: the H mustn't type into the name box it opens
   if (e.code === 'KeyJ') { if (!e.repeat) void joinGame(); return; }
   if (e.code === 'KeyR') { if (!e.repeat && together?.game?.phase === 'waiting' && mine()?.flying) void lobby()?.send({ t: 'ready', on: !mine()!.ready }); return; }
   if (e.code === 'KeyS') { if (!e.repeat && together?.role === 'host') { const ph = together.game?.phase; if (ph === 'waiting') void lobby()?.send({ t: 'start' }); else if (ph === 'over') void lobby()?.send({ t: 'again' }); } return; }

@@ -25,4 +25,8 @@ export const keepSound = (on: boolean) => state()?.set('sound', on).catch(() => 
 // Night on: every pad is flown in the dark. Off (auto): only the pads a course sets at night. Defaults to on.
 export const readNight = async () => (await state()?.get('night').catch(() => true)) !== false;
 export const keepNight = (on: boolean) => state()?.set('night', on).catch(() => undefined);
+// The name the host plays under, asked for on H. Lobby asks guests for theirs when they join.
+export const cutName = (v: unknown) => (typeof v === 'string' ? [...v.trim()].slice(0, 32).join('').trim() : '');
+export const readName = async () => cutName(await state()?.get('name').catch(() => ''));
+export const keepName = (name: string) => state()?.set('name', name).catch(() => undefined);
 

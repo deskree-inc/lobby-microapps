@@ -5561,6 +5561,9 @@ var readSound = async () => await state()?.get("sound").catch(() => true) !== fa
 var keepSound = (on2) => state()?.set("sound", on2).catch(() => void 0);
 var readNight = async () => await state()?.get("night").catch(() => true) !== false;
 var keepNight = (on2) => state()?.set("night", on2).catch(() => void 0);
+var cutName = (v) => typeof v === "string" ? [...v.trim()].slice(0, 32).join("").trim() : "";
+var readName = async () => cutName(await state()?.get("name").catch(() => ""));
+var keepName = (name) => state()?.set("name", name).catch(() => void 0);
 
 // src/page.ts
 var TIME = 1.5;
@@ -5582,8 +5585,12 @@ var mute = $(".mute");
 var quit = $(".quit");
 var copy = $(".copy");
 var live = $(".live");
+var net = $(".net");
+var ms = $(".ms");
 var hint = $(".hint");
 var readBox = $(".read");
+var ask = $(".ask");
+var askName = $(".ask input");
 var board = $(".board");
 var say = $(".say");
 var arrow = $(".arrow");
@@ -5895,11 +5902,32 @@ ${line("drawn", seen.draw)}`;
   seen = fresh();
   seen.since = at3;
 };
+var frames = 0;
+var framesFrom = 0;
+var fps = 0;
+var showNet = () => {
+  if (!together) return;
+  const parts = [];
+  if (together.rtt) parts.push(`${Math.max(1, Math.round(together.rtt))} ms`);
+  if (fps) parts.push(`${fps} fps`);
+  ms.textContent = parts.join(" \xB7 ");
+};
+var countFrames = (at3) => {
+  frames++;
+  if (at3 - framesFrom < 1e3) return;
+  if (at3 - framesFrom < 2e3) {
+    fps = Math.round(frames * 1e3 / (at3 - framesFrom));
+    showNet();
+  }
+  frames = 0;
+  framesFrom = at3;
+};
 var frame = (at3) => {
   requestAnimationFrame(frame);
   const real = clamp((at3 - last) / 1e3, 0, 0.05), began = performance.now();
   last = at3;
   advance(real);
+  if (together) countFrames(at3);
   if (together?.game || solo) follow(real);
   if (together?.game) {
     others(real);
@@ -6195,6 +6223,10 @@ var fromHost = (data) => {
     build();
     if (land) pads(g);
     const me = mine();
+    if (together.role === "host" && me && hostName && me.name !== hostName && performance.now() - together.named > 1e3) {
+      together.named = performance.now();
+      void lobby()?.send({ t: "name", name: hostName });
+    }
     if (me && !me.flying && ship && !ship.dead) ship.dead = true;
     if (me?.flying && ship?.dead && g.phase === "waiting") ship = placeMe() ?? ship;
     together.told = 0;
@@ -6203,8 +6235,10 @@ var fromHost = (data) => {
   if (m.t === "pong") {
     const n = data.n;
     if (typeof n === "number" && Number.isFinite(n)) {
-      const one = clamp((performance.now() - n) / 2e3 + 0.025, 0, 0.3);
+      const rtt = performance.now() - n, one = clamp(rtt / 2e3 + 0.025, 0, 0.3);
       together.lag += (one - together.lag) * 0.5;
+      together.rtt = together.rtt ? together.rtt + (rtt - together.rtt) * 0.5 : rtt;
+      showNet();
     }
     return;
   }
@@ -6250,11 +6284,11 @@ var enter = (now) => {
   if (leaving) return;
   showState(now);
   if (together) return;
-  together = { role: now.role, you: now.you, game: null, built: "", round: -1, ends: 0, told: 0, sent: 0, pads: [], lag: 0.05, pinged: 0, said: "", saidAt: 0 };
+  together = { role: now.role, you: now.you, game: null, built: "", round: -1, ends: 0, told: 0, sent: 0, pads: [], lag: 0.05, rtt: 0, pinged: 0, named: 0, said: "", saidAt: 0 };
   say.hidden = false;
   board.hidden = false;
   quit.hidden = false;
-  live.hidden = false;
+  net.hidden = false;
   copy.hidden = !(now.role === "host" && typeof lobby()?.copyInvitation === "function");
   const label = now.role === "host" ? "End the game for everyone (H)" : "Leave the game (H)";
   quit.setAttribute("aria-label", label.replace(" (H)", ""));
@@ -6275,7 +6309,11 @@ var leave = () => {
   board.hidden = true;
   arrow.hidden = true;
   quit.hidden = true;
-  live.hidden = true;
+  net.hidden = true;
+  ms.textContent = "";
+  fps = 0;
+  frames = 0;
+  framesFrom = 0;
   copy.hidden = true;
   box.classList.remove("is-together");
   box.style.cssText = "";
@@ -6285,6 +6323,44 @@ var leave = () => {
   showNight();
   fit();
 };
+var hostName = "";
+var nameRead = readName().then((n) => {
+  hostName = n;
+});
+var askForName = () => {
+  if (!lobby() || together || leaving || !ask.hidden) return;
+  void nameRead.then(() => {
+    askName.value = hostName;
+    ask.hidden = false;
+    hint.classList.add("is-gone");
+    keys.up = keys.left = keys.right = false;
+    askName.focus();
+    askName.select();
+  });
+};
+var stopAsking = () => {
+  ask.hidden = true;
+  askName.blur();
+};
+var askDone = () => {
+  const name = cutName(askName.value);
+  if (!name) return;
+  hostName = name;
+  void keepName(name);
+  stopAsking();
+  void hostOrLeave();
+};
+ask.addEventListener("submit", (e) => e.preventDefault());
+askName.addEventListener("keydown", (e) => {
+  e.stopPropagation();
+  if (e.key === "Enter") {
+    e.preventDefault();
+    askDone();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    stopAsking();
+  }
+});
 var hostOrLeave = async () => {
   const shared = lobby();
   if (!shared) return;
@@ -6382,8 +6458,13 @@ addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (!ask.hidden) return;
   if (e.code === "KeyH") {
-    if (!e.repeat) void hostOrLeave();
+    e.preventDefault();
+    if (!e.repeat) {
+      if (together) void hostOrLeave();
+      else askForName();
+    }
     return;
   }
   if (e.code === "KeyJ") {

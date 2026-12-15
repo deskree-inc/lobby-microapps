@@ -41,7 +41,7 @@ const flyers = () => [...players.values()].filter((x) => x.flying);
 let owed = false;
 function tell() {
   owed = false;
-  const list = [...players].map(([p, x]) => ({ p, name: x.name, kind: x.kind, ready: x.ready, flying: x.flying, spot: x.spot, points: x.points, landed: x.landed }));
+  const list = [...players].map(([p, x]) => ({ p, name: nameOf(p), kind: x.kind, ready: x.ready, flying: x.flying, spot: x.spot, points: x.points, landed: x.landed }));
   host.send("all", { t: "game", seed: game.seed, w: game.w, h: game.h, phase: game.phase, spots: game.spots, round: game.round, pads: PADS, closed: game.closed, night: game.night, left: game.ends ? Math.max(0, game.ends - Date.now()) : -1, players: list })
     .then((r) => { if (!r?.ok) owed = true; }, () => { owed = true; });
 }
@@ -208,6 +208,10 @@ host.onMessage((from, data) => {
       return;
     case "night":
       if (from === 0) { game.night = data.on === true; tell(); }
+      return;
+    case "name":
+      // The host's page asks its player for a name (Lobby asks only guests), kept as text like any other.
+      if (from === 0 && typeof data.name === "string") { const name = [...data.name.trim()].slice(0, 32).join("").trim(); if (name && name !== x.name) { x.name = name; tell(); } }
       return;
     case "ping":
       // Echoed to the sender to measure round-trip time. Pages ping every 2 s; replies are capped at about 1/s

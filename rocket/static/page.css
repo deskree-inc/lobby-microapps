@@ -51,11 +51,24 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0b0b; col
 .night:disabled:hover { color: var(--lobby-color-text-muted); background: none; }
 .quit { right: 76px; }
 .copy { right: 108px; }
-/* Connection dot: green when live, amber while reconnecting. */
-.live { position: absolute; z-index: 3; top: 23px; width: 6px; height: 6px; border-radius: 50%; background: #34c759; right: 119px; }
-.live:has(~ .copy:not([hidden])) { right: 151px; }
+/* Connection dot (green when live, amber while reconnecting), then round-trip time and fps. Anchored on the right,
+   so a longer number pushes the dot left instead of into the buttons. */
+.net { position: absolute; z-index: 3; top: 12px; right: 112px; height: 28px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.net:has(~ .copy:not([hidden])) { right: 144px; }
+.live { width: 6px; height: 6px; border-radius: 50%; background: #34c759; }
 .live.is-off { background: var(--lobby-color-waiting); }
+.ms { color: #808080; font: 400 var(--lobby-text-12)/16px var(--lobby-font-mono); font-variant-numeric: tabular-nums; pointer-events: auto; }
+.ms:empty { display: none; }
 
+
+/* H: the host's name, asked before the game opens. The controls hint goes at once rather than fading under it. */
+.game:has(.ask:not([hidden])) .hint { display: none; }
+.ask { position: absolute; z-index: 4; left: 50%; top: 30%; transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; margin: 0; }
+.ask label { color: #eee; font: 400 var(--lobby-text-18, 18px)/24px var(--lobby-font-mono); }
+.ask input { width: 240px; padding: 6px 10px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 6px; background: #111; color: #eee; font: 400 var(--lobby-text-14, 14px)/20px var(--lobby-font-mono); text-align: center; }
+.ask input:focus-visible { outline: 2px solid var(--lobby-color-focus); outline-offset: 2px; }
+.ask small { color: #888; font: 400 var(--lobby-text-12)/16px var(--lobby-font-mono); }
+.ask kbd { display: inline-block; min-width: 18px; padding: 1px 4px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 4px; color: #ccc; font: inherit; text-align: center; }
 
 /* Shared game: status message in the middle, scoreboard in the corner. */
 .say { position: absolute; z-index: 3; left: 0; right: 0; top: 30%; margin: 0; text-align: center; pointer-events: none; transition: opacity 300ms ease-out; }
