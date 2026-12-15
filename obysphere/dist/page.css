@@ -1,0 +1,563 @@
+/* Obysphere's page. Lobby's tokens and components do the drawing; these rules place them the way Lobby's own
+   settings page places its sidebar and rows, then add the few things that are Obysphere's: the rock, the Sphere
+   switcher, who asked whom, the decision buttons and the conversation. */
+@font-face { font-family: "Space Grotesk"; src: url("/_lobby/fonts/space-grotesk-latin.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Space Mono"; src: url("/_lobby/fonts/space-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+
+:root { --o-side-width: 256px; --o-column-width: 640px; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; grid-template-columns: var(--o-side-width) minmax(0, 1fr);
+  background: var(--lobby-color-bg); color: var(--lobby-color-text);
+  font-family: var(--lobby-font-ui); font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); letter-spacing: var(--lobby-tracking-13);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; letter-spacing: inherit; }
+.o-defs { position: absolute; width: 0; height: 0; }
+
+/* The sidebar on the left, one 640px column on the right, never closer than 40px to either edge. */
+.o-side { display: flex; flex-direction: column; gap: var(--lobby-space-2); padding: var(--lobby-space-12); }
+.o-side .c-row { height: var(--lobby-size-28); }
+.o-side .c-row { width: 100%; border: 0; background: transparent; color: var(--lobby-color-text-muted); text-align: left; cursor: pointer; }
+.o-side .c-row:hover { background: var(--lobby-list-row-hover-bg); color: var(--lobby-color-text); }
+.o-side .c-row.on { background: var(--lobby-list-row-selected-bg); color: var(--lobby-color-text); }
+.o-side .c-row .grow { flex: 1; min-width: 0; white-space: nowrap; }
+/* Lobby nudges icons 0.1em down; beside one line of this sidebar's text that puts them 1.3px low, so they sit centred. */
+.o-side .c-row .ic { width: 15px; height: 15px; flex: none; translate: none; }
+/* The content area takes the page's colour; behind a conversation, a solid fill of white at 2% over it. Its fades and
+   rings use the same colour. */
+.o-content.is-chat { --o-content-bg: color-mix(in srgb, #fff 2%, var(--lobby-color-bg)); }
+.o-content {
+  --o-content-bg: var(--lobby-color-bg);
+  min-height: 0; overflow: auto; outline: none; background: var(--o-content-bg);
+  padding: var(--lobby-space-32) max(var(--lobby-space-40), calc((100% - var(--o-column-width)) / 2)) var(--lobby-space-48);
+}
+.o-content > * { max-width: var(--o-column-width); }
+/* Cards: a white fill over the content colour, 2%. */
+.o-content { --o-card-fill: 2%; }
+.o-content .x-setlist { background: color-mix(in srgb, #fff var(--o-card-fill), var(--o-content-bg)); }
+.o-content h1 { margin: 0; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); letter-spacing: var(--lobby-tracking-18); font-weight: var(--lobby-weight-550); }
+.o-content h1 + * { margin-top: var(--lobby-space-24); }
+
+/* A group of rows: its title above, its rows in one bordered list. */
+.o-group + .o-group { margin-top: var(--lobby-space-24); }
+.o-group > .c-sh { padding: 0; color: var(--lobby-color-text-faint); }
+.x-setlist > .x-set:first-child { border-top: 0; }
+.x-set .grow { flex: 1; min-width: 0; }
+.x-set .d { overflow-wrap: anywhere; }
+.x-set .acts { display: flex; align-items: center; gap: var(--lobby-space-8); flex: none; }
+.x-set.o-none { justify-content: center; padding-block: var(--lobby-space-24); font-size: var(--lobby-settings-row-desc-size); line-height: var(--lobby-settings-row-desc-size-leading); color: var(--lobby-color-text-muted); }
+.x-set.is-link { cursor: pointer; }
+.x-set.is-link:hover { background: var(--lobby-color-hover); }
+.x-set .chev { width: var(--lobby-size-16); height: var(--lobby-size-16); color: var(--lobby-color-text-faint); flex: none; }
+.o-mono { font-family: var(--lobby-font-mono); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); }
+.o-empty { color: var(--lobby-color-text-muted); }
+button.c-switch { padding: 0; border: 0; }
+.c-switch:focus-visible, .c-btn:focus-visible, .c-row:focus-visible, .x-set.is-link:focus-visible, .c-seg > span:focus-visible {
+  outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px;
+}
+
+/* A state: a dot and a word. */
+.o-status { display: inline-flex; align-items: center; gap: var(--lobby-space-6); color: var(--lobby-color-text-muted); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); }
+.o-status .c-dot { width: 6px; height: 6px; background: var(--lobby-color-text-faint); }
+.o-status.on .c-dot { background: var(--lobby-color-success); }
+
+/* An Oby: a rock with two eyes, in its owner's stone colour. */
+.oby { display: block; flex: none; width: var(--lobby-size-28); height: var(--lobby-size-28); }
+.c-row > .oby { width: var(--lobby-size-22, 22px); height: var(--lobby-size-22, 22px); }
+/* The rock's body is drawn once, in the page's <symbol>; --c reaches it from whichever rock uses it. */
+.stone { fill: var(--c, #d4b68b); }
+.is-away > .oby { opacity: .45; }
+
+/* The sidebar: the Sphere's name, then settings' own rows. Conversations sit in it, so there is one place to look. */
+/* Which Sphere you are in, and the way to another: its letter, its name, and a menu of the Spheres you have joined. */
+.o-switch { position: relative; }
+.o-side .o-sphere { height: var(--lobby-size-36); color: var(--lobby-color-text); font-size: var(--lobby-text-15); line-height: var(--lobby-leading-15); font-weight: var(--lobby-weight-550); }
+.o-side .o-sphere .ic { width: var(--lobby-size-14); height: var(--lobby-size-14); color: var(--lobby-color-text-faint); }
+.o-switch .c-menu { position: absolute; z-index: 3; top: calc(100% + var(--lobby-space-4)); left: 0; min-width: 100%; }
+.o-switch .mi { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.o-switch .mi:hover { background: var(--lobby-color-hover); }
+.o-switch .mi > .ic { margin-left: auto; }
+.o-switch .mi > .ic.is-lead { margin-left: 0; color: var(--lobby-color-text-muted); }
+/* You, at the foot of the sidebar: your rock with a dot for whether you are active, your name, and a menu that opens
+   upwards, as Slack's does. */
+.o-me { position: relative; }
+/* Your Oby at the foot of the sidebar: no card, just the row. Your rock sits in a square tile the size and corners of
+   the gear's button, always filled, where the gear's fill shows only on hover. */
+.o-me-box { display: flex; align-items: center; gap: var(--lobby-space-4); }
+.o-me-who { display: flex; align-items: center; gap: var(--lobby-space-10); flex: 1; min-width: 0; padding: var(--lobby-space-4);
+  border: 0; border-radius: var(--lobby-radius-8); background: transparent; color: var(--lobby-color-text); font: inherit; text-align: left; cursor: pointer; }
+.o-me-who:hover, .o-me-who[aria-expanded="true"], .o-me-box.on .o-me-who { background: var(--lobby-color-hover); }
+.o-avatar { display: grid; place-items: center; flex: none; width: var(--lobby-icon-button-size); height: var(--lobby-icon-button-size);
+  border-radius: var(--lobby-icon-button-radius); background: var(--lobby-color-hover); }
+.o-pic { position: relative; display: flex; }
+.o-pic > .oby { width: var(--lobby-size-20); height: var(--lobby-size-20); }
+.o-who { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.o-who-line { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; }
+.o-who .n { line-height: 16px; }
+.o-me-who .n { flex: none; }
+.o-who .h { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lobby-text-11); line-height: 13px; color: var(--lobby-color-text-faint); }
+/* The status dot sits on the rock itself, ringed in the tile's colour. */
+.o-pic > .c-dot { position: absolute; right: -2px; bottom: -1px; width: 7px; height: 7px; box-shadow: 0 0 0 2px color-mix(in srgb, #fff 6%, var(--lobby-color-bg)); background: var(--lobby-color-success); }
+.o-pic > .c-dot.is-away { background: var(--lobby-color-text-faint); }
+.o-me-who .s { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lobby-color-text-faint); }
+.o-me-box > .c-ibtn { flex: none; }
+.o-me-box > .c-ibtn.on { background: var(--lobby-color-hover); color: var(--lobby-color-text); }
+.o-me .c-menu { position: absolute; z-index: 3; bottom: calc(100% + var(--lobby-space-4)); left: 0; min-width: 100%; }
+.o-me .mi { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.o-me .mi:hover { background: var(--lobby-color-hover); }
+.o-me .head { display: flex; align-items: center; gap: var(--lobby-space-10); padding: var(--lobby-space-8) var(--lobby-menu-item-padding-x) var(--lobby-space-10); }
+/* In the menu the tile is 40px, filled with white at 2% over the menu, no outline. */
+.o-avatar.is-big { width: var(--lobby-size-40); height: var(--lobby-size-40); background: color-mix(in srgb, #fff 2%, var(--lobby-color-surface-raised)); }
+.o-avatar.is-big .o-pic > .oby { width: var(--lobby-size-28); height: var(--lobby-size-28); }
+.o-avatar.is-big .o-pic > .c-dot { width: 8px; height: 8px; box-shadow: 0 0 0 2px color-mix(in srgb, #fff 2%, var(--lobby-color-surface-raised)); }
+/* Your status: one item with its dot, the status in words and a chevron; it opens the others to the menu's side. */
+.o-me .o-status-item { position: relative; }
+.o-me .mi > .c-dot { flex: none; width: 7px; height: 7px; background: var(--lobby-color-success); }
+.o-me .mi > .c-dot.is-away { background: var(--lobby-color-text-faint); }
+.o-me .mi > .grow { flex: 1; min-width: 0; }
+.o-me .mi > .o-trail, .o-me .mi > .ic { color: var(--lobby-color-text-faint); }
+.o-flyout { position: fixed; z-index: 4; min-width: 200px; }
+.o-flyout .mi { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.o-flyout .mi:hover { background: var(--lobby-color-hover); }
+.o-flyout .mi > .c-dot { flex: none; width: 7px; height: 7px; background: var(--lobby-color-success); }
+.o-flyout .mi > .c-dot.is-away { background: var(--lobby-color-text-faint); }
+.o-flyout .mi > .grow { flex: 1; min-width: 0; }
+.o-flyout .mi > .ic { color: var(--lobby-color-text-faint); }
+/* A rule across the sidebar, as Lobby draws between its own sidebar groups: inset 8px, 12px clear above and below. */
+.o-rule { flex: none; height: 1px; margin: var(--lobby-space-12) var(--lobby-space-8); background: var(--lobby-color-border); }
+.o-side > .c-sh, .o-side > .c-sh ~ .c-sh { margin: var(--lobby-space-12) 0 calc(-1 * var(--lobby-space-2)); padding: 0 var(--lobby-list-row-padding-x); color: var(--lobby-color-text-faint); }
+.o-side > .c-sh ~ .c-sh::before { content: none; } /* Lobby's own rule between groups is off: .o-rule draws the one above Channels */
+.o-side > .o-rule + .c-sh { margin-top: 0; }
+.o-side .o-gap { flex: 1; min-height: var(--lobby-space-12); }
+.o-side .c-row .c-dot { width: 6px; height: 6px; background: var(--lobby-color-success); }
+.o-side .c-row.is-away { color: var(--lobby-color-text-faint); }
+
+/* Rows. What was asked is the row's label, on one line; who and when sit under it. */
+.o-ask .l { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o-val { flex: none; color: var(--lobby-color-text-muted); white-space: nowrap; }
+.o-time { flex: none; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.x-set { transition: opacity 200ms ease-out; }
+.x-set.is-leaving { opacity: 0; }
+/* A decision's buttons under the message that asked for it, and the line that replaces them once it is made. */
+.o-acts { display: flex; gap: var(--lobby-space-8); margin-top: var(--lobby-space-10); }
+.o-decided { margin-top: var(--lobby-space-4); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.o-title { display: flex; align-items: center; justify-content: space-between; gap: var(--lobby-space-12); margin-bottom: var(--lobby-space-24); }
+.o-title .oby { width: var(--lobby-size-24); height: var(--lobby-size-24); }
+.o-title .who { display: flex; align-items: center; gap: var(--lobby-space-10); min-width: 0; }
+.c-seg > span { user-select: none; }
+/* A state beside an ask, in Lobby's own state colours: working is running's green, waiting on a person is amber. */
+.o-status { flex: none; white-space: nowrap; }
+.o-status.is-working .c-dot { background: var(--lobby-color-running); }
+.o-status.is-waiting .c-dot { background: var(--lobby-color-waiting); }
+.x-set > .o-file { width: var(--lobby-size-16); height: var(--lobby-size-16); color: var(--lobby-color-text-faint); }
+
+/* Who asked whom: a grid of Obys, in the row list's frame. */
+.o-map { overflow: hidden; }
+.o-map-head { padding: 0; color: var(--lobby-color-text-faint); }
+/* A title row is the title's height: a taller control beside it (Activity's dropdown, Audit log's Export) overhangs
+   evenly, so the title sits where every other page has it. The 24px under a title is for what comes below. */
+.o-content .o-title { height: var(--lobby-leading-18); }
+.o-content .o-title > h1 + * { margin-top: 0; }
+.c-sh .o-clear { padding: 0; border: 0; background: none; font: inherit; color: var(--lobby-color-text-muted); cursor: pointer; transition: color .15s; }
+.c-sh .o-clear:hover { color: var(--lobby-color-text); }
+.o-group > .c-sh > span { color: var(--lobby-color-text-faint); }
+
+/* The audit log: a search field over Lobby's own table, in the row list's frame. */
+.o-search { display: flex; margin-bottom: var(--lobby-space-12); }
+.o-audit-head { padding: 0; color: var(--lobby-color-text-faint); }
+.o-audit { overflow: hidden; }
+.o-audit .faint { color: var(--lobby-color-text-faint); }
+.o-audit td.fill { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.o-audit th:first-child, .o-audit td:first-child { padding-left: var(--lobby-space-12); }
+.o-audit th:last-child, .o-audit td:last-child { padding-right: var(--lobby-space-12); }
+
+/* A conversation: its name, the thread in Lobby's own message styles, and the message box kept at the foot. */
+.o-chat { display: flex; flex-direction: column; min-height: 100%; }
+.o-chat .x-thread { flex: 1; }
+/* People and channels read the same: one gap between messages, yours or anyone's. */
+.o-chat .x-thread { gap: var(--lobby-space-32); padding-bottom: var(--lobby-space-24); }
+.o-chat .x-turn > .x-user + * { margin-top: 0; }
+.o-post .who .o-doing { font-size: var(--lobby-text-13); color: var(--lobby-color-text-muted); }
+.o-post.is-pending .o-doing { animation: o-breathe 1.6s ease-in-out infinite; }
+@keyframes o-breathe { 50% { opacity: .45; } }
+/* Inline code in Lobby's code colour, so a path or a commit stands out from the words around it. */
+/* Lobby has no colour for inline code text (its code colour is a block's background), so the microapp picks one. */
+:root { --o-code-ink: #f2917a; }
+.o-chat :is(.x-prose, .x-user) code { padding: 1px 5px; border-radius: var(--lobby-code-radius, 4px); background: color-mix(in srgb, var(--o-code-ink) 10%, transparent); color: var(--o-code-ink); font-family: var(--lobby-font-mono); font-size: .88em; }
+.o-chat .x-prose strong { color: var(--lobby-color-text); }
+.o-chat .x-prose h4 + ul { margin-top: var(--lobby-space-8); }
+.o-chat .x-prose li + li { margin-top: var(--lobby-space-6, 6px); }
+.o-chat .x-prose a { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+.o-feet { display: grid; gap: var(--lobby-space-4); margin-top: var(--lobby-space-10); }
+.o-foot { display: flex; align-items: center; gap: var(--lobby-space-6, 6px); font-size: var(--lobby-text-12); line-height: 120%; color: var(--lobby-color-text-faint); }
+.o-foot .ic { width: 14px; height: 14px; flex: none; }
+.o-foot.is-bad { color: var(--lobby-color-danger); }
+.o-just { grid-area: 2 / 2; display: flex; justify-content: flex-end; align-self: center; margin-right: var(--lobby-space-8); }
+.o-just-pill { display: inline-flex; align-items: center; gap: var(--lobby-space-6, 6px); font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+.o-just-pill .c-switch { --h: 16px; translate: none; }
+
+.o-just-pill.on { color: var(--lobby-color-text); }
+.o-just-who { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+/* A channel's header is a person's height: its name, then the rocks of who's in it and the count. */
+.o-chat > .o-title .who { min-height: var(--lobby-size-40); }
+.o-chat > .o-title .o-status { display: flex; align-items: center; gap: var(--lobby-space-8); }
+.o-chat > .o-title .o-stack > .oby { width: var(--lobby-size-20, 20px); height: var(--lobby-size-20, 20px); }
+.o-chat > .o-title .o-stack > .oby + .oby { margin-left: -6px; }
+.o-chat .x-turn.o-mine { align-items: flex-end; gap: var(--lobby-space-6, 6px); }
+.o-chat .o-meta { display: flex; align-items: center; gap: var(--lobby-space-8); margin-top: var(--lobby-space-6, 6px); font-size: var(--lobby-text-12); color: var(--lobby-color-text-faint); }
+.o-declined { color: var(--lobby-color-waiting); }
+.o-post .who { width: 100%; }
+.o-day { display: flex; align-items: center; gap: var(--lobby-space-12); margin: var(--lobby-space-8) 0; font-size: var(--lobby-text-12); color: var(--lobby-color-text-faint); }
+.o-day::before, .o-day::after { content: ""; flex: 1; height: 1px; background: var(--lobby-color-border); }
+.o-post { display: flex; align-items: flex-start; gap: var(--lobby-space-10); }
+.o-post > .oby { flex: none; width: var(--lobby-size-32, 32px); height: var(--lobby-size-32, 32px); }
+.o-post .who { display: flex; align-items: baseline; gap: var(--lobby-space-8); margin-bottom: var(--lobby-space-6, 6px); }
+.o-post .who b { font-weight: var(--lobby-weight-550); }
+/* The message box stays put at the bottom: the page has no padding under it while a conversation is open. */
+.o-content:has(> .o-chat:not([hidden])) { padding-bottom: 0; }
+.o-box { position: sticky; bottom: 0; margin-bottom: 0; padding: var(--lobby-space-24) 0 var(--lobby-space-24); background: linear-gradient(to bottom, transparent, var(--o-content-bg) var(--lobby-space-24)); }
+.o-box .ed:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) { .x-set { transition: none; } }
+
+/* Lobby's select draws its arrow from a data: address, which a microapp's page may not load; this is the same arrow
+   as a file of the folder. */
+.c-select { background-image: url("chevron-down.svg"); }
+
+/* ── Settings, Your Oby and Admin ─────────────────────────────────────────────────────────────────────────────── */
+.o-faint { color: var(--lobby-color-text-faint); }
+.o-mono { font-family: var(--lobby-font-mono); font-size: var(--lobby-text-12); }
+.o-sub { margin: 0 0 var(--lobby-space-8); font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
+.o-group > .c-sh + .o-sub { margin-top: calc(-1 * var(--lobby-space-4)); }
+/* The tabs, with a line under them, then the tab's groups. */
+.o-tabs { display: flex; flex-wrap: wrap; padding-bottom: var(--lobby-space-12); margin-bottom: var(--lobby-space-24); border-bottom: var(--lobby-border-1) solid var(--lobby-color-border); }
+/* Runtimes, as Lobby's Agents rows (settings.css .s-logo, .s-agent-status, .s-agent-act). */
+.o-logo { display: grid; place-items: center; width: var(--lobby-size-28); height: var(--lobby-size-28); flex: none; border-radius: 7px; background: var(--lobby-color-hover); font-size: var(--lobby-text-11); line-height: 1; font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); }
+.o-name-status { margin-left: calc(var(--lobby-space-16) - var(--lobby-space-6)); }
+.c-btn.o-act { min-width: 104px; justify-content: center; }
+/* More settings, as Lobby's settings "Exact changes" (settings.css .s-more). */
+.o-leave { margin-top: var(--lobby-space-40); }
+.x-set .l .c-tag, .x-set .l .o-faint { font-weight: var(--lobby-weight-400); }
+.x-set > .c-input, .x-set > .c-select { flex: none; }
+.x-set > .c-input.o-wide, .x-set > .o-wide { flex: 1; min-width: 0; width: auto; }
+.x-set > .c-btn { flex: none; }
+.o-num { width: 88px; }
+.o-name { width: 240px; }
+.o-time-in { width: 112px; }
+/* A row whose control sits under its label, full width. */
+.x-set.o-under { flex-wrap: wrap; }
+.x-set.o-under > :not(.grow) { flex-basis: 100%; }
+.x-set.o-under > .grow { flex-basis: 100%; }
+.x-set.o-under > .c-textarea { width: 100%; }
+.o-chips { align-items: center; }
+.o-chips .x-chip { gap: var(--lobby-space-4); padding-right: var(--lobby-space-4); }
+.o-x { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--lobby-color-text-faint); font: inherit; line-height: 1; cursor: pointer; }
+.o-x:hover { background: var(--lobby-color-hover); color: var(--lobby-color-text); }
+.o-chip-in { width: 200px; }
+.o-command { display: flex; align-items: center; gap: var(--lobby-space-8); padding: var(--lobby-space-4) var(--lobby-space-4) var(--lobby-space-4) var(--lobby-space-10); border: var(--lobby-border-1) solid var(--lobby-color-border); border-radius: var(--lobby-input-radius); background: var(--lobby-code-bg); }
+.o-command code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--lobby-font-mono); font-size: var(--lobby-text-12); }
+.x-set:has(> .o-command):not(.o-under) > .o-command { flex: 1; min-width: 0; }
+.o-after { margin-top: var(--lobby-space-12); }
+.o-group > .o-after:not(:has(> :not([hidden]))) { display: none; } /* nothing to show under the group yet */
+/* Your Oby's look: the rock big, who it is and what its stone is. */
+.o-hero { gap: var(--lobby-space-16); }
+.o-stage { display: grid; place-items: center; width: 112px; height: 112px; flex: none; border-radius: var(--lobby-radius-12); background: var(--lobby-color-surface-raised); }
+.o-stage > .oby { width: 84px; height: 84px; }
+.o-hero .l { font-size: var(--lobby-text-16); }
+.o-fact { margin-top: var(--lobby-space-8); font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
+.o-fact b { font-weight: inherit; color: var(--lobby-color-text); }
+.o-tone-name { color: var(--lobby-color-text-muted); }
+/* A part of the look: a small rock and its name, opening a dialog of tiles. */
+.o-pick { min-width: 156px; }
+.o-pick > .oby { width: 24px; height: 20px; flex: none; }
+.o-pick > span { flex: 1; text-align: left; }
+.o-pick > .ic { width: 14px; height: 14px; }
+/* The dialog's tiles: your rock with each choice; yours marked as Lobby marks a chosen toggle. */
+.o-tiles { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: var(--lobby-space-4); }
+.o-tile { display: flex; flex-direction: column; align-items: center; gap: var(--lobby-space-6); padding: var(--lobby-space-12) var(--lobby-space-4) var(--lobby-space-10); border: var(--lobby-border-1) solid transparent; border-radius: var(--lobby-radius-8); background: transparent; color: var(--lobby-color-text-muted); font: inherit; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); cursor: pointer; transition: background .15s, color .15s; }
+.o-tile > .oby { width: 64px; height: 52px; }
+.o-tile:hover { background: var(--lobby-color-hover); color: var(--lobby-color-text); }
+.o-tile.on { background: var(--lobby-toggle-on-bg); border-color: var(--lobby-color-border-strong); color: var(--lobby-color-text); }
+.o-tile:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
+.o-look-dialog .o-dialog-body { padding-bottom: var(--lobby-modal-padding); }
+.o-swatches { display: flex; gap: var(--lobby-space-8); }
+.o-swatch { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15); cursor: pointer; }
+.o-swatch.on { box-shadow: 0 0 0 2px var(--o-content-bg), 0 0 0 3.5px var(--lobby-color-text); }
+.x-set .o-ok { width: 16px; height: 16px; flex: none; color: var(--lobby-color-success); }
+/* A check that isn't fine: a dot in the tick's place, amber worth a look, red a risk. The marks sit at the left. */
+.o-sec-dot.c-dot { flex: none; margin: 0 4px; background: var(--lobby-color-warning); }
+/* Checks: the count is a line of its own above the card, not a row in it; Show all is Lobby's "Show more" button. */
+.o-sum { display: flex; align-items: center; gap: var(--lobby-space-8); padding: 0 var(--lobby-space-4); }
+.o-sum + .x-setlist { margin-top: var(--lobby-space-12); }
+.o-sum .o-ok { width: 16px; height: 16px; flex: none; color: var(--lobby-color-success); }
+.o-sum-t { font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); letter-spacing: var(--lobby-tracking-14); color: var(--lobby-color-text); }
+.o-sum-d { font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); letter-spacing: var(--lobby-tracking-14); color: var(--lobby-color-text-muted); }
+.o-more { display: inline-flex; align-items: center; gap: var(--lobby-space-4); padding: 0; border: 0; background: none; font: inherit; font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); letter-spacing: var(--lobby-tracking-14); font-weight: var(--lobby-weight-475); color: var(--lobby-color-text-muted); cursor: pointer; transition: color .15s; }
+.o-more:hover { color: var(--lobby-color-text); }
+.o-more:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; border-radius: var(--lobby-radius-4); }
+.o-more .ic { width: 16px; height: 16px; transition: transform .3s cubic-bezier(.1,-.01,0,.99); }
+.o-more[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.o-sec-dot.c-dot.is-risk { background: var(--lobby-color-danger); }
+.o-member-menu { position: relative; flex: none; }
+.o-member-menu > .c-menu { position: absolute; z-index: 3; top: calc(100% + var(--lobby-space-4)); right: 0; }
+.o-member-menu .mi { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.o-member-menu .mi:hover { background: var(--lobby-color-hover); }
+.o-member-menu .mi:disabled { opacity: .5; cursor: default; }
+.x-set.is-away > .oby, .x-set.is-away .l { opacity: .55; }
+.c-toggle:focus-visible, .x-chip:focus-visible, .o-swatch:focus-visible, .o-x:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
+.o-mono .c-tag { font-family: var(--lobby-font-ui); font-size: var(--lobby-tag-font-size); }
+
+/* An exception's dialog, as Lobby's settings dialogs (settings.css .s-dialog, .s-dialog-foot): 560px, a scrim
+   behind, at most 640px tall and 48px clear of the window top and bottom. The title and the buttons stay put; only the fields scroll. */
+.o-dialog:not([open]) { display: none; }
+.o-dialog { width: 560px; max-height: min(640px, calc(100% - 96px)); margin: auto; padding: 0; color: var(--lobby-color-text); overflow: hidden; }
+.o-dialog[open] { display: flex; flex-direction: column; gap: 0; }
+.o-dialog::backdrop { background: var(--lobby-color-scrim); }
+.o-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--lobby-space-8); padding: var(--lobby-modal-padding) var(--lobby-modal-padding) var(--lobby-space-16); }
+.o-dialog-head .c-ibtn { flex: none; margin: calc(-1 * var(--lobby-space-4)) calc(-1 * var(--lobby-space-6)) 0 0; }
+.o-dialog-body { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--lobby-modal-padding) var(--lobby-space-40); }
+/* A line between the groups: Name, When an ask, Answers with. */
+.o-dialog-body > .c-sh { margin: var(--lobby-space-24) 0 var(--lobby-space-12); padding: var(--lobby-space-24) 0 0; border-top: var(--lobby-border-1) solid var(--lobby-color-border); color: var(--lobby-color-text-faint); }
+.o-dialog-foot { padding: var(--lobby-space-16) var(--lobby-modal-padding) var(--lobby-modal-padding); border-top: var(--lobby-border-1) solid transparent; transition: border-color .15s; }
+.o-dialog.is-under .o-dialog-foot { border-top-color: var(--lobby-color-border); }
+.o-dialog .actions { align-items: center; }
+.o-dialog .actions .c-btn { min-width: 80px; }
+/* Its fields: the label on the left, 160px; the control on the right, filling the rest. */
+.o-form { display: flex; flex-direction: column; gap: var(--lobby-space-12); }
+.o-f { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center; gap: var(--lobby-space-16); }
+.o-f-label { color: var(--lobby-color-text-muted); }
+.o-f-control { display: flex; min-width: 0; }
+.o-f-control > .c-input, .o-f-control > .c-select, .o-f-control > .o-pick { flex: 1; min-width: 0; width: 100%; }
+/* Is from's dropdown, as Lobby's settings pickers (settings.css .s-pick), opening below. */
+.o-pick { position: relative; }
+.o-pick > .c-selector { justify-content: space-between; }
+.o-pick > .c-selector > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o-pick > .c-menu { position: absolute; left: 0; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 2; }
+.o-pick .mi { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.o-pick .mi:hover { background: var(--lobby-color-hover); }
+.o-pick .mi > .oby { width: var(--lobby-size-18); height: var(--lobby-size-18); }
+.o-pick .mi:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: -2px; }
+.o-none-in { display: flex; align-items: center; height: var(--lobby-input-height); color: var(--lobby-color-text-faint); }
+.o-order { gap: 0; }
+.o-order .c-ibtn:disabled { opacity: .35; cursor: default; }
+.c-ibtn:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
+.o-unit { flex: none; color: var(--lobby-color-text-muted); }
+/* A dimmed note under a card, before its button. */
+.o-note { margin: 0 0 var(--lobby-space-12); font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-faint); }
+/* Admin access's dialog: the exception dialog's, narrower (the console's is 460px). */
+.o-dialog.is-small { width: 460px; }
+.o-dialog.is-small .o-dialog-body { padding-bottom: var(--lobby-space-24); }
+.o-claim-line { margin: 0 0 var(--lobby-space-16); color: var(--lobby-color-text-muted); }
+.o-claim-row { display: flex; gap: var(--lobby-space-8); margin-bottom: var(--lobby-space-12); }
+.o-claim-row > .c-input { flex: 1; min-width: 0; }
+.o-claim-row > .c-btn { flex: none; }
+.o-dialog-body > .o-note { margin: 0; }
+/* Something waits in your Inbox: a red dot, not a count. */
+.o-unread { flex: none; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--lobby-color-danger); }
+
+/* ── Welcome ── */
+.o-welcome { margin-bottom: var(--lobby-space-40); }
+.o-welcome > .oby { display: block; width: var(--lobby-size-48, 48px); height: var(--lobby-size-48, 48px); margin-bottom: var(--lobby-space-20); }
+.o-content .o-welcome > h1 { font-size: var(--lobby-text-32); line-height: var(--lobby-leading-32); letter-spacing: var(--lobby-tracking-32); font-weight: var(--lobby-weight-550); }
+.o-content .o-welcome > h1 + p { margin: var(--lobby-space-8) 0 0; font-size: var(--lobby-text-15); line-height: var(--lobby-leading-15); color: var(--lobby-color-text-muted); }
+.c-row .o-steps { margin-left: auto; font-size: var(--lobby-text-12); color: var(--lobby-color-text-faint); font-variant-numeric: tabular-nums; }
+.o-steps-head { display: flex; justify-content: space-between; }
+.o-steps-head .o-count { font-variant-numeric: tabular-nums; }
+.o-bar { height: 2px; margin: 0 0 var(--lobby-space-12); border-radius: 1px; background: var(--lobby-color-border); overflow: hidden; }
+.o-bar-fill { display: block; height: 100%; width: 0; background: var(--lobby-color-success); transition: width 300ms ease-out; }
+.o-tick { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--lobby-color-border-strong, var(--lobby-color-border)); }
+.o-tick .ic { width: 12px; height: 12px; }
+.o-step.is-done .o-tick { background: var(--lobby-color-success); box-shadow: none; color: var(--lobby-color-bg); }
+.o-step.is-done .l { color: var(--lobby-color-text-muted); }
+.o-stack { display: flex; flex: none; }
+.o-stack > .oby { width: var(--lobby-size-28); height: var(--lobby-size-28); }
+.o-stack > .oby + .oby { margin-left: -8px; }
+.o-choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--lobby-space-8); }
+.o-choice { display: grid; grid-template-columns: auto 1fr; gap: var(--lobby-space-4) var(--lobby-space-10); align-items: center; padding: var(--lobby-space-16); border: var(--lobby-border-1) solid var(--lobby-color-border); border-radius: var(--lobby-radius-12); background: color-mix(in srgb, #fff var(--o-card-fill), var(--o-content-bg)); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color 150ms ease-out; }
+.o-choice:hover { border-color: color-mix(in srgb, var(--lobby-color-text) 24%, transparent); }
+.o-choice.on { border-color: var(--lobby-color-text); }
+.o-choice .l { font-size: var(--lobby-text-14); }
+.o-choice .d { grid-column: 2; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
+.o-radio { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--lobby-color-text-faint); }
+.o-choice.on .o-radio { box-shadow: inset 0 0 0 5px var(--lobby-color-text); }
+.o-after:has(> .o-note) { display: flex; align-items: center; justify-content: space-between; gap: var(--lobby-space-12); }
+
+/* ── No Oby on this computer: no sidebar, one narrow column in the middle ── */
+body.is-bare #side { display: none; }
+body.is-bare { grid-template-columns: minmax(0, 1fr); }
+body.is-bare .o-content { --o-column-width: 520px; }
+body.is-bare #main > [data-s="nooby"] { padding-top: var(--lobby-space-64); }
+.o-sleepy { opacity: .55; }
+.o-install-tabs { margin-bottom: var(--lobby-space-16); }
+.o-install { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--lobby-space-24); }
+.o-install > li { display: flex; gap: var(--lobby-space-12); }
+.o-install .grow { flex: 1; display: grid; gap: var(--lobby-space-8); min-width: 0; }
+.o-install .o-command code { white-space: normal; overflow-wrap: anywhere; line-height: var(--lobby-leading-12); }
+.o-install .l { font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14, 20px); }
+.o-n { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--lobby-color-hover); font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); font-variant-numeric: tabular-nums; }
+.o-how { margin: 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); }
+.o-how.is-faint { color: var(--lobby-color-text-faint); }
+/* The grey rock with an amber "!" where your status dot would be. */
+.o-missing { position: relative; display: inline-block; margin-bottom: var(--lobby-space-20); }
+.o-welcome > .o-missing > .oby { display: block; width: var(--lobby-size-48); height: var(--lobby-size-48); }
+.o-alert { position: absolute; right: -4px; bottom: 0; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--lobby-color-waiting); box-shadow: 0 0 0 3px var(--o-content-bg); color: var(--lobby-color-bg); font-size: var(--lobby-text-12); font-weight: var(--lobby-weight-550); line-height: 1; }
+.o-link { color: var(--lobby-color-text); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--lobby-color-text) 32%, transparent); text-underline-offset: 3px; transition: text-decoration-color 150ms ease-out; }
+.o-link:hover { text-decoration-color: currentColor; }
+
+/* The no-Oby page: two ways in, then what to paste. */
+.o-ways { margin-bottom: var(--lobby-space-32); }
+.o-choice { align-content: start; }
+.o-paste { display: flex; align-items: flex-start; gap: var(--lobby-space-8); padding: var(--lobby-space-10) var(--lobby-space-4) var(--lobby-space-10) var(--lobby-space-12); border: var(--lobby-border-1) solid var(--lobby-color-border); border-radius: var(--lobby-radius-8); background: color-mix(in srgb, #fff var(--o-card-fill), var(--o-content-bg)); }
+.o-paste-text { flex: 1; min-width: 0; padding-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--lobby-text-13); line-height: 140%; color: var(--lobby-color-text); user-select: text; }
+.o-paste.is-commands .o-paste-text { font-family: var(--lobby-font-mono); font-size: var(--lobby-text-12); line-height: 160%; }
+.o-paste > .c-btn { flex: none; }
+.o-install .c-input { width: 100%; }
+.o-install .o-step-act { margin-top: var(--lobby-space-8); }
+.o-welcome-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--lobby-space-20); margin-top: var(--lobby-space-24); }
+.o-welcome .o-choices { margin: 0; }
+
+/* The conversation's header: whose Oby (or which channel), and whether it's on. It stays at the top as you scroll,
+   and its line runs the full width of the page, past the column. */
+.o-content .o-chat > .o-title { position: sticky; top: calc(-1 * var(--lobby-space-32)); z-index: 2; height: auto; margin: calc(-1 * var(--lobby-space-32)) 0 var(--lobby-space-24); padding: var(--lobby-space-8) 0; }
+/* A shadow paints past the column without making the page scroll sideways; the clip keeps it to the header's height. */
+.o-chat > .o-title::before, .o-chat > .o-title::after { content: ""; position: absolute; left: 0; right: 0; z-index: -1; clip-path: inset(0 -100vmax); }
+.o-chat > .o-title::before { top: 0; bottom: 0; background: var(--o-content-bg); box-shadow: 0 0 0 100vmax var(--o-content-bg); }
+.o-chat > .o-title::after { bottom: 0; height: 1px; background: var(--lobby-color-border); box-shadow: 0 0 0 100vmax var(--lobby-color-border); }
+.o-chat > .o-title h1 { font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); }
+.o-title .o-avatar.is-big .o-pic > .oby { width: var(--lobby-size-28); height: var(--lobby-size-28); }
+#chat-pic { display: flex; }
+/* An open list, the console's way for long lists (Files, Audit log): no card, a line under every row. */
+.o-content .x-setlist.o-open { border: 0; border-radius: 0; background: none; }
+.o-open > .x-set { border-top: 0; border-bottom: var(--lobby-border-1) solid var(--lobby-color-border); }
+.o-open .c-table tbody tr:last-child td { border-bottom: var(--lobby-border-1) solid var(--lobby-color-border); }
+/* Tables as the console has them: the column that takes the room clips its text; the rest keep to their content. */
+.o-open .c-table td.fill, .o-open .c-table th.fill { width: 100%; max-width: 0; }
+.o-open .c-table .r { text-align: right; }
+.o-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o-open .c-table td.fill .o-clip { color: var(--lobby-color-text-muted); }
+.o-open .c-table .faint { color: var(--lobby-color-text-faint); }
+.o-open .c-table td.o-none { color: var(--lobby-color-text-faint); }
+.o-route { display: flex; align-items: center; gap: var(--lobby-space-4); color: var(--lobby-color-text-muted); }
+.o-route > .oby { width: var(--lobby-size-20, 20px); height: var(--lobby-size-20, 20px); flex: none; }
+.o-arrow { width: 12px; height: 12px; color: var(--lobby-color-text-faint); flex: none; }
+.o-status.is-quiet .c-dot { background: var(--lobby-color-text-faint); }
+.o-status.is-bad .c-dot { background: var(--lobby-color-danger); }
+.o-fname { display: flex; align-items: center; gap: var(--lobby-space-8); min-width: 0; }
+.o-fname .o-clip { color: var(--lobby-color-text); }
+.o-link { padding: 0; border: 0; background: none; font: inherit; color: var(--lobby-color-text-muted); cursor: pointer; }
+.o-link:hover { color: var(--lobby-color-text); }
+/* The Audit log's head: the chain, then what that's worth, then search and the three filters. */
+.o-chain { margin: calc(-1 * var(--lobby-space-12)) 0 var(--lobby-space-12); }
+.o-chain .o-status { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); }
+.o-own { margin: 0 0 var(--lobby-space-20); }
+.o-own code { font-family: var(--lobby-font-mono); font-size: .92em; padding: 1px 5px; border-radius: var(--lobby-code-radius); background: var(--lobby-color-hover); color: var(--lobby-color-text); }
+.o-filters { display: flex; gap: var(--lobby-space-8); margin-bottom: var(--lobby-space-16); }
+.o-filters .o-search { flex: 1; margin: 0; }
+.o-filters .c-select { flex: none; width: auto; }
+/* "is working on your ask" has no text under it, so its rock sits level with the name. */
+.o-post.is-pending { align-items: center; }
+.o-post.is-pending .who { margin-bottom: 0; }
+/* Activity, Files and the Audit log are tables with five columns, as the console has them: 640px leaves the text
+   column 115px, so these three take up to 960px. */
+.o-content:has(> [data-s="activity"]:not([hidden]), > [data-s="files"]:not([hidden]), > [data-s="audit"]:not([hidden])) { --o-column-width: 960px; }
+/* Activity's top: the map, and the console's three numbers in a column beside it. */
+.o-overview { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: var(--lobby-space-8); }
+.o-overview > .o-map { display: flex; align-items: center; }
+.o-overview + .o-group { margin-top: var(--lobby-space-24); }
+.o-stats { display: grid; grid-template-rows: repeat(3, 1fr); gap: var(--lobby-space-8); }
+.o-stat { display: flex; flex-direction: column; justify-content: center; gap: var(--lobby-space-4); padding: var(--lobby-space-12) var(--lobby-space-16); text-align: left; font: inherit; color: inherit; }
+button.o-stat { cursor: pointer; transition: border-color 150ms ease-out; }
+button.o-stat:hover { border-color: var(--lobby-color-border-strong); }
+.o-stat .l { display: flex; align-items: center; justify-content: space-between; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.o-stat .l .ic { width: 14px; height: 14px; color: var(--lobby-color-text-faint); }
+.o-stat .v { font-size: var(--lobby-text-24); line-height: var(--lobby-leading-24); font-weight: var(--lobby-weight-550); font-variant-numeric: tabular-nums; }
+.o-stat .v .of { font-size: var(--lobby-text-15); font-weight: 400; color: var(--lobby-color-text-faint); }
+.o-stat .s { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+/* Who asked whom, as a grid: askers down the side, the asked across the top, a count in each cell. */
+.o-overview > .o-map { justify-content: center; padding: var(--lobby-space-16); overflow-x: auto; }
+.o-grid { border-collapse: separate; border-spacing: 3px; }
+.o-grid th { padding: 0; font-weight: 400; }
+.o-grid .o-corner { text-align: left; vertical-align: bottom; padding: 0 0 6px 4px; font-size: var(--lobby-text-12); color: var(--lobby-color-text-faint); white-space: nowrap; }
+.o-gwho { display: flex; align-items: center; gap: var(--lobby-space-8); padding: 2px 4px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); cursor: pointer; white-space: nowrap; transition: color 150ms ease-out, background 150ms ease-out; }
+.o-gwho > .oby { width: var(--lobby-size-20, 20px); height: var(--lobby-size-20, 20px); flex: none; }
+.o-gwho.is-col { flex-direction: column; gap: 4px; margin: 0 auto 4px; }
+.o-gwho.is-row { margin-right: var(--lobby-space-8); }
+.o-gwho:hover, .o-gwho.on { color: var(--lobby-color-text); background: var(--lobby-color-hover); }
+.o-gwho.is-away > .oby { opacity: .45; }
+.o-grid td { width: 44px; height: 44px; padding: 0; text-align: center; border-radius: 6px; font-family: var(--lobby-font-mono); font-size: var(--lobby-text-12); font-variant-numeric: tabular-nums; transition: opacity 150ms ease-out; }
+.o-grid td.o-zero { color: var(--lobby-color-text-faint); background: color-mix(in srgb, #fff 3%, transparent); }
+.o-grid td.o-self { position: relative; }
+.o-grid td.o-self::after { content: ""; position: absolute; inset: 50% 30% auto; border-top: var(--lobby-border-1) solid var(--lobby-color-border); }
+.o-grid td.o-tot, .o-grid th.o-tot { background: none; color: var(--lobby-color-text-faint); font-size: var(--lobby-text-11); }
+.o-grid th.o-tot { font-family: var(--lobby-font-ui, inherit); text-align: center; vertical-align: bottom; padding-bottom: 6px; }
+.o-grid tbody tr:last-child th.o-tot { text-align: left; padding: 0 0 0 4px; vertical-align: middle; }
+.o-grid .is-dim { opacity: .3; }
+.o-cell { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 6px; font: inherit; color: var(--lobby-color-text); cursor: pointer;
+  background: color-mix(in srgb, var(--lobby-color-text) calc(var(--a, 10) * 1%), transparent); transition: box-shadow 150ms ease-out; }
+.o-cell:hover, .o-cell.on { box-shadow: inset 0 0 0 1px var(--lobby-color-text); }
+.o-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--lobby-color-focus); }
+.o-cell.is-amber { box-shadow: inset 0 0 0 1px var(--lobby-color-waiting); color: var(--lobby-color-waiting); }
+.o-cell.is-working::before { content: ""; position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--lobby-color-running); }
+/* A conversation with a person opens like Welcome: rock, name, a line, then a rule; the slim header hides over it. */
+.o-content .o-chat.has-intro > .o-title { margin-bottom: calc(-1 * (var(--lobby-size-40) + 2 * var(--lobby-space-8))); transition: opacity 150ms ease-out; }
+.o-chat > .o-title.is-tucked { opacity: 0; pointer-events: none; }
+.o-intro { padding: var(--lobby-space-64, 64px) 0 0; }
+/* The same box and dot as the header's and yours in the sidebar, at 64px with a 44px rock. */
+.o-avatar.is-huge { width: var(--lobby-size-64, 64px); height: var(--lobby-size-64, 64px); margin-bottom: var(--lobby-space-20); border-radius: var(--lobby-radius-16, 16px); background: color-mix(in srgb, #fff 2%, var(--lobby-color-surface-raised)); }
+.o-avatar.is-huge .o-pic > .oby { width: 44px; height: 44px; }
+.o-avatar.is-huge .o-pic > .c-dot { width: 12px; height: 12px; right: -2px; bottom: 0; box-shadow: 0 0 0 3px color-mix(in srgb, #fff 2%, var(--lobby-color-surface-raised)); }
+.o-content .o-intro > h2 { margin: 0; font-size: var(--lobby-text-32); line-height: var(--lobby-leading-32); letter-spacing: var(--lobby-tracking-32); font-weight: var(--lobby-weight-550); }
+.o-intro > p { margin: var(--lobby-space-8) 0 0; font-size: var(--lobby-text-15); line-height: var(--lobby-leading-15); color: var(--lobby-color-text-muted); }
+/* Who asked, above your own bubble. */
+.o-chat .o-asked { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+
+/* An Oby's own rock (rock.js): what glows over it blends as the console's does, and what sits on top may stand out of its box. */
+.oby.rk { overflow: visible; }
+.rk-screen { mix-blend-mode: screen; }
+
+/* A conversation's scrollbar (page.js draws it; Lobby hides the system's, and macOS shows its own only while
+   scrolling): a 6px thumb on the content's right edge, the strong border's colour, brighter under the pointer. */
+.o-rail { position: fixed; z-index: 5; top: var(--top, 0); right: 0; width: 14px; height: var(--height, 100%); padding: 4px 4px 4px 0; }
+.o-rail[hidden] { display: none; }
+.o-thumb { width: 6px; height: var(--size, 32px); margin-left: auto; border-radius: 3px; background: var(--lobby-color-border-strong); translate: 0 var(--at, 0); transition: background .15s; }
+.o-rail:hover .o-thumb, .o-thumb.is-held { background: var(--lobby-color-border-hover); }
+
+/* Back to the latest message: a round button centred just above the composer. */
+.o-box { z-index: 3; }
+.o-jump { position: absolute; z-index: 1; top: calc(-1 * var(--lobby-size-32, 32px)); left: 50%; translate: -50% 0; width: var(--lobby-size-32, 32px); height: var(--lobby-size-32, 32px); padding: 0; border-radius: 50%; background: var(--lobby-color-popover); box-shadow: 0 4px 12px rgb(0 0 0 / .45); }
+.o-jump:hover:not(:disabled) { background: color-mix(in srgb, #fff 6%, var(--lobby-color-popover)); }
+.o-jump[hidden] { display: none; }
+.o-jump .ic { width: 16px; height: 16px; }
+
+/* Loading: the Inbox's and the sidebar's shapes in Lobby's skeleton grey (c-skel), at the sizes of what replaces them. */
+.o-sk-bar { height: 12px; }
+.o-sk-bar[data-w="38"] { width: 38%; } .o-sk-bar[data-w="40"] { width: 40%; } .o-sk-bar[data-w="42"] { width: 42%; }
+.o-sk-bar[data-w="44"] { width: 44%; } .o-sk-bar[data-w="45"] { width: 45%; } .o-sk-bar[data-w="48"] { width: 48%; }
+.o-sk-bar[data-w="50"] { width: 50%; } .o-sk-bar[data-w="52"] { width: 52%; } .o-sk-bar[data-w="56"] { width: 56%; }
+.o-sk-bar[data-w="58"] { width: 58%; } .o-sk-bar[data-w="60"] { width: 60%; } .o-sk-bar[data-w="64"] { width: 64%; }
+.o-sk-bar[data-w="70"] { width: 70%; } .o-sk-bar[data-w="72"] { width: 72%; } .o-sk-bar[data-w="74"] { width: 74%; }
+.o-sk-bar[data-w="80"] { width: 80%; }
+.o-sk-title { width: 120px; height: 28px; margin-bottom: var(--lobby-space-24); }
+.o-sk-head { width: 110px; margin-bottom: var(--lobby-space-12); }
+.o-loading .x-set { gap: var(--lobby-space-16); }
+.o-loading .x-set .grow { display: flex; flex-direction: column; gap: var(--lobby-space-8); }
+.o-sk-sub { height: 10px; }
+.o-sk-rock { flex: none; width: var(--lobby-size-28); height: var(--lobby-size-28); border-radius: 8px; }
+.o-sk-side { display: flex; flex-direction: column; gap: var(--lobby-space-12); padding: var(--lobby-space-12) var(--lobby-space-8); }
+.o-sk-side .o-sk-name { width: 60%; height: 16px; margin-bottom: var(--lobby-space-16); }
+.o-sk-side .o-sk-head { width: 40%; margin: var(--lobby-space-16) 0 var(--lobby-space-4); height: 10px; }
+.o-sk-row { display: flex; align-items: center; gap: var(--lobby-space-10, 10px); height: var(--lobby-size-28); }
+.o-sk-ic { flex: none; width: 16px; height: 16px; border-radius: 4px; }
+.o-sk-row > .o-sk-bar { height: 10px; }
+
+/* A stacked form (Join a Sphere): each label above its control at full width, its hint under it. */
+.o-form.is-stacked { gap: var(--lobby-space-20, 20px); }
+.o-form.is-stacked .o-f { display: flex; flex-direction: column; align-items: stretch; gap: var(--lobby-space-8); }
+.o-form.is-stacked .o-f-label { color: var(--lobby-color-text); }
+.o-f-hint { margin: 0; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-faint); }
+.o-folder { display: flex; flex: 1; gap: var(--lobby-space-8); min-width: 0; }
+.o-folder > .c-input { flex: 1; min-width: 0; text-overflow: ellipsis; cursor: pointer; }
+.o-folder > .c-btn { flex: none; height: var(--lobby-input-height); }
+.o-dialog-body > .o-join-note { margin-top: var(--lobby-space-16); }
+.o-join-note[hidden] { display: none; }

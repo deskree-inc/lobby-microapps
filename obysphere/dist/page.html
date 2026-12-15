@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Obysphere</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<svg class="o-defs" aria-hidden="true">
+  <defs>
+    <radialGradient id="oby-light" cx=".34" cy=".2" r=".95">
+      <stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/>
+    </radialGradient>
+    <symbol id="oby" viewBox="0 0 32 32">
+      <path d="M4 20.5C4 12 8.8 6 16 6s12 6 12 14.5c0 4.2-3.6 5.5-12 5.5S4 24.7 4 20.5Z" class="stone"/>
+      <path d="M4 20.5C4 12 8.8 6 16 6s12 6 12 14.5c0 4.2-3.6 5.5-12 5.5S4 24.7 4 20.5Z" fill="url(#oby-light)"/>
+      <circle cx="12.3" cy="17.6" r="2.2" fill="#0b0b0b"/><circle cx="19.7" cy="17.6" r="2.2" fill="#0b0b0b"/>
+      <circle cx="13" cy="16.9" r=".7" fill="#fff"/><circle cx="20.4" cy="16.9" r=".7" fill="#fff"/>
+    </symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+    <symbol id="i-scroll" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+    <symbol id="i-to" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6h7M7 3.5 9.5 6 7 8.5"/></symbol>
+    <symbol id="i-laptop" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="10" height="7" rx="1.2"/><path d="M1.5 12.5h13"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-updown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  </defs>
+</svg>
+
+<!-- The sidebar: the Sphere you are in, then its pages, channels and people. page.js fills it. -->
+<nav class="x-side o-side" id="side" aria-label="Obysphere">
+  <!-- Until the Sphere is read: the sidebar's shape in grey. page.js replaces it. -->
+  <div class="o-sk-side" aria-hidden="true"><span class="c-skel o-sk-bar o-sk-name"></span><span class="o-sk-row"><span class="c-skel o-sk-ic"></span><span class="c-skel o-sk-bar" data-w="60"></span></span><span class="o-sk-row"><span class="c-skel o-sk-ic"></span><span class="c-skel o-sk-bar" data-w="72"></span></span><span class="o-sk-row"><span class="c-skel o-sk-ic"></span><span class="c-skel o-sk-bar" data-w="48"></span></span><span class="o-sk-row"><span class="c-skel o-sk-ic"></span><span class="c-skel o-sk-bar" data-w="64"></span></span><span class="c-skel o-sk-bar o-sk-head"></span><span class="o-sk-row"><span class="c-skel o-sk-ic"></span><span class="c-skel o-sk-bar" data-w="56"></span></span><span class="c-skel o-sk-bar o-sk-head"></span><span class="o-sk-row"><span class="c-skel o-sk-ic"></span><span class="c-skel o-sk-bar" data-w="52"></span></span><span class="o-sk-row"><span class="c-skel o-sk-ic"></span><span class="c-skel o-sk-bar" data-w="60"></span></span><span class="o-sk-row"><span class="c-skel o-sk-ic"></span><span class="c-skel o-sk-bar" data-w="44"></span></span></div>
+</nav>
+
+<!-- A conversation's scrollbar, drawn by the page: macOS shows its own only while scrolling. page.js places it. -->
+<div class="o-rail" id="rail" aria-hidden="true" hidden><div class="o-thumb" id="thumb"></div></div>
+
+<main class="o-content" id="main" tabindex="-1">
+  <!-- While the Sphere is read: the Inbox's shape in grey, so the page never shows empty headings. -->
+  <section data-s="loading" class="o-loading" aria-busy="true" aria-label="Loading your Sphere">
+    <span class="c-skel o-sk-title"></span>
+    <section class="o-group"><span class="c-skel o-sk-bar o-sk-head"></span><div class="x-setlist"><div class="x-set"><span class="c-skel o-sk-rock"></span><div class="grow"><span class="c-skel o-sk-bar" data-w="70"></span><span class="c-skel o-sk-bar o-sk-sub" data-w="40"></span></div></div></div></section>
+    <section class="o-group"><span class="c-skel o-sk-bar o-sk-head"></span><div class="x-setlist"><div class="x-set"><span class="c-skel o-sk-rock"></span><div class="grow"><span class="c-skel o-sk-bar" data-w="80"></span><span class="c-skel o-sk-bar o-sk-sub" data-w="45"></span></div></div><div class="x-set"><span class="c-skel o-sk-rock"></span><div class="grow"><span class="c-skel o-sk-bar" data-w="64"></span><span class="c-skel o-sk-bar o-sk-sub" data-w="38"></span></div></div><div class="x-set"><span class="c-skel o-sk-rock"></span><div class="grow"><span class="c-skel o-sk-bar" data-w="74"></span><span class="c-skel o-sk-bar o-sk-sub" data-w="50"></span></div></div><div class="x-set"><span class="c-skel o-sk-rock"></span><div class="grow"><span class="c-skel o-sk-bar" data-w="58"></span><span class="c-skel o-sk-bar o-sk-sub" data-w="42"></span></div></div></div></section>
+  </section>
+
+  <!-- Inbox: what waits for a decision, then the asks you were part of. -->
+  <section data-s="inbox" hidden>
+    <h1>Inbox</h1>
+    <section class="o-group">
+      <div class="c-sh normal">Waiting for you</div>
+      <div class="x-setlist" id="waiting"></div>
+    </section>
+    <section class="o-group">
+      <div class="c-sh normal">Recent</div>
+      <div class="x-setlist" id="recent"></div>
+    </section>
+  </section>
+
+  <!-- Welcome: where you are, and what's left to set up. No Oby: how to get one, or why Lobby can't reach it. -->
+  <section data-s="welcome" hidden><div id="welcome"></div></section>
+  <section data-s="nooby" hidden><div id="nooby"></div></section>
+
+  <!-- Activity: who asked whom, as a grid, then every ask and event under it. A cell or an Oby, pressed, keeps only
+       its asks in the list. Both follow the same range. -->
+  <section data-s="activity" hidden>
+    <div class="o-title">
+      <h1>Activity</h1>
+      <select class="c-select" id="range" aria-label="Show"><option value="live">Live</option><option value="today">Today</option><option value="week">7 days</option><option value="all">All time</option></select>
+    </div>
+    <div class="c-sh normal o-map-head">Who asked whom</div>
+    <div class="o-overview">
+      <div class="x-setlist o-map"><table class="o-grid" id="map" aria-label="Who asked whom"></table></div>
+      <div class="o-stats" id="stats"></div>
+    </div>
+    <section class="o-group">
+      <div class="c-sh normal"><span id="feed-title"></span><button type="button" class="o-clear" id="feed-clear" hidden>Show everyone</button></div>
+      <div class="x-setlist o-open"><table class="c-table o-ex">
+        <thead><tr><th>Started</th><th>Route</th><th class="fill">What</th><th class="r">Took</th><th>State</th></tr></thead>
+        <tbody id="feed"></tbody>
+      </table></div>
+    </section>
+  </section>
+
+  <!-- Files: every file sent through the Sphere. -->
+  <section data-s="files" hidden>
+    <div class="o-title"><h1>Files</h1></div>
+    <div class="c-sh normal o-audit-head" id="files-head"></div>
+    <div class="x-setlist o-open"><table class="c-table o-files">
+      <thead><tr><th class="fill">File</th><th>Size</th><th>From → to</th><th>When</th><th></th></tr></thead>
+      <tbody id="files"></tbody>
+    </table></div>
+  </section>
+
+  <!-- A conversation, with a channel or with one person's Oby. -->
+  <section class="o-chat" data-s="chat" hidden>
+    <div class="o-title">
+      <div class="who"><span id="chat-pic"></span><h1 id="chat-name"></h1></div>
+      <span class="o-status" id="chat-status"></span>
+    </div>
+    <div class="x-thread" id="thread"></div>
+    <div class="o-box">
+      <button type="button" class="c-btn o-jump" id="jump" title="Jump to latest" aria-label="Jump to latest" hidden><svg class="ic" aria-hidden="true"><use href="#i-arrow-down"/></svg></button>
+      <div class="x-composer">
+        <div class="grid">
+          <button type="button" class="cb" title="Add a file" aria-label="Add a file"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+          <div class="ed" id="ed" contenteditable="plaintext-only" role="textbox" aria-label="Message" data-ph=""></div>
+          <div class="o-just" id="just"></div>
+          <button type="button" class="cb send" id="send" title="Send" aria-label="Send"><svg class="ic" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Your Oby: how it looks, and how safe it is on this computer. "Customize your Oby", in your menu, opens it. -->
+  <section data-s="you" hidden>
+    <h1 id="you-title">Your Oby</h1>
+    <div id="you-body"></div>
+  </section>
+
+  <!-- Admin: the Sphere's own settings, its members and its invites. Only an admin has this page. -->
+  <section data-s="admin" hidden>
+    <h1 id="admin-title">Admin</h1>
+    <div class="c-toggles o-tabs" id="admin-tabs" role="tablist" aria-label="Admin"></div>
+    <div id="admin-body"></div>
+  </section>
+
+  <!-- Settings: your Oby's settings in this Sphere, in the console's six tabs, then admin access for a member who has the key. -->
+  <section data-s="settings" hidden>
+    <h1 id="settings-title">Settings</h1>
+    <div class="c-toggles o-tabs" id="set-tabs" role="tablist" aria-label="Settings"></div>
+    <div id="set-body"></div>
+    <section class="o-group o-leave" id="admin-access" hidden>
+      <div class="x-setlist">
+        <div class="x-set"><div class="grow"><div class="l">Admin access</div><div class="d">Have this Sphere’s admin key? Make your Oby an admin.</div></div><button type="button" class="c-btn" id="admin-access-open">Enter admin key…</button></div>
+      </div>
+    </section>
+  </section>
+
+  <!-- The audit log: search, the events, each with the start of its hash. -->
+  <section data-s="audit" hidden>
+    <div class="o-title">
+      <h1>Audit log</h1>
+      <button type="button" class="c-btn" id="audit-export">Export all</button>
+    </div>
+    <div class="o-chain" id="audit-head"></div>
+    <p class="o-how o-own" id="audit-check" hidden></p>
+    <div class="o-filters">
+      <div class="c-input-wrap o-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input class="c-input" id="audit-q" type="search" placeholder="Search events" aria-label="Search events"></div>
+      <select class="c-select" id="audit-type" aria-label="Events"><option value="all">All events</option><option value="traffic">Traffic</option><option value="members">Members</option><option value="admin">Admin actions</option><option value="refused">Refused</option></select>
+      <select class="c-select" id="audit-who" aria-label="Who"></select>
+      <select class="c-select" id="audit-when" aria-label="When"><option value="all">Any time</option><option value="hour">Last hour</option><option value="today">Today</option><option value="week">Last 7 days</option></select>
+    </div>
+    <div class="x-setlist o-open o-audit">
+      <table class="c-table">
+        <thead><tr><th>Seq</th><th>Time</th><th>Event</th><th class="fill">Detail</th><th>Hash</th></tr></thead>
+        <tbody id="audit-rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>

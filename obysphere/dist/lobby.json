@@ -1,0 +1,24 @@
+{
+  "id": "obysphere",
+  "name": "Obysphere",
+  "version": "0.1.0",
+  "description": "Your Sphere: what waits for you, who asked whom, and every conversation, from the Obysphere console on this Mac.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": [
+      "medium"
+    ]
+  },
+  "permissions": [
+    "commands"
+  ],
+  "local": [
+    4849,
+    4851,
+    4852,
+    4853,
+    4854
+  ]
+}

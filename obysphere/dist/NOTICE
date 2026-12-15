@@ -1,0 +1,9 @@
+Obysphere for Lobby
+
+Parts of this microapp are ported from Obysphere's console (https://github.com/obi-ai-bot/oby-sphere, Apache License
+2.0): the way an Oby's rock is drawn (rock.js) and the console's layout and words. Obysphere's own notice follows.
+
+Obysphere. Copyright 2026 Deskree Technologies Inc.
+
+The console (public/index.html) uses the design language of the Oby desktop app
+(https://github.com/obi-ai-bot/oby, Apache License 2.0): its colour tokens, layout and the Oby face.
