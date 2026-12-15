@@ -439,8 +439,9 @@ function tell(p: Project, t: Trouble) {
     ? [{ text: 'Cancel', cls: 'ghost' }, { text: 'Open settings', cls: '', go: () => void lobby.openSettings().catch(() => undefined) }, { text: 'Allow', cls: 'primary', go: () => void allow(p) }]
     : again ? [{ text: 'Close', cls: 'ghost' }, { text: 'Try again', cls: 'primary', go: again }] : [{ text: 'OK', cls: 'primary' }]);
 }
-// (how a read by the agent ended, when it gave no answer to use)
-const endedText = (outcome: 'completed' | 'failed' | 'cancelled') => (outcome === 'failed' ? 'Your agent stopped before it finished.' : 'Your agent\'s answer could not be read.');
+// (how a read by the agent ended, when it gave no answer to use: a read that failed says why in Lobby's words, which
+// say what the person can do)
+const endedText = (outcome: 'completed' | 'failed' | 'cancelled', reason?: string) => (outcome === 'failed' ? reason ?? 'Your agent stopped before it finished.' : 'Your agent\'s answer could not be read.');
 
 // Over the map's top right: the maps the read can be drawn as, in a menu under a button that says which one is
 // drawn, and, while the panel is put away, the button that brings it back. (Rebuild is in the panel.)
@@ -844,7 +845,7 @@ type AgentReq = Parameters<typeof lobby.agent.run>[0];
 // (req: the task, or what makes it first, while the reading screen shows; null from that: it stopped, saying why in
 // problem if anything went wrong. instead: what the read can do without the agent when it could not start, true
 // when it did)
-async function startRead(p: Project, what: Run['what'], req: AgentReq | ((run: Run) => Promise<AgentReq | null>), ended: (text: string, outcome: 'completed' | 'failed' | 'cancelled') => Promise<void>, instead?: () => Promise<boolean>) {
+async function startRead(p: Project, what: Run['what'], req: AgentReq | ((run: Run) => Promise<AgentReq | null>), ended: (text: string, outcome: 'completed' | 'failed' | 'cancelled', reason?: string) => Promise<void>, instead?: () => Promise<boolean>) {
   problem.delete(p.id);
   const run: Run = { project: p.id, what, at: Date.now(), text: '' };
   building = run;
@@ -877,7 +878,7 @@ async function startRead(p: Project, what: Run['what'], req: AgentReq | ((run: R
     if (building === run) building = null;
     for (const [id, t] of problem) if (t.wait) problem.delete(id);
     // (whatever goes wrong reading the answer, the reading screen is left)
-    void ended(run.text, e.outcome).catch(() => { problem.set(p.id, { text: endedText('completed'), allow: false, what }); drawList(); void drawMain(); });
+    void ended(run.text, e.outcome, e.reason).catch(() => { problem.set(p.id, { text: endedText('completed'), allow: false, what }); drawList(); void drawMain(); });
   }).catch((err: unknown) => ({ ok: false as const, reason: `The read could not start: ${(err as Error).message}` }));
   if (!started.ok) {
     if (building === run) building = null;
@@ -903,10 +904,10 @@ async function build(p: Project, refused?: string[]) {
   if (busy(p)) { await drawMain(); return; }
   const folder = folderOf(p), before = saved.get(p.id) ?? null;
   await startRead(p, 'map', { prompt: promptFor(folder, { again: !!before, ...(refused?.length ? { refused } : {}) }), ...(before ? { data: keptForRead(before.map) } : {}), project: folder },
-    (text, outcome) => finish(p, text, outcome, before));
+    (text, outcome, reason) => finish(p, text, outcome, before, reason));
 }
 
-async function finish(p: Project, text: string, outcome: 'completed' | 'failed' | 'cancelled', before: Saved | null) {
+async function finish(p: Project, text: string, outcome: 'completed' | 'failed' | 'cancelled', before: Saved | null, reason?: string) {
   const map = outcome === 'completed' ? readAnswer(text) : undefined;
   if (map) {
     problem.delete(p.id);
@@ -926,7 +927,7 @@ async function finish(p: Project, text: string, outcome: 'completed' | 'failed' 
       problem.set(p.id, { text: `The map is shown but could not be kept: ${(err as Error).message}`, allow: false, title: 'Not saved' });
     }
   } else if (outcome !== 'cancelled') {
-    problem.set(p.id, { text: endedText(outcome), allow: false, what: 'map' });
+    problem.set(p.id, { text: endedText(outcome, reason), allow: false, what: 'map' });
   }
   drawList();
   if (current()?.id === p.id) await drawMain();
@@ -937,14 +938,14 @@ async function finish(p: Project, text: string, outcome: 'completed' | 'failed' 
 async function readLeans(p: Project, s: Saved) {
   if (busy(p)) { shape = 'system'; await drawMain(); return; }
   const folder = folderOf(p);
-  await startRead(p, 'deps', { prompt: depsPrompt(folder), data: depsData(s.map), project: folder }, async (text, outcome) => {
+  await startRead(p, 'deps', { prompt: depsPrompt(folder), data: depsData(s.map), project: folder }, async (text, outcome, reason) => {
     const got = outcome === 'completed' ? readDeps(text) : undefined;
     if (got) {
       const kept: KeptDeps = { v: 1, project: p.id, map: s.at, at: Date.now(), ...got };
       deps.set(p.id, kept);
       await keep(p, depsKeyOf(p.id), kept, 'What it depends on is');
     } else if (outcome !== 'cancelled') {
-      problem.set(p.id, { text: endedText(outcome), allow: false, what: 'deps' });
+      problem.set(p.id, { text: endedText(outcome, reason), allow: false, what: 'deps' });
     }
     drawList();
     if (current()?.id === p.id) await drawMain();
@@ -956,7 +957,7 @@ async function readLeans(p: Project, s: Saved) {
 async function moreFlows(p: Project, s: Saved) {
   if (busy(p)) { await drawMain(); return; }
   const folder = folderOf(p);
-  await startRead(p, 'flows', { prompt: flowsPrompt(folder), data: flowsData(s.map), project: folder }, async (text, outcome) => {
+  await startRead(p, 'flows', { prompt: flowsPrompt(folder), data: flowsData(s.map), project: folder }, async (text, outcome, reason) => {
     const got = outcome === 'completed' ? readFlows(text, s.map) : undefined;
     const now = saved.get(p.id);
     if (got?.length && now === s) {
@@ -967,7 +968,7 @@ async function moreFlows(p: Project, s: Saved) {
     } else if (got) {
       problem.set(p.id, { text: now === s ? 'Your agent found no flows this map doesn\'t have.' : 'The map was built again while it read: find more flows on this one.', allow: false, title: 'No new flows' });
     } else if (outcome !== 'cancelled') {
-      problem.set(p.id, { text: endedText(outcome), allow: false, what: 'flows' });
+      problem.set(p.id, { text: endedText(outcome, reason), allow: false, what: 'flows' });
     }
     drawList();
     if (current()?.id === p.id) await drawMain();
@@ -1044,14 +1045,14 @@ async function readChanges(p: Project, s: Saved) {
 async function readScreens(p: Project, s: Saved) {
   if (busy(p)) { shape = 'system'; await drawMain(); return; }
   const folder = folderOf(p);
-  await startRead(p, 'screens', { prompt: screensPrompt(folder), data: screensData(s.map), project: folder }, async (text, outcome) => {
+  await startRead(p, 'screens', { prompt: screensPrompt(folder), data: screensData(s.map), project: folder }, async (text, outcome, reason) => {
     const got = outcome === 'completed' ? screensOf(text, s.map) : undefined;
     if (got?.screens.length) {
       const kept: KeptScreens = { v: 1, project: p.id, map: s.at, at: Date.now(), ...got };
       screens.set(p.id, kept);
       await keep(p, screensKeyOf(p.id), kept, 'Its screens are');
     } else if (outcome !== 'cancelled') {
-      problem.set(p.id, got ? { text: 'Your agent found no screens a person opens in this project.', allow: false, title: 'No screens' } : { text: endedText(outcome), allow: false, what: 'screens' });
+      problem.set(p.id, got ? { text: 'Your agent found no screens a person opens in this project.', allow: false, title: 'No screens' } : { text: endedText(outcome, reason), allow: false, what: 'screens' });
     }
     drawList();
     if (current()?.id === p.id) await drawMain();
@@ -1098,10 +1099,10 @@ async function readCode(p: Project) {
     survey = sv;
     run.phase = 'naming';
     return { prompt: codePrompt(), data: codeData(sv) };
-  }, async (text, outcome) => {
+  }, async (text, outcome, reason) => {
     const got = outcome === 'completed' && survey ? codeMapOf(text, survey) : undefined;
     if (got) await keepCode(got);
-    else if (outcome !== 'cancelled' && !(await plain())) problem.set(p.id, { text: endedText(outcome), allow: false, what: 'code' });
+    else if (outcome !== 'cancelled' && !(await plain())) problem.set(p.id, { text: endedText(outcome, reason), allow: false, what: 'code' });
     drawList();
     if (current()?.id === p.id) await drawMain();
   }, plain);

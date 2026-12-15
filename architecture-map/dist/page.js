@@ -2817,7 +2817,7 @@ function tell(p, t) {
   });
   ask(t.title ?? (what ? FAILED_TITLE[what] : "Something went wrong"), t.text, t.allow ? [{ text: "Cancel", cls: "ghost" }, { text: "Open settings", cls: "", go: () => void lobby.openSettings().catch(() => void 0) }, { text: "Allow", cls: "primary", go: () => void allow(p) }] : again ? [{ text: "Close", cls: "ghost" }, { text: "Try again", cls: "primary", go: again }] : [{ text: "OK", cls: "primary" }]);
 }
-var endedText = (outcome) => outcome === "failed" ? "Your agent stopped before it finished." : "Your agent's answer could not be read.";
+var endedText = (outcome, reason) => outcome === "failed" ? reason ?? "Your agent stopped before it finished." : "Your agent's answer could not be read.";
 function mapsMenu(now, items) {
   const wrap = el("div", "layers"), b = el("button", `c-selector${menuOpen ? " on" : ""}`), name = el("span", "", now);
   b.type = "button";
@@ -3240,7 +3240,7 @@ async function startRead(p, what, req, ended, instead) {
     }
     if (building === run) building = null;
     for (const [id, t] of problem) if (t.wait) problem.delete(id);
-    void ended(run.text, e.outcome).catch(() => {
+    void ended(run.text, e.outcome, e.reason).catch(() => {
       problem.set(p.id, { text: endedText("completed"), allow: false, what });
       drawList();
       void drawMain();
@@ -3273,10 +3273,10 @@ async function build(p, refused) {
     p,
     "map",
     { prompt: promptFor(folder, { again: !!before, ...refused?.length ? { refused } : {} }), ...before ? { data: keptForRead(before.map) } : {}, project: folder },
-    (text, outcome) => finish(p, text, outcome, before)
+    (text, outcome, reason) => finish(p, text, outcome, before, reason)
   );
 }
-async function finish(p, text, outcome, before) {
+async function finish(p, text, outcome, before, reason) {
   const map = outcome === "completed" ? readAnswer(text) : void 0;
   if (map) {
     problem.delete(p.id);
@@ -3297,7 +3297,7 @@ async function finish(p, text, outcome, before) {
       problem.set(p.id, { text: `The map is shown but could not be kept: ${err.message}`, allow: false, title: "Not saved" });
     }
   } else if (outcome !== "cancelled") {
-    problem.set(p.id, { text: endedText(outcome), allow: false, what: "map" });
+    problem.set(p.id, { text: endedText(outcome, reason), allow: false, what: "map" });
   }
   drawList();
   if (current()?.id === p.id) await drawMain();
@@ -3309,14 +3309,14 @@ async function readLeans(p, s) {
     return;
   }
   const folder = folderOf(p);
-  await startRead(p, "deps", { prompt: depsPrompt(folder), data: depsData(s.map), project: folder }, async (text, outcome) => {
+  await startRead(p, "deps", { prompt: depsPrompt(folder), data: depsData(s.map), project: folder }, async (text, outcome, reason) => {
     const got = outcome === "completed" ? readDeps(text) : void 0;
     if (got) {
       const kept = { v: 1, project: p.id, map: s.at, at: Date.now(), ...got };
       deps.set(p.id, kept);
       await keep(p, depsKeyOf(p.id), kept, "What it depends on is");
     } else if (outcome !== "cancelled") {
-      problem.set(p.id, { text: endedText(outcome), allow: false, what: "deps" });
+      problem.set(p.id, { text: endedText(outcome, reason), allow: false, what: "deps" });
     }
     drawList();
     if (current()?.id === p.id) await drawMain();
@@ -3328,7 +3328,7 @@ async function moreFlows(p, s) {
     return;
   }
   const folder = folderOf(p);
-  await startRead(p, "flows", { prompt: flowsPrompt(folder), data: flowsData(s.map), project: folder }, async (text, outcome) => {
+  await startRead(p, "flows", { prompt: flowsPrompt(folder), data: flowsData(s.map), project: folder }, async (text, outcome, reason) => {
     const got = outcome === "completed" ? readFlows(text, s.map) : void 0;
     const now = saved.get(p.id);
     if (got?.length && now === s) {
@@ -3339,7 +3339,7 @@ async function moreFlows(p, s) {
     } else if (got) {
       problem.set(p.id, { text: now === s ? "Your agent found no flows this map doesn't have." : "The map was built again while it read: find more flows on this one.", allow: false, title: "No new flows" });
     } else if (outcome !== "cancelled") {
-      problem.set(p.id, { text: endedText(outcome), allow: false, what: "flows" });
+      problem.set(p.id, { text: endedText(outcome, reason), allow: false, what: "flows" });
     }
     drawList();
     if (current()?.id === p.id) await drawMain();
@@ -3414,14 +3414,14 @@ async function readScreens(p, s) {
     return;
   }
   const folder = folderOf(p);
-  await startRead(p, "screens", { prompt: screensPrompt(folder), data: screensData(s.map), project: folder }, async (text, outcome) => {
+  await startRead(p, "screens", { prompt: screensPrompt(folder), data: screensData(s.map), project: folder }, async (text, outcome, reason) => {
     const got = outcome === "completed" ? screensOf(text, s.map) : void 0;
     if (got?.screens.length) {
       const kept = { v: 1, project: p.id, map: s.at, at: Date.now(), ...got };
       screens.set(p.id, kept);
       await keep(p, screensKeyOf(p.id), kept, "Its screens are");
     } else if (outcome !== "cancelled") {
-      problem.set(p.id, got ? { text: "Your agent found no screens a person opens in this project.", allow: false, title: "No screens" } : { text: endedText(outcome), allow: false, what: "screens" });
+      problem.set(p.id, got ? { text: "Your agent found no screens a person opens in this project.", allow: false, title: "No screens" } : { text: endedText(outcome, reason), allow: false, what: "screens" });
     }
     drawList();
     if (current()?.id === p.id) await drawMain();
@@ -3467,10 +3467,10 @@ async function readCode(p) {
     survey = sv;
     run.phase = "naming";
     return { prompt: codePrompt(), data: codeData(sv) };
-  }, async (text, outcome) => {
+  }, async (text, outcome, reason) => {
     const got = outcome === "completed" && survey ? codeMapOf(text, survey) : void 0;
     if (got) await keepCode(got);
-    else if (outcome !== "cancelled" && !await plain2()) problem.set(p.id, { text: endedText(outcome), allow: false, what: "code" });
+    else if (outcome !== "cancelled" && !await plain2()) problem.set(p.id, { text: endedText(outcome, reason), allow: false, what: "code" });
     drawList();
     if (current()?.id === p.id) await drawMain();
   }, plain2);
