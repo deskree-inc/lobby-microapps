@@ -1,8 +1,8 @@
 {
   "id": "rocket",
   "name": "Rocket",
-  "version": "1.8.0",
-  "description": "A lunar lander game: guide the Apollo capsule down onto pad after pad, some in pits, some in the dark. Host a game and race others to land first.",
+  "version": "1.8.1",
+  "description": "Land on pad after pad, some in pits, some in the dark. Race friends to each one.",
   "icon": "icon.svg",
   "page": "page.html",
   "widget": {
