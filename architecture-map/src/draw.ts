@@ -1,4 +1,4 @@
-// The map as an isometric drawing, in one of four shapes.
+// The map as an isometric drawing, in one of seven shapes.
 // System: a project's parts as blocks on the floor, the links between them as lines along it.
 //   a block        a part; its footprint and height by how much of the code it is (1 to 3); shared code is small
 //   its column     what it is, left to right: what runs, what keeps state, what is outside, shared code. Within a
@@ -19,6 +19,19 @@
 //                  (a service, a system API); then the packages its manifests name, the version asked for under each
 //                  name, bigger the more parts import it. The ones only for building and testing are one block
 //   a line         from a part to what it leans on: its link to what is outside, as on the system, or an import
+// Data: where state lives, from the system's own links.
+//   a block        what keeps state (a store, or something outside a part reads from or writes to), on the right,
+//                  how many parts write it and read it under its name; on the left, the parts that touch any
+//   a line         a part's link to what keeps state, as on the system: it reads, it writes
+// Changes: which parts change most, from git's log (changes.ts).
+//   a block        a part of the system with code of its own, where it stands there; its size by the commits that
+//                  touched it against the most, and how many under its name
+//   a line         two parts that change together: the commits that touched both, how many on it
+// Screens: what a person sees, and how they move between its screens (screens.ts).
+//   a block        a screen, the path or name it opens by under its name; bigger the more moves it has
+//   its column     how many moves it is from where the product opens, left to right
+//   a ring         the screens of one area of the product at one distance
+//   a line         a move from one screen to another, with what the person does; dashed when it is a guess
 // Flow: one flow, its steps in the order they happen.
 //   a block        a part the flow passes through, left to right in the order it first reaches them
 //   its lane       a line on the floor, from the block toward the viewer
@@ -26,8 +39,10 @@
 //                  its number and its words on it; each step a row further from the blocks than the one before.
 //                  Before the first, a short line into its lane: what starts the flow
 import * as k from './iso-kit';
+import type { Changes } from './changes';
 import { ROLE_KIND, ROLE_NAME, ROLES, type CodeMap } from './code';
-import { cut, KINDS, KIND_NAME, packagesOf, type ArchMap, type At, type Deps, type Flow, type Kind, type Part } from './read';
+import { cut, holdersOf, KINDS, KIND_NAME, packagesOf, type ArchMap, type At, type Deps, type Flow, type Kind, type Part } from './read';
+import { depthsOf, SCR, type Screens } from './screens';
 
 export const W = 560, H = 440;
 const PAD = 12, STRIP = 18;
@@ -36,7 +51,7 @@ const COL = 156, ROW = 132, GAP = 44;
 const HATCH = 3, HATCH_W = 0.6;
 export const ACTUAL = 1.6;
 
-export const SHAPES = ['system', 'code', 'deps', 'flow'] as const;
+export const SHAPES = ['system', 'code', 'data', 'deps', 'changes', 'screens', 'flow'] as const;
 export type Shape = (typeof SHAPES)[number];
 // A ring: what is written along it, and its colour when all in it are of one kind.
 type Ring = { key: string; name: string; where?: string; kind?: Kind };
@@ -69,7 +84,8 @@ function colsOf(set: string, items: Item[]): Col[] {
 
 // System's columns: one per kind present, the parts in it one behind another in the order the flows reach them,
 // those in the same place next to each other.
-function systemCols(map: ArchMap): Col[] {
+// (tune: another map of the same parts gives a block a size of its own, or a line under its name)
+function systemCols(map: ArchMap, tune?: (p: Part) => { size?: number; under?: string } | undefined): Col[] {
   const sizes = sizesOf(map.parts), reached = new Map<string, number>();
   for (const f of map.flows) for (const s of f.steps) for (const id of [s.from, s.to]) if (!reached.has(id)) reached.set(id, reached.size);
   const rank = (p: Part) => reached.get(p.id) ?? Infinity;
@@ -77,7 +93,7 @@ function systemCols(map: ArchMap): Col[] {
     const all = map.parts.filter((p) => p.kind === kind).sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)));
     const places = [...new Set(all.map((p) => p.where ?? ''))];
     const mine = places.flatMap((w) => all.filter((p) => (p.where ?? '') === w));
-    return colsOf(kind, mine.map((p): Item => ({ part: p, key: p.id, label: p.name, size: sizes.get(p.id) ?? 1, ring: { key: `${kind}|${p.where ?? ''}`, name: KIND_NAME[kind], kind, ...(p.where ? { where: p.where } : {}) } })));
+    return colsOf(kind, mine.map((p): Item => ({ part: p, key: p.id, label: p.name, size: sizes.get(p.id) ?? 1, ring: { key: `${kind}|${p.where ?? ''}`, name: KIND_NAME[kind], kind, ...(p.where ? { where: p.where } : {}) }, ...tune?.(p) })));
   });
 }
 
@@ -172,8 +188,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 // A line between two blocks: a link of the map, or a part's import of a package.
 // (at: the line of the project that shows it; sure: shown by the code another way, as imports are. With neither,
-// it is a guess)
-interface Wire { from: string; to: string; how: string; what: string; at?: At; sure?: true }
+// it is a guess. both: it runs neither way, as two parts that change together)
+interface Wire { from: string; to: string; how: string; what: string; at?: At; sure?: true; both?: true }
 // A map laid out once: its blocks, the lines drawn between them, the projection fitted to them, and where things
 // are on the drawing. wired: the lines are the map's own links, in their order, so a flow's steps can be numbered
 // along them. flow: a flow's lanes and steps, drawn, and the words
@@ -243,11 +259,61 @@ function depsCols(map: ArchMap, deps: Deps): { cols: Col[]; links: Wire[] } {
   return { cols: [...cols.filter((c) => c.set !== 'outside'), ...cols.filter((c) => c.set === 'outside'), ...packages], links };
 }
 
-// (deps and code: the reads of their own those two maps are drawn from, when they have been made)
-export function layoutOf(map: ArchMap, shape: Shape, flowId: string | null, more: { deps: Deps | null; code: CodeMap | null }): Layout {
+// Data's columns and lines: what keeps state on the right, the parts that touch it on the left, and the links
+// between them. Under what keeps state, how many parts write it and read it.
+function dataCols(map: ArchMap): { cols: Col[]; links: Wire[] } {
+  const { holders, links } = holdersOf(map), held = new Map(holders.map((h) => [h.part.id, h]));
+  const used = new Set([...held.keys(), ...links.flatMap((l) => [l.from, l.to])]);
+  const cols = systemCols({ ...map, parts: map.parts.filter((p) => used.has(p.id)) }, (p) => {
+    const h = held.get(p.id);
+    if (!h) return undefined;
+    const says = [h.writes.length && `${h.writes.length} write`, h.reads.length && `${h.reads.length} read`, h.uses.length && `${h.uses.length} use`].filter(Boolean).join(' · ');
+    return says ? { under: says } : undefined;
+  });
+  const holds = (c: Col) => c.items.some((i) => held.has(i.part.id));
+  return { cols: [...cols.filter((c) => !holds(c)), ...cols.filter(holds)], links };
+}
+
+// Changes' columns and lines: the system's parts that have code of their own, each as big as the commits that
+// touched it against the most, and a line between two that change together.
+function changesCols(map: ArchMap, ch: Changes): { cols: Col[]; links: Wire[] } {
+  const by = new Map(ch.parts.map((c) => [c.id, c])), most = Math.max(1, ...ch.parts.map((c) => c.commits));
+  const cols = systemCols({ ...map, parts: map.parts.filter((p) => by.has(p.id)) }, (p) => {
+    const n = by.get(p.id)!.commits;
+    return { size: n ? sizeOf(n, most) : 1, under: n ? `${n} ${n === 1 ? 'commit' : 'commits'}` : 'no changes' };
+  });
+  const links = ch.pairs.map((x): Wire => ({ from: x.a, to: x.b, how: 'change together', what: `${x.n} commits touched both`, sure: true, both: true }));
+  return { cols, links };
+}
+
+// Screens' columns and lines: a column for each distance from where the product opens, its screens in rings by
+// area; a line for each move.
+function screensCols(sc: Screens): { cols: Col[]; links: Wire[] } {
+  const depth = depthsOf(sc), degree = new Map<string, number>();
+  for (const m of sc.moves) for (const id of [m.from, m.to]) degree.set(id, (degree.get(id) ?? 0) + 1);
+  const cols = [...new Set(depth.values())].sort((a, b) => a - b).flatMap((d) => {
+    const all = sc.screens.filter((s) => depth.get(s.id) === d);
+    const mine = [...new Set(all.map((s) => s.area ?? ''))].flatMap((a) => all.filter((s) => (s.area ?? '') === a));
+    return colsOf(`d${d}`, mine.map((s): Item => {
+      const n = degree.get(s.id) ?? 0;
+      return {
+        part: { id: `${SCR}${s.id}`, name: s.name, kind: 'runs', about: s.about, paths: [], ...(s.at ? { at: s.at } : {}) },
+        key: `${SCR}${s.id}`, label: s.name, ...(s.route ? { under: cut(s.route, 28) } : {}), size: n >= 6 ? 3 : n >= 3 ? 2 : 1,
+        ring: { key: `${d}|${s.area ?? ''}`, name: s.area ?? (d ? 'Screens' : 'Entry'), kind: 'runs' },
+      };
+    }));
+  });
+  const links = sc.moves.map((m): Wire => ({ from: `${SCR}${m.from}`, to: `${SCR}${m.to}`, how: 'goes to', what: m.how, ...(m.at ? { at: m.at } : {}) }));
+  return { cols, links };
+}
+
+// (more: the reads of their own some maps are drawn from, when they have been made)
+export interface More { deps: Deps | null; code: CodeMap | null; changes: Changes | null; screens: Screens | null }
+export function layoutOf(map: ArchMap, shape: Shape, flowId: string | null, more: More): Layout {
   const flow = shape === 'flow' ? map.flows.find((f) => f.id === flowId) : undefined;
   if (flow) return flowLayout(map, flow);
-  const leans = shape === 'deps' && more.deps ? depsCols(map, more.deps) : shape === 'code' && more.code ? codeCols(more.code) : undefined;
+  const leans = shape === 'deps' && more.deps ? depsCols(map, more.deps) : shape === 'code' && more.code ? codeCols(more.code)
+    : shape === 'data' ? dataCols(map) : shape === 'changes' && more.changes ? changesCols(map, more.changes) : shape === 'screens' && more.screens ? screensCols(more.screens) : undefined;
   const boxes = boxesOf(leans ? leans.cols : systemCols(map));
   const P = k.fitProjection(boxes.length ? boxes.flatMap((b) => [...k.boxCorners(b.plan, 0, b.h), [b.cx, b.cy + ROW / 2 + 10, 0] as k.Point3]) : [[0, 0, 0]], W, H, { pad: 30, azimuth: 40 });
   return { wired: shape === 'system', links: leans ? leans.links : map.links, boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => k.iso(p, P) };

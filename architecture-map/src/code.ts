@@ -37,21 +37,30 @@ export const listArgs = (folder: string) => [GIT, '-C', folder, 'ls-files', '-co
 // Each match on a line of its own, after its file's name and a NUL: an import of JS and its kin ("from 'x'",
 // "import 'x'", "import('x')", "require('x')"), one of Python ("from .x import", "import a.b"), a package's name, and
 // tsconfig's baseUrl and path aliases ("@/*": ["src/*"]).
+// The whole command is kept short: Lobby refuses one its dialog could not show in 40 rows of 40 characters, the
+// project's folder and each argument on rows of their own (run-command.ts there). So the flags are one argument, the
+// files to search are nine patterns that match at any depth ("*[jt]s" is .ts, .js, .mts, .cjs and so on; "*css"
+// is .css and .scss), and nothing is left out by name: git leaves out what .gitignore names, and surveyOf what is
+// not the project's own.
 const PATTERN = [
-  `(from|import\\(?|require\\()[[:space:]]*['"][^'"]+['"]`,
-  `^[[:space:]]*(from[[:space:]]+[.A-Za-z0-9_]+[[:space:]]+import|import[[:space:]]+[A-Za-z0-9_.]+)`,
-  `"(name|baseUrl)"[[:space:]]*:[[:space:]]*"[^"]*"`,
-  `"[^"]+"[[:space:]]*:[[:space:]]*\\[[[:space:]]*"[^"]*"`,
+  `(from|import\\(?|require\\() *['"][^'"]+['"]`,
+  `^[ \t]*(from +[.A-Za-z0-9_]+ +import|import +[A-Za-z0-9_.]+)`,
+  `"(name|baseUrl)" *: *"[^"]*"`,
+  `"[^"]+" *: *\\[ *"[^"]*"`,
 ].join('|');
-const SPECS = [
-  ...['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs', 'vue', 'svelte', 'astro', 'py', 'css', 'scss'].map((x) => `:(glob)**/*.${x}`),
-  ':(glob)**/package.json', ':(glob)**/tsconfig*.json', ':(glob)**/jsconfig*.json',
-  ...['node_modules', 'dist', 'build', 'out', '.next', 'vendor', 'coverage'].map((d) => `:(glob,exclude)**/${d}/**`),
-];
-export const grepArgs = (folder: string) => [GIT, '-C', folder, 'grep', '-I', '-o', '--null', '--untracked', '-E', PATTERN, '--', ...SPECS];
+const SPECS = ['*[jt]s', '*[jt]sx', '*.vue', '*.svelte', '*.astro', '*.py', '*css', '*package.json', '*[jt]sconfig*.json'];
+export const grepArgs = (folder: string) => [GIT, '-C', folder, 'grep', '-IoEz', '--untracked', PATTERN, '--', ...SPECS];
+
+// A project that is not a git repository has no files for git to list: find lists them (nothing under node_modules
+// or a hidden folder), and git grep reads the folder as it is. find gives each file's full path; filesOf makes them
+// the project's own, as git ls-files gives them.
+export const NOT_GIT = /not a git repository/i;
+export const findArgs = (folder: string) => ['/usr/bin/find', folder, '-mindepth', '1', '(', '-name', 'node_modules', '-o', '-name', '.?*', ')', '-prune', '-o', '-type', 'f', '-print0'];
+export const filesOf = (found: string, folder: string) => { const at = `${folder.replace(/\/+$/, '')}/`; return found.split('\0').filter((f) => f.startsWith(at)).map((f) => f.slice(at.length)).join('\0'); };
+export const bareGrepArgs = (folder: string) => [GIT, '-C', folder, 'grep', '--no-index', '--exclude-standard', '-IoEz', PATTERN, '--', ...SPECS, ':!*node_modules/*', ':!.?*'];
 
 const CODE_EXT = new Set(['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs', 'py', 'go', 'rs', 'swift', 'kt', 'kts', 'java', 'rb', 'php', 'cs', 'vue', 'svelte', 'astro', 'css', 'scss', 'sass', 'less', 'html', 'sql', 'sh', 'm', 'mm', 'c', 'cc', 'cpp', 'h', 'hpp', 'dart', 'ex', 'exs', 'scala', 'lua', 'tf', 'graphql', 'prisma', 'proto']);
-const NOT_OURS = /(^|\/)(node_modules|dist|build|out|\.next|vendor|coverage|__pycache__)\//;
+export const NOT_OURS = /(^|\/)(node_modules|dist|build|out|\.next|vendor|coverage|__pycache__)\//;
 const SERVICES: [RegExp, string, string][] = [
   [/^@supabase\//, 'Supabase', 'Supabase'], [/^(firebase|firebase-admin|firebase_admin)$/, 'Firebase', 'Google'], [/^(stripe|@stripe\/)/, 'Stripe', 'Stripe'],
   [/^openai$/, 'OpenAI API', 'OpenAI'], [/^(@anthropic-ai\/sdk|anthropic)$/, 'Anthropic API', 'Anthropic'], [/^@anthropic-ai\/claude-agent-sdk$/, 'Claude Agent SDK', 'this machine'],
@@ -119,7 +128,11 @@ export function surveyOf(listed: string, grepped: string, cut: boolean): Survey 
   const hits = new Map<string, string[]>();
   for (const line of grepped.split('\n')) {
     const at = line.indexOf('\0');
-    if (at > 0) { const f = line.slice(0, at); if (!hits.has(f)) hits.set(f, []); hits.get(f)!.push(line.slice(at + 1)); }
+    if (at <= 0) continue;
+    const f = line.slice(0, at);
+    if (NOT_OURS.test(f)) continue;   // (a vendored package.json is not one of its own packages)
+    if (!hits.has(f)) hits.set(f, []);
+    hits.get(f)!.push(line.slice(at + 1));
   }
   // its own packages, by the name each package.json gives (the first "name" in it); tsconfig's aliases, each a prefix
   // and the folder it stands for
@@ -246,6 +259,41 @@ function groupingOf(raw: unknown, sv: Survey): Grouping | undefined {
   if (!parts.length) return undefined;
   const links = list(o.links, 30, (x) => { const from = str(x.from, 60), to = str(x.to, 60), what = str(x.what, 80); return from && to ? { from, to, what } : undefined; });
   return { summary: str(o.summary, 300), parts, skip: words(o.skip, 60, 200, tidy).filter(real), links };
+}
+
+// The Code map when the agent gave no grouping to use: the project's folders as its parts, each named as its folder
+// is. A folder that holds over half the code is opened into the folders in it, four deep at most; the 16 biggest are
+// parts, and the rest count as in no part. Imports link them as on any Code map.
+const ROLE_BY_NAME: [RegExp, Role][] = [
+  [/^(tests?|__tests__|e2e|spec|scripts?|tools?|docs?|dev|examples?|fixtures?|bin)$/, 'tooling'],
+  [/^(apps?|web|site|website|pages|ui|client|frontend|renderer|components|screens|views|public|styles)$/, 'app'],
+  [/^(api|server|routes|functions|backend|workers?|handlers)$/, 'api'],
+  [/^(db|database|migrations|prisma|schema|supabase|data|models)$/, 'data'],
+];
+export const PLAIN_SUMMARY = 'Its folders as they are: your agent did not name the parts. Read again to have them grouped and named.';
+export function plainCodeMap(sv: Survey): CodeMap {
+  const top = (f: string, under: string) => { const rest = under ? f.slice(under.length + 1) : f; return rest.includes('/') ? `${under ? `${under}/` : ''}${rest.split('/')[0]}` : under || '.'; };
+  const held = (p: string) => sv.code.filter((f) => (p === '.' ? !f.includes('/') : f.startsWith(`${p}/`)));
+  let paths = [...new Set(sv.code.map((f) => top(f, '')))];
+  for (let depth = 1; depth < 4; depth++) {
+    const big = paths.find((p) => p !== '.' && p.split('/').length === depth && held(p).length > sv.code.length / 2);
+    if (!big) break;
+    paths = [...new Set([...paths.filter((p) => p !== big), ...held(big).map((f) => top(f, big))])];
+  }
+  // (a folder opened into the folders in it keeps the files right in it)
+  const own = (p: string) => held(p).filter((f) => !paths.some((q) => q !== p && q.length > p.length && p !== '.' && f.startsWith(`${q}/`))).length;
+  const seen = new Set<string>();
+  const parts = paths.map((p) => ({ p, n: own(p) })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 16).map(({ p }): Omit<CodePart, 'files'> => {
+    const last = p === '.' ? 'Top-level files' : p.split('/').pop()!;
+    let id = slug(p === '.' ? 'top' : p) || 'part';
+    while (seen.has(id)) id = `${id}-2`;
+    seen.add(id);
+    const role = ROLE_BY_NAME.find(([re]) => re.test(last.toLowerCase()))?.[1] ?? 'library';
+    // (named by its whole path, so two folders called src tell apart; a long one by its last two folders)
+    const name = p === '.' ? last : p.length <= 32 ? p : p.split('/').slice(-2).join('/').slice(-32);
+    return { id, name, role, about: p === '.' ? 'The files at the top of the project.' : `The code in ${p}.`, paths: [p] };
+  });
+  return buildCode(sv, { summary: PLAIN_SUMMARY, parts, skip: [], links: [] });
 }
 
 export function codeMapOf(text: string, sv: Survey): CodeMap | undefined {

@@ -110,7 +110,7 @@ const one = <T extends string>(v: unknown, of: readonly T[]): T | undefined => {
 export const outerPaths = (ps: string[]) => ps.filter((q) => !ps.some((o) => o !== q && o !== '.' && q.startsWith(`${o}/`)));
 export const tidy = (p: string) => p.replace(/^\.\//, '').replace(/\/+$/, '') || '.';
 
-function atOf(raw: unknown): At | undefined {
+export function atOf(raw: unknown): At | undefined {
   const o = obj(raw), file = o && tidy(str(o.file, 200)), line = o && num(o.line);
   // A path that climbs out of the project is no proof of anything in it.
   if (!o || !file || file === '.' || file.startsWith('/') || file.split('/').includes('..') || !line) return undefined;
@@ -118,7 +118,7 @@ function atOf(raw: unknown): At | undefined {
 }
 
 // Ids are made unique in the order they came.
-function named<T extends { id: string }>(items: T[], fallback: string): T[] {
+export function named<T extends { id: string }>(items: T[], fallback: string): T[] {
   const out: T[] = [];
   for (const it of items) {
     const base = it.id || fallback;
@@ -325,6 +325,24 @@ export function touches(m: ArchMap, part: string) {
     }
   }
   return { near: [...near], far: [...far].filter((p) => !near.has(p)) };
+}
+
+// Where state lives, from the map's own links: what keeps it, and the parts that write it, read it or reach it
+// some other way. What keeps state is a store, or something outside that a part reads from or writes to (a hosted
+// database, the system's pasteboard). A link between a part and one of those is the part's use of it, whichever way
+// it was written; between two of them, the first's use of the second.
+export interface Holder { part: Part; writes: string[]; reads: string[]; uses: string[] }
+export function holdersOf(m: ArchMap): { holders: Holder[]; links: Link[] } {
+  const kind = new Map(m.parts.map((p) => [p.id, p.kind]));
+  const kept = new Set(m.links.filter((l) => l.how === 'reads' || l.how === 'writes').flatMap((l) => [l.from, l.to]).filter((id) => kind.get(id) === 'outside'));
+  const holders = new Map(m.parts.filter((p) => p.kind === 'store' || kept.has(p.id)).map((p): [string, Holder] => [p.id, { part: p, writes: [], reads: [], uses: [] }]));
+  const links = m.links.filter((l) => holders.has(l.from) || holders.has(l.to));
+  for (const l of links) {
+    const h = holders.get(l.to) ?? holders.get(l.from)!, who = h.part.id === l.to ? l.from : l.to;
+    const into = l.how === 'writes' ? h.writes : l.how === 'reads' ? h.reads : h.uses;
+    if (!into.includes(who)) into.push(who);
+  }
+  return { holders: [...holders.values()], links };
 }
 
 // What moved between two reads of one project: what is new, what is gone, and each rule that is held by less than it was.

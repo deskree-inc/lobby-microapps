@@ -5,7 +5,7 @@ Microapps for Lobby.
 | Microapp | Description |
 | --- | --- |
 | [Rocket](rocket/) | Lunar-landing game. Play solo or host a game with friends. |
-| [Architecture map](architecture-map/) | A map of how a project works, read by your agent: what runs, what keeps state, its flows, decisions, weak spots and rules. |
+| [Architecture map](architecture-map/) | How a project fits together, as maps your agent reads: what runs, its code, data, dependencies, changes and screens. |
 
 ## Install
 
@@ -24,6 +24,7 @@ catalog.json        Microapps listed in Lobby's Community tab
   src/, static/     Source
   dist/             Built microapp (committed; this is what Lobby installs)
   banner.jpg        Optional banner for the Community tab
+  screens/          Optional pictures for its page's carousel
   README.md
 ```
 
@@ -39,6 +40,7 @@ catalog.json        Microapps listed in Lobby's Community tab
 
    - `about`: plain text for its page in Lobby; a blank line starts a new paragraph.
    - `banner`: optional. A 3:1 PNG, JPEG or WebP under 1 MB, shown when `"featured": true`. One microapp is featured.
+   - `screens`: optional. Up to 5 pictures for the carousel on its page: 16:10 PNG, JPEG or WebP, each under 1 MB.
 4. Add a row to the table above.
 
 ## License

@@ -235,8 +235,8 @@ button { font: inherit; }
 .card section.is-shut h4 { margin-bottom: 0; }
 .card section.is-shut h4 .ic { transform: none; }
 .card ul { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.card li button { padding: 0; text-align: left; border: 0; background: none; color: var(--lobby-color-text); font-weight: var(--lobby-weight-550); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--lobby-color-text) 20%, transparent); text-underline-offset: 3px; transition: text-decoration-color .15s; }
-.card li button:hover { text-decoration-color: var(--lobby-color-text); }
+.card li button, .card .fact button { padding: 0; text-align: left; border: 0; background: none; color: var(--lobby-color-text); font-weight: var(--lobby-weight-550); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--lobby-color-text) 20%, transparent); text-underline-offset: 3px; transition: text-decoration-color .15s; }
+.card li button:hover, .card .fact button:hover { text-decoration-color: var(--lobby-color-text); }
 .card li span { display: block; margin-top: 2px; color: var(--lobby-color-text-muted); }
 .card code { font: 11.5px/17px var(--lobby-font-mono); overflow-wrap: anywhere; }
 /* A row that opens: its words, a muted line under them, and behind it the cost, the reason and the line of the
@@ -256,10 +256,23 @@ button { font: inherit; }
 .card .more-flows { margin-top: 14px; }
 .card .more-flows .ic { width: 14px; height: 14px; }
 
-/* Over the map's top right: the shapes the map can be drawn in, in a menu under its button; and beside the
-   project's name, the shape it is in when that is not the system. */
+/* Over the map's top right: the maps the read can be drawn as, in a menu under a button that says which is drawn. */
 .layers { position: relative; display: flex; }
 .layers .c-menu { position: absolute; right: 0; top: calc(100% + var(--lobby-space-4)); z-index: 6; width: max-content; min-width: 240px; max-width: 320px; box-sizing: border-box; }
 .layers .mi { flex: none; }
 .layers .mi .k { flex: none; margin-left: var(--lobby-space-12); }
-.head .layer { min-width: 0; margin-left: var(--lobby-space-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.layers .c-selector > span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; color: var(--lobby-color-text-muted); transition: color .15s; }
+.layers .c-selector:is(:hover, .on) > span { color: var(--lobby-color-text); }
+.layers .c-selector > .ic { width: 16px; height: 16px; stroke-width: 2; }
+.layers .c-selector:focus-visible { outline: 2px solid var(--lobby-input-focus-color); outline-offset: 2px; }
+/* (a button in a row, as the one that draws a flow step by step, is Lobby's button and not a link) */
+.card li button.c-btn { margin-top: 12px; padding: 0 var(--lobby-button-padding-x); border: var(--lobby-button-border-width) solid var(--lobby-color-border-strong); background: var(--lobby-button-bg); font-weight: var(--lobby-button-font-weight); text-decoration: none; }
+.card li button.c-btn:hover { background: var(--lobby-color-hover); border-color: var(--lobby-color-border-hover); }
+/* (two parts that change together: both names as strong as a part's) */
+.card ul.pairs li b { font-weight: var(--lobby-weight-550); }
+
+/* A question over the whole page, as Lobby's own modal: a permission that is off, and the way to turn it on. */
+dialog.ask { margin: auto; color: var(--lobby-color-text); }
+dialog.ask:not([open]) { display: none; }
+dialog.ask::backdrop { background: var(--lobby-color-scrim); }
+dialog.ask p { margin: var(--lobby-space-6) 0 0; font-size: var(--lobby-text-13); line-height: 140%; color: var(--lobby-color-text-muted); }

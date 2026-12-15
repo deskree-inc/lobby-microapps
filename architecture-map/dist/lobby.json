@@ -2,7 +2,7 @@
   "id": "architecture-map",
   "name": "Architecture map",
   "version": "1.0.0",
-  "description": "A map of how a project works, read by your agent: what runs, what keeps state, how its code is split up, what it depends on, its flows, decisions, weak spots and rules.",
+  "description": "How a project fits together.",
   "icon": "icon.svg",
   "page": "page.html",
   "widget": {
