@@ -98,17 +98,17 @@ export function stepOf(text: string): { step: number; writing: boolean } {
 
 // (cut, never through the middle of a character that takes two)
 export const cut = (s: string, max: number): string => { const t = s.slice(0, max); return /[\uD800-\uDBFF]$/.test(t) ? t.slice(0, -1) : t; };
-const str = (v: unknown, max: number): string => (typeof v === 'string' ? cut(v.replace(/\s+/g, ' ').trim(), max) : '');
+export const str = (v: unknown, max: number): string => (typeof v === 'string' ? cut(v.replace(/\s+/g, ' ').trim(), max) : '');
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
-const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
-const list = <T>(v: unknown, max: number, each: (x: Record<string, unknown>) => T | undefined): T[] =>
+export const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+export const list = <T>(v: unknown, max: number, each: (x: Record<string, unknown>) => T | undefined): T[] =>
   (Array.isArray(v) ? v.map((x) => { const o = obj(x); return o && each(o); }).filter((x): x is T => x !== undefined).slice(0, max) : []);
-const words = (v: unknown, max: number, len: number, each = (s: string) => s) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, len)).filter(Boolean).map(each))].slice(0, max) : []);
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');   // (cut at 40, it must not end on a dash: the id would not read back the same)
+export const words = (v: unknown, max: number, len: number, each = (s: string) => s) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, len)).filter(Boolean).map(each))].slice(0, max) : []);
+export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');   // (cut at 40, it must not end on a dash: the id would not read back the same)
 const one = <T extends string>(v: unknown, of: readonly T[]): T | undefined => { const w = typeof v === 'string' ? v.trim().toLowerCase() : v; return of.includes(w as T) ? (w as T) : undefined; };
 // A part's paths with none inside another it names: the outermost.
 export const outerPaths = (ps: string[]) => ps.filter((q) => !ps.some((o) => o !== q && o !== '.' && q.startsWith(`${o}/`)));
-const tidy = (p: string) => p.replace(/^\.\//, '').replace(/\/+$/, '') || '.';
+export const tidy = (p: string) => p.replace(/^\.\//, '').replace(/\/+$/, '') || '.';
 
 function atOf(raw: unknown): At | undefined {
   const o = obj(raw), file = o && tidy(str(o.file, 200)), line = o && num(o.line);
@@ -127,6 +127,18 @@ function named<T extends { id: string }>(items: T[], fallback: string): T[] {
     out.push({ ...it, id });
   }
   return out;
+}
+
+// Flows, each step along a link that is there, in either direction.
+function flowsOf(raw: unknown, max: number, id: (v: unknown) => string | undefined, joined: Set<string>): Flow[] {
+  return named(list(raw, max, (x): Flow | undefined => {
+    const name = str(x.name, 40);
+    const steps = list(x.steps, 16, (s): Step | undefined => {
+      const from = id(s.from), to = id(s.to);
+      return from && to && joined.has(`${from}>${to}`) ? { from, to, what: str(s.what, 100) } : undefined;
+    });
+    return name && steps.length >= 2 ? { id: slug(str(x.id, 40)) || slug(name), name, starts: str(x.starts, 80), steps } : undefined;
+  }), 'flow');
 }
 
 function mapOf(raw: unknown): ArchMap | undefined {
@@ -161,14 +173,8 @@ function mapOf(raw: unknown): ArchMap | undefined {
   });
   const joined = new Set(links.flatMap((l) => [`${l.from}>${l.to}`, `${l.to}>${l.from}`]));
 
-  const flows = named(list(o.flows, 8, (x): Flow | undefined => {
-    const name = str(x.name, 40);
-    const steps = list(x.steps, 16, (s): Step | undefined => {
-      const from = id(s.from), to = id(s.to);
-      return from && to && joined.has(`${from}>${to}`) ? { from, to, what: str(s.what, 100) } : undefined;
-    });
-    return name && steps.length >= 2 ? { id: slug(str(x.id, 40)) || slug(name), name, starts: str(x.starts, 80), steps } : undefined;
-  }), 'flow');
+  // (24: a read again keeps the flows found since by "Find more flows")
+  const flows = flowsOf(o.flows, 24, id, joined);
 
   const decisions = named(list(o.decisions, 8, (x): Decision | undefined => {
     const part = id(x.part), what = str(x.what, 160), at = atOf(x.at), why = str(x.why, 200);
@@ -242,7 +248,7 @@ function loose(text: string): unknown {
 // after a first try the agent gave up on, so every object that starts a line is tried, the last first; then a few of
 // them again with a slip forgiven.
 export const readAnswer = (text: string): ArchMap | undefined => answerOf(text, mapOf);
-function answerOf<T>(text: string, of: (raw: unknown) => T | undefined): T | undefined {
+export function answerOf<T>(text: string, of: (raw: unknown) => T | undefined): T | undefined {
   const fenced = /```(?:json)?([\s\S]*?)```/g, tries: string[] = [];
   for (let m = fenced.exec(text); m; m = fenced.exec(text)) tries.push(m[1]!);
   const b = text.lastIndexOf('}'), starts = /^[ \t]*\{/gm;
@@ -380,6 +386,42 @@ export const keptForRead = (m: ArchMap) => JSON.stringify({
   weak: m.weak.map(({ id, part, kind, what }) => ({ id, part, kind, what })),
   rules: m.rules.map(({ id, what, held }) => ({ id, what, held })),
 });
+
+// ---- more flows: a short read, asked for from the panel, for flows the map does not have yet. Given the map's
+// parts, links and the flows it has; up to 6 more each time, each step along one of its links.
+export const MORE_FLOWS = 6;
+export function flowsPrompt(folder: string): string {
+  return [
+    `You find more flows in a software project, for a person who did not write its code and has to direct the work on it. The project is the folder ${folder}. Read only inside that folder, with your Glob, Grep and Read tools; never your own working folder.`,
+    '',
+    'The data below is one JSON object: the project\'s map as an earlier read made it. "parts": each part, with its id, kind and the code that makes it. "links": what passes between two parts. "flows": the flows the map already has, by name and steps.',
+    '',
+    `Find up to ${MORE_FLOWS} more flows the map does not have: each one thing a person or the system does, followed end to end from its trigger to its last effect, as named steps in order. Look for the triggers first (routes, screens, schedules, commands, events) and pick the ones that matter most to how the project works. Not one already in "flows", not one only a few words apart from one there, and not a piece of one there. Every step goes along one of the links, in either direction, between part ids from the data. A flow the links cannot carry: leave it out. Fewer, or none, is a fine answer when that is all there is.`,
+    '',
+    'About 20 tool calls, however big the project is. Answer with one JSON object and nothing else, in this shape:',
+    '{"flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}]}',
+    'Words are plain and short.',
+  ].join('\n');
+}
+export const flowsData = (m: ArchMap): string => JSON.stringify({
+  parts: m.parts.map(({ id, name, kind, paths }) => ({ id, name, kind, ...(paths.length ? { paths } : {}) })),
+  links: m.links.map(({ from, to, how, what }) => ({ from, to, how, what })),
+  flows: m.flows.map(({ name, steps }) => ({ name, steps: steps.map((s) => `${s.from} → ${s.to}: ${s.what}`) })),
+});
+// The new flows, checked against the map: on its parts and links, not one it has (by name, or by the same steps),
+// their ids apart from its own. An empty list is an answer: there were none.
+export function readFlows(text: string, m: ArchMap): Flow[] | undefined {
+  const ids = new Set(m.parts.map((p) => p.id)), id = (v: unknown) => { const s = slug(str(v, 40)); return ids.has(s) ? s : undefined; };
+  const joined = new Set(m.links.flatMap((l) => [`${l.from}>${l.to}`, `${l.to}>${l.from}`]));
+  const route = (f: Flow) => f.steps.map((s) => `${s.from}>${s.to}`).join(',');
+  const names = new Set(m.flows.map((f) => f.name.toLowerCase())), routes = new Set(m.flows.map(route));
+  return answerOf(text, (raw) => {
+    const o = obj(raw);
+    if (!o || !Array.isArray(o.flows)) return undefined;
+    const fresh = flowsOf(o.flows, MORE_FLOWS, id, joined).filter((f) => !names.has(f.name.toLowerCase()) && !routes.has(route(f)));
+    return named([...m.flows, ...fresh], 'flow').slice(m.flows.length);
+  });
+}
 
 // ---- what the project depends on: a second, shorter read, made the first time the person asks for that map. The
 // packages the project's own manifests name and its code uses when it runs, each with the parts that import it and

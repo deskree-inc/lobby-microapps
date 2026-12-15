@@ -7,12 +7,13 @@
 //                  from the next, down a column and across columns
 //   a line         a link, on the floor from the front of the part it starts at to the front of the part it reaches,
 //                  through the gaps between rows and columns only, its corners rounded; dashed when it is a guess
-// Folders: the same parts by where their code is, with no lines.
-//   a block        a folder or a file a part names, by its path, in that part's colour, with the part's name under it; its
-//                  size by the part's files, shared out over the folders it names. A part with three folders is
-//                  three blocks, and a folder two parts name is two
-//   a ring         a top folder that holds two blocks or more, its name along it; what is alone in its top folder
-//                  stands in one last ring, for the project's own top level
+// Code: the project's code in parts the way its folders group it (code.ts), and which part imports which.
+//   a block        a part, a group of folders; its size by its code files against the biggest part's. An outside
+//                  service its code imports is a small block of its own
+//   its column     what it is, left to right: apps, APIs, services, libraries, data, tooling, then what is outside
+//   a ring         parts of one role in one place
+//   a line         one part's imports of another's code, how many on it; dashed when imports don't show it (a call
+//                  over HTTP or IPC the agent named)
 // Dependencies: what the project leans on that it does not own, and which part leans on it.
 //   a block        left to right: the project's parts that lean on anything, as on the system; then what is outside
 //                  (a service, a system API); then the packages its manifests name, the version asked for under each
@@ -25,7 +26,8 @@
 //                  its number and its words on it; each step a row further from the blocks than the one before.
 //                  Before the first, a short line into its lane: what starts the flow
 import * as k from './iso-kit';
-import { cut, KINDS, KIND_NAME, outerPaths, packagesOf, type ArchMap, type At, type Deps, type Flow, type Kind, type Part } from './read';
+import { ROLE_KIND, ROLE_NAME, ROLES, type CodeMap } from './code';
+import { cut, KINDS, KIND_NAME, packagesOf, type ArchMap, type At, type Deps, type Flow, type Kind, type Part } from './read';
 
 export const W = 560, H = 440;
 const PAD = 12, STRIP = 18;
@@ -34,7 +36,7 @@ const COL = 156, ROW = 132, GAP = 44;
 const HATCH = 3, HATCH_W = 0.6;
 export const ACTUAL = 1.6;
 
-export const SHAPES = ['system', 'folders', 'deps', 'flow'] as const;
+export const SHAPES = ['system', 'code', 'deps', 'flow'] as const;
 export type Shape = (typeof SHAPES)[number];
 // A ring: what is written along it, and its colour when all in it are of one kind.
 type Ring = { key: string; name: string; where?: string; kind?: Kind };
@@ -79,27 +81,25 @@ function systemCols(map: ArchMap): Col[] {
   });
 }
 
-// Folders' columns: a block for each folder or file a part names (not one inside another it names), the top folders
-// that hold two or more each a ring, biggest first, and the rest in one last ring. A part says how many files it
-// has, not how many are in each folder: they are shared out evenly, so a block's size is a rough one.
-const TOP = 'Top level', LONG = 26;
-function folderCols(map: ArchMap): Col[] {
-  const all = map.parts.flatMap((part) => {
-    const outer = outerPaths(part.paths);
-    return outer.map((path) => ({ part, path, top: path === '.' || !path.includes('/') && /\.[a-z0-9]+$/i.test(path) ? '' : path.split('/')[0]!, files: (part.files ?? 0) / outer.length }));
+// Code's columns and lines: a column for each role, its parts in rings by place, biggest first; a line for each
+// link, the imports' count on it. (A part's colour is its role's: apps, APIs, services and tooling as what runs,
+// data as what keeps state, libraries as shared code, outside services as what is outside.)
+function codeCols(cm: CodeMap): { cols: Col[]; links: Wire[] } {
+  const most = Math.max(1, ...cm.parts.map((p) => p.files));
+  const cols = ROLES.filter((role) => cm.parts.some((p) => p.role === role)).flatMap((role) => {
+    const all = cm.parts.filter((p) => p.role === role).sort((a, b) => b.files - a.files);
+    const mine = [...new Set(all.map((p) => p.where ?? ''))].flatMap((w) => all.filter((p) => (p.where ?? '') === w));
+    return colsOf(role, mine.map((p): Item => {
+      const kind = ROLE_KIND[p.role];
+      return {
+        part: { id: p.id, name: p.name, kind, about: p.about, paths: p.paths, files: p.files, ...(p.where ? { where: p.where } : {}), ...(p.role === 'tooling' ? { tooling: true as const } : {}) },
+        key: p.id, label: p.name, size: p.outside ? 1 : sizeOf(p.files, most),
+        ring: { key: `${role}|${p.where ?? ''}`, name: ROLE_NAME[role], kind, ...(p.where ? { where: p.where } : {}) },
+      };
+    }));
   });
-  const most = Math.max(1, ...all.map((e) => e.files)), sum = (es: typeof all) => es.reduce((n, e) => n + e.files, 0);
-  const tops = [...new Set(all.map((e) => e.top))].filter((t) => t && all.filter((e) => e.top === t).length > 1).sort((a, b) => sum(all.filter((e) => e.top === b)) - sum(all.filter((e) => e.top === a)));
-  const short = (s: string) => { if (s.length <= LONG) return s; const end = s.split('/').pop()!; return `…/${end.length > LONG ? `…${end.slice(-(LONG - 1)).replace(/^[\uDC00-\uDFFF]/, '')}` : end}`; };
-  return [...tops, ''].flatMap((top) => {
-    const mine = all.filter((e) => (tops.includes(e.top) ? e.top : '') === top).sort((a, b) => b.files - a.files);
-    const ring: Ring = { key: `dir|${top}`, name: top || TOP };
-    return colsOf(ring.key, mine.map((e): Item => ({
-      part: e.part, key: `${e.part.id}|${e.path}`, under: e.part.name, ring,
-      label: e.path === '.' ? 'Files at the top' : short(e.path),
-      size: sizeOf(e.files, most),
-    })));
-  });
+  const links = cm.links.map((l): Wire => ({ from: l.from, to: l.to, how: l.n ? 'imports' : 'talks to', what: l.what, ...(l.n ? { sure: true as const } : {}) }));
+  return { cols, links };
 }
 
 // the blocks: each column's x and each block's y run on from the one before, then both are centred. GAP more floor
@@ -171,7 +171,9 @@ function gridOf(boxes: Box[], P: k.Projection, pad: number) {
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // A line between two blocks: a link of the map, or a part's import of a package.
-interface Wire { from: string; to: string; how: string; what: string; at?: At }
+// (at: the line of the project that shows it; sure: shown by the code another way, as imports are. With neither,
+// it is a guess)
+interface Wire { from: string; to: string; how: string; what: string; at?: At; sure?: true }
 // A map laid out once: its blocks, the lines drawn between them, the projection fitted to them, and where things
 // are on the drawing. wired: the lines are the map's own links, in their order, so a flow's steps can be numbered
 // along them. flow: a flow's lanes and steps, drawn, and the words
@@ -208,7 +210,8 @@ function flowLayout(map: ArchMap, flow: Flow): Layout {
     const s = Math.sign(x1 - x0) || 1;
     svg.push(k.lineSvg(k.lineOnTop([x0, y], [x1, y], 0, P) + k.onTop([[x1 - s * 7, y - 3.5], [x1, y], [x1 - s * 7, y + 3.5]], 0, P), { tone: 'lit', className: 'arch-step' }));
   };
-  for (const b of boxes) svg.push(k.lineSvg(k.lineOnTop([b.cx, b.plan.y + b.plan.d], [b.cx, end], 0, P), { tone: 'mid', className: 'arch-lane' }));
+  // (each lane in its block's colour, so it reads as that block's against the floor's grid)
+  for (const b of boxes) svg.push(`<g data-kind="${b.kind}">${k.lineSvg(k.lineOnTop([b.cx, b.plan.y + b.plan.d], [b.cx, end], 0, P), { tone: 'mid', className: 'arch-lane' })}</g>`);
   if (first && lead !== undefined) {
     arrow(lead, first.cx, row(0));
     if (flow.starts) notes.push({ at: at([(lead + first.cx) / 2, row(0), 0]), text: flow.starts });
@@ -240,13 +243,14 @@ function depsCols(map: ArchMap, deps: Deps): { cols: Col[]; links: Wire[] } {
   return { cols: [...cols.filter((c) => c.set !== 'outside'), ...cols.filter((c) => c.set === 'outside'), ...packages], links };
 }
 
-export function layoutOf(map: ArchMap, shape: Shape, flowId: string | null, deps: Deps | null): Layout {
+// (deps and code: the reads of their own those two maps are drawn from, when they have been made)
+export function layoutOf(map: ArchMap, shape: Shape, flowId: string | null, more: { deps: Deps | null; code: CodeMap | null }): Layout {
   const flow = shape === 'flow' ? map.flows.find((f) => f.id === flowId) : undefined;
   if (flow) return flowLayout(map, flow);
-  const leans = shape === 'deps' && deps ? depsCols(map, deps) : undefined;
-  const boxes = boxesOf(leans ? leans.cols : shape === 'folders' ? folderCols(map) : systemCols(map));
+  const leans = shape === 'deps' && more.deps ? depsCols(map, more.deps) : shape === 'code' && more.code ? codeCols(more.code) : undefined;
+  const boxes = boxesOf(leans ? leans.cols : systemCols(map));
   const P = k.fitProjection(boxes.length ? boxes.flatMap((b) => [...k.boxCorners(b.plan, 0, b.h), [b.cx, b.cy + ROW / 2 + 10, 0] as k.Point3]) : [[0, 0, 0]], W, H, { pad: 30, azimuth: 40 });
-  return { wired: shape === 'system', links: leans ? leans.links : shape === 'system' ? map.links : [], boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => k.iso(p, P) };
+  return { wired: shape === 'system', links: leans ? leans.links : map.links, boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => k.iso(p, P) };
 }
 
 // The floor: grid, hatch patterns and rings with their names. Drawn once a map; reach is how far the grid runs.
@@ -284,7 +288,7 @@ export function partsSvg(L: Layout): string {
       k.lineSvg(d, { tone: 'lit', className: 'arch-lit' }),
       k.lineSvg(d, { tone: 'lit', dotted: true, className: 'arch-lit is-used' }),
     ].join('');
-    out.push(`<g class="arch-link${l.at ? '' : ' is-guess'}" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines}</g>`);
+    out.push(`<g class="arch-link${l.at || l.sure ? '' : ' is-guess'}" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines}</g>`);
   });
   if (L.flow) out.push(L.flow.svg);
   const order = [...L.boxes].sort((a, b) => k.depthOf([a.cx, a.cy, 0], L.P) - k.depthOf([b.cx, b.cy, 0], L.P));

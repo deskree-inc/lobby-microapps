@@ -5,6 +5,7 @@
 // and the same rows for it alone, then what a change to it touches. On the map of what the project depends on, a
 // package picked has one of its own. Each list folds away under its title, and all are folded when the panel turns
 // to a project or a part (but a package's users). Everything in it is the agent's words, so it is set as text only.
+import { ROLE_KIND, ROLE_NAME, type CodeMap, type CodePart } from './code';
 import { el, icon } from './icons';
 import { KINDS, KIND_NAME, outerPaths, touches, type ArchMap, type At, type Link, type Moved, type Part, type Pkg } from './read';
 
@@ -26,6 +27,8 @@ export interface Acts {
   hide(): void;
   again(): void;     // read again, saying what the last read left out
   rebuild(): void;   // read again
+  code(): void;      // read the Code map again
+  flows(): void;     // find more flows
   trouble(text: string): HTMLElement;
 }
 // The project the panel is of: its folder in full and as shown, when its map was built ("Built 3m ago"), and what
@@ -48,7 +51,7 @@ function closeHead(title: string, a: Acts): HTMLElement {
   return head;
 }
 // A part to go to, with a line beside it.
-function partItem(p: Part, text: string, a: Acts): HTMLElement {
+function partItem(p: { id: string; name: string }, text: string, a: Acts): HTMLElement {
   const li = el('li'), b = el('button', '', p.name);
   b.type = 'button';
   b.dataset.k = `part:${p.id}`;
@@ -67,8 +70,9 @@ function proof(at: At): HTMLElement {
 const fact = (label: string, text: string) => { const p = el('p', 'fact'); p.append(el('i', '', label), document.createTextNode(text)); return p; };
 
 // A list under its title, which folds it away and says how many it holds.
-function section(out: HTMLElement[], a: Acts, key: string, title: string, items: HTMLElement[], cls = '') {
-  if (!items.length) return;
+// (after: shown under the list when it is open, as the button that finds more flows)
+function section(out: HTMLElement[], a: Acts, key: string, title: string, items: HTMLElement[], cls = '', after?: HTMLElement) {
+  if (!items.length && !after) return;
   const shut = !a.lists.has(key), s = el('section', shut ? 'is-shut' : ''), h = el('h4'), b = el('button');
   b.type = 'button';
   b.setAttribute('aria-expanded', String(!shut));
@@ -81,6 +85,7 @@ function section(out: HTMLElement[], a: Acts, key: string, title: string, items:
     const ul = el('ul', cls);
     for (const li of items) ul.append(li);
     s.append(ul);
+    if (after) s.append(after);
   }
   out.push(s);
 }
@@ -103,11 +108,21 @@ function row(a: Acts, key: string, words: string, under: string, inside: () => H
 function rows(out: HTMLElement[], map: ArchMap, a: Acts, only?: string) {
   const name = (id: string) => map.parts.find((p) => p.id === id)?.name ?? id;
   const flows = map.flows.filter((f) => !only || f.steps.some((s) => s.from === only || s.to === only));
+  // (the project's flows end with the button that finds more: a read gives a few, and a big project has many)
+  let more: HTMLElement | undefined;
+  if (!only) {
+    const b = more = el('button', 'c-btn more-flows', 'Find more flows');
+    b.type = 'button';
+    b.title = 'Your agent looks for flows this map doesn\'t have yet';
+    b.dataset.k = 'flows';
+    b.prepend(icon('search', 14));
+    b.addEventListener('click', a.flows);
+  }
   section(out, a, 'flows', only ? 'Flows through it' : 'Flows', flows.map((f) => row(a, `flow:${f.id}`, f.name, f.starts, () => {
     const ol = el('ol', 'steps');
     for (const s of f.steps) { const li = el('li'); li.append(el('b', '', `${name(s.from)} → ${name(s.to)}`), el('span', '', s.what)); ol.append(li); }
     return [ol];
-  })));
+  })), '', more);
   section(out, a, 'decisions', only ? 'Decided here' : 'Decisions', map.decisions.filter((d) => !only || d.part === only).map((d) => row(a, `decision:${d.id}`, d.what, only ? '' : name(d.part), () => [
     ...(d.cost ? [fact('Costs', d.cost)] : []),
     ...(d.why ? [fact(d.told ? 'Why, as the project says' : 'Why, as a guess', d.why)] : []),
@@ -228,5 +243,67 @@ export function packageCard(pkg: Pkg, map: ArchMap, a: Acts): HTMLElement[] {
     const p = map.parts.find((q) => q.id === id);
     return p ? [partItem(p, p.about, a)] : [];
   }));
+  return out;
+}
+
+// ---- the Code map's panels
+
+// The project's, on its Code map: what it is, how much of the code the parts hold (from the code's own count), what
+// no part holds and what was set aside, and the button that reads it again.
+export function codeCard(of: Of, cm: CodeMap, a: Acts): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const head = el('header'), folder = el('p', 'folder'), x = el('button', 'c-ibtn hide');
+  folder.title = of.folder;
+  folder.append(icon('folder', 14), el('span', '', of.short));
+  x.type = 'button';
+  x.title = 'Hide panel';
+  x.setAttribute('aria-label', 'Hide panel');
+  x.dataset.k = 'hide';
+  x.append(icon('panel', 16));
+  x.addEventListener('click', a.hide);
+  head.append(folder, x);
+  out.push(head);
+  if (cm.summary) out.push(el('p', 'summary', cm.summary));
+  const own = cm.parts.filter((p) => !p.outside), outside = cm.parts.length - own.length, imports = cm.links.filter((l) => l.n).length;
+  out.push(el('p', 'where', `${count(own.length, 'part')}${outside ? ` · ${count(outside, 'outside service')}` : ''} · ${count(imports, 'line')} of imports`));
+  const c = cm.coverage, left = c.files - c.mapped, pct = c.files ? Math.floor((c.mapped / c.files) * 100) : 100;
+  const cover = el('p', `cover${left ? ' is-short' : ''}`);
+  cover.append(el('b', '', left ? `${count(left, 'file')} in no part` : 'All of the code mapped'), el('span', '', `${pct}% of ${c.files}${c.cut ? ', of what git could list' : ''}`));
+  out.push(cover);
+  const again = el('div', 'rebuild'), b = el('button', 'c-btn', 'Read again');
+  b.type = 'button';
+  b.title = 'Read the code again: two git commands, then your agent names the parts';
+  b.dataset.k = 'code';
+  b.prepend(icon('rebuild', 14));
+  b.addEventListener('click', a.code);
+  again.append(b, el('span', 'built', of.built));
+  out.push(again);
+  if (of.trouble) out.push(a.trouble(of.trouble));
+  section(out, a, 'loose', 'In no part', c.loose.map((x) => { const li = el('li'); li.append(el('b', '', x.path), el('span', '', count(x.files, 'file'))); return li; }), 'moved');
+  section(out, a, 'skipped', 'Left out as not its own', c.skipped.map((x) => { const li = el('li'); li.append(el('b', '', x)); return li; }), 'moved');
+  out.push(el('p', 'note', 'Folders, imports and outside services come from the code; your agent only groups the folders and names them.'));
+  return out;
+}
+
+// One part's, on the Code map: what it is, its folders and files, what it imports and what imports it.
+export function codePartCard(part: CodePart, cm: CodeMap, a: Acts): HTMLElement[] {
+  const byId = new Map(cm.parts.map((p) => [p.id, p]));
+  const out: HTMLElement[] = [closeHead(part.name, a)];
+  const where = el('p', 'where');
+  where.dataset.kind = ROLE_KIND[part.role];
+  where.append(el('i'), document.createTextNode(`${ROLE_NAME[part.role]}${part.where ? ` · ${part.where}` : ''}`));
+  out.push(where);
+  if (part.about) out.push(el('p', 'about', part.about));
+  if (part.paths.length) {
+    const path = el('code', 'path', outerPaths(part.paths).join('   '));
+    path.append(el('em', '', count(part.files, 'file')));
+    out.push(path);
+  }
+  const items = (links: CodeMap['links'], other: (l: CodeMap['links'][number]) => string) => links.flatMap((l) => {
+    const p = byId.get(other(l));
+    return p ? [partItem(p, l.n ? l.what : `${l.what} · a guess`, a)] : [];
+  });
+  section(out, a, 'imports', part.outside ? 'Used by' : 'Imports', part.outside ? items(cm.links.filter((l) => l.to === part.id), (l) => l.from) : items(cm.links.filter((l) => l.from === part.id).sort((x, y) => (y.n ?? 0) - (x.n ?? 0)), (l) => l.to));
+  if (!part.outside) section(out, a, 'imported', 'Imported by', items(cm.links.filter((l) => l.to === part.id).sort((x, y) => (y.n ?? 0) - (x.n ?? 0)), (l) => l.from));
   return out;
 }

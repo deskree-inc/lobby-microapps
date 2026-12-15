@@ -1,10 +1,11 @@
 // The architecture map's page: the person's projects on the left, in a panel that folds away, filtered by the agent
 // that worked in them; the picked project's map beside it, full width once the panel is folded. A map is built by the
 // person's agent, on their click, and kept until they rebuild it.
-import { count, packageCard, partCard, projectCard, type Acts } from './card';
+import { codeCard, codePartCard, count, packageCard, partCard, projectCard, type Acts } from './card';
+import { codeData, codeMapOf, codePrompt, grepArgs, keptCodeOf, listArgs, surveyOf, type KeptCode, type Survey } from './code';
 import { floorSvg, halfwayOf, layoutOf, midOf, partsSvg, SHAPES, type Layout, type Shape } from './draw';
 import { el, icon, spinner } from './icons';
-import { depsData, depsPrompt, judge, keptDepsOf, keptForRead, movedOf, DEV, packagesOf, PKG, promptFor, readAnswer, readDeps, savedOf, stepOf, STEPS, type ArchMap, type KeptDeps, type Saved } from './read';
+import { depsData, depsPrompt, flowsData, flowsPrompt, judge, keptDepsOf, keptForRead, movedOf, DEV, packagesOf, PKG, promptFor, readAnswer, readDeps, readFlows, savedOf, stepOf, STEPS, type ArchMap, type KeptDeps, type Saved } from './read';
 import { createView, type View } from './view';
 
 type Harness = Project['harnesses'][number];
@@ -27,6 +28,7 @@ const hashOf = (project: string) => {
 };
 const keyOf = (project: string) => `map:${hashOf(project)}`;
 const depsKeyOf = (project: string) => `deps:${hashOf(project)}`;
+const codeKeyOf = (project: string) => `code:${hashOf(project)}`;
 const uiOf = (raw: unknown): Ui => {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return {
@@ -61,10 +63,12 @@ const saved = new Map<string, Saved | null>();         // a project's map, null 
 // (what a project depends on, read apart from its map, the first time that map is asked for: null when not read
 // yet; absent: not looked for yet)
 const deps = new Map<string, KeptDeps | null>();
+// (its Code map, read apart from the rest from the code itself, the first time that map is asked for: as deps)
+const codes = new Map<string, KeptCode | null>();
 // The read on its way, one at a time: of a project's map, or of what it depends on.
 // (said: the number of the agent's message the text last came from; stop: Cancel was pressed before the task had
-// an id to cancel by)
-interface Run { project: string; what: 'map' | 'deps'; taskId?: string; at: number; text: string; said?: number; stop?: boolean }
+// an id to cancel by; phase: how far the Code map's read is, its two commands and then the agent)
+interface Run { project: string; what: 'map' | 'deps' | 'code' | 'flows'; taskId?: string; at: number; text: string; said?: number; stop?: boolean; phase?: 'files' | 'imports' | 'naming' }
 let building: Run | null = null;
 // What went wrong for a project, shown on its screen. (wait: the read was refused while another ran, said until
 // that one ends)
@@ -75,9 +79,9 @@ const problem = new Map<string, { text: string; allow: boolean; wait?: boolean }
 let shape: Shape = 'system', flowId: string | null = null;
 // (the Maps menu is open)
 let menuOpen = false;
-const SHAPE_NAME: Record<Shape, [string, string]> = { system: ['System', 'How it runs'], folders: ['Folders', 'Where the code is'], deps: ['Dependencies', 'What it leans on'], flow: ['Flow', 'Step by step'] };
-const depsOn = () => deps.get(ui.selected ?? '') ?? null;
-const shapeKey = () => (shape === 'flow' ? `flow:${flowId}` : shape === 'deps' ? `deps:${depsOn()?.at}` : shape);
+const SHAPE_NAME: Record<Shape, [string, string]> = { system: ['System', 'How it runs'], code: ['Code', 'How it\'s split up'], deps: ['Dependencies', 'What it leans on'], flow: ['Flow', 'Step by step'] };
+const depsOn = () => deps.get(ui.selected ?? '') ?? null, codeOn = () => codes.get(ui.selected ?? '') ?? null;
+const shapeKey = () => (shape === 'flow' ? `flow:${flowId}` : shape === 'deps' ? `deps:${depsOn()?.at}` : shape === 'code' ? `code:${codeOn()?.at}` : shape);
 // (readFor: the read on the stage, as "project@when"; shownFor: that read in the shape it is drawn in)
 let layout: Layout | null = null, readFor: string | null = null, shownFor: string | null = null;
 let hover: string | null = null, hoverLink: number | null = null, picked: string | null = null;
@@ -129,6 +133,11 @@ async function mapFor(p: Project): Promise<Saved | null> {
     const got = raw === FAILED ? undefined : keptDepsOf(raw);
     // (kept for the map before this one: as if not read)
     if (raw !== FAILED && !deps.has(p.id)) deps.set(p.id, got && got.project === p.id && got.map === s.at ? got : null);
+  }
+  if (s && !codes.has(p.id)) {
+    const raw = await stored(codeKeyOf(p.id));
+    const got = raw === FAILED ? undefined : keptCodeOf(raw);
+    if (raw !== FAILED && !codes.has(p.id)) codes.set(p.id, got && got.project === p.id ? got : null);
   }
   return s;
 }
@@ -395,6 +404,7 @@ function mapsMenu(label: string, items: MenuItem[]): HTMLElement {
 function shapeNow(p: Project | null, s: Saved | null) {
   if (shape === 'flow' && s && !s.map.flows.some((f) => f.id === flowId)) shape = 'system';
   if (shape === 'deps' && !(p && deps.get(p.id)) && building?.project !== p?.id) shape = 'system';
+  if (shape === 'code' && !(p && codes.get(p.id)) && building?.project !== p?.id) shape = 'system';
 }
 function drawActs() {
   const p = current(), s = onStage(), there = !!p && !!s && building?.project !== p.id;
@@ -407,10 +417,10 @@ function drawActs() {
     layer.hidden = !there || !layer.textContent;
   }
   if (!there || !s) { acts.replaceChildren(); return; }
-  // The whole project three ways, then each of its flows.
+  // The whole project three ways, then each of its flows. (What it depends on and its Code map are read the first
+  // time each is picked: the menu says so until it has been.)
   const maps = mapsMenu(`Map: ${flow ? flow.name : SHAPE_NAME[shape][0]}`, [
-    // (what it depends on is read the first time it is picked: the menu says so until it has been)
-    ...SHAPES.filter((sh) => sh !== 'flow').map((sh): MenuItem => ({ name: SHAPE_NAME[sh][0], says: sh === 'deps' && !leans ? 'Reads the project' : SHAPE_NAME[sh][1], on: sh === shape, go: () => showShape(sh) })),
+    ...SHAPES.filter((sh) => sh !== 'flow').map((sh): MenuItem => ({ name: SHAPE_NAME[sh][0], says: (sh === 'deps' && !leans) || (sh === 'code' && !codeOn()) ? 'Reads the project' : SHAPE_NAME[sh][1], on: sh === shape, go: () => showShape(sh) })),
     ...(s.map.flows.length ? ['line' as const] : []),
     ...s.map.flows.map((f): MenuItem => ({ name: f.name, says: SHAPE_NAME.flow[0], on: f === flow, go: () => showShape('flow', f.id) })),
   ]);
@@ -433,7 +443,7 @@ function closeMenu(focus = false): boolean {
 document.addEventListener('click', () => closeMenu());
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && closeMenu(acts.contains(document.activeElement))) e.preventDefault(); });
 
-// The map in another shape. What is picked and open stays so: a part picked on the system is lit among the folders.
+// The map in another shape. What is picked and open stays so, where the other shape has it.
 // A flow opens its own row in the panel, where its steps are listed, with no part picked.
 function showShape(to: Shape, flow?: string) {
   const p = current(), s = onStage();
@@ -448,6 +458,7 @@ function showShape(to: Shape, flow?: string) {
   }
   if (to !== 'deps' && picked?.startsWith(PKG)) picked = null;   // (a package is on one map only)
   if (to === 'deps' && p && s && !deps.get(p.id)) { void readLeans(p, s); return; }
+  if (to === 'code' && p && s && !codes.get(p.id)) { void readCode(p); return; }
   drawActs();
   acts.querySelector<HTMLElement>('[data-menu="maps"]')?.focus();
   if (p && s) drawMap(p, s);
@@ -458,6 +469,11 @@ function showShape(to: Shape, flow?: string) {
 const readingText = (): [string, string] => {
   const secs = building ? Math.round((Date.now() - building.at) / 1000) : 0;
   if (building?.what === 'deps') return [`Reading what it depends on… ${secs}s`, 'One short read: its manifests, and who imports what.'];
+  if (building?.what === 'flows') return [`Finding more flows… ${secs}s`, 'One short read: what starts work that the map\'s flows don\'t follow yet.'];
+  if (building?.what === 'code') {
+    return building.phase === 'naming' ? [`Naming the parts… ${secs}s`, 'Your agent groups the folders into parts and names them.']
+      : [`${building.phase === 'imports' ? 'Finding what imports what' : 'Listing its files'}… ${secs}s`, 'Lobby asks before each of the two git commands that read the code.'];
+  }
   const { step, writing } = stepOf(building?.text ?? '');
   const doing = writing ? 'Writing the map' : step ? STEPS[step - 1]! : 'Reading the project';
   return [`${doing}… ${secs}s`, writing ? 'Almost done.' : step ? `Step ${step} of ${STEPS.length} · this usually takes a few minutes.` : 'This usually takes a few minutes.'];
@@ -520,7 +536,7 @@ function drawMap(p: Project, s: Saved) {
   readFor = `${p.id}@${s.at}`;
   const fresh = shownFor !== `${readFor}@${shapeKey()}`;
   if (fresh) {
-    layout = layoutOf(s.map, shape, flowId, depsOn());
+    layout = layoutOf(s.map, shape, flowId, { deps: depsOn(), code: codeOn() });
     shownFor = `${readFor}@${shapeKey()}`;
     floor.innerHTML = floorSvg(layout, 1600);
     partsG.innerHTML = partsSvg(layout);
@@ -546,9 +562,10 @@ function drawMap(p: Project, s: Saved) {
     linkTag.className = 'is-link';
     tags.append(linkTag);
     stepsFor = null;
-    svg.setAttribute('aria-label', shape === 'deps' ? `What ${p.name} depends on: ${count(layout.boxes.filter((b) => b.id.startsWith(PKG) && b.id !== DEV).length, 'package')} and ${count(layout.boxes.filter((b) => b.kind === 'outside').length, 'outside service')}, with the parts that use them.` : layout.flow ? `${s.map.flows.find((f) => f.id === flowId)?.name ?? 'A flow'}: ${count(layout.flow.notes.filter((n) => n.n).length, 'step')} through ${count(layout.boxes.length, 'part')}.` : layout.wired ? `${s.map.summary} ${count(s.map.parts.length, 'part')}, ${count(s.map.links.length, 'link')}.` : `${s.map.summary} ${count(layout.boxes.length, 'folder')} of ${count(new Set(layout.boxes.map((b) => b.id)).size, 'part')}.`);
+    svg.setAttribute('aria-label', shape === 'deps' ? `What ${p.name} depends on: ${count(layout.boxes.filter((b) => b.id.startsWith(PKG) && b.id !== DEV).length, 'package')} and ${count(layout.boxes.filter((b) => b.kind === 'outside').length, 'outside service')}, with the parts that use them.` : layout.flow ? `${s.map.flows.find((f) => f.id === flowId)?.name ?? 'A flow'}: ${count(layout.flow.notes.filter((n) => n.n).length, 'step')} through ${count(layout.boxes.length, 'part')}.` : layout.wired ? `${s.map.summary} ${count(s.map.parts.length, 'part')}, ${count(s.map.links.length, 'link')}.` : `${codeOn()?.summary ?? ''} Its code in ${count(layout.boxes.filter((b) => b.kind !== 'outside').length, 'part')}, with ${count(layout.links.filter((l) => l.sure).length, 'line')} of imports between them.`);
     hover = null; hoverLink = null;
-    if (picked && !layout.byId.has(picked) && !s.map.parts.some((x) => x.id === picked)) picked = null;
+    // (the Code map's parts are its own: one picked elsewhere is put away there, and one of its own here)
+    if (picked && !layout.byId.has(picked) && (shape === 'code' || !s.map.parts.some((x) => x.id === picked))) picked = null;
     if (open && !lightOf(s.map, open)) open = null;
     // The pan and the fit keep to the blocks and links, with a little room round them, not the whole floor.
     const b = partsG.getBBox(), pad = 16;
@@ -599,7 +616,7 @@ function lightOf(map: ArchMap, key: string): Light | null {
 
 // The links, blocks, names and panel, as what's pointed at, picked and open stand now: classes switched on what
 // drawMap drew, so each change fades (page.css).
-// (each block's name, with the id of its part: in folders a part has a name over each of its blocks)
+// (each block's name, with the id of its part)
 const tagOf: [string, HTMLElement][] = [];
 const linkTag = el('span', 'is-link');
 let stepsFor: string | null = null, cardFor: string | null = null;
@@ -610,7 +627,7 @@ function redraw(s: Saved | null = onStage()) {
   const mine = (l: { from: string; to: string }) => !picked || l.from === picked || l.to === picked;
   // (an open row lights the map while no part is picked, and stays lit as the pointer moves over the map: pointing
   // at a block or a link then only adds that one to what is lit)
-  const lit = !picked && open ? lightOf(s.map, open) : null;
+  const lit = !picked && open && shape !== 'code' ? lightOf(s.map, open) : null;   // (the rows are the system's)
   const anyFocus = hoverLink !== null || !!focus || !!lit;
   for (const g of partsG.querySelectorAll<SVGGElement>('.arch-link')) {
     const i = Number(g.dataset.link), l = links[i]!;
@@ -650,19 +667,20 @@ function redraw(s: Saved | null = onStage()) {
   const l = hoverLink !== null ? links[hoverLink] : undefined, a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
   if (l && a && b) {
     const [x, y] = midOf(L, a, b, hoverLink!);
-    linkTag.replaceChildren(el('i', '', `${l.how}${l.at ? '' : ' · a guess'}`), el('b', '', l.what || l.how), el('em', '', `${a.name} → ${b.name}`));
+    linkTag.replaceChildren(el('i', '', `${l.how}${l.at || l.sure ? '' : ' · a guess'}`), el('b', '', l.what || l.how), el('em', '', `${a.name} → ${b.name}`));
     linkTag.style.setProperty('--x', String(x));
     linkTag.style.setProperty('--y', String(y));
   }
   linkTag.classList.toggle('is-shown', !!(l && a && b));
   // The panel: the picked part's, else the project's. Drawn again only when what it shows changes, not on each hover.
-  const part = picked ? s.map.parts.find((x) => x.id === picked) : undefined, leans = depsOn();
+  const cm = shape === 'code' ? codeOn() : null, part = picked && !cm ? s.map.parts.find((x) => x.id === picked) : undefined, leans = depsOn();
+  const piece = cm && picked ? cm.parts.find((x) => x.id === picked) : undefined;
   const pkg = picked?.startsWith(PKG) && leans ? packagesOf(leans, s.map).find((x) => x.id === picked) : undefined, lighted = framedKey(picked, open);
   // (a flow drawn step by step is already all in view: its own row open moves nothing)
   if (lighted !== framedFor) { framedFor = lighted; frame(shape === 'flow' && !picked && open === `flow:${flowId}` ? null : joined ?? lit?.parts ?? null); }
   const subject = `${readFor}|${picked ?? ''}`;
   if (subject !== listsFor) { listsFor = subject; lists = new Set(pkg ? ['used'] : []); }   // (a package's users are open)
-  const p = current()!, built = `Built ${ago(s.at)}`, trouble = problem.get(p.id)?.text;   // (a map is on the stage: a project is picked)
+  const p = current()!, built = cm ? `Read ${ago(cm.at)}` : `Built ${ago(s.at)}`, trouble = problem.get(p.id)?.text;   // (a map is on the stage: a project is picked)
   const key = `${lighted}|${[...lists].join(',')}|${built}|${trouble ?? ''}`;
   card.hidden = false;
   app.classList.add('has-card');
@@ -686,12 +704,15 @@ function redraw(s: Saved | null = onStage()) {
     hide: () => hidePanel(true),
     again: () => void build(p, gaps),
     rebuild: () => void build(p),
+    code: () => void readCode(p),
+    flows: () => void moreFlows(p, s),
     trouble: troubleEl,
   };
   const of = { folder: folderOf(p), short: shortPath(folderOf(p)), built, ...(trouble ? { trouble } : {}) };
   // (the panel is drawn anew, so the button just pressed is gone: the one in its place takes the focus it had)
   const held = card.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : undefined;
-  card.replaceChildren(...(part ? partCard(part, s.map, acts) : pkg ? packageCard(pkg, s.map, acts) : projectCard(of, s.map, acts, gaps, s.moved)));
+  card.replaceChildren(...(cm ? (piece ? codePartCard(piece, cm, acts) : codeCard(of, cm, acts))
+    : part ? partCard(part, s.map, acts) : pkg ? packageCard(pkg, s.map, acts) : projectCard(of, s.map, acts, gaps, s.moved)));
   const same = held ? card.querySelector<HTMLElement>(`[data-k="${CSS.escape(held)}"]`) : null;
   if (same) same.focus({ preventScroll: true });
   // (the panel turned under the focus, to a part or back: its title, or the first thing in it, takes it)
@@ -732,20 +753,35 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---- reading: one read-only task on the person's agent, in the project they picked, started by their click, one
-// at a time. It is a project's map, or what the project depends on.
+// at a time. It is a project's map, what the project depends on, or its Code map (which first runs two commands).
 // (a read asked for while another runs is refused, saying which, until that one ends)
 function busy(p: Project): boolean {
   if (!building) return false;
   problem.set(p.id, { text: `Wait for ${building.project === p.id ? 'this' : projects.find((x) => x.id === building!.project)?.name ?? 'the other'} read to finish.`, allow: false, wait: true });
   return true;
 }
-async function startRead(p: Project, what: Run['what'], req: Parameters<typeof lobby.agent.run>[0], ended: (text: string, outcome: 'completed' | 'failed' | 'cancelled') => Promise<void>) {
+type AgentReq = Parameters<typeof lobby.agent.run>[0];
+// (req: the task, or what makes it first, while the reading screen shows; null from that: it stopped, saying why in
+// problem if anything went wrong)
+async function startRead(p: Project, what: Run['what'], req: AgentReq | ((run: Run) => Promise<AgentReq | null>), ended: (text: string, outcome: 'completed' | 'failed' | 'cancelled') => Promise<void>) {
   problem.delete(p.id);
   const run: Run = { project: p.id, what, at: Date.now(), text: '' };
   building = run;
   tickReading();
-  const unread = what === 'map' ? 'The agent\'s answer could not be read as a map. Try again.' : 'The agent\'s answer could not be read. Pick Dependencies to try again.';
-  const started = await lobby.agent.run(req, (e) => {
+  const unread = what === 'map' ? 'The agent\'s answer could not be read as a map. Try again.' : what === 'flows' ? 'The agent\'s answer could not be read. Try again.' : `The agent's answer could not be read. Pick ${what === 'deps' ? 'Dependencies' : 'Code'} to try again.`;
+  let task: AgentReq | null;
+  if (typeof req === 'function') {
+    drawList();
+    await drawMain();
+    task = await req(run).catch((err: unknown) => { problem.set(p.id, { text: (err as Error).message, allow: false }); return null; });
+    if (!task) {
+      if (building === run) building = null;
+      drawList();
+      if (current()?.id === p.id) await drawMain();
+      return;
+    }
+  } else task = req;
+  const started = await lobby.agent.run(task, (e) => {
     if (e.type === 'text') {
       // (Lobby sends each of the agent's messages in pieces, with nothing between one message and the next: a new
       // message starts a new line, as each "step n" and the answer must)
@@ -821,6 +857,76 @@ async function readLeans(p: Project, s: Saved) {
       await lobby.state.set(depsKeyOf(p.id), kept as unknown as JsonValue).catch((err: unknown) => { problem.set(p.id, { text: `What it depends on is shown but could not be kept: ${(err as Error).message}`, allow: false }); });
     } else if (outcome !== 'cancelled') {
       problem.set(p.id, { text: outcome === 'failed' ? 'The agent stopped before it finished. Pick Dependencies to try again.' : 'The agent\'s answer could not be read. Pick Dependencies to try again.', allow: false });
+    }
+    drawList();
+    if (current()?.id === p.id) await drawMain();
+  });
+}
+
+// More flows: a short read from the panel's button, for flows the map doesn't have. They join the map's own and are
+// kept with it; the map keeps its build time, so what it depends on, read for it, stays.
+async function moreFlows(p: Project, s: Saved) {
+  if (busy(p)) { await drawMain(); return; }
+  const folder = folderOf(p);
+  await startRead(p, 'flows', { prompt: flowsPrompt(folder), data: flowsData(s.map), project: folder }, async (text, outcome) => {
+    const got = outcome === 'completed' ? readFlows(text, s.map) : undefined;
+    const now = saved.get(p.id);
+    if (got?.length && now === s) {
+      const next: Saved = { ...s, map: { ...s.map, flows: [...s.map.flows, ...got] } };
+      saved.set(p.id, next);
+      lists = new Set([...lists, 'flows']);
+      await lobby.state.set(keyOf(p.id), next as unknown as JsonValue).catch((err: unknown) => { problem.set(p.id, { text: `The new flows are shown but could not be kept: ${(err as Error).message}`, allow: false }); });
+    } else if (got) {
+      problem.set(p.id, { text: now === s ? 'Your agent found no flows this map doesn\'t have.' : 'The map was built again while it read: find more flows on this one.', allow: false });
+    } else if (outcome !== 'cancelled') {
+      problem.set(p.id, { text: outcome === 'failed' ? 'The agent stopped before it finished. Try again.' : 'The agent\'s answer could not be read. Try again.', allow: false });
+    }
+    drawList();
+    if (current()?.id === p.id) await drawMain();
+  });
+}
+
+// Its Code map: the code surveys itself with two git commands, each asked for in Lobby's own dialog, and the agent
+// then groups its folders into parts and names them (code.ts). Started by the person's click on that map the first
+// time, or on Read again; kept until it is read again.
+async function readCode(p: Project) {
+  if (busy(p)) { shape = 'system'; await drawMain(); return; }
+  // (on this click: commands are turned on once, and Lobby still asks before each one runs)
+  if (!(await lobby.permissions.request(['commands']).catch(() => false))) {
+    shape = 'system';
+    problem.set(p.id, { text: 'The Code map reads the project with two git commands. Allow commands to build it.', allow: false });
+    await drawMain();
+    return;
+  }
+  const folder = folderOf(p);
+  let survey: Survey | null = null;
+  const git = async (argv: string[], purpose: string, none = false): Promise<{ out: string; cut: boolean }> => {
+    const r = await lobby.commands.run(argv, { purpose, timeoutMs: 120_000 }).catch((err: unknown) => ({ ok: false as const, reason: (err as Error).message }));
+    if (!r.ok) throw new Error(r.reason);
+    // (git grep finding nothing ends with 1)
+    if (r.code !== 0 && !(none && r.code === 1)) throw new Error(`git stopped: ${r.stderr.trim().split('\n')[0] || `code ${r.code}`}`);
+    return { out: r.stdout, cut: r.truncated };
+  };
+  await startRead(p, 'code', async (run) => {
+    run.phase = 'files';
+    const listed = await git(listArgs(folder), 'List the project\'s files, for its Code map');
+    if (run.stop) return null;
+    run.phase = 'imports';
+    const grepped = await git(grepArgs(folder), 'Find what each of the project\'s files imports, for its Code map', true);
+    if (run.stop) return null;
+    const sv = surveyOf(listed.out, grepped.out, listed.cut || grepped.cut);
+    if (!sv.code.length) throw new Error('git lists no code files in it.');
+    survey = sv;
+    run.phase = 'naming';
+    return { prompt: codePrompt(), data: codeData(sv) };
+  }, async (text, outcome) => {
+    const got = outcome === 'completed' && survey ? codeMapOf(text, survey) : undefined;
+    if (got) {
+      const kept: KeptCode = { v: 1, project: p.id, at: Date.now(), ...got };
+      codes.set(p.id, kept);
+      await lobby.state.set(codeKeyOf(p.id), kept as unknown as JsonValue).catch((err: unknown) => { problem.set(p.id, { text: `The Code map is shown but could not be kept: ${(err as Error).message}`, allow: false }); });
+    } else if (outcome !== 'cancelled') {
+      problem.set(p.id, { text: outcome === 'failed' ? 'The agent stopped before it finished. Pick Code to try again.' : 'The agent\'s answer could not be read. Pick Code to try again.', allow: false });
     }
     drawList();
     if (current()?.id === p.id) await drawMain();

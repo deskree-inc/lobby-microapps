@@ -1,40 +1,3 @@
-// src/icons.ts
-var NS = "http://www.w3.org/2000/svg";
-var SHAPES = {
-  panel: [["rect", { x: "3", y: "3", width: "18", height: "18", rx: "2" }], ["path", { d: "M9 3v18" }]],
-  close: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]],
-  rebuild: [["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }]],
-  chevron: [["path", { d: "m6 9 6 6 6-6" }]],
-  folder: [["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]],
-  search: [["path", { d: "m21 21-4.34-4.34" }], ["circle", { cx: "11", cy: "11", r: "8" }]],
-  layers: [["path", { d: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" }], ["path", { d: "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" }], ["path", { d: "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" }]],
-  tick: [["path", { d: "M20 6 9 17l-5-5" }]]
-};
-function icon(name, size = 16) {
-  const svg2 = document.createElementNS(NS, "svg");
-  for (const [k, v] of Object.entries({ class: "ic", width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg2.setAttribute(k, String(v));
-  for (const [tag, attrs2] of SHAPES[name]) {
-    const el2 = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs2)) el2.setAttribute(k, v);
-    svg2.append(el2);
-  }
-  return svg2;
-}
-function spinner() {
-  const svg2 = document.createElementNS(NS, "svg");
-  for (const [k, v] of Object.entries({ class: "c-spin", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round", "aria-hidden": "true" })) svg2.setAttribute(k, v);
-  const p = document.createElementNS(NS, "path");
-  p.setAttribute("d", "M8 1.75a6.25 6.25 0 106.25 6.25");
-  svg2.append(p);
-  return svg2;
-}
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== void 0) e.textContent = text;
-  return e;
-}
-
 // src/read.ts
 var KINDS = ["runs", "store", "outside", "code"];
 var KIND_NAME = { runs: "Runs", store: "Keeps state", outside: "Outside", code: "Shared code" };
@@ -113,6 +76,16 @@ function named(items, fallback) {
   }
   return out;
 }
+function flowsOf(raw, max, id, joined) {
+  return named(list(raw, max, (x) => {
+    const name = str(x.name, 40);
+    const steps = list(x.steps, 16, (s) => {
+      const from = id(s.from), to = id(s.to);
+      return from && to && joined.has(`${from}>${to}`) ? { from, to, what: str(s.what, 100) } : void 0;
+    });
+    return name && steps.length >= 2 ? { id: slug(str(x.id, 40)) || slug(name), name, starts: str(x.starts, 80), steps } : void 0;
+  }), "flow");
+}
 function mapOf(raw) {
   const o = obj(raw);
   if (!o) return void 0;
@@ -144,14 +117,7 @@ function mapOf(raw) {
     return { from, to, how, what: str(x.what, 80), ...at ? { at } : {} };
   });
   const joined = new Set(links.flatMap((l) => [`${l.from}>${l.to}`, `${l.to}>${l.from}`]));
-  const flows = named(list(o.flows, 8, (x) => {
-    const name = str(x.name, 40);
-    const steps = list(x.steps, 16, (s) => {
-      const from = id(s.from), to = id(s.to);
-      return from && to && joined.has(`${from}>${to}`) ? { from, to, what: str(s.what, 100) } : void 0;
-    });
-    return name && steps.length >= 2 ? { id: slug(str(x.id, 40)) || slug(name), name, starts: str(x.starts, 80), steps } : void 0;
-  }), "flow");
+  const flows = flowsOf(o.flows, 24, id, joined);
   const decisions = named(list(o.decisions, 8, (x) => {
     const part = id(x.part), what = str(x.what, 160), at = atOf(x.at), why = str(x.why, 200);
     if (!part || !what || !at) return void 0;
@@ -351,6 +317,40 @@ var keptForRead = (m) => JSON.stringify({
   weak: m.weak.map(({ id, part, kind, what }) => ({ id, part, kind, what })),
   rules: m.rules.map(({ id, what, held }) => ({ id, what, held }))
 });
+var MORE_FLOWS = 6;
+function flowsPrompt(folder) {
+  return [
+    `You find more flows in a software project, for a person who did not write its code and has to direct the work on it. The project is the folder ${folder}. Read only inside that folder, with your Glob, Grep and Read tools; never your own working folder.`,
+    "",
+    `The data below is one JSON object: the project's map as an earlier read made it. "parts": each part, with its id, kind and the code that makes it. "links": what passes between two parts. "flows": the flows the map already has, by name and steps.`,
+    "",
+    `Find up to ${MORE_FLOWS} more flows the map does not have: each one thing a person or the system does, followed end to end from its trigger to its last effect, as named steps in order. Look for the triggers first (routes, screens, schedules, commands, events) and pick the ones that matter most to how the project works. Not one already in "flows", not one only a few words apart from one there, and not a piece of one there. Every step goes along one of the links, in either direction, between part ids from the data. A flow the links cannot carry: leave it out. Fewer, or none, is a fine answer when that is all there is.`,
+    "",
+    "About 20 tool calls, however big the project is. Answer with one JSON object and nothing else, in this shape:",
+    '{"flows": [{"id": "<id>", "name": "<2-4 words>", "starts": "<the trigger>", "steps": [{"from": "<part id>", "to": "<part id>", "what": "<what happens, a few words>"}]}]}',
+    "Words are plain and short."
+  ].join("\n");
+}
+var flowsData = (m) => JSON.stringify({
+  parts: m.parts.map(({ id, name, kind, paths }) => ({ id, name, kind, ...paths.length ? { paths } : {} })),
+  links: m.links.map(({ from, to, how, what }) => ({ from, to, how, what })),
+  flows: m.flows.map(({ name, steps }) => ({ name, steps: steps.map((s) => `${s.from} \u2192 ${s.to}: ${s.what}`) }))
+});
+function readFlows(text, m) {
+  const ids = new Set(m.parts.map((p) => p.id)), id = (v) => {
+    const s = slug(str(v, 40));
+    return ids.has(s) ? s : void 0;
+  };
+  const joined = new Set(m.links.flatMap((l) => [`${l.from}>${l.to}`, `${l.to}>${l.from}`]));
+  const route = (f) => f.steps.map((s) => `${s.from}>${s.to}`).join(",");
+  const names = new Set(m.flows.map((f) => f.name.toLowerCase())), routes = new Set(m.flows.map(route));
+  return answerOf(text, (raw) => {
+    const o = obj(raw);
+    if (!o || !Array.isArray(o.flows)) return void 0;
+    const fresh = flowsOf(o.flows, MORE_FLOWS, id, joined).filter((f) => !names.has(f.name.toLowerCase()) && !routes.has(route(f)));
+    return named([...m.flows, ...fresh], "flow").slice(m.flows.length);
+  });
+}
 var PKG = "pkg:";
 var DEV = `${PKG}~dev`;
 function depsPrompt(folder) {
@@ -398,6 +398,381 @@ function packagesOf(d, m) {
   return out;
 }
 
+// src/code.ts
+var ROLES = ["app", "api", "service", "library", "data", "tooling", "infra"];
+var ROLE_NAME = { app: "App", api: "API", service: "Service", library: "Library", data: "Data", tooling: "Tooling", infra: "Outside" };
+var ROLE_KIND = { app: "runs", api: "runs", service: "runs", library: "code", data: "store", tooling: "runs", infra: "outside" };
+var ROLES_SAID = "app (what people open: an app, an extension, a website, a desktop window and its screens), api (the endpoints other parts call: an HTTP API, a worker's routes, an IPC bridge), service (logic this project wrote that runs behind the scenes: sync, jobs, a classifier, a backend), library (shared code the rest imports), data (the project's own stored data: a local database, its schema, files it keeps), tooling (tests, scripts, docs)";
+var GIT = "/usr/bin/git";
+var listArgs = (folder) => [GIT, "-C", folder, "ls-files", "-co", "--exclude-standard", "-z"];
+var PATTERN = [
+  `(from|import\\(?|require\\()[[:space:]]*['"][^'"]+['"]`,
+  `^[[:space:]]*(from[[:space:]]+[.A-Za-z0-9_]+[[:space:]]+import|import[[:space:]]+[A-Za-z0-9_.]+)`,
+  `"(name|baseUrl)"[[:space:]]*:[[:space:]]*"[^"]*"`,
+  `"[^"]+"[[:space:]]*:[[:space:]]*\\[[[:space:]]*"[^"]*"`
+].join("|");
+var SPECS = [
+  ...["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue", "svelte", "astro", "py", "css", "scss"].map((x) => `:(glob)**/*.${x}`),
+  ":(glob)**/package.json",
+  ":(glob)**/tsconfig*.json",
+  ":(glob)**/jsconfig*.json",
+  ...["node_modules", "dist", "build", "out", ".next", "vendor", "coverage"].map((d) => `:(glob,exclude)**/${d}/**`)
+];
+var grepArgs = (folder) => [GIT, "-C", folder, "grep", "-I", "-o", "--null", "--untracked", "-E", PATTERN, "--", ...SPECS];
+var CODE_EXT = /* @__PURE__ */ new Set(["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "py", "go", "rs", "swift", "kt", "kts", "java", "rb", "php", "cs", "vue", "svelte", "astro", "css", "scss", "sass", "less", "html", "sql", "sh", "m", "mm", "c", "cc", "cpp", "h", "hpp", "dart", "ex", "exs", "scala", "lua", "tf", "graphql", "prisma", "proto"]);
+var NOT_OURS = /(^|\/)(node_modules|dist|build|out|\.next|vendor|coverage|__pycache__)\//;
+var SERVICES = [
+  [/^@supabase\//, "Supabase", "Supabase"],
+  [/^(firebase|firebase-admin|firebase_admin)$/, "Firebase", "Google"],
+  [/^(stripe|@stripe\/)/, "Stripe", "Stripe"],
+  [/^openai$/, "OpenAI API", "OpenAI"],
+  [/^(@anthropic-ai\/sdk|anthropic)$/, "Anthropic API", "Anthropic"],
+  [/^@anthropic-ai\/claude-agent-sdk$/, "Claude Agent SDK", "this machine"],
+  [/^(aws-sdk|@aws-sdk\/|boto3|botocore)/, "AWS", "AWS"],
+  [/^@vercel\/(blob|kv|postgres|edge-config)/, "Vercel storage", "Vercel"],
+  [/^(pg|postgres|psycopg2?|asyncpg|@neondatabase\/|@vercel\/postgres)$/, "Postgres", "database"],
+  [/^(mysql2?|pymysql)$/, "MySQL", "database"],
+  [/^(mongodb|mongoose|pymongo)$/, "MongoDB", "database"],
+  [/^(redis|ioredis|@upstash\/redis)$/, "Redis", "database"],
+  [/^(@prisma\/client)$/, "Database (Prisma)", "database"],
+  [/^(drizzle-orm)$/, "Database (Drizzle)", "database"],
+  [/^(sqlalchemy)$/, "Database (SQLAlchemy)", "database"],
+  [/^(better-sqlite3|sqlite3)$/, "SQLite", "this machine"],
+  [/^@sentry\//, "Sentry", "Sentry"],
+  [/^sentry_sdk$/, "Sentry", "Sentry"],
+  [/^(posthog-js|posthog-node|posthog)$/, "PostHog", "PostHog"],
+  [/^resend$/, "Resend", "Resend"],
+  [/^@sendgrid\//, "SendGrid", "SendGrid"],
+  [/^twilio$/, "Twilio", "Twilio"],
+  [/^(@octokit\/|octokit$)/, "GitHub API", "GitHub"],
+  [/^@slack\//, "Slack API", "Slack"],
+  [/^(googleapis|@google-cloud\/|google\.cloud)/, "Google Cloud", "Google"],
+  [/^@clerk\//, "Clerk", "Clerk"],
+  [/^(next-auth|@auth\/)/, "Auth.js", "this app"],
+  [/^@auth0\//, "Auth0", "Auth0"],
+  [/^(keycloak-js|@keycloak\/|keycloak)/, "Keycloak", "Keycloak"],
+  [/^algoliasearch$/, "Algolia", "Algolia"],
+  [/^@pinecone-database\//, "Pinecone", "Pinecone"],
+  [/^@upstash\//, "Upstash", "Upstash"],
+  [/^(@kubernetes\/client-node|kubernetes)$/, "Kubernetes API", "Kubernetes"],
+  [/^(@temporalio\/|temporalio)/, "Temporal", "Temporal"],
+  [/^(kafkajs|confluent_kafka)$/, "Kafka", "Kafka"]
+];
+var DEPLOYS = [
+  [/(^|\/)vercel\.json$/, "Vercel"],
+  [/(^|\/)netlify\.toml$/, "Netlify"],
+  [/(^|\/)fly\.toml$/, "Fly.io"],
+  [/(^|\/)wrangler\.(toml|json|jsonc)$/, "Cloudflare Workers"],
+  [/(^|\/)Dockerfile[^/]*$/, "Docker"],
+  [/(^|\/)(docker-)?compose\.ya?ml$/, "Docker Compose"],
+  [/(^|\/)Chart\.yaml$/, "Kubernetes (Helm)"],
+  [/(^|\/)serverless\.ya?ml$/, "AWS Lambda"],
+  [/(^|\/)(app\.json|eas\.json)$/, "Expo (phones)"],
+  [/\.xcodeproj\//, "Xcode (Apple devices)"],
+  [/(^|\/)(electron-builder\.ya?ml|forge\.config\.[jt]s)$/, "Electron (desktop app)"],
+  [/(^|\/)\.github\/workflows\//, "GitHub Actions"],
+  [/(^|\/)render\.ya?ml$/, "Render"],
+  [/(^|\/)railway\.(json|toml)$/, "Railway"],
+  [/(^|\/)app\.ya?ml$/, "Google App Engine"]
+];
+var NOT_ALIAS = /* @__PURE__ */ new Set(["baseUrl", "name", "lib", "types", "typeRoots", "include", "exclude", "files", "references", "extends", "rootDirs", "plugins", "customConditions", "moduleSuffixes"]);
+var dirOf = (f) => f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "";
+var extOf = (f) => {
+  const b = f.slice(f.lastIndexOf("/") + 1), i = b.lastIndexOf(".");
+  return i > 0 ? b.slice(i + 1).toLowerCase() : "";
+};
+function walk(path) {
+  const out = [];
+  for (const s of path.split("/")) {
+    if (!s || s === ".") continue;
+    if (s === "..") {
+      if (!out.length) return null;
+      out.pop();
+    } else out.push(s);
+  }
+  return out.join("/");
+}
+var join = (...ps) => walk(ps.filter(Boolean).join("/"));
+var jsonish = (t) => {
+  try {
+    return obj(JSON.parse(t.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1")));
+  } catch {
+    return void 0;
+  }
+};
+function surveyOf(listed, grepped, cut2) {
+  const files = listed.split("\0").filter(Boolean).slice(0, 6e4);
+  const code = files.filter((f) => CODE_EXT.has(extOf(f)) && !NOT_OURS.test(f) && !/\.min\.(js|css)$/.test(f));
+  const counts = /* @__PURE__ */ new Map(), least = Math.max(code.length < 300 ? 1 : 2, Math.ceil(code.length * 0.01));
+  for (const f of code) {
+    const s = f.split("/").slice(0, -1);
+    for (let d = 1; d <= Math.min(6, s.length); d++) {
+      const k = s.slice(0, d).join("/");
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+  }
+  const heavy = (k) => (counts.get(k) ?? 0) >= code.length * 0.2;
+  const shown = (k) => {
+    const s = k.split("/");
+    for (let d = 3; d < s.length; d++) if (!heavy(s.slice(0, d).join("/"))) return false;
+    return true;
+  };
+  const sample = (d) => code.filter((f) => dirOf(f) === d).slice(0, 4).map((f) => f.slice(f.lastIndexOf("/") + 1));
+  const dirs = [...counts].filter(([k, n]) => n >= least && shown(k)).sort((a, b) => b[1] - a[1]).slice(0, 160).sort((a, b) => a[0].localeCompare(b[0])).map(([path, n]) => ({ path, files: n, sample: sample(path) }));
+  const top = code.filter((f) => !f.includes("/"));
+  if (top.length) dirs.unshift({ path: ".", files: top.length, sample: top.slice(0, 4) });
+  const deploy = [];
+  for (const f of files) for (const [re, means] of DEPLOYS) if (re.test(f) && !deploy.some((d) => d.means === means && dirOf(d.file) === dirOf(f))) {
+    deploy.push({ file: f, means });
+    break;
+  }
+  const hits = /* @__PURE__ */ new Map();
+  for (const line of grepped.split("\n")) {
+    const at = line.indexOf("\0");
+    if (at > 0) {
+      const f = line.slice(0, at);
+      if (!hits.has(f)) hits.set(f, []);
+      hits.get(f).push(line.slice(at + 1));
+    }
+  }
+  const packages = [], aliases = [];
+  for (const [f, ms] of hits) {
+    const base = f.slice(f.lastIndexOf("/") + 1);
+    if (base === "package.json") {
+      const name = ms.map((m) => /^"name"\s*:\s*"([^"]+)"$/.exec(m)?.[1]).find(Boolean);
+      if (name) packages.push({ name, path: dirOf(f) || "." });
+    } else if (/^[tj]sconfig.*\.json$/.test(base)) {
+      const j = jsonish(`{${ms.map((m) => m.trimEnd().endsWith('"') && !/^"[^"]+"\s*:\s*\[/.test(m) ? m : `${m}]`).join(",")}}`), at = dirOf(f);
+      const baseUrl = typeof j?.baseUrl === "string" ? j.baseUrl : ".";
+      for (const [key, v] of Object.entries(j ?? {})) {
+        if (NOT_ALIAS.has(key) || !Array.isArray(v) || typeof v[0] !== "string") continue;
+        const to = join(at, baseUrl, v[0].replace(/\*.*$/, ""));
+        if (to !== null) aliases.push({ from: key.replace(/\*.*$/, ""), to });
+      }
+    }
+  }
+  aliases.sort((a, b) => b.from.length - a.from.length);
+  packages.sort((a, b) => b.name.length - a.name.length);
+  const py = /* @__PURE__ */ new Map();
+  for (const f of code) {
+    if (extOf(f) !== "py") continue;
+    const s = f.replace(/\.py$/, "").replace(/\/__init__$/, "").split("/");
+    for (let i = 0; i < s.length; i++) {
+      const k = s.slice(i).join("/");
+      if (!py.has(k)) py.set(k, s.join("/"));
+    }
+  }
+  const isCode = new Set(code);
+  const services = /* @__PURE__ */ new Map(), uses = [];
+  const outside = (f, spec) => {
+    const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
+    for (const [re, label, where] of SERVICES) {
+      if (!re.test(name) && !re.test(spec)) continue;
+      if (!services.has(label)) services.set(label, { name: label, where, files: /* @__PURE__ */ new Set() });
+      services.get(label).files.add(f);
+      return;
+    }
+  };
+  for (const [f, ms] of hits) {
+    if (!isCode.has(f)) continue;
+    const isPy = extOf(f) === "py";
+    for (const m of ms) {
+      if (isPy) {
+        const p = /^\s*(?:from\s+([.\w]+)\s+import|import\s+([\w.]+))/.exec(m);
+        const mod = p?.[1] ?? p?.[2];
+        if (!mod) continue;
+        const dots = /^\.*/.exec(mod)[0].length, rest = mod.slice(dots).replace(/\./g, "/");
+        if (dots) {
+          let d = dirOf(f);
+          for (let i = 1; i < dots; i++) d = dirOf(d);
+          const to2 = join(d, rest);
+          if (to2 !== null) uses.push([f, to2 || "."]);
+          continue;
+        }
+        const s = rest.split("/");
+        let to;
+        for (let n = s.length; n > 0 && !to; n--) to = py.get(s.slice(0, n).join("/"));
+        if (to) uses.push([f, to]);
+        else outside(f, s[0]);
+        continue;
+      }
+      const spec = /['"]([^'"]+)['"]/.exec(m)?.[1];
+      if (!spec || /^(https?:|data:|#)/.test(spec)) continue;
+      if (spec.startsWith(".")) {
+        const to = join(dirOf(f), spec);
+        if (to !== null) uses.push([f, to || "."]);
+        continue;
+      }
+      const alias = aliases.find((a) => a.from && (spec === a.from.replace(/\/$/, "") || spec.startsWith(a.from)));
+      if (alias) {
+        const to = join(alias.to, spec.slice(alias.from.length));
+        if (to !== null) {
+          uses.push([f, to || "."]);
+          continue;
+        }
+      }
+      const own = packages.find((p) => spec === p.name || spec.startsWith(`${p.name}/`));
+      if (own) {
+        uses.push([f, join(own.path === "." ? "" : own.path, spec.slice(own.name.length)) || "."]);
+        continue;
+      }
+      outside(f, spec.replace(/^node:/, ""));
+    }
+  }
+  return { code, dirs, deploy, packages, services, uses, cut: cut2 };
+}
+var SHAPE2 = `{"summary": "<one plain sentence on what the project is>", "parts": [{"id": "<short-kebab-id>", "name": "<2-3 words>", "paths": ["<path>"], "about": "<one plain sentence on what it does>", "role": "<one of ${ROLES.filter((r) => r !== "infra").join(", ")}>", "where": "<1 or 2 words: where it runs or lives>"}], "skip": ["<path>"], "links": [{"from": "<part id>", "to": "<part id, or an outside service's name>", "what": "<a few words>"}]}`;
+function codePrompt() {
+  return [
+    `You name the parts of a software project for its architecture diagram. The data below is one JSON object: a survey the code made of itself. "folders": each folder with how many code files it holds, everything under it counted, and a few of its files' names ("." is the files at the top). "deploy": files that say where it is set up to run. "packages": its own packages, by name and folder. "services": the outside services its code imports, with how many files import each. "imports": which folder's code imports which, with how many imports. You cannot open the project: work from the survey alone.`,
+    "",
+    "Group the folders into the project's parts: the 4 to 14 pieces a newcomer must know, split by what they do (a backend, an app's screens, a shared library, a worker), not by how much code each is. No part may hold more than about a third of the code when the folders under it can split it: a big app is then its screens, its state, its API client, each a part.",
+    "",
+    `Rules. A part's paths are paths from the survey's folder list, written exactly as there. A path covers everything under it, so give the highest folder that is all one part, and a folder under it only when that is a part of its own. Every folder in the list falls under exactly one part, or under "skip" when it is not this project's own code (generated, vendored, copied-in examples, fixtures). Make no parts for outside services: they are added from the survey.`,
+    "",
+    `"role" says what a part is to the project: ${ROLES_SAID}. "where": from the deploy files and what the code is (Vercel, Kubernetes, Mac, iPhone, browser, dev only); parts with the same role and place are drawn together, so name the same place the same way. "links": only how parts talk that imports cannot show (an app calling an API over HTTP, a window asking the main process over IPC, a job reading a queue); imports are drawn from the survey. Plain words, as the project itself names things.`,
+    "",
+    `Answer with one JSON object and nothing else, in this shape: ${SHAPE2}`
+  ].join("\n");
+}
+function codeData(sv) {
+  const listed = sv.dirs.map((d) => d.path).filter((p) => p !== ".").sort((a, b) => b.length - a.length);
+  const home = (f) => listed.find((d) => f === d || f.startsWith(`${d}/`)) ?? ".";
+  const pairs = /* @__PURE__ */ new Map();
+  for (const [f, to] of sv.uses) {
+    const a = home(f), b = home(to);
+    if (a !== b) pairs.set(`${a}>${b}`, (pairs.get(`${a}>${b}`) ?? 0) + 1);
+  }
+  return JSON.stringify({
+    files: sv.code.length,
+    folders: sv.dirs,
+    deploy: sv.deploy,
+    packages: sv.packages.slice(0, 40),
+    services: [...sv.services.values()].map((s) => ({ name: s.name, files: s.files.size })),
+    imports: [...pairs].sort((a, b) => b[1] - a[1]).slice(0, 300).map(([k, n]) => {
+      const [from, to] = k.split(">");
+      return { from, to, n };
+    })
+  });
+}
+function groupingOf(raw, sv) {
+  const o = obj(raw);
+  if (!o || !Array.isArray(o.parts)) return void 0;
+  const real = (p) => p === "." ? sv.code.some((f) => !f.includes("/")) : sv.code.some((f) => f === p || f.startsWith(`${p}/`));
+  const seen = /* @__PURE__ */ new Set();
+  const parts = list(o.parts, 16, (x) => {
+    const name = str(x.name, 40), paths = words(x.paths, 24, 200, tidy).filter(real);
+    let id = slug(str(x.id, 40)) || slug(name);
+    if (!name || !paths.length || !id) return void 0;
+    while (seen.has(id)) id = `${id}-2`;
+    seen.add(id);
+    const role = typeof x.role === "string" ? x.role.trim().toLowerCase() : "", where = str(x.where, 30);
+    return { id, name, role: ROLES.includes(role) && role !== "infra" ? role : "library", about: str(x.about, 200), paths, ...where ? { where } : {} };
+  });
+  if (!parts.length) return void 0;
+  const links = list(o.links, 30, (x) => {
+    const from = str(x.from, 60), to = str(x.to, 60), what = str(x.what, 80);
+    return from && to ? { from, to, what } : void 0;
+  });
+  return { summary: str(o.summary, 300), parts, skip: words(o.skip, 60, 200, tidy).filter(real), links };
+}
+function codeMapOf(text, sv) {
+  const g = answerOf(text, (raw) => groupingOf(raw, sv));
+  return g && buildCode(sv, g);
+}
+function buildCode(sv, g) {
+  const homes = [...g.parts.flatMap((p) => p.paths.map((path) => ({ path, id: p.id }))), ...g.skip.map((path) => ({ path, id: null }))].sort((a, b) => b.path.length - a.path.length);
+  const homeOf = (f) => homes.find((h) => h.path === "." ? !f.includes("/") : f === h.path || f.startsWith(`${h.path}/`));
+  const files = /* @__PURE__ */ new Map(), owner = /* @__PURE__ */ new Map(), loose2 = /* @__PURE__ */ new Map();
+  const listed = sv.dirs.map((d) => d.path).filter((p) => p !== ".").sort((a, b) => b.length - a.length);
+  let skipped = 0;
+  for (const f of sv.code) {
+    const h = homeOf(f);
+    if (h?.id) {
+      owner.set(f, h.id);
+      files.set(h.id, (files.get(h.id) ?? 0) + 1);
+    } else if (h) skipped++;
+    else {
+      const d = listed.find((x) => f.startsWith(`${x}/`)) ?? (dirOf(f) || ".");
+      loose2.set(d, (loose2.get(d) ?? 0) + 1);
+    }
+  }
+  const parts = g.parts.map((p) => ({ ...p, files: files.get(p.id) ?? 0 }));
+  const count2 = /* @__PURE__ */ new Map();
+  for (const [f, to] of sv.uses) {
+    const a = owner.get(f), b = homeOf(to)?.id;
+    if (a && b && a !== b) count2.set(`${a}>${b}`, (count2.get(`${a}>${b}`) ?? 0) + 1);
+  }
+  const svc = [...sv.services.values()].filter((s) => [...s.files].some((f) => owner.has(f))).sort((a, b) => b.files.size - a.files.size).slice(0, 6);
+  for (const s of svc) {
+    const id = `svc:${slug(s.name)}`;
+    parts.push({ id, name: s.name, role: "infra", where: s.where, about: `An outside service its code imports, in ${s.files.size} ${s.files.size === 1 ? "file" : "files"}.`, paths: [], files: 0, outside: true });
+    for (const f of s.files) {
+      const a = owner.get(f);
+      if (a) count2.set(`${a}>${id}`, (count2.get(`${a}>${id}`) ?? 0) + 1);
+    }
+  }
+  const links = [...count2].map(([k, n]) => {
+    const [from, to] = k.split(">");
+    return { from, to, n, what: `${n} ${n === 1 ? "import" : "imports"}` };
+  });
+  const ids = new Set(parts.map((p) => p.id)), byName = (n) => parts.find((p) => p.outside && p.name.toLowerCase() === n.toLowerCase())?.id;
+  for (const l of g.links) {
+    const from = ids.has(l.from) ? l.from : void 0, to = ids.has(l.to) ? l.to : byName(l.to);
+    if (from && to && from !== to && !links.some((x) => x.from === from && x.to === to || x.from === to && x.to === from)) links.push({ from, to, what: l.what || "talks to it" });
+  }
+  const coverage = {
+    files: sv.code.length - skipped,
+    mapped: owner.size,
+    loose: [...loose2].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([path, n]) => ({ path, files: n })),
+    skipped: g.skip,
+    ...sv.cut ? { cut: true } : {}
+  };
+  return { summary: g.summary, parts, links, coverage };
+}
+function keptCodeOf(raw) {
+  const o = obj(raw), c = o && obj(o.coverage);
+  if (!o || o.v !== 1 || typeof o.project !== "string" || typeof o.at !== "number" || !Array.isArray(o.parts) || !Array.isArray(o.links) || !c) return void 0;
+  return raw;
+}
+
+// src/icons.ts
+var NS = "http://www.w3.org/2000/svg";
+var SHAPES = {
+  panel: [["rect", { x: "3", y: "3", width: "18", height: "18", rx: "2" }], ["path", { d: "M9 3v18" }]],
+  close: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]],
+  rebuild: [["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }]],
+  chevron: [["path", { d: "m6 9 6 6 6-6" }]],
+  folder: [["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]],
+  search: [["path", { d: "m21 21-4.34-4.34" }], ["circle", { cx: "11", cy: "11", r: "8" }]],
+  layers: [["path", { d: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" }], ["path", { d: "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" }], ["path", { d: "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" }]],
+  tick: [["path", { d: "M20 6 9 17l-5-5" }]]
+};
+function icon(name, size = 16) {
+  const svg2 = document.createElementNS(NS, "svg");
+  for (const [k, v] of Object.entries({ class: "ic", width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg2.setAttribute(k, String(v));
+  for (const [tag, attrs2] of SHAPES[name]) {
+    const el2 = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs2)) el2.setAttribute(k, v);
+    svg2.append(el2);
+  }
+  return svg2;
+}
+function spinner() {
+  const svg2 = document.createElementNS(NS, "svg");
+  for (const [k, v] of Object.entries({ class: "c-spin", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round", "aria-hidden": "true" })) svg2.setAttribute(k, v);
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", "M8 1.75a6.25 6.25 0 106.25 6.25");
+  svg2.append(p);
+  return svg2;
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== void 0) e.textContent = text;
+  return e;
+}
+
 // src/card.ts
 var count = (n, one2) => `${n} ${n === 1 ? one2 : `${one2}s`}`;
 var WEAK_NAME = { untested: "No test", assumes: "Taken for granted", twice: "Done twice", big: "Too big" };
@@ -436,8 +811,8 @@ var fact = (label, text) => {
   p.append(el("i", "", label), document.createTextNode(text));
   return p;
 };
-function section(out, a, key, title, items, cls = "") {
-  if (!items.length) return;
+function section(out, a, key, title, items, cls = "", after) {
+  if (!items.length && !after) return;
   const shut = !a.lists.has(key), s = el("section", shut ? "is-shut" : ""), h = el("h4"), b = el("button");
   b.type = "button";
   b.setAttribute("aria-expanded", String(!shut));
@@ -450,6 +825,7 @@ function section(out, a, key, title, items, cls = "") {
     const ul = el("ul", cls);
     for (const li of items) ul.append(li);
     s.append(ul);
+    if (after) s.append(after);
   }
   out.push(s);
 }
@@ -472,6 +848,15 @@ function row(a, key, words2, under, inside) {
 function rows(out, map, a, only) {
   const name = (id) => map.parts.find((p) => p.id === id)?.name ?? id;
   const flows = map.flows.filter((f) => !only || f.steps.some((s) => s.from === only || s.to === only));
+  let more;
+  if (!only) {
+    const b = more = el("button", "c-btn more-flows", "Find more flows");
+    b.type = "button";
+    b.title = "Your agent looks for flows this map doesn't have yet";
+    b.dataset.k = "flows";
+    b.prepend(icon("search", 14));
+    b.addEventListener("click", a.flows);
+  }
   section(out, a, "flows", only ? "Flows through it" : "Flows", flows.map((f) => row(a, `flow:${f.id}`, f.name, f.starts, () => {
     const ol = el("ol", "steps");
     for (const s of f.steps) {
@@ -480,7 +865,7 @@ function rows(out, map, a, only) {
       ol.append(li);
     }
     return [ol];
-  })));
+  })), "", more);
   section(out, a, "decisions", only ? "Decided here" : "Decisions", map.decisions.filter((d) => !only || d.part === only).map((d) => row(a, `decision:${d.id}`, d.what, only ? "" : name(d.part), () => [
     ...d.cost ? [fact("Costs", d.cost)] : [],
     ...d.why ? [fact(d.told ? "Why, as the project says" : "Why, as a guess", d.why)] : [],
@@ -603,6 +988,69 @@ function packageCard(pkg, map, a) {
     const p = map.parts.find((q) => q.id === id);
     return p ? [partItem(p, p.about, a)] : [];
   }));
+  return out;
+}
+function codeCard(of, cm, a) {
+  const out = [];
+  const head2 = el("header"), folder = el("p", "folder"), x = el("button", "c-ibtn hide");
+  folder.title = of.folder;
+  folder.append(icon("folder", 14), el("span", "", of.short));
+  x.type = "button";
+  x.title = "Hide panel";
+  x.setAttribute("aria-label", "Hide panel");
+  x.dataset.k = "hide";
+  x.append(icon("panel", 16));
+  x.addEventListener("click", a.hide);
+  head2.append(folder, x);
+  out.push(head2);
+  if (cm.summary) out.push(el("p", "summary", cm.summary));
+  const own = cm.parts.filter((p) => !p.outside), outside = cm.parts.length - own.length, imports = cm.links.filter((l) => l.n).length;
+  out.push(el("p", "where", `${count(own.length, "part")}${outside ? ` \xB7 ${count(outside, "outside service")}` : ""} \xB7 ${count(imports, "line")} of imports`));
+  const c = cm.coverage, left = c.files - c.mapped, pct = c.files ? Math.floor(c.mapped / c.files * 100) : 100;
+  const cover = el("p", `cover${left ? " is-short" : ""}`);
+  cover.append(el("b", "", left ? `${count(left, "file")} in no part` : "All of the code mapped"), el("span", "", `${pct}% of ${c.files}${c.cut ? ", of what git could list" : ""}`));
+  out.push(cover);
+  const again = el("div", "rebuild"), b = el("button", "c-btn", "Read again");
+  b.type = "button";
+  b.title = "Read the code again: two git commands, then your agent names the parts";
+  b.dataset.k = "code";
+  b.prepend(icon("rebuild", 14));
+  b.addEventListener("click", a.code);
+  again.append(b, el("span", "built", of.built));
+  out.push(again);
+  if (of.trouble) out.push(a.trouble(of.trouble));
+  section(out, a, "loose", "In no part", c.loose.map((x2) => {
+    const li = el("li");
+    li.append(el("b", "", x2.path), el("span", "", count(x2.files, "file")));
+    return li;
+  }), "moved");
+  section(out, a, "skipped", "Left out as not its own", c.skipped.map((x2) => {
+    const li = el("li");
+    li.append(el("b", "", x2));
+    return li;
+  }), "moved");
+  out.push(el("p", "note", "Folders, imports and outside services come from the code; your agent only groups the folders and names them."));
+  return out;
+}
+function codePartCard(part, cm, a) {
+  const byId = new Map(cm.parts.map((p) => [p.id, p]));
+  const out = [closeHead(part.name, a)];
+  const where = el("p", "where");
+  where.dataset.kind = ROLE_KIND[part.role];
+  where.append(el("i"), document.createTextNode(`${ROLE_NAME[part.role]}${part.where ? ` \xB7 ${part.where}` : ""}`));
+  out.push(where);
+  if (part.about) out.push(el("p", "about", part.about));
+  if (part.paths.length) {
+    const path = el("code", "path", outerPaths(part.paths).join("   "));
+    path.append(el("em", "", count(part.files, "file")));
+    out.push(path);
+  }
+  const items = (links, other) => links.flatMap((l) => {
+    const p = byId.get(other(l));
+    return p ? [partItem(p, l.n ? l.what : `${l.what} \xB7 a guess`, a)] : [];
+  });
+  section(out, a, "imports", part.outside ? "Used by" : "Imports", part.outside ? items(cm.links.filter((l) => l.to === part.id), (l) => l.from) : items(cm.links.filter((l) => l.from === part.id).sort((x, y) => (y.n ?? 0) - (x.n ?? 0)), (l) => l.to));
+  if (!part.outside) section(out, a, "imported", "Imported by", items(cm.links.filter((l) => l.to === part.id).sort((x, y) => (y.n ?? 0) - (x.n ?? 0)), (l) => l.from));
   return out;
 }
 
@@ -860,7 +1308,7 @@ var GAP = 44;
 var HATCH = 3;
 var HATCH_W = 0.6;
 var ACTUAL = 1.6;
-var SHAPES2 = ["system", "folders", "deps", "flow"];
+var SHAPES2 = ["system", "code", "deps", "flow"];
 var sizeOf = (n, most) => n >= most / 3 ? 3 : n >= most / 10 ? 2 : 1;
 function sizesOf(parts) {
   const small = (p) => p.kind === "outside" || p.kind === "code";
@@ -886,32 +1334,24 @@ function systemCols(map) {
     return colsOf(kind, mine.map((p) => ({ part: p, key: p.id, label: p.name, size: sizes.get(p.id) ?? 1, ring: { key: `${kind}|${p.where ?? ""}`, name: KIND_NAME[kind], kind, ...p.where ? { where: p.where } : {} } })));
   });
 }
-var TOP = "Top level";
-var LONG = 26;
-function folderCols(map) {
-  const all = map.parts.flatMap((part) => {
-    const outer = outerPaths(part.paths);
-    return outer.map((path) => ({ part, path, top: path === "." || !path.includes("/") && /\.[a-z0-9]+$/i.test(path) ? "" : path.split("/")[0], files: (part.files ?? 0) / outer.length }));
+function codeCols(cm) {
+  const most = Math.max(1, ...cm.parts.map((p) => p.files));
+  const cols = ROLES.filter((role) => cm.parts.some((p) => p.role === role)).flatMap((role) => {
+    const all = cm.parts.filter((p) => p.role === role).sort((a, b) => b.files - a.files);
+    const mine = [...new Set(all.map((p) => p.where ?? ""))].flatMap((w) => all.filter((p) => (p.where ?? "") === w));
+    return colsOf(role, mine.map((p) => {
+      const kind = ROLE_KIND[p.role];
+      return {
+        part: { id: p.id, name: p.name, kind, about: p.about, paths: p.paths, files: p.files, ...p.where ? { where: p.where } : {}, ...p.role === "tooling" ? { tooling: true } : {} },
+        key: p.id,
+        label: p.name,
+        size: p.outside ? 1 : sizeOf(p.files, most),
+        ring: { key: `${role}|${p.where ?? ""}`, name: ROLE_NAME[role], kind, ...p.where ? { where: p.where } : {} }
+      };
+    }));
   });
-  const most = Math.max(1, ...all.map((e) => e.files)), sum = (es) => es.reduce((n, e) => n + e.files, 0);
-  const tops = [...new Set(all.map((e) => e.top))].filter((t) => t && all.filter((e) => e.top === t).length > 1).sort((a, b) => sum(all.filter((e) => e.top === b)) - sum(all.filter((e) => e.top === a)));
-  const short = (s) => {
-    if (s.length <= LONG) return s;
-    const end = s.split("/").pop();
-    return `\u2026/${end.length > LONG ? `\u2026${end.slice(-(LONG - 1)).replace(/^[\uDC00-\uDFFF]/, "")}` : end}`;
-  };
-  return [...tops, ""].flatMap((top) => {
-    const mine = all.filter((e) => (tops.includes(e.top) ? e.top : "") === top).sort((a, b) => b.files - a.files);
-    const ring2 = { key: `dir|${top}`, name: top || TOP };
-    return colsOf(ring2.key, mine.map((e) => ({
-      part: e.part,
-      key: `${e.part.id}|${e.path}`,
-      under: e.part.name,
-      ring: ring2,
-      label: e.path === "." ? "Files at the top" : short(e.path),
-      size: sizeOf(e.files, most)
-    })));
-  });
+  const links = cm.links.map((l) => ({ from: l.from, to: l.to, how: l.n ? "imports" : "talks to", what: l.what, ...l.n ? { sure: true } : {} }));
+  return { cols, links };
 }
 function boxesOf(cols) {
   const run = (items, step, apart) => {
@@ -993,7 +1433,7 @@ function flowLayout(map, flow) {
     const s = Math.sign(x1 - x0) || 1;
     svg2.push(lineSvg(lineOnTop([x0, y], [x1, y], 0, P) + onTop([[x1 - s * 7, y - 3.5], [x1, y], [x1 - s * 7, y + 3.5]], 0, P), { tone: "lit", className: "arch-step" }));
   };
-  for (const b of boxes) svg2.push(lineSvg(lineOnTop([b.cx, b.plan.y + b.plan.d], [b.cx, end], 0, P), { tone: "mid", className: "arch-lane" }));
+  for (const b of boxes) svg2.push(`<g data-kind="${b.kind}">${lineSvg(lineOnTop([b.cx, b.plan.y + b.plan.d], [b.cx, end], 0, P), { tone: "mid", className: "arch-lane" })}</g>`);
   if (first && lead !== void 0) {
     arrow(lead, first.cx, row2(0));
     if (flow.starts) notes.push({ at: at([(lead + first.cx) / 2, row2(0), 0]), text: flow.starts });
@@ -1024,13 +1464,13 @@ function depsCols(map, deps2) {
   })));
   return { cols: [...cols.filter((c) => c.set !== "outside"), ...cols.filter((c) => c.set === "outside"), ...packages], links };
 }
-function layoutOf(map, shape2, flowId2, deps2) {
+function layoutOf(map, shape2, flowId2, more) {
   const flow = shape2 === "flow" ? map.flows.find((f) => f.id === flowId2) : void 0;
   if (flow) return flowLayout(map, flow);
-  const leans = shape2 === "deps" && deps2 ? depsCols(map, deps2) : void 0;
-  const boxes = boxesOf(leans ? leans.cols : shape2 === "folders" ? folderCols(map) : systemCols(map));
+  const leans = shape2 === "deps" && more.deps ? depsCols(map, more.deps) : shape2 === "code" && more.code ? codeCols(more.code) : void 0;
+  const boxes = boxesOf(leans ? leans.cols : systemCols(map));
   const P = fitProjection(boxes.length ? boxes.flatMap((b) => [...boxCorners(b.plan, 0, b.h), [b.cx, b.cy + ROW / 2 + 10, 0]]) : [[0, 0, 0]], W, H, { pad: 30, azimuth: 40 });
-  return { wired: shape2 === "system", links: leans ? leans.links : shape2 === "system" ? map.links : [], boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => iso(p, P) };
+  return { wired: shape2 === "system", links: leans ? leans.links : map.links, boxes, byId: new Map(boxes.map((x) => [x.id, x])), P, at: (p) => iso(p, P) };
 }
 function floorSvg(L, reach) {
   const groups = L.flow ? [] : groupsOf(L.boxes), out = [];
@@ -1059,7 +1499,7 @@ function partsSvg(L) {
       lineSvg(d, { tone: "lit", className: "arch-lit" }),
       lineSvg(d, { tone: "lit", dotted: true, className: "arch-lit is-used" })
     ].join("");
-    out.push(`<g class="arch-link${l.at ? "" : " is-guess"}" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines}</g>`);
+    out.push(`<g class="arch-link${l.at || l.sure ? "" : " is-guess"}" data-link="${i}"><path class="arch-hit" data-link="${i}" d="${d}"/>${lines}</g>`);
   });
   if (L.flow) out.push(L.flow.svg);
   const order = [...L.boxes].sort((a, b) => depthOf([a.cx, a.cy, 0], L.P) - depthOf([b.cx, b.cy, 0], L.P));
@@ -1647,6 +2087,7 @@ var hashOf = (project) => {
 };
 var keyOf = (project) => `map:${hashOf(project)}`;
 var depsKeyOf = (project) => `deps:${hashOf(project)}`;
+var codeKeyOf = (project) => `code:${hashOf(project)}`;
 var uiOf = (raw) => {
   const o = raw && typeof raw === "object" ? raw : {};
   return {
@@ -1692,14 +2133,16 @@ var projects = [];
 var index = [];
 var saved = /* @__PURE__ */ new Map();
 var deps = /* @__PURE__ */ new Map();
+var codes = /* @__PURE__ */ new Map();
 var building = null;
 var problem = /* @__PURE__ */ new Map();
 var shape = "system";
 var flowId = null;
 var menuOpen = false;
-var SHAPE_NAME = { system: ["System", "How it runs"], folders: ["Folders", "Where the code is"], deps: ["Dependencies", "What it leans on"], flow: ["Flow", "Step by step"] };
+var SHAPE_NAME = { system: ["System", "How it runs"], code: ["Code", "How it's split up"], deps: ["Dependencies", "What it leans on"], flow: ["Flow", "Step by step"] };
 var depsOn = () => deps.get(ui.selected ?? "") ?? null;
-var shapeKey = () => shape === "flow" ? `flow:${flowId}` : shape === "deps" ? `deps:${depsOn()?.at}` : shape;
+var codeOn = () => codes.get(ui.selected ?? "") ?? null;
+var shapeKey = () => shape === "flow" ? `flow:${flowId}` : shape === "deps" ? `deps:${depsOn()?.at}` : shape === "code" ? `code:${codeOn()?.at}` : shape;
 var layout = null;
 var readFor = null;
 var shownFor = null;
@@ -1743,6 +2186,11 @@ async function mapFor(p) {
     const raw = await stored(depsKeyOf(p.id));
     const got = raw === FAILED ? void 0 : keptDepsOf(raw);
     if (raw !== FAILED && !deps.has(p.id)) deps.set(p.id, got && got.project === p.id && got.map === s.at ? got : null);
+  }
+  if (s && !codes.has(p.id)) {
+    const raw = await stored(codeKeyOf(p.id));
+    const got = raw === FAILED ? void 0 : keptCodeOf(raw);
+    if (raw !== FAILED && !codes.has(p.id)) codes.set(p.id, got && got.project === p.id ? got : null);
   }
   return s;
 }
@@ -2008,6 +2456,7 @@ function mapsMenu(label, items) {
 function shapeNow(p, s) {
   if (shape === "flow" && s && !s.map.flows.some((f) => f.id === flowId)) shape = "system";
   if (shape === "deps" && !(p && deps.get(p.id)) && building?.project !== p?.id) shape = "system";
+  if (shape === "code" && !(p && codes.get(p.id)) && building?.project !== p?.id) shape = "system";
 }
 function drawActs() {
   const p = current(), s = onStage(), there = !!p && !!s && building?.project !== p.id;
@@ -2024,8 +2473,7 @@ function drawActs() {
     return;
   }
   const maps = mapsMenu(`Map: ${flow ? flow.name : SHAPE_NAME[shape][0]}`, [
-    // (what it depends on is read the first time it is picked: the menu says so until it has been)
-    ...SHAPES2.filter((sh) => sh !== "flow").map((sh) => ({ name: SHAPE_NAME[sh][0], says: sh === "deps" && !leans ? "Reads the project" : SHAPE_NAME[sh][1], on: sh === shape, go: () => showShape(sh) })),
+    ...SHAPES2.filter((sh) => sh !== "flow").map((sh) => ({ name: SHAPE_NAME[sh][0], says: sh === "deps" && !leans || sh === "code" && !codeOn() ? "Reads the project" : SHAPE_NAME[sh][1], on: sh === shape, go: () => showShape(sh) })),
     ...s.map.flows.length ? ["line"] : [],
     ...s.map.flows.map((f) => ({ name: f.name, says: SHAPE_NAME.flow[0], on: f === flow, go: () => showShape("flow", f.id) }))
   ]);
@@ -2064,6 +2512,10 @@ function showShape(to, flow) {
     void readLeans(p, s);
     return;
   }
+  if (to === "code" && p && s && !codes.get(p.id)) {
+    void readCode(p);
+    return;
+  }
   drawActs();
   acts.querySelector('[data-menu="maps"]')?.focus();
   if (p && s) drawMap(p, s);
@@ -2071,6 +2523,10 @@ function showShape(to, flow) {
 var readingText = () => {
   const secs = building ? Math.round((Date.now() - building.at) / 1e3) : 0;
   if (building?.what === "deps") return [`Reading what it depends on\u2026 ${secs}s`, "One short read: its manifests, and who imports what."];
+  if (building?.what === "flows") return [`Finding more flows\u2026 ${secs}s`, "One short read: what starts work that the map's flows don't follow yet."];
+  if (building?.what === "code") {
+    return building.phase === "naming" ? [`Naming the parts\u2026 ${secs}s`, "Your agent groups the folders into parts and names them."] : [`${building.phase === "imports" ? "Finding what imports what" : "Listing its files"}\u2026 ${secs}s`, "Lobby asks before each of the two git commands that read the code."];
+  }
   const { step, writing } = stepOf(building?.text ?? "");
   const doing = writing ? "Writing the map" : step ? STEPS[step - 1] : "Reading the project";
   return [`${doing}\u2026 ${secs}s`, writing ? "Almost done." : step ? `Step ${step} of ${STEPS.length} \xB7 this usually takes a few minutes.` : "This usually takes a few minutes."];
@@ -2133,7 +2589,7 @@ function drawMap(p, s) {
   readFor = `${p.id}@${s.at}`;
   const fresh = shownFor !== `${readFor}@${shapeKey()}`;
   if (fresh) {
-    layout = layoutOf(s.map, shape, flowId, depsOn());
+    layout = layoutOf(s.map, shape, flowId, { deps: depsOn(), code: codeOn() });
     shownFor = `${readFor}@${shapeKey()}`;
     floor.innerHTML = floorSvg(layout, 1600);
     partsG.innerHTML = partsSvg(layout);
@@ -2158,10 +2614,10 @@ function drawMap(p, s) {
     linkTag.className = "is-link";
     tags.append(linkTag);
     stepsFor = null;
-    svg.setAttribute("aria-label", shape === "deps" ? `What ${p.name} depends on: ${count(layout.boxes.filter((b2) => b2.id.startsWith(PKG) && b2.id !== DEV).length, "package")} and ${count(layout.boxes.filter((b2) => b2.kind === "outside").length, "outside service")}, with the parts that use them.` : layout.flow ? `${s.map.flows.find((f) => f.id === flowId)?.name ?? "A flow"}: ${count(layout.flow.notes.filter((n) => n.n).length, "step")} through ${count(layout.boxes.length, "part")}.` : layout.wired ? `${s.map.summary} ${count(s.map.parts.length, "part")}, ${count(s.map.links.length, "link")}.` : `${s.map.summary} ${count(layout.boxes.length, "folder")} of ${count(new Set(layout.boxes.map((b2) => b2.id)).size, "part")}.`);
+    svg.setAttribute("aria-label", shape === "deps" ? `What ${p.name} depends on: ${count(layout.boxes.filter((b2) => b2.id.startsWith(PKG) && b2.id !== DEV).length, "package")} and ${count(layout.boxes.filter((b2) => b2.kind === "outside").length, "outside service")}, with the parts that use them.` : layout.flow ? `${s.map.flows.find((f) => f.id === flowId)?.name ?? "A flow"}: ${count(layout.flow.notes.filter((n) => n.n).length, "step")} through ${count(layout.boxes.length, "part")}.` : layout.wired ? `${s.map.summary} ${count(s.map.parts.length, "part")}, ${count(s.map.links.length, "link")}.` : `${codeOn()?.summary ?? ""} Its code in ${count(layout.boxes.filter((b2) => b2.kind !== "outside").length, "part")}, with ${count(layout.links.filter((l) => l.sure).length, "line")} of imports between them.`);
     hover = null;
     hoverLink = null;
-    if (picked && !layout.byId.has(picked) && !s.map.parts.some((x) => x.id === picked)) picked = null;
+    if (picked && !layout.byId.has(picked) && (shape === "code" || !s.map.parts.some((x) => x.id === picked))) picked = null;
     if (open && !lightOf(s.map, open)) open = null;
     const b = partsG.getBBox(), pad = 16;
     view.bound({ x: b.x - pad, y: b.y - pad, w: b.width + pad * 2, h: b.height + pad * 2 });
@@ -2213,7 +2669,7 @@ function redraw(s = onStage()) {
   const L = layout, focus = picked ?? hover, links = L.links;
   const joined = picked ? /* @__PURE__ */ new Set([picked, ...links.filter((l2) => l2.from === picked || l2.to === picked).flatMap((l2) => [l2.from, l2.to])]) : null;
   const mine = (l2) => !picked || l2.from === picked || l2.to === picked;
-  const lit = !picked && open ? lightOf(s.map, open) : null;
+  const lit = !picked && open && shape !== "code" ? lightOf(s.map, open) : null;
   const anyFocus = hoverLink !== null || !!focus || !!lit;
   for (const g of partsG.querySelectorAll(".arch-link")) {
     const i = Number(g.dataset.link), l2 = links[i];
@@ -2251,12 +2707,13 @@ function redraw(s = onStage()) {
   const l = hoverLink !== null ? links[hoverLink] : void 0, a = l && L.byId.get(l.from), b = l && L.byId.get(l.to);
   if (l && a && b) {
     const [x, y] = midOf(L, a, b, hoverLink);
-    linkTag.replaceChildren(el("i", "", `${l.how}${l.at ? "" : " \xB7 a guess"}`), el("b", "", l.what || l.how), el("em", "", `${a.name} \u2192 ${b.name}`));
+    linkTag.replaceChildren(el("i", "", `${l.how}${l.at || l.sure ? "" : " \xB7 a guess"}`), el("b", "", l.what || l.how), el("em", "", `${a.name} \u2192 ${b.name}`));
     linkTag.style.setProperty("--x", String(x));
     linkTag.style.setProperty("--y", String(y));
   }
   linkTag.classList.toggle("is-shown", !!(l && a && b));
-  const part = picked ? s.map.parts.find((x) => x.id === picked) : void 0, leans = depsOn();
+  const cm = shape === "code" ? codeOn() : null, part = picked && !cm ? s.map.parts.find((x) => x.id === picked) : void 0, leans = depsOn();
+  const piece = cm && picked ? cm.parts.find((x) => x.id === picked) : void 0;
   const pkg = picked?.startsWith(PKG) && leans ? packagesOf(leans, s.map).find((x) => x.id === picked) : void 0, lighted = framedKey(picked, open);
   if (lighted !== framedFor) {
     framedFor = lighted;
@@ -2267,7 +2724,7 @@ function redraw(s = onStage()) {
     listsFor = subject;
     lists = new Set(pkg ? ["used"] : []);
   }
-  const p = current(), built = `Built ${ago(s.at)}`, trouble = problem.get(p.id)?.text;
+  const p = current(), built = cm ? `Read ${ago(cm.at)}` : `Built ${ago(s.at)}`, trouble = problem.get(p.id)?.text;
   const key = `${lighted}|${[...lists].join(",")}|${built}|${trouble ?? ""}`;
   card.hidden = false;
   app.classList.add("has-card");
@@ -2301,11 +2758,13 @@ function redraw(s = onStage()) {
     hide: () => hidePanel(true),
     again: () => void build(p, gaps),
     rebuild: () => void build(p),
+    code: () => void readCode(p),
+    flows: () => void moreFlows(p, s),
     trouble: troubleEl
   };
   const of = { folder: folderOf(p), short: shortPath(folderOf(p)), built, ...trouble ? { trouble } : {} };
   const held = card.contains(document.activeElement) ? document.activeElement.dataset.k : void 0;
-  card.replaceChildren(...part ? partCard(part, s.map, acts2) : pkg ? packageCard(pkg, s.map, acts2) : projectCard(of, s.map, acts2, gaps, s.moved));
+  card.replaceChildren(...cm ? piece ? codePartCard(piece, cm, acts2) : codeCard(of, cm, acts2) : part ? partCard(part, s.map, acts2) : pkg ? packageCard(pkg, s.map, acts2) : projectCard(of, s.map, acts2, gaps, s.moved));
   const same = held ? card.querySelector(`[data-k="${CSS.escape(held)}"]`) : null;
   if (same) same.focus({ preventScroll: true });
   else if (document.activeElement === document.body && turned) card.querySelector("h3, button")?.focus({ preventScroll: true });
@@ -2366,8 +2825,23 @@ async function startRead(p, what, req, ended) {
   const run = { project: p.id, what, at: Date.now(), text: "" };
   building = run;
   tickReading();
-  const unread = what === "map" ? "The agent's answer could not be read as a map. Try again." : "The agent's answer could not be read. Pick Dependencies to try again.";
-  const started = await lobby.agent.run(req, (e) => {
+  const unread = what === "map" ? "The agent's answer could not be read as a map. Try again." : what === "flows" ? "The agent's answer could not be read. Try again." : `The agent's answer could not be read. Pick ${what === "deps" ? "Dependencies" : "Code"} to try again.`;
+  let task;
+  if (typeof req === "function") {
+    drawList();
+    await drawMain();
+    task = await req(run).catch((err) => {
+      problem.set(p.id, { text: err.message, allow: false });
+      return null;
+    });
+    if (!task) {
+      if (building === run) building = null;
+      drawList();
+      if (current()?.id === p.id) await drawMain();
+      return;
+    }
+  } else task = req;
+  const started = await lobby.agent.run(task, (e) => {
     if (e.type === "text") {
       if (run.said !== void 0 && e.message !== run.said) run.text += "\n";
       run.said = e.message;
@@ -2452,6 +2926,78 @@ async function readLeans(p, s) {
       });
     } else if (outcome !== "cancelled") {
       problem.set(p.id, { text: outcome === "failed" ? "The agent stopped before it finished. Pick Dependencies to try again." : "The agent's answer could not be read. Pick Dependencies to try again.", allow: false });
+    }
+    drawList();
+    if (current()?.id === p.id) await drawMain();
+  });
+}
+async function moreFlows(p, s) {
+  if (busy(p)) {
+    await drawMain();
+    return;
+  }
+  const folder = folderOf(p);
+  await startRead(p, "flows", { prompt: flowsPrompt(folder), data: flowsData(s.map), project: folder }, async (text, outcome) => {
+    const got = outcome === "completed" ? readFlows(text, s.map) : void 0;
+    const now = saved.get(p.id);
+    if (got?.length && now === s) {
+      const next = { ...s, map: { ...s.map, flows: [...s.map.flows, ...got] } };
+      saved.set(p.id, next);
+      lists = /* @__PURE__ */ new Set([...lists, "flows"]);
+      await lobby.state.set(keyOf(p.id), next).catch((err) => {
+        problem.set(p.id, { text: `The new flows are shown but could not be kept: ${err.message}`, allow: false });
+      });
+    } else if (got) {
+      problem.set(p.id, { text: now === s ? "Your agent found no flows this map doesn't have." : "The map was built again while it read: find more flows on this one.", allow: false });
+    } else if (outcome !== "cancelled") {
+      problem.set(p.id, { text: outcome === "failed" ? "The agent stopped before it finished. Try again." : "The agent's answer could not be read. Try again.", allow: false });
+    }
+    drawList();
+    if (current()?.id === p.id) await drawMain();
+  });
+}
+async function readCode(p) {
+  if (busy(p)) {
+    shape = "system";
+    await drawMain();
+    return;
+  }
+  if (!await lobby.permissions.request(["commands"]).catch(() => false)) {
+    shape = "system";
+    problem.set(p.id, { text: "The Code map reads the project with two git commands. Allow commands to build it.", allow: false });
+    await drawMain();
+    return;
+  }
+  const folder = folderOf(p);
+  let survey = null;
+  const git = async (argv, purpose, none = false) => {
+    const r = await lobby.commands.run(argv, { purpose, timeoutMs: 12e4 }).catch((err) => ({ ok: false, reason: err.message }));
+    if (!r.ok) throw new Error(r.reason);
+    if (r.code !== 0 && !(none && r.code === 1)) throw new Error(`git stopped: ${r.stderr.trim().split("\n")[0] || `code ${r.code}`}`);
+    return { out: r.stdout, cut: r.truncated };
+  };
+  await startRead(p, "code", async (run) => {
+    run.phase = "files";
+    const listed = await git(listArgs(folder), "List the project's files, for its Code map");
+    if (run.stop) return null;
+    run.phase = "imports";
+    const grepped = await git(grepArgs(folder), "Find what each of the project's files imports, for its Code map", true);
+    if (run.stop) return null;
+    const sv = surveyOf(listed.out, grepped.out, listed.cut || grepped.cut);
+    if (!sv.code.length) throw new Error("git lists no code files in it.");
+    survey = sv;
+    run.phase = "naming";
+    return { prompt: codePrompt(), data: codeData(sv) };
+  }, async (text, outcome) => {
+    const got = outcome === "completed" && survey ? codeMapOf(text, survey) : void 0;
+    if (got) {
+      const kept = { v: 1, project: p.id, at: Date.now(), ...got };
+      codes.set(p.id, kept);
+      await lobby.state.set(codeKeyOf(p.id), kept).catch((err) => {
+        problem.set(p.id, { text: `The Code map is shown but could not be kept: ${err.message}`, allow: false });
+      });
+    } else if (outcome !== "cancelled") {
+      problem.set(p.id, { text: outcome === "failed" ? "The agent stopped before it finished. Pick Code to try again." : "The agent's answer could not be read. Pick Code to try again.", allow: false });
     }
     drawList();
     if (current()?.id === p.id) await drawMain();

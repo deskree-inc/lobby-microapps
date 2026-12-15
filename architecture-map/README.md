@@ -19,10 +19,14 @@ kept until you rebuild it.
   - Double-click the floor, or press 0, to fit it again. + and − zoom too.
   - Point at a block or a line to light its links.
 - **Maps**, the layers button at the map's top right, draws the same read another way. **System**, where the map
-  opens, is how the project runs. **Folders** is where its code is: a block for each folder or file a part names,
-  in that part's colour and with its name under the path, ringed by top folder, and no lines. A part with three
-  folders is three blocks; point at one to light the others, and click it for the part's panel. A block's size is
-  the part's files shared out over its folders, so it is a rough one. What you picked stays picked when you switch.
+  opens, is how the project runs. **Code** is how its code is split up: its parts the way its folders group them,
+  and which imports which. It comes from the code first: two git commands, each asked for in Lobby's dialog, list
+  its files and find what each file imports, its own packages and tsconfig's aliases. Your agent, given that, only
+  groups the folders into parts and names them; the lines, with how many imports each, the outside services its
+  code imports (Supabase, Stripe, AWS…), and each block's size come from the code. The panel says how much of the
+  code the parts hold, and lists any folder left in none. It is read the first time you pick it (the menu says so),
+  and again from its panel's Read again. Lines the agent named that imports can't show, such as a call over IPC, are
+  dashed. What you picked stays picked when you switch to a map that has it.
   **Dependencies** is what the project leans on and does not own: its parts on the left, then the services and
   system APIs it reaches, then the packages its manifests name, each with the version asked for and bigger the more
   parts import it; a line runs from each part to what it uses. The packages need a second, shorter read by your
@@ -32,7 +36,9 @@ kept until you rebuild it.
   Under those three, the menu lists the project's flows. Pick one and the map draws that flow alone, step by step:
   the parts it passes through in a row, in the order it reaches them, a lane from each, and each step a numbered
   arrow across the lanes with its words on it, one row after the last; before the first, what starts the flow. Its
-  row opens in the panel, and opening another flow's row there draws that one.
+  row opens in the panel, and opening another flow's row there draws that one. A read finds 3 to 6 flows; **Find
+  more flows**, under the panel's Flows, has your agent look for up to 6 more that follow the map's links. They are
+  kept with the map, and a lane on a flow is drawn in its block's colour.
 - **The panel on the right** holds the project's folder and what it is, what each colour on the map stands for, and
   **Rebuild**; then its flows, decisions, weak spots and rules. Each list folds under its title, and all start
   folded. Open a row to light its place on the map, move in on it, and see the line of the project it stands on; a
@@ -65,10 +71,11 @@ npm run check       # build, then validate dist/ with Lobby's CLI
 | Path | Contents |
 | --- | --- |
 | `src/read.ts` | The map's shape, the agent's prompts (the map, and what it depends on), the check of its answers, and what a change touches |
-| `src/draw.ts` | The layout and the drawing, as the system, as folders, as what it depends on or as one flow: blocks, rings, links and steps |
+| `src/code.ts` | The Code map: the survey from git's output, the agent's grouping and its check, and the map worked out from both |
+| `src/draw.ts` | The layout and the drawing, as the system, as its code, as what it depends on or as one flow: blocks, rings, links and steps |
 | `src/iso-kit.ts` | Isometric geometry |
 | `src/view.ts` | Pan and zoom |
-| `src/card.ts` | The panel for the project, for a part, and for a package |
+| `src/card.ts` | The panel for the project, for a part, for a package, and the Code map's two |
 | `src/page.ts` | The projects panel, building a map, and keeping it |
 | `src/widget.ts` | Home screen widget |
 | `src/icons.ts` | The icons the page draws |

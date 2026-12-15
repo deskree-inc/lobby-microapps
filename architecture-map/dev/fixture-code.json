@@ -1,0 +1,136 @@
+{
+ "files": [
+  "src/main/index.ts",
+  "src/main/tray.ts",
+  "src/main/hotkey.ts",
+  "src/main/ipc.ts",
+  "src/main/watch/clipboard.ts",
+  "src/main/watch/poll.ts",
+  "src/main/db/history.ts",
+  "src/main/db/schema.ts",
+  "src/main/prefs.ts",
+  "src/shared/items/item.ts",
+  "src/shared/items/kinds.ts",
+  "src/renderer/main.tsx",
+  "src/renderer/picker/list.tsx",
+  "src/renderer/picker/search.ts",
+  "src/renderer/picker/keys.ts",
+  "src/renderer/settings/form.tsx",
+  "src/renderer/settings/hotkey.tsx",
+  "src/renderer/ui/button.tsx",
+  "src/renderer/ui/list.tsx",
+  "src/renderer/ui/theme.css",
+  "workers/sync/index.ts",
+  "workers/sync/crypto.ts",
+  "workers/sync/relay.ts",
+  "migrations/001_init.sql",
+  "tests/history.test.ts",
+  "tests/picker.test.ts",
+  "scripts/release.mjs",
+  "package.json",
+  "tsconfig.json",
+  "electron-builder.yml",
+  ".github/workflows/ci.yml",
+  "README.md"
+ ],
+ "grep": "src/main/index.ts\u0000from './tray'\nsrc/main/index.ts\u0000from './hotkey'\nsrc/main/index.ts\u0000from './ipc'\nsrc/main/index.ts\u0000from './watch/clipboard'\nsrc/main/index.ts\u0000from './db/history'\nsrc/main/index.ts\u0000from './prefs'\nsrc/main/index.ts\u0000from 'electron'\nsrc/main/tray.ts\u0000from 'electron'\nsrc/main/ipc.ts\u0000from '@shared/items/item'\nsrc/main/ipc.ts\u0000from './db/history'\nsrc/main/ipc.ts\u0000from 'electron'\nsrc/main/watch/clipboard.ts\u0000from '../db/history'\nsrc/main/watch/clipboard.ts\u0000from '@shared/items/kinds'\nsrc/main/watch/clipboard.ts\u0000from 'electron'\nsrc/main/watch/poll.ts\u0000from './clipboard'\nsrc/main/db/history.ts\u0000from 'better-sqlite3'\nsrc/main/db/history.ts\u0000from './schema'\nsrc/main/db/history.ts\u0000from '@shared/items/item'\nsrc/main/prefs.ts\u0000from 'zod'\nsrc/renderer/main.tsx\u0000from './picker/list'\nsrc/renderer/main.tsx\u0000from './settings/form'\nsrc/renderer/main.tsx\u0000from 'react'\nsrc/renderer/picker/list.tsx\u0000from '../ui/list'\nsrc/renderer/picker/list.tsx\u0000from './search'\nsrc/renderer/picker/list.tsx\u0000from './keys'\nsrc/renderer/picker/list.tsx\u0000from '@shared/items/item'\nsrc/renderer/picker/list.tsx\u0000from 'react'\nsrc/renderer/picker/search.ts\u0000from 'fuse.js'\nsrc/renderer/settings/form.tsx\u0000from '../ui/button'\nsrc/renderer/settings/form.tsx\u0000from './hotkey'\nsrc/renderer/settings/form.tsx\u0000from 'react'\nsrc/renderer/settings/hotkey.tsx\u0000from '../ui/button'\nsrc/renderer/ui/list.tsx\u0000from 'react'\nsrc/renderer/ui/button.tsx\u0000from 'react'\nworkers/sync/index.ts\u0000from './crypto'\nworkers/sync/index.ts\u0000from './relay'\nworkers/sync/index.ts\u0000from '../../src/shared/items/item'\nworkers/sync/crypto.ts\u0000from 'libsodium-wrappers'\nworkers/sync/relay.ts\u0000from '@sentry/node'\ntests/history.test.ts\u0000from '../src/main/db/history'\ntests/picker.test.ts\u0000from '../src/renderer/picker/search'\npackage.json\u0000\"name\": \"clipdeck\"\ntsconfig.json\u0000\"baseUrl\": \".\"\ntsconfig.json\u0000\"@shared/*\": [\"src/shared/*\"\n",
+ "answer": {
+  "summary": "A menu-bar clipboard manager for macOS that keeps what you copy and pastes it back with a hotkey.",
+  "parts": [
+   {
+    "id": "main",
+    "name": "Main process",
+    "paths": [
+     "src/main"
+    ],
+    "about": "Starts the app, holds the tray and hotkey, and watches the clipboard.",
+    "role": "app",
+    "where": "Mac"
+   },
+   {
+    "id": "history",
+    "name": "History store",
+    "paths": [
+     "src/main/db",
+     "migrations"
+    ],
+    "about": "Keeps every copied item in a local SQLite file.",
+    "role": "data",
+    "where": "this Mac"
+   },
+   {
+    "id": "picker",
+    "name": "Picker window",
+    "paths": [
+     "src/renderer/picker",
+     "src/renderer/main.tsx"
+    ],
+    "about": "The list you search and pick an item from.",
+    "role": "app",
+    "where": "Mac"
+   },
+   {
+    "id": "settings",
+    "name": "Settings window",
+    "paths": [
+     "src/renderer/settings"
+    ],
+    "about": "Hotkey, history size and what never to keep.",
+    "role": "app",
+    "where": "Mac"
+   },
+   {
+    "id": "ui",
+    "name": "UI kit",
+    "paths": [
+     "src/renderer/ui"
+    ],
+    "about": "Buttons, lists and the theme both windows use.",
+    "role": "library"
+   },
+   {
+    "id": "shared",
+    "name": "Shared items",
+    "paths": [
+     "src/shared"
+    ],
+    "about": "What a copied item is, for every part.",
+    "role": "library"
+   },
+   {
+    "id": "sync",
+    "name": "Sync worker",
+    "paths": [
+     "workers/sync"
+    ],
+    "about": "Encrypts items and sends them to your other Macs.",
+    "role": "service",
+    "where": "Mac"
+   },
+   {
+    "id": "tooling",
+    "name": "Tests and build",
+    "paths": [
+     "tests",
+     "scripts"
+    ],
+    "about": "Tests, and the script that builds a release.",
+    "role": "tooling",
+    "where": "dev only"
+   }
+  ],
+  "skip": [],
+  "links": [
+   {
+    "from": "picker",
+    "to": "main",
+    "what": "asks for items over IPC"
+   },
+   {
+    "from": "settings",
+    "to": "main",
+    "what": "saves settings over IPC"
+   }
+  ]
+ }
+}

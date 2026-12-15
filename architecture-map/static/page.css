@@ -125,7 +125,8 @@ button { font: inherit; }
 .tags span.is-dim { --fo: .25; transition: --fo var(--fade-in), color var(--fade-in), background-color var(--fade-in); }
 /* A flow drawn step by step: each part's lane, the steps across them, and over each step its number and its words. */
 .arch-lane, .arch-step { pointer-events: none; }
-.arch-lane { opacity: .45; }
+.arch-lane { opacity: .7; }
+.arch-svg [data-kind] > .arch-lane { stroke: color-mix(in srgb, var(--role) 80%, #5a5a5a); }
 .tags span.is-note { display: flex; align-items: center; gap: 5px; color: var(--lobby-color-text); transform: translate(var(--tx), var(--ty)) translate(-50%, calc(-100% - 3px)); }
 .tags span.is-note i { min-width: 1.5em; padding: 0 4px; box-sizing: border-box; border-radius: var(--lobby-radius-full); background: var(--lobby-color-primary); color: var(--lobby-color-on-primary); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 /* An open flow's step numbers, each on the link its step goes along. */
@@ -203,6 +204,11 @@ button { font: inherit; }
 .card .rebuild .ic { width: 14px; height: 14px; }
 .card .rebuild .built { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .card .trouble { margin: 10px 0 0; }
+/* (the Code map: how much of the code its parts hold, amber when some is in none; and where its map comes from) */
+.card .cover { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
+.card .cover b { font-weight: var(--lobby-weight-475); color: var(--lobby-color-text-muted); }
+.card .cover.is-short b { color: var(--lobby-color-warning); }
+.card .note { margin: 18px 0 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .card .where { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--lobby-color-text-muted); }
 .card .folder { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-faint); }
 .card .folder .ic { flex: none; width: var(--lobby-size-14); height: var(--lobby-size-14); }
@@ -247,6 +253,8 @@ button { font: inherit; }
 .card ul.moved li b { display: block; color: var(--lobby-color-text-faint); font-weight: var(--lobby-weight-475); }
 .card ul.moved li span { margin-top: 0; color: var(--lobby-color-text); }
 .card .gaps .c-btn { margin-top: 12px; }
+.card .more-flows { margin-top: 14px; }
+.card .more-flows .ic { width: 14px; height: 14px; }
 
 /* Over the map's top right: the shapes the map can be drawn in, in a menu under its button; and beside the
    project's name, the shape it is in when that is not the system. */
