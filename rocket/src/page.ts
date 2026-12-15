@@ -602,10 +602,10 @@ const hostOrLeave = async () => {
 };
 // J: join someone's game. Lobby shows its own box, where the person pastes the invitation they were sent; this page
 // never sees it, and only hears whether they joined. Called straight from the key press, which Lobby requires.
-const CANCELLED = 'The person did not join.';
+const CANCELLED = 'The person did not join.';   // Lobby's words for Cancel: nothing to say
 const joinGame = async () => {
   const shared = lobby();
-  if (!shared || together) return;
+  if (!shared || together || leaving) return;   // leaving: Lobby is still closing the last game
   const asked = typeof shared.join === 'function'
     ? shared.join().catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : 'The game could not be joined.' }))
     : Promise.resolve({ ok: false as const, reason: 'Update Lobby to join a game from here.' });

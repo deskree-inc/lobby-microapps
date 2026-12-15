@@ -6312,7 +6312,7 @@ var hostOrLeave = async () => {
 var CANCELLED = "The person did not join.";
 var joinGame = async () => {
   const shared = lobby();
-  if (!shared || together) return;
+  if (!shared || together || leaving) return;
   const asked = typeof shared.join === "function" ? shared.join().catch((e) => ({ ok: false, reason: e instanceof Error ? e.message : "The game could not be joined." })) : Promise.resolve({ ok: false, reason: "Update Lobby to join a game from here." });
   const joined = await asked;
   if (!joined.ok) {

@@ -25,8 +25,9 @@ race friends to each pad.
 
 ### Multiplayer
 
-Press **H** to host, then use the copy button to share the invitation. Friends press **J** and paste it to join. Up to 6 players fly; others watch. A game is
-10 pads, scored by landing order. Everyone flies the same lander, and the host's night setting applies to all.
+Press **H** to host, then use the copy button to share the invitation. Friends press **J** and paste it to join.
+Up to 6 players fly; others watch. A game is 10 pads, scored by landing order. Everyone flies the same lander, and
+the host's night setting applies to all.
 
 ## Install
 
