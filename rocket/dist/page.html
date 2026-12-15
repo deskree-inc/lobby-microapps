@@ -22,6 +22,11 @@
 <canvas class="ground" aria-label="The rocket game" role="img"></canvas>
 <div class="wake" hidden aria-hidden="true"></div>
 <p class="hint"><kbd>↑</kbd> fire &nbsp; <kbd>←</kbd> <kbd>→</kbd> turn &nbsp; <kbd>M</kbd> sound &nbsp; <kbd>N</kbd> night &nbsp; <kbd>H</kbd> host a game &nbsp; <kbd>J</kbd> join one</p>
+<form class="ask" hidden>
+<label for="ask-name">Your name</label>
+<input id="ask-name" name="name" type="text" maxlength="32" autocomplete="off" spellcheck="false" required>
+<small><kbd>Enter</kbd> host &nbsp; <kbd>Esc</kbd> cancel</small>
+</form>
 <p class="say" role="status" hidden><span></span><small></small></p>
 <div class="board" aria-label="Players" hidden></div>
 <div class="arrow" aria-hidden="true" hidden></div>
@@ -33,7 +38,7 @@
 <div class="best" role="status"><span aria-hidden="true">Best</span> <b aria-hidden="true">0</b></div>
 </div>
 <p class="read" aria-hidden="true"><span></span><span></span><span></span></p>
-<span class="live" role="img" hidden></span>
+<span class="net" hidden><span class="live" role="img"></span><span class="ms" title="Round trip to the game host, and frames per second"></span></span>
 <button class="copy" type="button" title="Copy invitation" aria-label="Copy invitation" hidden></button>
 <button class="quit" type="button" hidden></button>
 <button class="night" type="button"></button>

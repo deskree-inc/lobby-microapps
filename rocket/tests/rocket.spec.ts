@@ -167,13 +167,13 @@ test("lobby check passes on dist", () => {
   expect(report.ok).toBe(true);
   expect(report.findings).toEqual([]);
   // dist/ holds only what Lobby serves.
-  expect(fs.readdirSync(dist).sort()).toEqual(["LICENSE.txt", "icon.svg", "lobby.json", "page.css", "page.html", "page.js", "widget.css", "widget.html", "widget.js"]);
+  expect(fs.readdirSync(dist).sort()).toEqual(["LICENSE.txt", "host.js", "icon.svg", "lobby.json", "page.css", "page.html", "page.js", "widget.css", "widget.html", "widget.js"]);
 });
 
-test("install review shows the name and no permissions", async () => {
+test("install review shows the name and one switch, Shared sessions", async () => {
   const id = await chooseRocket(await launch());
   expect(await text(id, "#s-dialog-title")).toBe("Rocket");
-  expect(await inView<number>(id, `document.querySelectorAll('${ADD} [data-key^="add:switch:"]').length`)).toBe(0);
+  expect(await inView<string[]>(id, `[...document.querySelectorAll('${ADD} [data-key^="add:switch:"]')].map((e) => e.dataset.key)`)).toEqual(["add:switch:shared-sessions"]);
   expect(fs.existsSync(path.join(userData, "microapps", "rocket"))).toBe(false);
   await click(id, '[data-key="add:approve"]');
   await expect.poll(() => fs.existsSync(path.join(userData, "microapps", "rocket", "lobby.json")), LOADED).toBe(true);
@@ -237,4 +237,31 @@ test("best scores are restored when the page reopens", async () => {
   // The widget never shows the score.
   await closePage(board, again);
   await expect(widget(board).locator(".best")).toHaveCount(0);
+});
+
+// Hosting itself needs a relay, which this harness doesn't run: it stops at Lobby's refusal, after the name is kept.
+test("H asks for the host's name and keeps it", async () => {
+  const page = await openPage(await installed());
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const name = page.getByLabel("Your name");
+  await page.keyboard.press("KeyH");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("");   // the H that opened it isn't typed into it
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".ask")).toBeHidden();
+
+  await page.keyboard.press("KeyH");
+  // Letters typed here don't reach the game: M would mute it.
+  await page.keyboard.type("Pilot M");
+  await expect(page.locator(".mute")).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".ask")).toBeHidden();
+  await expect.poll(() => state(page, "name")).toBe("Pilot M");
+  await expect(page.locator(".say small")).toContainText("Shared sessions", LOADED);
+
+  // Next time the box starts with the kept name.
+  await page.keyboard.press("KeyH");
+  await expect(name).toHaveValue("Pilot M");
+  expect(errors).toEqual([]);
 });
