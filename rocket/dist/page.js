@@ -6309,6 +6309,25 @@ var hostOrLeave = async () => {
   const now = await shared.current();
   if (now) enter(now);
 };
+var CANCELLED = "The person did not join.";
+var joinGame = async () => {
+  const shared = lobby();
+  if (!shared || together) return;
+  const asked = typeof shared.join === "function" ? shared.join().catch((e) => ({ ok: false, reason: e instanceof Error ? e.message : "The game could not be joined." })) : Promise.resolve({ ok: false, reason: "Update Lobby to join a game from here." });
+  const joined = await asked;
+  if (!joined.ok) {
+    if (joined.reason === CANCELLED) return;
+    say.hidden = false;
+    say.children[0].textContent = "";
+    say.children[1].textContent = joined.reason;
+    setTimeout(() => {
+      if (!together) say.hidden = true;
+    }, 4e3);
+    return;
+  }
+  const now = await shared.current();
+  if (now) enter(now);
+};
 var joinIfIn = async () => {
   const shared = lobby();
   if (!shared) return;
@@ -6365,6 +6384,10 @@ addEventListener("keydown", (e) => {
   }
   if (e.code === "KeyH") {
     if (!e.repeat) void hostOrLeave();
+    return;
+  }
+  if (e.code === "KeyJ") {
+    if (!e.repeat) void joinGame();
     return;
   }
   if (e.code === "KeyR") {

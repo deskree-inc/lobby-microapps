@@ -303,6 +303,7 @@ type Shared = {
   open(): Promise<{ ok: true } | { ok: false; reason: string }>;
   current(): Promise<Now | undefined>;
   copyInvitation?(): Promise<{ ok: true } | { ok: false; reason: string }>;   // optional: copies the invitation to the clipboard on the host's click
+  join?(): Promise<{ ok: true } | { ok: false; reason: string }>;   // optional: Lobby's own box, where a guest pastes an invitation
   send(data: unknown, opts?: { fast?: boolean }): Promise<{ ok: true } | { ok: false; reason: string }>;
   onMessage(cb: (data: unknown) => void): () => void;
   onChange(cb: (now: Now | undefined) => void): () => void;
@@ -599,6 +600,25 @@ const hostOrLeave = async () => {
   const now = await shared.current();
   if (now) enter(now);
 };
+// J: join someone's game. Lobby shows its own box, where the person pastes the invitation they were sent; this page
+// never sees it, and only hears whether they joined. Called straight from the key press, which Lobby requires.
+const CANCELLED = 'The person did not join.';
+const joinGame = async () => {
+  const shared = lobby();
+  if (!shared || together) return;
+  const asked = typeof shared.join === 'function'
+    ? shared.join().catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : 'The game could not be joined.' }))
+    : Promise.resolve({ ok: false as const, reason: 'Update Lobby to join a game from here.' });
+  const joined = await asked;
+  if (!joined.ok) {
+    if (joined.reason === CANCELLED) return;
+    say.hidden = false; say.children[0].textContent = ''; say.children[1].textContent = joined.reason;
+    setTimeout(() => { if (!together) say.hidden = true; }, 4000);
+    return;
+  }
+  const now = await shared.current();
+  if (now) enter(now);
+};
 // If the page opens inside a game, join it: always for a guest, and for the host when the page is reopened.
 const joinIfIn = async () => {
   const shared = lobby();
@@ -628,6 +648,7 @@ addEventListener('keydown', (e) => {
   if (DEV && e.code === 'KeyP') { if (!e.repeat) showPerf(perf.hidden); return; }
   if (DEV && e.code === 'KeyT') { if (!e.repeat) { if (!tune.childElementCount) buildTune(); tune.hidden = !tune.hidden; } return; }
   if (e.code === 'KeyH') { if (!e.repeat) void hostOrLeave(); return; }
+  if (e.code === 'KeyJ') { if (!e.repeat) void joinGame(); return; }
   if (e.code === 'KeyR') { if (!e.repeat && together?.game?.phase === 'waiting' && mine()?.flying) void lobby()?.send({ t: 'ready', on: !mine()!.ready }); return; }
   if (e.code === 'KeyS') { if (!e.repeat && together?.role === 'host') { const ph = together.game?.phase; if (ph === 'waiting') void lobby()?.send({ t: 'start' }); else if (ph === 'over') void lobby()?.send({ t: 'again' }); } return; }
   const k = KEY[e.code];
