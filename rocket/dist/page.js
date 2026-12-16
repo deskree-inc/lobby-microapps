@@ -49,9 +49,9 @@ function mixer() {
     return null;
   }
 }
-function hold(held) {
+function hold(held2) {
   if (!ctx) return;
-  if (held) void ctx.suspend();
+  if (held2) void ctx.suspend();
   else if (on) void ctx.resume();
 }
 
@@ -870,8 +870,8 @@ function courseOf(seed2, wpx, hpx, k, size, count2) {
       return { kind: "pit", sh: [out2, rim, out2, rim] };
     }
     if (!nearCave && i >= 2 && r < 0.12 + 0.22 * (i / count2) + 0.14 * hard) {
-      const cliff = Math.min(hi * 0.94, h0 + H2 * (0.2 + 0.12 * rnd()) * hard), drop = Math.max(lo, h0 - H2 * (0.12 + 0.1 * rnd()) * hard);
-      return rnd() < 0.5 ? { kind: "ledge", sh: [FLAT + 30, cliff, FLAT + 40, drop] } : { kind: "ledge", sh: [FLAT + 40, drop, FLAT + 30, cliff] };
+      const cliff = Math.min(hi * 0.94, h0 + H2 * (0.2 + 0.12 * rnd()) * hard), drop2 = Math.max(lo, h0 - H2 * (0.12 + 0.1 * rnd()) * hard);
+      return rnd() < 0.5 ? { kind: "ledge", sh: [FLAT + 30, cliff, FLAT + 40, drop2] } : { kind: "ledge", sh: [FLAT + 40, drop2, FLAT + 30, cliff] };
     }
     const wall = FLAT + EASE + 12 + rnd() * 30;
     if (rnd() < 0.22 * hard) {
@@ -2904,9 +2904,9 @@ var Fire = class {
   panned = 0;
   // initial velocity of a carried window's contents when it is first placed
   ride(vx, vy, rho) {
-    const held = 1 - Math.exp(-rho * GRIP2 * 0.2);
-    this.fvx = vx * (1 - held);
-    this.fvy = vy * (1 - held);
+    const held2 = 1 - Math.exp(-rho * GRIP2 * 0.2);
+    this.fvx = vx * (1 - held2);
+    this.fvy = vy * (1 - held2);
     this.follows = true;
   }
   // Carry the window with a moving point (x, y), drawn big times its size. Contents are not carried: in air they come
@@ -2916,11 +2916,11 @@ var Fire = class {
   // before adding inputs.
   follow(x, y, vx, vy, sx, sy, big, gx, gy, rho, dt, rush = 1) {
     if (!this.ok || dt <= 0) return;
-    const held = 1 - Math.exp(-rho * GRIP2 * dt);
+    const held2 = 1 - Math.exp(-rho * GRIP2 * dt);
     this.fvx += gx * dt;
     this.fvy += gy * dt;
-    this.fvx -= this.fvx * held;
-    this.fvy -= this.fvy * held;
+    this.fvx -= this.fvx * held2;
+    this.fvy -= this.fvy * held2;
     this.owx += (this.fvx - vx) * dt * rush - sx;
     this.owy += (this.fvy - vy) * dt * rush - sy;
     this.rvx = (vx - this.fvx) * rush + sx / dt;
@@ -4325,15 +4325,15 @@ var Painter = class {
   lookOf(c) {
     const had = this.looks.get(c);
     if (had) return had;
-    const look2 = { parts: c.drawing.shapes.map((list) => list.map((s) => ({ path: new Path2D(s.d), src: s.d, fill: s.fill, stroke: s.stroke, opacity: s.opacity, closed: /z\s*$/i.test(s.d) }))), alone: null, dish: [], outline: new Float64Array(0) };
-    if (c.kind === "capsule") this.shield(c, look2, c.drawing.shapes[CAPSULE_PART.capsule]);
-    look2.outline = this.outlineOf(c, look2);
-    this.looks.set(c, look2);
-    return look2;
+    const look3 = { parts: c.drawing.shapes.map((list) => list.map((s) => ({ path: new Path2D(s.d), src: s.d, fill: s.fill, stroke: s.stroke, opacity: s.opacity, closed: /z\s*$/i.test(s.d) }))), alone: null, dish: [], outline: new Float64Array(0) };
+    if (c.kind === "capsule") this.shield(c, look3, c.drawing.shapes[CAPSULE_PART.capsule]);
+    look3.outline = this.outlineOf(c, look3);
+    this.looks.set(c, look3);
+    return look3;
   }
   // The capsule's base ring: the lowest closed four-point stroke, if it is a thin band. Its lower edge is bowed into
   // a heat-shield curve starting a third of the way down each side.
-  shield(c, look2, list) {
+  shield(c, look3, list) {
     let best = -1, low = -Infinity, top = Infinity, pts = [];
     list.forEach((sh, i) => {
       if (!sh.stroke || !/z\s*$/i.test(sh.d)) return;
@@ -4349,17 +4349,17 @@ var Painter = class {
     const y0 = Math.min(...pts.map((q) => q[1])), y1 = low, up = pts.filter((q) => q[1] < (y0 + y1) / 2).sort((a, b) => a[0] - b[0]), dn = pts.filter((q) => q[1] >= (y0 + y1) / 2).sort((a, b) => a[0] - b[0]);
     if (up.length !== 2 || dn.length !== 2 || y1 - y0 > (y1 - top) * 0.25) return;
     const f = 0.3, yr = y0 + (y1 - y0) * f, xl = up[0][0] + (dn[0][0] - up[0][0]) * f, xr = up[1][0] + (dn[1][0] - up[1][0]) * f, mx = (xl + xr) / 2, cy = 2 * y1 - yr, D = c.drawing;
-    look2.alone = look2.parts[CAPSULE_PART.capsule].map((d, i) => i === best ? { ...d, path: new Path2D(`M${up[0][0]} ${y0}L${up[1][0]} ${y0}L${xr} ${yr}Q${mx} ${cy} ${xl} ${yr}Z`) } : d);
+    look3.alone = look3.parts[CAPSULE_PART.capsule].map((d, i) => i === best ? { ...d, path: new Path2D(`M${up[0][0]} ${y0}L${up[1][0]} ${y0}L${xr} ${yr}Q${mx} ${cy} ${xl} ${yr}Z`) } : d);
     for (let i = 0; i <= 10; i++) {
       const u = i / 10, x = (1 - u) * (1 - u) * xr + 2 * u * (1 - u) * mx + u * u * xl, y = (1 - u) * (1 - u) * yr + 2 * u * (1 - u) * cy + u * u * yr;
-      look2.dish.push([(x - D.cx) * D.scale, (D.feet - y) * D.scale]);
+      look3.dish.push([(x - D.cx) * D.scale, (D.feet - y) * D.scale]);
     }
   }
   // convex hull in the craft's frame, anticlockwise; for the capsule, the dish replaces the flat ring's corners
-  outlineOf(c, look2) {
-    const b = c.body, p = [], dish = look2.dish.length > 0;
+  outlineOf(c, look3) {
+    const b = c.body, p = [], dish = look3.dish.length > 0;
     for (let i = 0; i < b.hull.length; i += 2) if (!dish || b.hull[i + 1] > b.minY + 0.05) p.push([b.hull[i], b.hull[i + 1]]);
-    if (dish) p.push(...look2.dish);
+    if (dish) p.push(...look3.dish);
     p.sort((a, c2) => a[0] - c2[0] || a[1] - c2[1]);
     const turn = (o, a, c2) => (a[0] - o[0]) * (c2[1] - o[1]) - (a[1] - o[1]) * (c2[0] - o[0]);
     const lo = [], hi = [];
@@ -4936,8 +4936,8 @@ var Painter = class {
       if (Math.random() < much * dt * 4 * this.fx.quality) this.fx.vent(x, y, wx, wy, s.vx, s.vy, RHO, 1, speed, r * 1.5);
       return;
     }
-    const far = r * 2.5, held = 0.15;
-    W.jet(x, y, x + wx * far, y + wy * far, r, s.vx * held + wx * speed, s.vy * held + wy * speed, -1, 0, 0.5);
+    const far = r * 2.5, held2 = 0.15;
+    W.jet(x, y, x + wx * far, y + wy * far, r, s.vx * held2 + wx * speed, s.vy * held2 + wy * speed, -1, 0, 0.5);
     W.chill(x - s.vx * dt, y - s.vy * dt, x + wx * r, y + wy * r, r, much * dt);
   }
   flank(y, side) {
@@ -4990,16 +4990,16 @@ var Painter = class {
   // width in the edge colour, then shapes filled over so only the outer 1.5 px shows; then interior edges, faint.
   // Keyed by look and part list, so a hull drawn every frame is filtered once.
   kept = /* @__PURE__ */ new WeakMap();
-  crisp(look2, parts) {
+  crisp(look3, parts) {
     const g = this.g, w = g.lineWidth, key = parts.join();
-    let byParts = this.kept.get(look2);
+    let byParts = this.kept.get(look3);
     if (!byParts) {
       byParts = /* @__PURE__ */ new Map();
-      this.kept.set(look2, byParts);
+      this.kept.set(look3, byParts);
     }
     let kept = byParts.get(key);
     if (!kept) {
-      const list = parts.flatMap((p) => look2.parts[p]);
+      const list = parts.flatMap((p) => look3.parts[p]);
       const nums = (d) => (d.src.match(/-?[\d.]+/g) ?? []).map(Number), boxes = list.filter((d) => d.closed && !/[aA]/.test(d.src)).map((d) => {
         const n = nums(d), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
         return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -5199,7 +5199,7 @@ var Painter = class {
       this.outline(s);
       return;
     }
-    const g = this.g, d = this.dpr, b = s.craft.body, c = this.cam, look2 = this.look, line = crisp ? EDGE : LINE2, fill = BG;
+    const g = this.g, d = this.dpr, b = s.craft.body, c = this.cam, look3 = this.look, line = crisp ? EDGE : LINE2, fill = BG;
     g.setTransform(d * c.m11, 0, 0, d * c.m22, d * c.tx, d * c.ty);
     g.translate(s.x, s.y);
     g.rotate(-s.a);
@@ -5285,7 +5285,7 @@ var Painter = class {
       g.save();
       this.toDrawing();
       g.lineWidth = 1 / (K * this.cur.drawing.scale);
-      this.crisp(look2, b.parts);
+      this.crisp(look3, b.parts);
       g.restore();
       return;
     }
@@ -5293,7 +5293,7 @@ var Painter = class {
       g.save();
       this.toDrawing();
       g.lineWidth = 1 / (K * this.cur.drawing.scale);
-      this.shapes(p === CAPSULE_PART.capsule && s.craft.kind === "capsule" && look2.alone ? look2.alone : look2.parts[p]);
+      this.shapes(p === CAPSULE_PART.capsule && s.craft.kind === "capsule" && look3.alone ? look3.alone : look3.parts[p]);
       g.restore();
     }
     if (s.craft.kind === "booster") this.legs(s);
@@ -5398,13 +5398,13 @@ var Painter = class {
   }
   // Another player's rocket: hull drawn like the local one, without nozzle glow (its exhaust runs in engines()).
   other(s) {
-    const cur = this.cur, look2 = this.look, hot = this.hot;
+    const cur = this.cur, look3 = this.look, hot = this.hot;
     this.cur = s.craft;
     this.look = this.lookOf(s.craft);
     this.hot = this.cold;
     this.hull(s);
     this.cur = cur;
-    this.look = look2;
+    this.look = look3;
     this.hot = hot;
   }
   // each player's name, 18 px above their rocket
@@ -5898,6 +5898,8 @@ var kind = "apollo";
 var solo = null;
 var at2 = 0;
 var anew = 0;
+var held = null;
+var dragAt = null;
 var view = 0;
 var viewDpr = 0;
 var scroll = 0;
@@ -5948,6 +5950,7 @@ var fit = () => {
   at2 = 0;
   pad = soloPad(0);
   paint.walls(pad);
+  held = null;
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, solo.w - view));
 };
 var soloPad = (i) => {
@@ -6242,13 +6245,20 @@ var scale = () => {
     paint.walls(pad);
   }
 };
+var look2 = (by) => {
+  const g = together?.game ?? solo;
+  if (g && view && land) held = clamp((held ?? scroll) + by / zoom, 0, Math.max(0, g.w - view));
+};
 var follow = (real) => {
   const game = together?.game, g = game ?? solo, v = view;
   if (!land || !v || !g) return;
   const x = (game ? mine()?.flying : true) && ship ? ship.x : (pad ?? land.launch).x;
-  const want = clamp(x * K - v / 2, 0, Math.max(0, g.w - v));
-  scroll += (want - scroll) * (1 - Math.pow(0.03, real));
-  if (Math.abs(want - scroll) < 0.2) scroll = want;
+  const most2 = Math.max(0, g.w - v), want = clamp(x * K - v / 2, 0, most2);
+  if (held !== null) scroll = held = clamp(held, 0, most2);
+  else {
+    scroll += (want - scroll) * (1 - Math.pow(0.03, real));
+    if (Math.abs(want - scroll) < 0.2) scroll = want;
+  }
   paint.scroll = Math.round(scroll * 2) / 2;
   sky.style.transform = `translateX(${-paint.scroll}px)`;
   stars.style.transform = `translateX(${-paint.scroll * STARS}px)`;
@@ -6302,11 +6312,13 @@ var build = () => {
     ship.dead = true;
   }
   for (const o of people.values()) o.s = shipAt(land, o.s.craft.kind);
+  held = null;
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, g.w - view));
 };
 var pads = (g) => {
   if (!land?.course || !together.start || g.round === together.round) return;
   together.round = g.round;
+  held = null;
   const list = [];
   const len = padSize(g) / K, thick = PAD_THICK / K;
   (land.course ?? []).slice(0, g.round).forEach((c, i) => list.push({ x: c.x, y: c.y + thick, len, thick, born: 0, gone: 0, used: false, ground: true, night: nightPad(g.seed, i, g.pads) }));
@@ -6755,12 +6767,36 @@ addEventListener("keydown", (e) => {
   if (!k) return;
   keys[k] = true;
   e.preventDefault();
+  held = null;
   hint.classList.add("is-gone");
 });
 addEventListener("keyup", (e) => {
   const k = KEY[e.code];
   if (k) keys[k] = false;
 });
+addEventListener("wheel", (e) => {
+  if (e.ctrlKey || e.target?.closest?.(".tune, .ask")) return;
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerWidth : 1;
+  look2((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit);
+}, { passive: false });
+box.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || e.target.closest("button, input, a, .tune, .ask, .board")) return;
+  dragAt = e.clientX;
+  box.setPointerCapture(e.pointerId);
+});
+box.addEventListener("pointermove", (e) => {
+  if (dragAt === null) return;
+  look2(dragAt - e.clientX);
+  dragAt = e.clientX;
+  box.classList.add("is-dragged");
+});
+var drop = () => {
+  dragAt = null;
+  box.classList.remove("is-dragged");
+};
+box.addEventListener("pointerup", drop);
+box.addEventListener("pointercancel", drop);
 addEventListener("blur", () => {
   keys.up = keys.left = keys.right = false;
 });

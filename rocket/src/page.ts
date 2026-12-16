@@ -68,6 +68,7 @@ const kind: Kind = 'apollo';   // solo and shared games both fly the Apollo; the
 // SOLO_PADS pads of SOLO_PAD px each in a row. After the last pad, a new course is generated.
 type World = { w: number; h: number };
 let solo: World | null = null, at = 0, anew = 0;   // the course; index of the target pad; time the next course is due
+let held: number | null = null, dragAt: number | null = null;   // held: left edge of a view moved by hand (see look), course px; dragAt: where a drag is, window px
 let view = 0, viewDpr = 0, scroll = 0, zoom = 1, shift = 0;   // zoom, shift: course px to window px, and its left edge                          // course px visible across the view; view offset along the course
 const SOLO_PAD = 120, SOLO_PADS = 10;
 let run = 0, most = 0;   // pads landed since the last crash; best run for this craft
@@ -96,7 +97,7 @@ const fit = () => {
   land.launch = start;
   view = 0; scale();
   ship = shipAt(land, kind, ship && !ship.dead ? fuelOf(ship) : 1);
-  at = 0; pad = soloPad(0); paint.walls(pad);
+  at = 0; pad = soloPad(0); paint.walls(pad); held = null;
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, solo.w - view));
 };
 // Solo pad i, placed where a shared game's pad i would be.
@@ -371,15 +372,21 @@ const scale = () => {
     paint.backdrop(land); paint.walls(pad);
   }
 };
+// Looking back over the course: the wheel, two fingers on a trackpad, or a drag moves the view, which then stays
+// where it's put until you fire or turn, or the game moves on to the next pad.
+const look = (by: number) => {
+  const g: World | null = together?.game ?? solo;
+  if (g && view && land) held = clamp((held ?? scroll) + by / zoom, 0, Math.max(0, g.w - view));
+};
 // The view follows your rocket, staying where it exploded until it respawns, or the target pad while watching;
 // clamped at the world's ends.
 const follow = (real: number) => {
   const game = together?.game, g: World | null = game ?? solo, v = view;
   if (!land || !v || !g) return;
   const x = (game ? mine()?.flying : true) && ship ? ship.x : (pad ?? land.launch).x;
-  const want = clamp(x * K - v / 2, 0, Math.max(0, g.w - v));
-  scroll += (want - scroll) * (1 - Math.pow(0.03, real));
-  if (Math.abs(want - scroll) < 0.2) scroll = want;
+  const most = Math.max(0, g.w - v), want = clamp(x * K - v / 2, 0, most);
+  if (held !== null) scroll = held = clamp(held, 0, most);   // looking back: the view stays where it was put
+  else { scroll += (want - scroll) * (1 - Math.pow(0.03, real)); if (Math.abs(want - scroll) < 0.2) scroll = want; }
   paint.scroll = Math.round(scroll * 2) / 2;
   sky.style.transform = `translateX(${-paint.scroll}px)`; stars.style.transform = `translateX(${-paint.scroll * STARS}px)`;
   // Pad off-screen: show an arrow on that side at its height.
@@ -421,13 +428,14 @@ const build = () => {
   ship = mine()?.flying ? placeMe() ?? shipAt(land!, TOGETHER, 1, land!.launch.x, land!.launch) : null;
   if (!ship) { ship = shipAt(land, TOGETHER); ship.dead = true; }
   for (const o of people.values()) o.s = shipAt(land, o.s.craft.kind);
+  held = null;
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, g.w - view));
 };
 // Sets the current pad, identical on every machine, and the previous one, which everyone takes off from.
 const pads = (g: Game) => {
   // Wait for the shared course: until the host's size arrives, the land is still the solo course.
   if (!land?.course || !together!.start || g.round === together!.round) return;
-  together!.round = g.round;
+  together!.round = g.round; held = null;
   const list: Pad[] = [];
   // Pads run left to right along the course, the same on every screen.
   const len = padSize(g) / K, thick = PAD_THICK / K;
@@ -722,10 +730,24 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyS') { if (!e.repeat && together?.role === 'host') { const ph = together.game?.phase; if (ph === 'waiting') void lobby()?.send({ t: 'start' }); else if (ph === 'over') void lobby()?.send({ t: 'again' }); } return; }
   const k = KEY[e.code];
   if (!k) return;
-  keys[k] = true; e.preventDefault();
+  keys[k] = true; e.preventDefault(); held = null;
   hint.classList.add('is-gone');
 });
 addEventListener('keyup', (e) => { const k = KEY[e.code]; if (k) keys[k] = false; });
+// (preventDefault: or a sideways swipe on a trackpad goes back a page. Not with Ctrl: that's a pinch, to zoom)
+addEventListener('wheel', (e) => {
+  if (e.ctrlKey || (e.target as Element | null)?.closest?.('.tune, .ask')) return;
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerWidth : 1;
+  look((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit);
+}, { passive: false });
+box.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || (e.target as Element).closest('button, input, a, .tune, .ask, .board')) return;
+  dragAt = e.clientX; box.setPointerCapture(e.pointerId);
+});
+box.addEventListener('pointermove', (e) => { if (dragAt === null) return; look(dragAt - e.clientX); dragAt = e.clientX; box.classList.add('is-dragged'); });
+const drop = () => { dragAt = null; box.classList.remove('is-dragged'); };
+box.addEventListener('pointerup', drop); box.addEventListener('pointercancel', drop);
 addEventListener('blur', () => { keys.up = keys.left = keys.right = false; });
 // Hidden: frames stop on their own; hold the audio too.
 document.addEventListener('visibilitychange', () => hold(document.visibilityState === 'hidden'));
