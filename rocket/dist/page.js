@@ -2968,24 +2968,24 @@ var Fire = class {
     this.lamp += (bright - this.lamp) * (1 - Math.exp(-h / (bright > this.lamp ? 0.2 : 0.8)));
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
-    const shift = [0, 0], windy = this.follows ? 1 : 0;
+    const shift2 = [0, 0], windy = this.follows ? 1 : 0;
     let blow = 0;
     if (this.follows) {
       const sw = this.big * this.wm, sh = this.big * this.hm, sx = (this.owx * this.uy - this.owy * this.ux) / sw, sy = (this.owx * this.ux + this.owy * this.uy) / sh;
-      shift[0] = Math.round(sx * this.gx) / this.gx;
-      shift[1] = Math.round(sy * this.gy) / this.gy;
-      const rx = (sx - shift[0]) * sw, ry = (sy - shift[1]) * sh;
+      shift2[0] = Math.round(sx * this.gx) / this.gx;
+      shift2[1] = Math.round(sy * this.gy) / this.gy;
+      const rx = (sx - shift2[0]) * sw, ry = (sy - shift2[1]) * sh;
       this.owx = rx * this.uy + ry * this.ux;
       this.owy = -rx * this.ux + ry * this.uy;
-      this.dx -= shift[0] * this.wm;
-      this.dy -= shift[1] * this.hm;
+      this.dx -= shift2[0] * this.wm;
+      this.dy -= shift2[1] * this.hm;
       this.h0 = h;
       blow = Math.hypot(this.rvx, this.rvy) / this.big;
     } else if (this.panned) {
       const cells = Math.round(this.panned / cell);
       if (cells) {
         const by = cells / this.gx;
-        shift[0] = -by;
+        shift2[0] = -by;
         this.ax += cells * cell;
         this.panned -= cells * cell;
         for (const p of this.puts) {
@@ -3008,9 +3008,9 @@ var Fire = class {
     }
     this.run("level", this.vel.b, { prs: this.prs.a, vel: this.vel.a, coarse: COARSE });
     this.swap(this.vel);
-    this.run("move", this.vel.b, { vel: this.vel.a, dye: this.dye.a, per, shift, windy, dt: h, slow: K2.slow * a, keep: Math.exp(-h * (0.06 + 0.4 * a)), fade: Math.exp(-h * FADE), rate: BURN * (0.25 + 0.75 * a), catch_: CATCH, rich: RICH });
+    this.run("move", this.vel.b, { vel: this.vel.a, dye: this.dye.a, per, shift: shift2, windy, dt: h, slow: K2.slow * a, keep: Math.exp(-h * (0.06 + 0.4 * a)), fade: Math.exp(-h * FADE), rate: BURN * (0.25 + 0.75 * a), catch_: CATCH, rich: RICH });
     this.swap(this.vel);
-    this.run("carry", this.dye.b, { vel: this.vel.a, dye: this.dye.a, per, size, shift, drift, windy, gush: D.gush * (1 - a) * h / 0.12, gushy: D.gush * (1 - a), thaw: Math.exp(-h / (K2.thaw * D.lasts)), melt: K2.melt / D.lasts * h, time: this.time, dt: h, mixing: B.mix * a, wet: B.wet * a, swell: B.swell / 0.12, carry: this.carried, hush: HUSH, bloom: 0.5 * this.carried * h / 0.12, yield_: HEAT, room: ROOM / 0.12, cool: B.quench * B.cool / cools * h, soot: B.makes * (0.35 + 0.65 * a), sooty: this.sooty ? 1 : 0, keep: [Math.exp(-h / cools), Math.exp(-h / (D.thin + (K2.stays - D.thin) * a)), Math.exp(-h / 0.12), Math.exp(-h / (1.2 + (CLOUDS.smoke.stays - 1.2) * a))] });
+    this.run("carry", this.dye.b, { vel: this.vel.a, dye: this.dye.a, per, size, shift: shift2, drift, windy, gush: D.gush * (1 - a) * h / 0.12, gushy: D.gush * (1 - a), thaw: Math.exp(-h / (K2.thaw * D.lasts)), melt: K2.melt / D.lasts * h, time: this.time, dt: h, mixing: B.mix * a, wet: B.wet * a, swell: B.swell / 0.12, carry: this.carried, hush: HUSH, bloom: 0.5 * this.carried * h / 0.12, yield_: HEAT, room: ROOM / 0.12, cool: B.quench * B.cool / cools * h, soot: B.makes * (0.35 + 0.65 * a), sooty: this.sooty ? 1 : 0, keep: [Math.exp(-h / cools), Math.exp(-h / (D.thin + (K2.stays - D.thin) * a)), Math.exp(-h / 0.12), Math.exp(-h / (1.2 + (CLOUDS.smoke.stays - 1.2) * a))] });
     this.swap(this.dye);
     this.run("light", this.lightmap, { dye: this.dye.a, grid, size, drift, frost: FROST, time: this.time, lit: K2.lit, lamp: this.lamp, lampAt: this.walled ? [this.lampU, this.lampV] : [0.5, this.solid ? this.base : 0], lump: K2.lump, lumpy: K2.lumpy, shadow: K2.shadow });
     if (this.sooty) this.run("dusk", this.duskmap, { dye: this.dye.a, grid, size });
@@ -3809,15 +3809,15 @@ var Plume = class {
   // Called every frame with the world heading in radians. Emitted gas advances along the direction it was thrown;
   // gas leaving this frame is spread between the old and new heading.
   curve(theta, dt) {
-    const n = 16, t2 = this.turn, d = Number.isNaN(this.last) ? 0 : Math.atan2(Math.sin(this.last - theta), Math.cos(this.last - theta)), shift = Math.min(n, dt / LAG * n);
+    const n = 16, t2 = this.turn, d = Number.isNaN(this.last) ? 0 : Math.atan2(Math.sin(this.last - theta), Math.cos(this.last - theta)), shift2 = Math.min(n, dt / LAG * n);
     this.last = theta;
     if (Math.abs(d) > 0.8) {
       t2.fill(0);
       return;
     }
     for (let k = n; k >= 0; k--) {
-      const q = k - shift;
-      if (q <= 0) t2[k] = shift > 0 ? d * (k / shift) : 0;
+      const q = k - shift2;
+      if (q <= 0) t2[k] = shift2 > 0 ? d * (k / shift2) : 0;
       else {
         const i = Math.floor(q), f = q - i;
         t2[k] = (i >= n ? t2[n] : t2[i] + (t2[i + 1] - t2[i]) * f) + d;
@@ -4055,6 +4055,8 @@ var Painter = class {
   wake;
   // Multiplayer: other players' rockets as last heard, set by the page each frame, with their names.
   others = [];
+  ui = 1;
+  // course px per window px: names above rockets are scaled by it to stay 11 px on screen at any zoom
   ready = false;
   // the local player pressed R; draws a check after their name
   deep = 0;
@@ -5166,25 +5168,26 @@ var Painter = class {
   names(me) {
     if (!this.simple) return;
     const g = this.g, c = this.cam;
-    g.font = '400 11px "Space Mono", monospace';
+    const u = this.ui;
+    g.font = `400 ${11 * u}px "Space Mono", monospace`;
     g.textAlign = "center";
     g.textBaseline = "alphabetic";
     for (const { s, name, ready } of [...this.others, { s: me, name: "You", ready: this.ready }]) {
       if (s.dead || !name) continue;
       const b = s.craft.body, top = outlineSpan(s.craft).top, x = worldX(s, (b.minX + b.maxX) / 2, top), y = worldY(s, 0, top);
-      const sx = c.m11 * x + c.tx, sy = c.m22 * Math.max(y, s.y) + c.ty - 18;
+      const sx = c.m11 * x + c.tx, sy = c.m22 * Math.max(y, s.y) + c.ty - 18 * u;
       g.fillStyle = s === me ? "rgba(238,238,238,0.7)" : "rgba(220,220,220,0.5)";
       g.fillText(name, sx, sy);
       if (ready) {
-        const w = g.measureText(name).width / 2 + 4;
+        const w = g.measureText(name).width / 2 + 4 * u;
         g.strokeStyle = "#34c759";
-        g.lineWidth = 1.5;
+        g.lineWidth = 1.5 * u;
         g.lineCap = "round";
         g.lineJoin = "round";
         g.beginPath();
-        g.moveTo(sx + w, sy - 4);
-        g.lineTo(sx + w + 2.5, sy - 1.5);
-        g.lineTo(sx + w + 7, sy - 7);
+        g.moveTo(sx + w, sy - 4 * u);
+        g.lineTo(sx + w + 2.5 * u, sy - 1.5 * u);
+        g.lineTo(sx + w + 7 * u, sy - 7 * u);
         g.stroke();
       }
     }
@@ -5573,6 +5576,7 @@ var FUEL_TICKS = 28;
 var KEY = { ArrowUp: "up", KeyW: "up", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
 var $ = (s) => document.querySelector(s);
 var box = $(".game");
+var world = $(".world");
 var sky = $(".sky");
 var stars = $(".stars");
 var ground = $(".ground");
@@ -5654,6 +5658,8 @@ var anew = 0;
 var view = 0;
 var viewDpr = 0;
 var scroll = 0;
+var zoom = 1;
+var shift = 0;
 var SOLO_PAD = 120;
 var SOLO_PADS = 10;
 var run = 0;
@@ -5682,14 +5688,14 @@ var fit = () => {
     build();
     return;
   }
-  box.style.cssText = "";
+  world.style.cssText = "";
   sky.style.cssText = "";
   stars.style.cssText = "";
   const w = box.clientWidth, h = box.clientHeight;
   if (!w || !h) return;
   fitted = [w, h];
-  solo = { w: Math.round(w * WORLD), h };
-  land = courseOf(seed, solo.w, h, K, SOLO_PAD, SOLO_PADS);
+  solo = { w: WORLD_W, h: WORLD_H };
+  land = courseOf(seed, solo.w, solo.h, K, SOLO_PAD, SOLO_PADS);
   const L = land.launch, floor = L.y - 32 / K;
   const start = { x: L.x, y: floor + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: 0, gone: 0, used: true, ground: true };
   land.launch = start;
@@ -5787,7 +5793,7 @@ var readout = (s) => {
   put(down, `${s.vy <= 0 ? "\u2193" : "\u2191"} ${num(s.vy, -s.vy > safe.vn)}`);
   put(across, `${s.vx >= 0 ? "\u2192" : "\u2190"} ${num(s.vx, Math.abs(s.vx) > safe.vt)}`);
   put(high, `<i>${Math.max(0, feet - heightAt(land, s.x)).toFixed(0)} m up</i>`);
-  const b = s.craft.body, x = s.x * K - paint.scroll, y = box.clientHeight - s.y * K, out2 = b.core / 2 * K + 30, w = box.clientWidth, left = x > w * 0.7;
+  const g = together?.game ?? solo, b = s.craft.body, x = shift + (s.x * K - paint.scroll) * zoom, y = ((g?.h ?? 0) - s.y * K) * zoom, out2 = b.core / 2 * K * zoom + 30, w = box.clientWidth, left = x > w * 0.7;
   readBox.style.left = left ? "" : `${Math.round(x + out2)}px`;
   readBox.style.right = left ? `${Math.round(w - x + out2)}px` : "";
   readBox.style.top = `${Math.round(y)}px`;
@@ -5948,7 +5954,8 @@ var frame = (at3) => {
 var TOGETHER = "apollo";
 var lobby = () => window.lobby?.shared;
 var SPOT = 60;
-var WORLD = 7.5;
+var WORLD_W = 10800;
+var WORLD_H = 800;
 var padSize = (g) => Math.min(g.w * 0.25, Math.max(180, g.spots * SPOT + 40));
 var together = null;
 var people = /* @__PURE__ */ new Map();
@@ -5957,16 +5964,21 @@ var ordinal = (n) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n 
 var scale = () => {
   const g = together?.game ?? solo;
   if (!g) {
-    box.style.cssText = "";
+    world.style.cssText = "";
     sky.style.cssText = "";
     stars.style.cssText = "";
+    zoom = 1;
+    shift = 0;
     return;
   }
   if (innerWidth < 1 || innerHeight < 1) return;
   const k = innerHeight / g.h, wide = Math.min(g.w, Math.ceil(innerWidth / k));
-  box.style.cssText = `position:absolute;width:${wide}px;height:${g.h}px;left:${(innerWidth - wide * k) / 2}px;top:0;transform:scale(${k});transform-origin:0 0`;
-  const dpr = window.devicePixelRatio || 1;
-  if ((view !== wide || dpr !== viewDpr) && land) {
+  zoom = k;
+  shift = (innerWidth - wide * k) / 2;
+  paint.ui = 1 / k;
+  world.style.cssText = `width:${wide}px;height:${g.h}px;left:${shift}px;transform:scale(${k})`;
+  const dpr = Math.min((window.devicePixelRatio || 1) * k, 16384 / (wide + (g.w - wide) * STARS));
+  if ((view !== wide || Math.abs(dpr - viewDpr) > 0.01) && land) {
     view = wide;
     viewDpr = dpr;
     paint.resize(view, g.h, dpr, g.w);
@@ -5990,7 +6002,7 @@ var follow = (real) => {
   arrow.hidden = !off;
   if (off) {
     arrow.classList.toggle("is-left", off < 0);
-    arrow.style.top = `${Math.round(g.h - pad.y * K - 18)}px`;
+    arrow.style.top = `${Math.round((g.h - pad.y * K) * zoom - 18)}px`;
   }
 };
 var placeMe = () => {
@@ -6293,7 +6305,7 @@ var enter = (now) => {
   const label = now.role === "host" ? "End the game for everyone (H)" : "Leave the game (H)";
   quit.setAttribute("aria-label", label.replace(" (H)", ""));
   quit.title = label;
-  void lobby()?.send({ t: "hello", w: Math.round(box.clientWidth * WORLD), h: box.clientHeight });
+  void lobby()?.send({ t: "hello", w: WORLD_W, h: WORLD_H });
   if (now.role === "host") void nightRead.then(() => {
     if (together?.role === "host") void lobby()?.send({ t: "night", on: DARK.all > 0 });
   });
@@ -6316,7 +6328,7 @@ var leave = () => {
   framesFrom = 0;
   copy.hidden = true;
   box.classList.remove("is-together");
-  box.style.cssText = "";
+  world.style.cssText = "";
   sky.style.cssText = "";
   stars.style.cssText = "";
   paint.scroll = 0;

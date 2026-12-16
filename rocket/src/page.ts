@@ -17,7 +17,7 @@ const FUEL_TICKS = 28;
 const KEY: Record<string, 'up' | 'left' | 'right'> = { ArrowUp: 'up', KeyW: 'up', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
-const box = $<HTMLElement>('.game'), sky = $<HTMLCanvasElement>('.sky'), stars = $<HTMLCanvasElement>('.stars'), ground = $<HTMLCanvasElement>('.ground'), wake = $<HTMLDivElement>('.wake');
+const box = $<HTMLElement>('.game'), world = $<HTMLElement>('.world'), sky = $<HTMLCanvasElement>('.sky'), stars = $<HTMLCanvasElement>('.stars'), ground = $<HTMLCanvasElement>('.ground'), wake = $<HTMLDivElement>('.wake');
 const meter = $<HTMLElement>('.fuel'), track = $<HTMLElement>('.fuel-track'), bestBox = $<HTMLElement>('.best'), bestNum = $<HTMLElement>('.best b');
 const mute = $<HTMLButtonElement>('.mute'), quit = $<HTMLButtonElement>('.quit'), copy = $<HTMLButtonElement>('.copy'), live = $<HTMLElement>('.live'), net = $<HTMLElement>('.net'), ms = $<HTMLElement>('.ms'), hint = $<HTMLElement>('.hint'), readBox = $<HTMLElement>('.read'), ask = $<HTMLFormElement>('.ask'), askName = $<HTMLInputElement>('.ask input');
 const board = $<HTMLElement>('.board'), say = $<HTMLElement>('.say'), arrow = $<HTMLElement>('.arrow');
@@ -64,11 +64,11 @@ let land: Land | null = null, ship: Ship | null = null, pad: Pad | null = null;
 let t = 0, last = performance.now(), again = 0, fitting = 0, fitted = [0, 0];
 let displayedPercent = -1, litTicks = -1;
 const kind: Kind = 'apollo';   // solo and shared games both fly the Apollo; the other craft in flight.ts are unused
-// Solo play uses the same kind of course as a shared game: WORLD window widths wide, the view following the rocket,
+// Solo play uses the same kind of course as a shared game, WORLD_W by WORLD_H px, the view following the rocket,
 // SOLO_PADS pads of SOLO_PAD px each in a row. After the last pad, a new course is generated.
 type World = { w: number; h: number };
 let solo: World | null = null, at = 0, anew = 0;   // the course; index of the target pad; time the next course is due
-let view = 0, viewDpr = 0, scroll = 0;                          // course px visible across the view; view offset along the course
+let view = 0, viewDpr = 0, scroll = 0, zoom = 1, shift = 0;   // zoom, shift: course px to window px, and its left edge                          // course px visible across the view; view offset along the course
 const SOLO_PAD = 120, SOLO_PADS = 10;
 let run = 0, most = 0;   // pads landed since the last crash; best run for this craft
 // Shows the stored best once read, if the craft hasn't changed meanwhile.
@@ -82,16 +82,15 @@ const landed = () => {
   void keepBest(k, run).then((kept) => { if (k === kind && kept > most) { most = kept; showBest(most); } });
 };
 
-// Builds the solo course for the current view size: the same terrain refitted, the rocket back at the start
-// keeping its fuel, and a fresh target pad.
+// Builds the solo course: the same terrain, the rocket back at the start keeping its fuel, and a fresh target pad.
 const fit = () => {
   if (together?.game) { build(); return; }
-  box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = '';
+  world.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = '';
   const w = box.clientWidth, h = box.clientHeight;
-  if (!w || !h) return;
+  if (!w || !h) return;   // hidden: wait for a size
   fitted = [w, h];
-  solo = { w: Math.round(w * WORLD), h };
-  land = courseOf(seed, solo.w, h, K, SOLO_PAD, SOLO_PADS);
+  solo = { w: WORLD_W, h: WORLD_H };
+  land = courseOf(seed, solo.w, solo.h, K, SOLO_PAD, SOLO_PADS);
   const L = land.launch, floor = L.y - 32 / K;
   const start: Pad = { x: L.x, y: floor + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: 0, gone: 0, used: true, ground: true };
   land.launch = start;
@@ -161,7 +160,7 @@ const readout = (s: Ship) => {
   put(down, `${s.vy <= 0 ? '↓' : '↑'} ${num(s.vy, -s.vy > safe.vn)}`);
   put(across, `${s.vx >= 0 ? '→' : '←'} ${num(s.vx, Math.abs(s.vx) > safe.vt)}`);
   put(high, `<i>${Math.max(0, feet - heightAt(land, s.x)).toFixed(0)} m up</i>`);
-  const b = s.craft.body, x = s.x * K - paint.scroll, y = box.clientHeight - s.y * K, out = b.core / 2 * K + 30, w = box.clientWidth, left = x > w * 0.7;
+  const g = together?.game ?? solo, b = s.craft.body, x = shift + (s.x * K - paint.scroll) * zoom, y = ((g?.h ?? 0) - s.y * K) * zoom, out = b.core / 2 * K * zoom + 30, w = box.clientWidth, left = x > w * 0.7;
   readBox.style.left = left ? '' : `${Math.round(x + out)}px`;
   readBox.style.right = left ? `${Math.round(w - x + out)}px` : '';
   readBox.style.top = `${Math.round(y)}px`;
@@ -332,24 +331,29 @@ const TOGETHER: Kind = 'apollo';   // everyone flies the Apollo in a shared game
 type Other = { s: Ship; name: string; x: number; y: number; a: number; vx: number; vy: number; w: number; lv: number; on: boolean; dead: boolean; hx: number; hy: number; seen: number; was: boolean };
 const lobby = () => (window as unknown as { lobby?: { shared?: Shared } }).lobby?.shared;
 const SPOT = 60;                                   // px per rocket on a pad
-const WORLD = 7.5;                                 // course width in window widths (the host's window in a shared game)
+// Every course, solo or shared, is this size in px, whatever the window: at K px per metre, 5280 m by 391 m. Each page
+// scales it to its own window's height, so hops, climbs and the fuel they take are the same on every screen.
+const WORLD_W = 10800, WORLD_H = 800;
 const padSize = (g: Game) => Math.min(g.w * 0.25, Math.max(180, g.spots * SPOT + 40));   // px: a spot per player plus 40, at least 180, at most a quarter of the world
 let together: { role: 'host' | 'guest'; you: number; game: Game | null; built: string; round: number; ends: number; told: number; sent: number; pads: Pad[]; lag: number; rtt: number; pinged: number; named: number; said: string; saidAt: number; start?: Pad } | null = null;
 const people = new Map<number, Other>();
 const mine = () => together?.game?.players.find((x) => x.p === together!.you);
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
-// The world is WORLD windows wide and one tall. Each page shows it at its own window height, as much width as fits,
+// The course is WORLD_W by WORLD_H px. Each page shows it at its own window height, as much width as fits,
 // scrolling after the rocket; the sky scrolls with it.
 const scale = () => {
   const g: World | null = together?.game ?? solo;
-  if (!g) { box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; return; }
+  if (!g) { world.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; zoom = 1; shift = 0; return; }
   if (innerWidth < 1 || innerHeight < 1) return;   // zero-size while hidden: keep the current layout
   const k = innerHeight / g.h, wide = Math.min(g.w, Math.ceil(innerWidth / k));
-  box.style.cssText = `position:absolute;width:${wide}px;height:${g.h}px;left:${(innerWidth - wide * k) / 2}px;top:0;transform:scale(${k});transform-origin:0 0`;
-  const dpr = window.devicePixelRatio || 1;
-  if ((view !== wide || dpr !== viewDpr) && land) {
-    view = wide; viewDpr = dpr;   // also on a DPR change, or it would blur on a sharper screen
+  zoom = k; shift = (innerWidth - wide * k) / 2; paint.ui = 1 / k;
+  world.style.cssText = `width:${wide}px;height:${g.h}px;left:${shift}px;transform:scale(${k})`;
+  // Canvas pixels per course px: the screen's, times the zoom, so the course is drawn at the size it's shown rather
+  // than stretched. Kept so the star canvas, the widest, stays under 16384 px.
+  const dpr = Math.min((window.devicePixelRatio || 1) * k, 16384 / (wide + (g.w - wide) * STARS));
+  if ((view !== wide || Math.abs(dpr - viewDpr) > 0.01) && land) {
+    view = wide; viewDpr = dpr;   // also on a zoom or DPR change, or it would blur
     paint.resize(view, g.h, dpr, g.w);
     sky.style.cssText = `width:${g.w}px;transition:opacity 500ms ease-out`;
     stars.style.cssText = `width:${view + (g.w - view) * STARS}px;transition:opacity 500ms ease-out`;
@@ -370,7 +374,7 @@ const follow = (real: number) => {
   // Pad off-screen: show an arrow on that side at its height.
   const px = pad && (!game || game.phase === 'play') ? pad.x * K - paint.scroll : NaN, off = px < -8 ? -1 : px > v + 8 ? 1 : 0;
   arrow.hidden = !off;
-  if (off) { arrow.classList.toggle('is-left', off < 0); arrow.style.top = `${Math.round(g.h - pad!.y * K - 18)}px`; }
+  if (off) { arrow.classList.toggle('is-left', off < 0); arrow.style.top = `${Math.round((g.h - pad!.y * K) * zoom - 18)}px`; }
 };
 // Places you on the shared launch pad: your own spot if clear, else the nearest clear place on the pad. Clear means
 // GAP rocket widths from every other rocket there that is standing, taking off or landing (within 30 m above it).
@@ -601,7 +605,7 @@ const enter = (now: Now) => {
   // The host leaving ends the game for everyone; a guest leaving, only for them.
   const label = now.role === 'host' ? 'End the game for everyone (H)' : 'Leave the game (H)';
   quit.setAttribute('aria-label', label.replace(' (H)', '')); quit.title = label;
-  void lobby()?.send({ t: 'hello', w: Math.round(box.clientWidth * WORLD), h: box.clientHeight });
+  void lobby()?.send({ t: 'hello', w: WORLD_W, h: WORLD_H });
   // Host only, after the stored setting is read: a reopened page must not send night before it knows it.
   if (now.role === 'host') void nightRead.then(() => { if (together?.role === 'host') void lobby()?.send({ t: 'night', on: DARK.all > 0 }); });
   showNight();
@@ -610,7 +614,7 @@ const leave = () => {
   if (!together) return;
   together = null; people.clear(); paint.others = []; paint.simple = false;
   say.hidden = true; board.hidden = true; arrow.hidden = true; quit.hidden = true; net.hidden = true; ms.textContent = ''; fps = 0; frames = 0; framesFrom = 0; copy.hidden = true; box.classList.remove('is-together');
-  box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; paint.scroll = 0;
+  world.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; paint.scroll = 0;
   showNight();
   fit();
 };

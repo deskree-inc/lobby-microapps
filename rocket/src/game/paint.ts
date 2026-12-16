@@ -87,6 +87,7 @@ export class Painter {
   private wake: HeatWake;
   // Multiplayer: other players' rockets as last heard, set by the page each frame, with their names.
   others: { s: Ship; name: string; ready?: boolean }[] = [];
+  ui = 1;   // course px per window px: names above rockets are scaled by it to stay 11 px on screen at any zoom
   ready = false;   // the local player pressed R; draws a check after their name
   deep = 0;   // progress through the course, 0 to 1; the far ridge changes with it
   dim = 0;    // darkness, 0 to 1, when flying to a night pad (eased by page.ts)
@@ -845,18 +846,19 @@ export class Painter {
   private names(me: Ship) {
     if (!this.simple) return;
     const g = this.g, c = this.cam;
-    g.font = '400 11px "Space Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const u = this.ui;
+    g.font = `400 ${11 * u}px "Space Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     for (const { s, name, ready } of [...this.others, { s: me, name: 'You', ready: this.ready }]) {
       if (s.dead || !name) continue;
       const b = s.craft.body, top = outlineSpan(s.craft).top, x = worldX(s, (b.minX + b.maxX) / 2, top), y = worldY(s, 0, top);
-      const sx = c.m11 * x + c.tx, sy = c.m22 * Math.max(y, s.y) + c.ty - 18;
+      const sx = c.m11 * x + c.tx, sy = c.m22 * Math.max(y, s.y) + c.ty - 18 * u;
       g.fillStyle = s === me ? 'rgba(238,238,238,0.7)' : 'rgba(220,220,220,0.5)';
       g.fillText(name, sx, sy);
       // ready: a small green check after the name
       if (ready) {
-        const w = g.measureText(name).width / 2 + 4;
-        g.strokeStyle = '#34c759'; g.lineWidth = 1.5; g.lineCap = 'round'; g.lineJoin = 'round';
-        g.beginPath(); g.moveTo(sx + w, sy - 4); g.lineTo(sx + w + 2.5, sy - 1.5); g.lineTo(sx + w + 7, sy - 7); g.stroke();
+        const w = g.measureText(name).width / 2 + 4 * u;
+        g.strokeStyle = '#34c759'; g.lineWidth = 1.5 * u; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(sx + w, sy - 4 * u); g.lineTo(sx + w + 2.5 * u, sy - 1.5 * u); g.lineTo(sx + w + 7 * u, sy - 7 * u); g.stroke();
       }
     }
   }
