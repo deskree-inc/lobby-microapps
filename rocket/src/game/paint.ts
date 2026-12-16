@@ -177,9 +177,9 @@ export class Painter {
   private sd = 1;   // sky canvas pixels per CSS px
   private backed: Land | null = null;   // course the backdrop was built for
   dispose() { this.wake.dispose(); this.fire?.dispose(); this.fire = null; }
-  // terrain cratered: rebuild its path and the air's walls; the sky glow is left as is
-  dent(l: Land) {
-    this.arcs = new WeakMap(); this.fx.wake();
+  // terrain cratered at x, r metres across: rebuild its path and the air's walls; the sky glow is left as is
+  dent(l: Land, x: number, r: number) {
+    this.arcs = new WeakMap(); this.fx.wake(x, r);
     const h = this.h, n = l.top.length - 1, hills = new Path2D();
     hills.moveTo(-40, h + 40);
     for (let i = -40; i <= n + 40; i += 2) hills.lineTo(i, h - l.top[Math.min(n, Math.max(0, i))] * l.k);
@@ -313,6 +313,7 @@ export class Painter {
   // advance loose debris by dt of game time
   step(dt: number) { this.fx.step(dt, this.world); }
   // GPU times (ms) for the air's steps and draws since last asked
+  airTiles() { return this.fire?.stats ?? null; }
   airMs() { const F = this.fire; if (!F) return { step: [], draw: [] }; const got = F.spent; F.spent = { step: [], draw: [] }; return got; }
   private timed = false;
   timing(on: boolean) { this.timed = on; if (this.fire) { this.fire.timing = on; this.fire.spent = { step: [], draw: [] }; } }

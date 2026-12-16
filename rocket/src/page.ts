@@ -180,7 +180,7 @@ const windFor = (sd: number, i: number, of: number, now: number) => {
 const dig = (s: Ship) => {
   if (!land || !s.hit) return;
   const f = FLY.size * (s.craft.kind === 'booster' ? 1.6 : 1);
-  if (crater(land, s.hit.x, s.hit.y, 10 * f, 5 * f)) paint.dent(land);
+  if (crater(land, s.hit.x, s.hit.y, 10 * f, 5 * f)) paint.dent(land, s.hit.x, 10 * f);
 };
 // Advances by `real` wall-clock seconds: steps the flight, plays its events' visuals and sounds, and updates the fuel gauge.
 const advance = (real: number) => {
@@ -213,7 +213,12 @@ const advance = (real: number) => {
   }
   ship.ev.length = 0;
   if (!together?.game && anew && t >= anew) { anew = 0; seed = Math.floor(Math.random() * 0x7fffffff); fit(); return; }
-  if (ship.dead && t >= again) { if (!together?.game) ship = shipAt(land, kind); else if (mine()?.flying && together.game.phase !== 'over') { const s = placeMe(); if (s) ship = s; else again = t + 0.3; } }
+  if (ship.dead && t >= again) { if (!together?.game) ship = shipAt(land, kind); else if (mine()?.flying && together.game.phase !== 'over') {
+      // Landed on this pad already, then flew off and crashed: back on it, not the pad before.
+      const home = (mine()?.landed ?? 0) > 0 && pad ? pad : null, s = placeMe(home ?? land.launch);
+      if (s) { if (home) s.on = 'pad'; ship = s; } else again = t + 0.3;
+    }
+  }
   paint.step(real * TIME);
   voice?.frame(now, real);
   const fuel = ship.dead ? 0 : clamp(fuelOf(ship), 0, 1);
@@ -226,6 +231,7 @@ const advance = (real: number) => {
 // Performance readout (P, dev builds), over the last second: fps, main-thread frame time in ms (average and worst),
 // and the GPU-timed air step and draw, likewise. Collected only while shown.
 const perf = $<HTMLPreElement>('.perf');
+const tiles = () => { const a = paint.airTiles(); return a ? `\ntiles ${a.on}/${a.of} in ${a.rects}, read ${a.late} late` : ''; };
 const fresh = () => ({ frames: 0, cpu: 0, cpuMax: 0, step: [] as number[], draw: [] as number[], since: performance.now() });
 let seen = fresh();
 // Tuning panel (T, dev builds): live sliders for darkness, flight, sky haze, far ridge, cave and grain. The values are
@@ -280,17 +286,22 @@ const notePerf = (at: number, cpu: number) => {
   if (at - seen.since < 1000) return;
   const f = (n: number) => n.toFixed(2).padStart(6);
   const line = (name: string, l: number[]) => `${name} ${l.length ? f(l.reduce((a, b) => a + b, 0) / l.length) : '     –'} ms  worst ${l.length ? f(Math.max(...l)) : '     –'}`;
-  perf.textContent = `${Math.round((seen.frames * 1000) / (at - seen.since))} fps\n${line('frame', [seen.cpu / seen.frames]).replace(/worst.*/, `worst ${f(seen.cpuMax)}`)}\n${line('air  ', seen.step)}\n${line('drawn', seen.draw)}`;
+  perf.textContent = `${Math.round((seen.frames * 1000) / (at - seen.since))} fps\n${line('frame', [seen.cpu / seen.frames]).replace(/worst.*/, `worst ${f(seen.cpuMax)}`)}\n${line('air  ', seen.step)}\n${line('drawn', seen.draw)}${tiles()}`;
   seen = fresh(); seen.since = at;
 };
-// Beside the status dot in a game: round trip to host.js (from the pongs) and frames drawn in the last second.
-let frames = 0, framesFrom = 0, fps = 0;
+// Beside the status dot in a game: round trip to host.js (from the pongs), whether Lobby reaches the others directly
+// or through its relay, and frames drawn in the last second. The host's own round trip never leaves the machine, so
+// it says "host" instead of a number that looks like a fast connection.
+let frames = 0, framesFrom = 0, fps = 0, path = '';
 const showNet = () => {
   if (!together) return;
-  const parts = [];
-  if (together.rtt) parts.push(`${Math.max(1, Math.round(together.rtt))} ms`);
+  const parts = [], alone = (together.game?.players.length ?? 1) < 2;
+  if (together.role === 'host') parts.push('host');
+  else if (together.rtt) parts.push(`${Math.max(1, Math.round(together.rtt))} ms`);
+  if (path && !alone) parts.push(path);
   if (fps) parts.push(`${fps} fps`);
   ms.textContent = parts.join(' · ');
+  ms.title = together.role === 'host' ? 'You host this game, so nothing of yours waits on the network. Others see their round trip to you.' : 'Round trip to the host, how Lobby reaches them, and frames per second. Your own rocket never waits on it.';
 };
 const countFrames = (at: number) => {
   frames++;
@@ -314,7 +325,7 @@ const frame = (at: number) => {
 // ---- Shared game over Lobby's shared sessions. host.js on the host's machine is authoritative; this page flies its
 // own rocket, reports its position twenty times a second, and draws everyone else where they were last heard. ----
 
-type Now = { role: 'host' | 'guest'; you: number; state?: string };
+type Now = { role: 'host' | 'guest'; you: number; state?: string; path?: 'direct' | 'relay' };   // path: how Lobby reaches the others, straight or through its relay
 type Shared = {
   open(): Promise<{ ok: true } | { ok: false; reason: string }>;
   current(): Promise<Now | undefined>;
@@ -376,11 +387,12 @@ const follow = (real: number) => {
   arrow.hidden = !off;
   if (off) { arrow.classList.toggle('is-left', off < 0); arrow.style.top = `${Math.round((g.h - pad!.y * K) * zoom - 18)}px`; }
 };
-// Places you on the shared launch pad: your own spot if clear, else the nearest clear place on the pad. Clear means
+// Places you on a pad, the shared launch pad unless told otherwise: your own spot if clear, else the nearest clear
+// place on it. Clear means
 // GAP rocket widths from every other rocket there that is standing, taking off or landing (within 30 m above it).
 // Returns null when nowhere is clear; the caller retries shortly.
-const placeMe = (): Ship | null => {
-  const g = together!.game!, me = mine(), l = land!, d = l.launch, wide = widthOf(TOGETHER);
+const placeMe = (d = land!.launch): Ship | null => {
+  const g = together!.game!, me = mine(), l = land!, wide = widthOf(TOGETHER);
   const n = Math.max(1, g.spots), each = d.len / n, spot = Math.min(n - 1, Math.max(0, me?.spot ?? 0));
   const lo = d.x - d.len / 2 + wide / 2, hi = d.x + d.len / 2 - wide / 2, want = clamp(d.x - d.len / 2 + each * (spot + 0.5), lo, hi);
   const there = [...people].filter(([p, o]) => counts(p, o)).map(([, o]) => o).filter((o) => !o.dead && Math.abs(o.x - d.x) <= d.len / 2 + wide && o.y - d.y < 30).map((o) => o.x);
@@ -593,6 +605,8 @@ const showState = (now: Now) => {
   live.classList.toggle('is-off', !on);
   live.title = on ? 'Live' : 'Reconnecting';
   live.setAttribute('aria-label', live.title);
+  path = now.path === 'direct' || now.path === 'relay' ? now.path : '';
+  showNet();
 };
 let leaving = false;   // left a game Lobby is still closing: ignore its updates so they can't rejoin it
 const enter = (now: Now) => {
