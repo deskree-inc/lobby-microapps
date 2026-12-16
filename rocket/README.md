@@ -30,7 +30,7 @@ invitation. Friends press **J** and paste it to join. Beside the green dot, top 
 ms (the host sees "host"), whether Lobby reaches the others directly or through its relay, and frames per second.
 If you crash after landing on a pad, you start again from that pad.
 Scroll, swipe with two fingers, or drag to look back along the course; the view returns to your rocket when you
-fire or turn.
+fire or turn. Pads you've left stay where they were, grey; you can land on one and refuel.
 Up to 6 players fly; others watch. A game is 10 pads, scored by landing order. Everyone flies the same lander, and
 the host's night setting applies to all. The course is the same size for everyone, whatever their screen, so
 a pad is as far, and takes as much fuel, on a laptop as on a big monitor.

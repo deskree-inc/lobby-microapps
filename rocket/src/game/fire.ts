@@ -434,7 +434,6 @@ export class Fire {
   // counts for; read-backs in flight; and the count of steps and of cells panned.
   private tx = 1; private ty = 1; private busy!: Tex; private some!: Tex; private on = new Uint8Array(1); private zone: number[][] | null = null; private rects: number[][] | null = null;
   private marks: { mask: Uint8Array; pan: number; till: number }[] = []; private seenAt = -1e9; private reads: { buf: WebGLBuffer; sync: WebGLSync; pan: number; step: number; epoch: number }[] = []; private spare: WebGLBuffer[] = [];
-  readonly stats = { on: 0, of: 0, rects: 0, late: 0 };   // tiles worked on last step, of how many; in how many rectangles; and how many steps old the read-back was
   private steps = 0; private pannedBy = 0; private epoch = 0; private spots: number[][] | null = null;   // spots: where on screen to draw, when not everywhere
   private puts: Put[] = []; private time = 0; private m = new Float32Array(9); private flat = new Float32Array(18);
   private cw = 1; private ch = 1; private dpr = 1; private grids = new WeakMap<Float32Array, WebGLTexture>(); private smoothFloats = false;
@@ -497,9 +496,13 @@ export class Fire {
     const z = this.zone, s = this.spots;
     if (!to && s) { for (const b of s) if (this.box(b[0], b[1], b[2], b[3])) gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
     if (!z || !to) { gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
-    // only the tiles being worked on: each rectangle of them, in this target's own cells
-    const kx = to === this.busy ? 1 : to === this.some ? TILE / FEW : (TILE * to.w) / this.gx, ky = to === this.busy ? 1 : to === this.some ? TILE / FEW : (TILE * to.h) / this.gy;
-    for (const r of z) { const x0 = Math.floor(r[0] * kx), y0 = Math.floor(r[1] * ky); gl.scissor(x0, y0, Math.min(to.w, Math.ceil(r[2] * kx)) - x0, Math.min(to.h, Math.ceil(r[3] * ky)) - y0); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    for (const r of z) { this.cut(to, r); gl.drawArrays(gl.TRIANGLES, 0, 3); }   // only the tiles being worked on
+  }
+  // Scissor to a rectangle of tiles (see boxes), in a target's own cells.
+  private cut(t: Tex, r: number[]) {
+    const kx = t === this.busy ? 1 : t === this.some ? TILE / FEW : (TILE * t.w) / this.gx, ky = t === this.busy ? 1 : t === this.some ? TILE / FEW : (TILE * t.h) / this.gy;
+    const x0 = Math.floor(r[0] * kx), y0 = Math.floor(r[1] * ky);
+    this.gl.scissor(x0, y0, Math.min(t.w, Math.ceil(r[2] * kx)) - x0, Math.min(t.h, Math.ceil(r[3] * ky)) - y0);
   }
   // Rectangles [x0, y0, x1, y1), in tiles, covering the tiles set in a mask (want: 1) or not set (want: 0): runs along
   // each row, joined to the same run in the row below.
@@ -568,15 +571,17 @@ export class Fire {
       gl.enable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0);
       const out = this.boxes(gone, 1);
       for (const t of [this.vel.a, this.vel.b, this.dye.a, this.dye.b, this.prs.a, this.prs.b, this.div, this.curl]) {
-        const kx = (TILE * t.w) / this.gx, ky = (TILE * t.h) / this.gy;
         gl.bindFramebuffer(gl.FRAMEBUFFER, t.f); gl.viewport(0, 0, t.w, t.h);
-        for (const r of out) { const x0 = Math.floor(r[0] * kx), y0 = Math.floor(r[1] * ky); gl.scissor(x0, y0, Math.min(t.w, Math.ceil(r[2] * kx)) - x0, Math.min(t.h, Math.ceil(r[3] * ky)) - y0); gl.clear(gl.COLOR_BUFFER_BIT); }
+        for (const r of out) { this.cut(t, r); gl.clear(gl.COLOR_BUFFER_BIT); }
       }
       gl.disable(gl.SCISSOR_TEST);
     }
     this.on = on; this.rects = this.boxes(on, 1);
     return true;
   }
+  // For the dev readout: tiles worked on last step, of how many, in how many rectangles, and how many steps old the
+  // read-back was.
+  get tiles() { const of = this.tx * this.ty; return { on: this.rects ? this.on.reduce((a, b) => a + b, 0) : of, of, rects: this.rects ? this.rects.length : 1, late: Math.min(99, this.steps - this.seenAt) }; }
   // Ask the GPU which tiles hold anything, of those worked on; the answer comes a frame or two later (choose).
   private sense() {
     const gl = this.gl, b = this.busy;
@@ -774,7 +779,6 @@ export class Fire {
     // off screen for over 60 frames: don't step, and drop inputs that are due
     if (this.unseen > 60) { this.puts = this.puts.filter((p) => p.at > this.time); return false; }
     if (!this.choose(this.follows ? 0 : Math.round(this.panned / cell), h)) this.rects = null;
-    { const st = this.stats; st.of = this.tx * this.ty; st.on = this.rects ? this.on.reduce((a, b) => a + b, 0) : st.of; st.rects = this.rects ? this.rects.length : 1; st.late = this.steps - this.seenAt; }
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
     // apply this frame's inputs; delayed ones are kept
     let n = 0, bright = 0;

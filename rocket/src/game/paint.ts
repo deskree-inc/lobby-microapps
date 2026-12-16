@@ -313,7 +313,7 @@ export class Painter {
   // advance loose debris by dt of game time
   step(dt: number) { this.fx.step(dt, this.world); }
   // GPU times (ms) for the air's steps and draws since last asked
-  airTiles() { return this.fire?.stats ?? null; }
+  airTiles() { return this.fire?.tiles ?? null; }
   airMs() { const F = this.fire; if (!F) return { step: [], draw: [] }; const got = F.spent; F.spent = { step: [], draw: [] }; return got; }
   private timed = false;
   timing(on: boolean) { this.timed = on; if (this.fire) { this.fire.timing = on; this.fire.spent = { step: [], draw: [] }; } }
@@ -413,6 +413,7 @@ export class Painter {
     g.fillStyle = v ? `rgb(${v},${v},${v})` : HILL; g.fill(this.hills);
     if (this.rock) g.fill(this.rock);
     // multiplayer launches from a grey ground pad, not the deck; only the landing pad is yellow
+    if (l.past) for (const p of l.past) this.slab(p as Pad, t, null, l, true);   // pads left behind: grey, like the one launched from
     if ((l.launch as Pad).ground) this.slab(l.launch as Pad, t, null, l, true); else this.launchDeck(l, t);
     this.cave = s.dead ? 0 : this.caveAt(l, s);
     this.glowAt.a = 0; this.track(s, t);
@@ -1089,7 +1090,7 @@ export class Painter {
     if (roof && cap) { line(roof); line(cap); }
     if (pad) for (let px = pad.x - pad.len / 2; px <= pad.x + pad.len / 2; px += 1.5) take(px, pad.y, 1);
     // Each ray marched 0.5 m at a time, about a pixel column, to the first solid point.
-    const slabs = [pad, l.launch as Pad | null].filter((b): b is Pad => !!b);
+    const slabs = [pad, l.launch as Pad | null, ...((l.past ?? []) as Pad[])].filter((b): b is Pad => !!b);
     const hits = (px: number, py: number) => solid(px, py) || slabs.some((b) => Math.abs(px - b.x) <= b.len / 2 && py <= b.y && py >= b.y - b.thick);
     const stop = new Float32Array(RAYS).fill(reach);
     for (let i = 0; i < RAYS; i++) {

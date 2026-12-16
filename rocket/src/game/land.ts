@@ -8,6 +8,7 @@ export type Land = {
   w: number; h: number; k: number;   // view size, m; px per metre
   top: Float32Array;                 // ground height per px column, m, plus a trailing copy of the last
   launch: Deck;                      // permanent launch deck; also solid in the air simulation
+  past?: Deck[];                     // pads left behind, oldest first: still there, and solid like the launch deck
   peak: number;                      // highest ground, m
   stars: Float32Array;               // per star: x, y (px from top left), radius, brightness, colour
   course?: { x: number; y: number }[];   // each pad's centre x and ground height, left to right
@@ -234,6 +235,7 @@ export function surfaceAt(l: Land, pad: Pad | null, x: number, y: number, out: S
     if (d < out.d) { out.d = d; out.nx = nx; out.ny = ny; }
   }
   deckSurface(l.launch, x, y, out);
+  if (l.past) for (const p of l.past) deckSurface(p, x, y, out);
   if (pad && !pad.gone) deckSurface(pad, x, y, out);
   return out;
 }
@@ -278,6 +280,7 @@ export function wallsOf(l: Land, pad: Pad | null, gx: number, gy: number, x0: nu
     for (let j = Math.max(0, j0); j <= Math.min(gy - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(gx - 1, i1); i++) out[j * gx + i] = 255;
   };
   fillDeck(l.launch);
+  if (l.past) for (const p of l.past) fillDeck(p);
   if (pad && !pad.gone) fillDeck(pad);
   return out;
 }
@@ -307,7 +310,7 @@ export function crater(l: Land, x: number, y: number, r: number, deep: number) {
     y = heightAt(l, x);
   }
   const k = l.k, n = l.top.length - 1, keep = (m: number) =>
-    Math.abs(m - l.launch.x) < l.launch.len / 2 + 4 || (l.course ?? []).some((p) => Math.abs(m - p.x) < 70 / k);
+    Math.abs(m - l.launch.x) < l.launch.len / 2 + 4 || (l.past ?? []).some((p) => Math.abs(m - p.x) < p.len / 2 + 4) || (l.course ?? []).some((p) => Math.abs(m - p.x) < 70 / k);
   let changed = false;
   for (let i = Math.max(0, Math.floor((x - 1.4 * r) * k)); i <= Math.min(n, Math.ceil((x + 1.4 * r) * k)); i++) {
     const m = i / k, u = Math.abs(m - x) / r;

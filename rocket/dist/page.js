@@ -1098,6 +1098,7 @@ function surfaceAt(l, pad2, x, y, out2) {
     }
   }
   deckSurface(l.launch, x, y, out2);
+  if (l.past) for (const p of l.past) deckSurface(p, x, y, out2);
   if (pad2 && !pad2.gone) deckSurface(pad2, x, y, out2);
   return out2;
 }
@@ -1154,6 +1155,7 @@ function wallsOf(l, pad2, gx, gy, x0, y0, cell, out2) {
     for (let j = Math.max(0, j0); j <= Math.min(gy - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(gx - 1, i1); i++) out2[j * gx + i] = 255;
   };
   fillDeck(l.launch);
+  if (l.past) for (const p of l.past) fillDeck(p);
   if (pad2 && !pad2.gone) fillDeck(pad2);
   return out2;
 }
@@ -1174,7 +1176,7 @@ function crater(l, x, y, r, deep) {
     for (let go = 0; go < 3 * r && Math.abs(slope(x)) > 0.6; go += 0.25) x += down * 0.25;
     y = heightAt(l, x);
   }
-  const k = l.k, n = l.top.length - 1, keep = (m) => Math.abs(m - l.launch.x) < l.launch.len / 2 + 4 || (l.course ?? []).some((p) => Math.abs(m - p.x) < 70 / k);
+  const k = l.k, n = l.top.length - 1, keep = (m) => Math.abs(m - l.launch.x) < l.launch.len / 2 + 4 || (l.past ?? []).some((p) => Math.abs(m - p.x) < p.len / 2 + 4) || (l.course ?? []).some((p) => Math.abs(m - p.x) < 70 / k);
   let changed = false;
   for (let i = Math.max(0, Math.floor((x - 1.4 * r) * k)); i <= Math.min(n, Math.ceil((x + 1.4 * r) * k)); i++) {
     const m = i / k, u = Math.abs(m - x) / r;
@@ -1871,8 +1873,9 @@ function probe(s, l, pad2, i, c, n, pts = s.points) {
       ny = o.ny;
     }
   }
-  for (let slot = 0; slot < 2; slot++) {
-    const deck = slot === 0 ? l.launch : pad2;
+  const past = l.past;
+  for (let slot = 0, n2 = 2 + (past ? past.length : 0); slot < n2; slot++) {
+    const deck = slot === 0 ? l.launch : slot === 1 ? pad2 : past[slot - 2];
     if (!deck) continue;
     const dx = px - deck.x, h = deck.len / 2;
     if (Math.abs(dx) >= h || py >= deck.y || py <= deck.y - deck.thick) continue;
@@ -2569,8 +2572,6 @@ var Fire = class {
   seenAt = -1e9;
   reads = [];
   spare = [];
-  stats = { on: 0, of: 0, rects: 0, late: 0 };
-  // tiles worked on last step, of how many; in how many rectangles; and how many steps old the read-back was
   steps = 0;
   pannedBy = 0;
   epoch = 0;
@@ -2661,12 +2662,16 @@ var Fire = class {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return;
     }
-    const kx = to === this.busy ? 1 : to === this.some ? TILE / FEW : TILE * to.w / this.gx, ky = to === this.busy ? 1 : to === this.some ? TILE / FEW : TILE * to.h / this.gy;
     for (const r of z) {
-      const x0 = Math.floor(r[0] * kx), y0 = Math.floor(r[1] * ky);
-      gl.scissor(x0, y0, Math.min(to.w, Math.ceil(r[2] * kx)) - x0, Math.min(to.h, Math.ceil(r[3] * ky)) - y0);
+      this.cut(to, r);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+  }
+  // Scissor to a rectangle of tiles (see boxes), in a target's own cells.
+  cut(t2, r) {
+    const kx = t2 === this.busy ? 1 : t2 === this.some ? TILE / FEW : TILE * t2.w / this.gx, ky = t2 === this.busy ? 1 : t2 === this.some ? TILE / FEW : TILE * t2.h / this.gy;
+    const x0 = Math.floor(r[0] * kx), y0 = Math.floor(r[1] * ky);
+    this.gl.scissor(x0, y0, Math.min(t2.w, Math.ceil(r[2] * kx)) - x0, Math.min(t2.h, Math.ceil(r[3] * ky)) - y0);
   }
   // Rectangles [x0, y0, x1, y1), in tiles, covering the tiles set in a mask (want: 1) or not set (want: 0): runs along
   // each row, joined to the same run in the row below.
@@ -2751,12 +2756,10 @@ var Fire = class {
       gl.clearColor(0, 0, 0, 0);
       const out2 = this.boxes(gone, 1);
       for (const t2 of [this.vel.a, this.vel.b, this.dye.a, this.dye.b, this.prs.a, this.prs.b, this.div, this.curl]) {
-        const kx = TILE * t2.w / this.gx, ky = TILE * t2.h / this.gy;
         gl.bindFramebuffer(gl.FRAMEBUFFER, t2.f);
         gl.viewport(0, 0, t2.w, t2.h);
         for (const r of out2) {
-          const x0 = Math.floor(r[0] * kx), y0 = Math.floor(r[1] * ky);
-          gl.scissor(x0, y0, Math.min(t2.w, Math.ceil(r[2] * kx)) - x0, Math.min(t2.h, Math.ceil(r[3] * ky)) - y0);
+          this.cut(t2, r);
           gl.clear(gl.COLOR_BUFFER_BIT);
         }
       }
@@ -2765,6 +2768,12 @@ var Fire = class {
     this.on = on2;
     this.rects = this.boxes(on2, 1);
     return true;
+  }
+  // For the dev readout: tiles worked on last step, of how many, in how many rectangles, and how many steps old the
+  // read-back was.
+  get tiles() {
+    const of = this.tx * this.ty;
+    return { on: this.rects ? this.on.reduce((a, b) => a + b, 0) : of, of, rects: this.rects ? this.rects.length : 1, late: Math.min(99, this.steps - this.seenAt) };
   }
   // Ask the GPU which tiles hold anything, of those worked on; the answer comes a frame or two later (choose).
   sense() {
@@ -3088,13 +3097,6 @@ var Fire = class {
       return false;
     }
     if (!this.choose(this.follows ? 0 : Math.round(this.panned / cell), h)) this.rects = null;
-    {
-      const st = this.stats;
-      st.of = this.tx * this.ty;
-      st.on = this.rects ? this.on.reduce((a2, b) => a2 + b, 0) : st.of;
-      st.rects = this.rects ? this.rects.length : 1;
-      st.late = this.steps - this.seenAt;
-    }
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     let n = 0, bright = 0;
@@ -4590,7 +4592,7 @@ var Painter = class {
   }
   // GPU times (ms) for the air's steps and draws since last asked
   airTiles() {
-    return this.fire?.stats ?? null;
+    return this.fire?.tiles ?? null;
   }
   airMs() {
     const F = this.fire;
@@ -4742,6 +4744,7 @@ var Painter = class {
     g.fillStyle = v ? `rgb(${v},${v},${v})` : HILL;
     g.fill(this.hills);
     if (this.rock) g.fill(this.rock);
+    if (l.past) for (const p of l.past) this.slab(p, t2, null, l, true);
     if (l.launch.ground) this.slab(l.launch, t2, null, l, true);
     else this.launchDeck(l, t2);
     this.cave = s.dead ? 0 : this.caveAt(l, s);
@@ -5719,7 +5722,7 @@ var Painter = class {
       line(cap);
     }
     if (pad2) for (let px = pad2.x - pad2.len / 2; px <= pad2.x + pad2.len / 2; px += 1.5) take(px, pad2.y, 1);
-    const slabs = [pad2, l.launch].filter((b) => !!b);
+    const slabs = [pad2, l.launch, ...l.past ?? []].filter((b) => !!b);
     const hits = (px, py) => solid(px, py) || slabs.some((b) => Math.abs(px - b.x) <= b.len / 2 && py <= b.y && py >= b.y - b.thick);
     const stop = new Float32Array(RAYS).fill(reach);
     for (let i = 0; i < RAYS; i++) {
@@ -5959,6 +5962,7 @@ var soloPad = (i) => {
 };
 var nextPad = () => {
   if (!land || !pad) return;
+  (land.past ??= []).push(land.launch);
   land.launch = pad;
   at2 += 1;
   pad = soloPad(at2);
@@ -6328,6 +6332,7 @@ var pads = (g) => {
   pad = g.phase === "play" || g.phase === "between" ? list[g.round - 1] ?? null : null;
   if (pad) pad.used = false;
   land.launch = g.round >= 2 ? list[g.round - 2] : together.start;
+  land.past = g.round >= 2 ? [together.start, ...list.slice(0, g.round - 2)] : [];
   paint.walls(pad);
   if (mine()?.flying && ship) ship = stays ? shipAt(land, TOGETHER, 1, ship.x, land.launch) : placeMe() ?? shipAt(land, TOGETHER, 1, land.launch.x, land.launch);
 };

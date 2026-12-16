@@ -69,7 +69,7 @@ const kind: Kind = 'apollo';   // solo and shared games both fly the Apollo; the
 type World = { w: number; h: number };
 let solo: World | null = null, at = 0, anew = 0;   // the course; index of the target pad; time the next course is due
 let held: number | null = null, dragAt: number | null = null;   // held: left edge of a view moved by hand (see look), course px; dragAt: where a drag is, window px
-let view = 0, viewDpr = 0, scroll = 0, zoom = 1, shift = 0;   // zoom, shift: course px to window px, and its left edge                          // course px visible across the view; view offset along the course
+let view = 0, viewDpr = 0, scroll = 0, zoom = 1, shift = 0;   // view: course px across the view; scroll: its offset along the course; zoom, shift: course px to window px, and the course's left edge in the window
 const SOLO_PAD = 120, SOLO_PADS = 10;
 let run = 0, most = 0;   // pads landed since the last crash; best run for this craft
 // Shows the stored best once read, if the craft hasn't changed meanwhile.
@@ -105,11 +105,11 @@ const soloPad = (i: number): Pad | null => {
   const c = land?.course?.[i];
   return c ? { x: c.x, y: c.y + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: t, gone: 0, used: false, ground: true, night: nightPad(seed, i, SOLO_PADS) } : null;
 };
-// The pad just landed on becomes the launch pad and the next one lights up. Past the last pad, a new course
-// follows in 1.5 s.
+// The pad just landed on becomes the launch pad and the next one lights up; the one launched from stays where it
+// is, grey and solid. Past the last pad, a new course follows in 1.5 s.
 const nextPad = () => {
   if (!land || !pad) return;
-  land.launch = pad; at += 1;
+  (land.past ??= []).push(land.launch); land.launch = pad; at += 1;
   pad = soloPad(at);
   if (!pad) anew = t + 1.5;
   paint.walls(pad);
@@ -395,8 +395,8 @@ const follow = (real: number) => {
   if (off) { arrow.classList.toggle('is-left', off < 0); arrow.style.top = `${Math.round((g.h - pad!.y * K) * zoom - 18)}px`; }
 };
 // Places you on a pad, the shared launch pad unless told otherwise: your own spot if clear, else the nearest clear
-// place on it. Clear means
-// GAP rocket widths from every other rocket there that is standing, taking off or landing (within 30 m above it).
+// place on it. Clear means GAP rocket widths from every other rocket there that is standing, taking off or landing
+// (within 30 m above it).
 // Returns null when nowhere is clear; the caller retries shortly.
 const placeMe = (d = land!.launch): Ship | null => {
   const g = together!.game!, me = mine(), l = land!, wide = widthOf(TOGETHER);
@@ -447,8 +447,9 @@ const pads = (g: Game) => {
   const stays = !!ship && !ship.dead && ship.on === 'pad' && !!pad && g.round >= 2 && Math.abs(pad.x - list[g.round - 2].x) < 1e-6 && !near(ship.x);
   pad = g.phase === 'play' || g.phase === 'between' ? list[g.round - 1] ?? null : null;
   if (pad) pad.used = false;
-  // The previous pad is now the launch pad; the start pad and older ones are gone.
+  // The previous pad is now the launch pad; the start pad and older ones stay behind it, grey and solid.
   land.launch = g.round >= 2 ? list[g.round - 2] : together!.start!;
+  land.past = g.round >= 2 ? [together!.start!, ...list.slice(0, g.round - 2)] : [];
   paint.walls(pad);
   // Full tank for everyone: where they stand if they landed here, else on their own spot.
   if (mine()?.flying && ship) ship = stays ? shipAt(land, TOGETHER, 1, ship.x, land.launch) : placeMe() ?? shipAt(land, TOGETHER, 1, land.launch.x, land.launch);
