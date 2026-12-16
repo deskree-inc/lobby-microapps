@@ -167,8 +167,9 @@ export class Fx {
     if (d.calm > 0.25 || (low < 0 && uy > 0.2 && d.contactTime > 14)) {
       d.rest = true;
       d.vx = d.vy = d.w = 0;
-      // Cracked burning pieces expose more material at rest, even after a long fall.
-      if (d.burns) d.fuel = Math.max(d.fuel, WRECK_BURN);
+      // Cracked burning pieces expose more material at rest, even after a long fall. Once only: a piece that falls
+      // again into a later crater doesn't relight.
+      if (d.burns && d.settledFor === 0) d.fuel = Math.max(d.fuel, WRECK_BURN);
     }
   }
 
@@ -254,8 +255,9 @@ export class Fx {
   // a frame. So they go to a layer at LOW scale, composited over the view once, which soft particles survive
   // unharmed. Sparks are small and sharp, so they're drawn directly.
   private layer = document.createElement('canvas'); private lg = this.layer.getContext('2d')!;
-  // The ground changed (a crater), so resting pieces fall again.
-  wake() { for (const d of this.pieces) { d.rest = false; d.calm = 0; d.contactTime = 0; } }
+  // The ground changed (a crater at x, r metres across), so pieces resting on it fall again. Only those: waking every
+  // piece on the course made each of them rock, and relit the burning ones, on every crash anywhere.
+  wake(x: number, r: number) { for (const d of this.pieces) if (d.rest && Math.abs(d.x - x) <= r + d.rad * d.k + 2) { d.rest = false; d.calm = 0; d.contactTime = 0; } }
 
   draw(g: CanvasRenderingContext2D, cam: Cam, front: boolean) {
     const { x, y, vx, vy, age, life, size, grow, kind, sprite, layer, lg } = this, LOW = 0.3, lw = Math.max(1, Math.ceil(cam.w * LOW)), lh = Math.max(1, Math.ceil(cam.h * LOW));

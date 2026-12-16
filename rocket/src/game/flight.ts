@@ -346,9 +346,10 @@ function probe(s: Ship, l: Land, pad: Pad | null, i: number, c: number, n: numbe
     const o = outOfRock(r, px, py, OUT);
     if (o.d > depth) { what = 4; depth = o.d; nx = o.nx; ny = o.ny; }
   }
-  // The launch deck and the landing pad share the same box contact geometry.
-  for (let slot = 0; slot < 2; slot++) {
-    const deck = slot === 0 ? l.launch : pad;
+  // The launch deck, the landing pad and the pads left behind share the same box contact geometry.
+  const past = l.past;
+  for (let slot = 0, n = 2 + (past ? past.length : 0); slot < n; slot++) {
+    const deck = slot === 0 ? l.launch : slot === 1 ? pad : past![slot - 2];
     if (!deck) continue;
     const dx = px - deck.x, h = deck.len / 2;
     if (Math.abs(dx) >= h || py >= deck.y || py <= deck.y - deck.thick) continue;
@@ -421,7 +422,7 @@ function meet(s: Ship, l: Land, pad: Pad | null, dt: number) {
   const settled = Math.abs(meanTravel - sag()) < 0.04 && supported === FEET_N && Math.hypot(s.vx, s.vy) < 0.22 && Math.abs(s.w) < 0.045;
   if (settled && deck && !footOnHill && !other && Math.abs(f0x - deck.x) < deck.len / 2 && Math.abs(f1x - deck.x) < deck.len / 2 && Math.abs(s.a) < SAFE.tilt && Math.abs(s.w) < SAFE.spin) {
     stand(s, (f0x + f1x) / 2, deck.y, 0);
-    s.on = deck === pad ? 'pad' : 'launch'; s.ev.push('touchdown');
+    s.on = deck === pad ? 'pad' : 'launch'; s.ev.push('touchdown');   // (a pad left behind is as the launch deck: it refuels, and counts for nothing)
     return;
   }
   // Landing on a hill: at the ground's lean between the feet, if not too steep and the craft is square to it.

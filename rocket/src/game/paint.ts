@@ -87,6 +87,7 @@ export class Painter {
   private wake: HeatWake;
   // Multiplayer: other players' rockets as last heard, set by the page each frame, with their names.
   others: { s: Ship; name: string; ready?: boolean }[] = [];
+  ui = 1;   // course px per window px: names above rockets are scaled by it to stay 11 px on screen at any zoom
   ready = false;   // the local player pressed R; draws a check after their name
   deep = 0;   // progress through the course, 0 to 1; the far ridge changes with it
   dim = 0;    // darkness, 0 to 1, when flying to a night pad (eased by page.ts)
@@ -176,9 +177,9 @@ export class Painter {
   private sd = 1;   // sky canvas pixels per CSS px
   private backed: Land | null = null;   // course the backdrop was built for
   dispose() { this.wake.dispose(); this.fire?.dispose(); this.fire = null; }
-  // terrain cratered: rebuild its path and the air's walls; the sky glow is left as is
-  dent(l: Land) {
-    this.arcs = new WeakMap(); this.fx.wake();
+  // terrain cratered at x, r metres across: rebuild its path and the air's walls; the sky glow is left as is
+  dent(l: Land, x: number, r: number) {
+    this.arcs = new WeakMap(); this.fx.wake(x, r);
     const h = this.h, n = l.top.length - 1, hills = new Path2D();
     hills.moveTo(-40, h + 40);
     for (let i = -40; i <= n + 40; i += 2) hills.lineTo(i, h - l.top[Math.min(n, Math.max(0, i))] * l.k);
@@ -312,6 +313,7 @@ export class Painter {
   // advance loose debris by dt of game time
   step(dt: number) { this.fx.step(dt, this.world); }
   // GPU times (ms) for the air's steps and draws since last asked
+  airTiles() { return this.fire?.tiles ?? null; }
   airMs() { const F = this.fire; if (!F) return { step: [], draw: [] }; const got = F.spent; F.spent = { step: [], draw: [] }; return got; }
   private timed = false;
   timing(on: boolean) { this.timed = on; if (this.fire) { this.fire.timing = on; this.fire.spent = { step: [], draw: [] }; } }
@@ -411,6 +413,7 @@ export class Painter {
     g.fillStyle = v ? `rgb(${v},${v},${v})` : HILL; g.fill(this.hills);
     if (this.rock) g.fill(this.rock);
     // multiplayer launches from a grey ground pad, not the deck; only the landing pad is yellow
+    if (l.past) for (const p of l.past) this.slab(p as Pad, t, null, l, true);   // pads left behind: grey, like the one launched from
     if ((l.launch as Pad).ground) this.slab(l.launch as Pad, t, null, l, true); else this.launchDeck(l, t);
     this.cave = s.dead ? 0 : this.caveAt(l, s);
     this.glowAt.a = 0; this.track(s, t);
@@ -845,18 +848,19 @@ export class Painter {
   private names(me: Ship) {
     if (!this.simple) return;
     const g = this.g, c = this.cam;
-    g.font = '400 11px "Space Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const u = this.ui;
+    g.font = `400 ${11 * u}px "Space Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     for (const { s, name, ready } of [...this.others, { s: me, name: 'You', ready: this.ready }]) {
       if (s.dead || !name) continue;
       const b = s.craft.body, top = outlineSpan(s.craft).top, x = worldX(s, (b.minX + b.maxX) / 2, top), y = worldY(s, 0, top);
-      const sx = c.m11 * x + c.tx, sy = c.m22 * Math.max(y, s.y) + c.ty - 18;
+      const sx = c.m11 * x + c.tx, sy = c.m22 * Math.max(y, s.y) + c.ty - 18 * u;
       g.fillStyle = s === me ? 'rgba(238,238,238,0.7)' : 'rgba(220,220,220,0.5)';
       g.fillText(name, sx, sy);
       // ready: a small green check after the name
       if (ready) {
-        const w = g.measureText(name).width / 2 + 4;
-        g.strokeStyle = '#34c759'; g.lineWidth = 1.5; g.lineCap = 'round'; g.lineJoin = 'round';
-        g.beginPath(); g.moveTo(sx + w, sy - 4); g.lineTo(sx + w + 2.5, sy - 1.5); g.lineTo(sx + w + 7, sy - 7); g.stroke();
+        const w = g.measureText(name).width / 2 + 4 * u;
+        g.strokeStyle = '#34c759'; g.lineWidth = 1.5 * u; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(sx + w, sy - 4 * u); g.lineTo(sx + w + 2.5 * u, sy - 1.5 * u); g.lineTo(sx + w + 7 * u, sy - 7 * u); g.stroke();
       }
     }
   }
@@ -1086,7 +1090,7 @@ export class Painter {
     if (roof && cap) { line(roof); line(cap); }
     if (pad) for (let px = pad.x - pad.len / 2; px <= pad.x + pad.len / 2; px += 1.5) take(px, pad.y, 1);
     // Each ray marched 0.5 m at a time, about a pixel column, to the first solid point.
-    const slabs = [pad, l.launch as Pad | null].filter((b): b is Pad => !!b);
+    const slabs = [pad, l.launch as Pad | null, ...((l.past ?? []) as Pad[])].filter((b): b is Pad => !!b);
     const hits = (px: number, py: number) => solid(px, py) || slabs.some((b) => Math.abs(px - b.x) <= b.len / 2 && py <= b.y && py >= b.y - b.thick);
     const stop = new Float32Array(RAYS).fill(reach);
     for (let i = 0; i < RAYS; i++) {

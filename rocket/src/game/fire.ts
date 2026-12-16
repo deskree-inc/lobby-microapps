@@ -34,6 +34,14 @@ const JET = 0.45;           // engine flame banding: 1 hard bands, 0 smooth grad
 // from its thin edges as it warms.
 const FROST = 2.6;          // cloud density drawn per unit of chill
 const GRIP = 300;           // per-second rate at which air brings a carried window's contents to rest, at density 1
+// Only air that holds something is simulated and drawn. The window is cut into tiles TILE cells across; a tile is
+// worked on if it, or one within REACH tiles, holds heat, cloud, smoke or fuel, or took an input in the last HOLD
+// steps. What's in each tile is read back from the GPU a frame or two late, which REACH also covers: nothing crosses
+// REACH tiles (39 m at the usual cell size) in that time. A tile that goes quiet is cleared; by then what's left in
+// it is under a fifth of the least the draw shows. Moving air alone doesn't count: with nothing in it there's nothing
+// to see, and counting it kept half the window busy for seconds after a blast. So air further than REACH tiles from
+// anything visible is still. With nothing known (just placed, or a read-back overdue), every tile is worked on.
+const TILE = 32, FEW = 4, REACH = 2, HOLD = 10, LATE = 8;
 const GALE = 0.8;           // how hard airspeed tears fire in a carried window: m/s² per m/s, at dial.wild 2
 
 export type Rgb = [number, number, number];
@@ -224,6 +232,39 @@ void main() {
   if (walled > 0.0) { if (solid(uv - vec2(px.x, 0.0))) v.x = max(v.x, 0.0); if (solid(uv + vec2(px.x, 0.0))) v.x = min(v.x, 0.0); if (solid(uv - vec2(0.0, px.y))) v.y = max(v.y, 0.0); if (solid(uv + vec2(0.0, px.y))) v.y = min(v.y, 0.0); }
   o = vec4(v, V.b, 0.0);
 }`,
+  // Whether anything is worth simulating (see TILE), in two steps so that no pixel has much to read: first one pixel
+  // per FEW by FEW air cells, then one per tile from those.
+  some: `uniform sampler2D vel, dye; uniform float few, fined;
+void main() {
+  int n = int(few), fine = int(fined);
+  ivec2 at = ivec2(gl_FragCoord.xy) * n, vs = textureSize(vel, 0), ds = textureSize(dye, 0);
+  float hit = 0.0;
+  for (int j = 0; j < n * fine && hit == 0.0; j++) for (int i = 0; i < n * fine; i++) {
+    ivec2 q = at * fine + ivec2(i, j);
+    if (q.x >= ds.x || q.y >= ds.y) break;
+    vec4 d = texelFetch(dye, q, 0);
+    if (abs(d.r) > 0.002 || d.g > 0.004 || abs(d.b) > 0.002 || d.a > 0.01) { hit = 1.0; break; }
+  }
+  for (int j = 0; j < n && hit == 0.0; j++) for (int i = 0; i < n; i++) {
+    ivec2 q = at + ivec2(i, j);
+    if (q.x >= vs.x || q.y >= vs.y) break;
+    vec4 v = texelFetch(vel, q, 0);
+    if (v.b > 0.002 || v.a > 0.0) { hit = 1.0; break; }
+  }
+  o = vec4(hit);
+}`,
+  busy: `uniform sampler2D src; uniform float per_;
+void main() {
+  int n = int(per_);
+  ivec2 at = ivec2(gl_FragCoord.xy) * n, ss = textureSize(src, 0);
+  float hit = 0.0;
+  for (int j = 0; j < n && hit == 0.0; j++) for (int i = 0; i < n; i++) {
+    ivec2 q = at + ivec2(i, j);
+    if (q.x >= ss.x || q.y >= ss.y) break;
+    if (texelFetch(src, q, 0).r > 0.0) { hit = 1.0; break; }
+  }
+  o = vec4(hit);
+}`,
   // blast front: air in a ring at the front's radius is knocked outward
   front: `uniform vec2 mid, size; uniform float far, wide, knock;
 void main() {
@@ -388,6 +429,12 @@ export class Fire {
   private burns = CLOUDS.smoke; private sooty = true;
   // Walls: solid-cell texture on the air grid, terrain height for the blast front (floor), and the flame light's position.
   private wallTex: WebGLTexture | null = null; private noWalls!: WebGLTexture; private walled = false; floor: ((x: number) => number) | null = null; private lampU = 0.5; private lampV = 0;
+  // Tiles (see TILE): how many across and up; which are worked on this step, as a mask and as rectangles in tile
+  // units (null: all of them); masks of where things were, each with the pan it was true at and the last step it
+  // counts for; read-backs in flight; and the count of steps and of cells panned.
+  private tx = 1; private ty = 1; private busy!: Tex; private some!: Tex; private on = new Uint8Array(1); private zone: number[][] | null = null; private rects: number[][] | null = null;
+  private marks: { mask: Uint8Array; pan: number; till: number }[] = []; private seenAt = -1e9; private reads: { buf: WebGLBuffer; sync: WebGLSync; pan: number; step: number; epoch: number }[] = []; private spare: WebGLBuffer[] = [];
+  private steps = 0; private pannedBy = 0; private epoch = 0; private spots: number[][] | null = null;   // spots: where on screen to draw, when not everywhere
   private puts: Put[] = []; private time = 0; private m = new Float32Array(9); private flat = new Float32Array(18);
   private cw = 1; private ch = 1; private dpr = 1; private grids = new WeakMap<Float32Array, WebGLTexture>(); private smoothFloats = false;
   used = false;    // anything drawn on the canvas this frame
@@ -411,6 +458,7 @@ export class Fire {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       const two = (w: number, h: number, f: number): Pair => ({ a: this.tex(w, h, f), b: this.tex(w, h, f) });
+      this.tx = Math.ceil(gx / TILE); this.ty = Math.ceil(gy / TILE); this.on = new Uint8Array(this.tx * this.ty); this.busy = this.tex(this.tx, this.ty, gl.RGBA8); this.some = this.tex(Math.ceil(gx / FEW), Math.ceil(gy / FEW), gl.R8);
       this.vel = two(gx, gy, gl.RGBA16F); this.prs = two(Math.ceil(gx / COARSE), Math.ceil(gy / COARSE), gl.R16F); this.div = this.tex(gx, gy, gl.R16F); this.curl = this.tex(gx, gy, gl.R16F); this.dye = two(gx * fine, gy * fine, gl.RGBA16F); this.lightmap = this.tex((gx * fine) / LIGHT, (gy * fine) / LIGHT, gl.RGBA16F); this.duskmap = this.tex((gx * fine) / LIGHT, (gy * fine) / LIGHT, gl.RGBA16F);
       // an empty 1x1 wall texture, so the walls sampler is never left bound to the render target
       this.noWalls = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.noWalls); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, 1, 1);
@@ -445,11 +493,117 @@ export class Fire {
     }
     const wl = p.loc('walls');
     if (wl !== null) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, this.walled && this.wallTex ? this.wallTex : this.noWalls); gl.uniform1i(wl, unit); }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const z = this.zone, s = this.spots;
+    if (!to && s) { for (const b of s) if (this.box(b[0], b[1], b[2], b[3])) gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
+    if (!z || !to) { gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
+    for (const r of z) { this.cut(to, r); gl.drawArrays(gl.TRIANGLES, 0, 3); }   // only the tiles being worked on
+  }
+  // Scissor to a rectangle of tiles (see boxes), in a target's own cells.
+  private cut(t: Tex, r: number[]) {
+    const kx = t === this.busy ? 1 : t === this.some ? TILE / FEW : (TILE * t.w) / this.gx, ky = t === this.busy ? 1 : t === this.some ? TILE / FEW : (TILE * t.h) / this.gy;
+    const x0 = Math.floor(r[0] * kx), y0 = Math.floor(r[1] * ky);
+    this.gl.scissor(x0, y0, Math.min(t.w, Math.ceil(r[2] * kx)) - x0, Math.min(t.h, Math.ceil(r[3] * ky)) - y0);
+  }
+  // Rectangles [x0, y0, x1, y1), in tiles, covering the tiles set in a mask (want: 1) or not set (want: 0): runs along
+  // each row, joined to the same run in the row below.
+  private boxes(mask: Uint8Array, want: number): number[][] {
+    const out: number[][] = [], { tx, ty } = this;
+    let open: number[][] = [];
+    for (let y = 0; y < ty; y++) {
+      const row: number[][] = [];
+      for (let x = 0; x < tx; x++) {
+        if (mask[y * tx + x] !== want) continue;
+        let x1 = x + 1;
+        while (x1 < tx && mask[y * tx + x1] === want) x1++;
+        const up = open.find((r) => r[0] === x && r[2] === x1);
+        if (up) { up[3] = y + 1; row.push(up); } else { const r = [x, y, x1, y + 1]; out.push(r); row.push(r); }
+        x = x1;
+      }
+      open = row;
+    }
+    return out;
+  }
+  // Which tiles to work on this step. cells: how far the contents are about to be panned. Returns false when it
+  // can't be known, and then all are.
+  private choose(cells: number, h: number): boolean {
+    const gl = this.gl, { tx, ty } = this, n = tx * ty;
+    // read-backs that have arrived, oldest first: the newest replaces what was known
+    while (this.reads.length) {
+      const r = this.reads[0], got = gl.clientWaitSync(r.sync, 0, 0);
+      if (got === gl.TIMEOUT_EXPIRED) break;
+      this.reads.shift(); gl.deleteSync(r.sync); this.spare.push(r.buf);
+      if (got === gl.WAIT_FAILED || r.epoch !== this.epoch) continue;
+      const px = new Uint8Array(n * 4), mask = new Uint8Array(n);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, r.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      for (let i = 0; i < n; i++) mask[i] = px[i * 4] ? 1 : 0;
+      this.marks = this.marks.filter((m) => m.till !== Infinity); this.marks.push({ mask, pan: r.pan, till: Infinity }); this.seenAt = r.step;
+    }
+    // this step's inputs and the blast front, kept for HOLD steps: by then a read-back has seen what they left
+    const mine = new Uint8Array(n);
+    const span = (u0: number, v0: number, u1: number, v1: number) => {
+      const x0 = Math.max(0, Math.floor((u0 * this.gx) / TILE)), x1 = Math.min(tx - 1, Math.floor((u1 * this.gx) / TILE)), y0 = Math.max(0, Math.floor((v0 * this.gy) / TILE)), y1 = Math.min(ty - 1, Math.floor((v1 * this.gy) / TILE));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mine[y * tx + x] = 1;
+    };
+    for (const p of this.puts) {
+      if (p.at > this.time) continue;
+      const far = p.r * 3;
+      span(Math.min(p.ax, p.bx) - far / this.wm, Math.min(p.ay, p.by) - far / this.hm, Math.max(p.ax, p.bx) + far / this.wm, Math.max(p.ay, p.by) + far / this.hm);
+    }
+    const fr = this.front;
+    if (fr) { const r = fr.far + fr.speed * h + 20 + fr.far * 0.1; span(fr.u - r / this.wm, fr.v - r / this.hm, fr.u + r / this.wm, fr.v + r / this.hm); }
+    this.marks = this.marks.filter((m) => m.till >= this.steps);
+    this.marks.push({ mask: mine, pan: this.pannedBy, till: this.steps + HOLD });
+    if (this.follows || this.steps - this.seenAt > LATE) return false;
+    // everywhere something was, moved by the panning since (and by this step's), and REACH tiles round it
+    const on = new Uint8Array(n);
+    for (const m of this.marks) {
+      const a = (this.pannedBy - m.pan) / TILE, b = (this.pannedBy + cells - m.pan) / TILE, lo = Math.floor(-Math.max(a, b)) - REACH, hi = Math.ceil(-Math.min(a, b)) + REACH;
+      for (let y = 0; y < ty; y++) for (let x = 0; x < tx; x++) {
+        if (!m.mask[y * tx + x]) continue;
+        for (let yy = Math.max(0, y - REACH); yy <= Math.min(ty - 1, y + REACH); yy++) for (let xx = Math.max(0, x + lo); xx <= Math.min(tx - 1, x + hi); xx++) on[yy * tx + xx] = 1;
+      }
+    }
+    // tiles dropped since the last step: emptied, so that a tile not worked on is always empty
+    const gone = new Uint8Array(n);
+    let any = false;
+    for (let i = 0; i < n; i++) if (!on[i] && (!this.rects || this.on[i])) { gone[i] = 1; any = true; }
+    if (any) {
+      gl.enable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0);
+      const out = this.boxes(gone, 1);
+      for (const t of [this.vel.a, this.vel.b, this.dye.a, this.dye.b, this.prs.a, this.prs.b, this.div, this.curl]) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.f); gl.viewport(0, 0, t.w, t.h);
+        for (const r of out) { this.cut(t, r); gl.clear(gl.COLOR_BUFFER_BIT); }
+      }
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    this.on = on; this.rects = this.boxes(on, 1);
+    return true;
+  }
+  // For the dev readout: tiles worked on last step, of how many, in how many rectangles, and how many steps old the
+  // read-back was.
+  get tiles() { const of = this.tx * this.ty; return { on: this.rects ? this.on.reduce((a, b) => a + b, 0) : of, of, rects: this.rects ? this.rects.length : 1, late: Math.min(99, this.steps - this.seenAt) }; }
+  // Ask the GPU which tiles hold anything, of those worked on; the answer comes a frame or two later (choose).
+  private sense() {
+    const gl = this.gl, b = this.busy;
+    if (this.zone) gl.enable(gl.SCISSOR_TEST);
+    this.run('some', this.some, { vel: this.vel.a, dye: this.dye.a, few: FEW, fined: this.fine });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.zone) gl.enable(gl.SCISSOR_TEST);
+    this.run('busy', b, { src: this.some, per_: TILE / FEW });
+    gl.disable(gl.SCISSOR_TEST);
+    if (this.reads.length >= 4) return;
+    const buf = this.spare.pop() ?? gl.createBuffer()!;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, b.w * b.h * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, b.w, b.h, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) { this.spare.push(buf); return; }
+    gl.flush();
+    this.reads.push({ buf, sync, pan: this.pannedBy, step: this.steps, epoch: this.epoch });
   }
   private swap(p: Pair) { const t = p.a; p.a = p.b; p.b = t; }
   clear() {
     this.live = 0; this.puts.length = 0;
+    this.marks = []; this.rects = null; this.zone = null; this.seenAt = -1e9; this.epoch++;
     if (!this.ok) return;
     const gl = this.gl;
     gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0);
@@ -624,6 +778,7 @@ export class Fire {
     this.time += h; this.live -= h; this.ax += this.avx * h; this.ay += this.avy * h;
     // off screen for over 60 frames: don't step, and drop inputs that are due
     if (this.unseen > 60) { this.puts = this.puts.filter((p) => p.at > this.time); return false; }
+    if (!this.choose(this.follows ? 0 : Math.round(this.panned / cell), h)) this.rects = null;
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
     // apply this frame's inputs; delayed ones are kept
     let n = 0, bright = 0;
@@ -702,12 +857,14 @@ export class Fire {
       const cells = Math.round(this.panned / cell);
       if (cells) {
         const by = cells / this.gx;
-        shift[0] = -by; this.ax += cells * cell; this.panned -= cells * cell;
+        shift[0] = -by; this.ax += cells * cell; this.panned -= cells * cell; this.pannedBy += cells;
         for (const p of this.puts) { p.ax -= by; p.bx -= by; }
         if (this.front) this.front.u -= by;
       }
     }
     const drift = [this.dx, this.dy], rising = LIFT * a * (this.follows ? 0.35 : 1), D = this.dial, cools = D.cool > 0 ? D.cool : B.cool;
+    this.zone = this.rects;
+    if (this.zone) gl.enable(gl.SCISSOR_TEST);
     this.run('spin', this.curl, { vel: this.vel.a });
     this.run('force', this.vel.b, { vel: this.vel.a, curl: this.curl, dye: this.dye.a, dt: h, swirl: SWIRL * (0.3 + 0.7 * a) * D.wild, lift: rising, sink: K.sink * D.falls, rise: K.rise, carry: this.carried, hush: HUSH, boil: BOIL * (0.3 + 0.7 * a) * D.wild, rough: 1.6 * (0.25 + 0.75 * a) * D.wild, gale: GALE * blow * Math.max(0, D.wild - 1), drift, time: this.time, size }); this.swap(this.vel);
     this.run('spread', this.div, { vel: this.vel.a, dye: this.dye.a, cell });
@@ -718,6 +875,8 @@ export class Fire {
     this.run('carry', this.dye.b, { vel: this.vel.a, dye: this.dye.a, per, size, shift, drift, windy, gush: (D.gush * (1 - a) * h) / 0.12, gushy: D.gush * (1 - a), thaw: Math.exp(-h / (K.thaw * D.lasts)), melt: (K.melt / D.lasts) * h, time: this.time, dt: h, mixing: B.mix * a, wet: B.wet * a, swell: B.swell / 0.12, carry: this.carried, hush: HUSH, bloom: (0.5 * this.carried * h) / 0.12, yield_: HEAT, room: ROOM / 0.12, cool: ((B.quench * B.cool) / cools) * h, soot: B.makes * (0.35 + 0.65 * a), sooty: this.sooty ? 1 : 0, keep: [Math.exp(-h / cools), Math.exp(-h / (D.thin + (K.stays - D.thin) * a)), Math.exp(-h / 0.12), Math.exp(-h / (1.2 + (CLOUDS.smoke.stays - 1.2) * a))] }); this.swap(this.dye);
     this.run('light', this.lightmap, { dye: this.dye.a, grid, size, drift, frost: FROST, time: this.time, lit: K.lit, lamp: this.lamp, lampAt: this.walled ? [this.lampU, this.lampV] : [0.5, this.solid ? this.base : 0], lump: K.lump, lumpy: K.lumpy, shadow: K.shadow });
     if (this.sooty) this.run('dusk', this.duskmap, { dye: this.dye.a, grid, size });
+    this.sense();
+    this.zone = null; this.steps++;
     return true;
   }
 
@@ -765,11 +924,26 @@ export class Fire {
       const sx = cam.m11 * wx + cam.m12 * wy + cam.tx, sy = cam.m21 * wx + cam.m22 * wy + cam.ty;
       x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
     }
-    if (!this.box(x0, y0, x1, y1)) { this.unseen++; return; }
+    const d = this.dpr;
+    if (Math.min(this.cw, Math.ceil(x1 * d)) <= Math.max(0, Math.floor(x0 * d)) || Math.min(this.ch, Math.ceil(y1 * d)) <= Math.max(0, Math.floor(y0 * d))) { this.unseen++; return; }
     this.unseen = 0;
+    // where to draw: the whole window, or only the tiles that were worked on (elsewhere there's nothing: see TILE)
+    const spots: number[][] = [];
+    if (!this.rects) spots.push([x0, y0, x1, y1]);
+    else for (const r of this.rects) {
+      let sx0 = Infinity, sy0 = Infinity, sx1 = -Infinity, sy1 = -Infinity;
+      for (let i = 0; i < 4; i++) {
+        const u = Math.min(1, (r[i & 1 ? 2 : 0] * TILE) / this.gx), v = Math.min(1, (r[i >> 1 ? 3 : 1] * TILE) / this.gy), du = (u - 0.5) * sw, dv = (v - this.base) * sh, wx = this.ax + this.uy * du + this.ux * dv, wy = this.ay - this.ux * du + this.uy * dv;
+        const sx = cam.m11 * wx + cam.m12 * wy + cam.tx, sy = cam.m21 * wx + cam.m22 * wy + cam.ty;
+        sx0 = Math.min(sx0, sx); sx1 = Math.max(sx1, sx); sy0 = Math.min(sy0, sy); sy1 = Math.max(sy1, sy);
+      }
+      spots.push([Math.max(x0, sx0 - 1), Math.max(y0, sy0 - 1), Math.min(x1, sx1 + 1), Math.min(y1, sy1 + 1)]);
+    }
+    this.spots = spots;
     gl.disable(gl.BLEND);
     for (let i = 0; i < 6; i++) for (let k = 0; k < 3; k++) this.flat[i * 3 + k] = cols[i][k] / 255;
     this.run('draw', null, { dye: this.dye.a, lightmap: this.lightmap, duskmap: this.duskmap, res: [this.cw, this.ch], grid: [this.gx * this.fine, this.gy * this.fine], lgrid: [(this.gx * this.fine) / LIGHT, (this.gy * this.fine) / LIGHT], size: [this.wm, this.hm], drift: [this.dx, this.dy], frost: FROST, dpr: this.dpr, time: this.time, bands: this.burns.bands, lit: this.cloud.lit, lump: this.cloud.lump, lumpy: this.cloud.lumpy, steps: Math.max(2, Math.round(this.cloud.steps)), glowing: this.cloud.glow, dark: this.cloud.dark, pale: this.cloud.pale, to: m, cols: this.flat, lineA: this.cloud.line, lineB: CLOUDS.smoke.line, line: LINE, shock: this.front ? [this.front.u, this.front.v, this.front.far, this.front.left] : [0, 0, 0, 0] });
+    this.spots = null;
     gl.disable(gl.SCISSOR_TEST);
     this.used = true;
   }

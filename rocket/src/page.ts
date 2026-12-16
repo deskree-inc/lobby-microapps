@@ -17,7 +17,7 @@ const FUEL_TICKS = 28;
 const KEY: Record<string, 'up' | 'left' | 'right'> = { ArrowUp: 'up', KeyW: 'up', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
-const box = $<HTMLElement>('.game'), sky = $<HTMLCanvasElement>('.sky'), stars = $<HTMLCanvasElement>('.stars'), ground = $<HTMLCanvasElement>('.ground'), wake = $<HTMLDivElement>('.wake');
+const box = $<HTMLElement>('.game'), world = $<HTMLElement>('.world'), sky = $<HTMLCanvasElement>('.sky'), stars = $<HTMLCanvasElement>('.stars'), ground = $<HTMLCanvasElement>('.ground'), wake = $<HTMLDivElement>('.wake');
 const meter = $<HTMLElement>('.fuel'), track = $<HTMLElement>('.fuel-track'), bestBox = $<HTMLElement>('.best'), bestNum = $<HTMLElement>('.best b');
 const mute = $<HTMLButtonElement>('.mute'), quit = $<HTMLButtonElement>('.quit'), copy = $<HTMLButtonElement>('.copy'), live = $<HTMLElement>('.live'), net = $<HTMLElement>('.net'), ms = $<HTMLElement>('.ms'), hint = $<HTMLElement>('.hint'), readBox = $<HTMLElement>('.read'), ask = $<HTMLFormElement>('.ask'), askName = $<HTMLInputElement>('.ask input');
 const board = $<HTMLElement>('.board'), say = $<HTMLElement>('.say'), arrow = $<HTMLElement>('.arrow');
@@ -64,11 +64,12 @@ let land: Land | null = null, ship: Ship | null = null, pad: Pad | null = null;
 let t = 0, last = performance.now(), again = 0, fitting = 0, fitted = [0, 0];
 let displayedPercent = -1, litTicks = -1;
 const kind: Kind = 'apollo';   // solo and shared games both fly the Apollo; the other craft in flight.ts are unused
-// Solo play uses the same kind of course as a shared game: WORLD window widths wide, the view following the rocket,
+// Solo play uses the same kind of course as a shared game, WORLD_W by WORLD_H px, the view following the rocket,
 // SOLO_PADS pads of SOLO_PAD px each in a row. After the last pad, a new course is generated.
 type World = { w: number; h: number };
 let solo: World | null = null, at = 0, anew = 0;   // the course; index of the target pad; time the next course is due
-let view = 0, viewDpr = 0, scroll = 0;                          // course px visible across the view; view offset along the course
+let held: number | null = null, dragAt: number | null = null;   // held: left edge of a view moved by hand (see look), course px; dragAt: where a drag is, window px
+let view = 0, viewDpr = 0, scroll = 0, zoom = 1, shift = 0;   // view: course px across the view; scroll: its offset along the course; zoom, shift: course px to window px, and the course's left edge in the window
 const SOLO_PAD = 120, SOLO_PADS = 10;
 let run = 0, most = 0;   // pads landed since the last crash; best run for this craft
 // Shows the stored best once read, if the craft hasn't changed meanwhile.
@@ -82,22 +83,21 @@ const landed = () => {
   void keepBest(k, run).then((kept) => { if (k === kind && kept > most) { most = kept; showBest(most); } });
 };
 
-// Builds the solo course for the current view size: the same terrain refitted, the rocket back at the start
-// keeping its fuel, and a fresh target pad.
+// Builds the solo course: the same terrain, the rocket back at the start keeping its fuel, and a fresh target pad.
 const fit = () => {
   if (together?.game) { build(); return; }
-  box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = '';
+  world.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = '';
   const w = box.clientWidth, h = box.clientHeight;
-  if (!w || !h) return;
+  if (!w || !h) return;   // hidden: wait for a size
   fitted = [w, h];
-  solo = { w: Math.round(w * WORLD), h };
-  land = courseOf(seed, solo.w, h, K, SOLO_PAD, SOLO_PADS);
+  solo = { w: WORLD_W, h: WORLD_H };
+  land = courseOf(seed, solo.w, solo.h, K, SOLO_PAD, SOLO_PADS);
   const L = land.launch, floor = L.y - 32 / K;
   const start: Pad = { x: L.x, y: floor + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: 0, gone: 0, used: true, ground: true };
   land.launch = start;
   view = 0; scale();
   ship = shipAt(land, kind, ship && !ship.dead ? fuelOf(ship) : 1);
-  at = 0; pad = soloPad(0); paint.walls(pad);
+  at = 0; pad = soloPad(0); paint.walls(pad); held = null;
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, solo.w - view));
 };
 // Solo pad i, placed where a shared game's pad i would be.
@@ -105,11 +105,11 @@ const soloPad = (i: number): Pad | null => {
   const c = land?.course?.[i];
   return c ? { x: c.x, y: c.y + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: t, gone: 0, used: false, ground: true, night: nightPad(seed, i, SOLO_PADS) } : null;
 };
-// The pad just landed on becomes the launch pad and the next one lights up. Past the last pad, a new course
-// follows in 1.5 s.
+// The pad just landed on becomes the launch pad and the next one lights up; the one launched from stays where it
+// is, grey and solid. Past the last pad, a new course follows in 1.5 s.
 const nextPad = () => {
   if (!land || !pad) return;
-  land.launch = pad; at += 1;
+  (land.past ??= []).push(land.launch); land.launch = pad; at += 1;
   pad = soloPad(at);
   if (!pad) anew = t + 1.5;
   paint.walls(pad);
@@ -161,7 +161,7 @@ const readout = (s: Ship) => {
   put(down, `${s.vy <= 0 ? '↓' : '↑'} ${num(s.vy, -s.vy > safe.vn)}`);
   put(across, `${s.vx >= 0 ? '→' : '←'} ${num(s.vx, Math.abs(s.vx) > safe.vt)}`);
   put(high, `<i>${Math.max(0, feet - heightAt(land, s.x)).toFixed(0)} m up</i>`);
-  const b = s.craft.body, x = s.x * K - paint.scroll, y = box.clientHeight - s.y * K, out = b.core / 2 * K + 30, w = box.clientWidth, left = x > w * 0.7;
+  const g = together?.game ?? solo, b = s.craft.body, x = shift + (s.x * K - paint.scroll) * zoom, y = ((g?.h ?? 0) - s.y * K) * zoom, out = b.core / 2 * K * zoom + 30, w = box.clientWidth, left = x > w * 0.7;
   readBox.style.left = left ? '' : `${Math.round(x + out)}px`;
   readBox.style.right = left ? `${Math.round(w - x + out)}px` : '';
   readBox.style.top = `${Math.round(y)}px`;
@@ -181,7 +181,7 @@ const windFor = (sd: number, i: number, of: number, now: number) => {
 const dig = (s: Ship) => {
   if (!land || !s.hit) return;
   const f = FLY.size * (s.craft.kind === 'booster' ? 1.6 : 1);
-  if (crater(land, s.hit.x, s.hit.y, 10 * f, 5 * f)) paint.dent(land);
+  if (crater(land, s.hit.x, s.hit.y, 10 * f, 5 * f)) paint.dent(land, s.hit.x, 10 * f);
 };
 // Advances by `real` wall-clock seconds: steps the flight, plays its events' visuals and sounds, and updates the fuel gauge.
 const advance = (real: number) => {
@@ -214,7 +214,12 @@ const advance = (real: number) => {
   }
   ship.ev.length = 0;
   if (!together?.game && anew && t >= anew) { anew = 0; seed = Math.floor(Math.random() * 0x7fffffff); fit(); return; }
-  if (ship.dead && t >= again) { if (!together?.game) ship = shipAt(land, kind); else if (mine()?.flying && together.game.phase !== 'over') { const s = placeMe(); if (s) ship = s; else again = t + 0.3; } }
+  if (ship.dead && t >= again) { if (!together?.game) ship = shipAt(land, kind); else if (mine()?.flying && together.game.phase !== 'over') {
+      // Landed on this pad already, then flew off and crashed: back on it, not the pad before.
+      const home = (mine()?.landed ?? 0) > 0 && pad ? pad : null, s = placeMe(home ?? land.launch);
+      if (s) { if (home) s.on = 'pad'; ship = s; } else again = t + 0.3;
+    }
+  }
   paint.step(real * TIME);
   voice?.frame(now, real);
   const fuel = ship.dead ? 0 : clamp(fuelOf(ship), 0, 1);
@@ -227,6 +232,7 @@ const advance = (real: number) => {
 // Performance readout (P, dev builds), over the last second: fps, main-thread frame time in ms (average and worst),
 // and the GPU-timed air step and draw, likewise. Collected only while shown.
 const perf = $<HTMLPreElement>('.perf');
+const tiles = () => { const a = paint.airTiles(); return a ? `\ntiles ${a.on}/${a.of} in ${a.rects}, read ${a.late} late` : ''; };
 const fresh = () => ({ frames: 0, cpu: 0, cpuMax: 0, step: [] as number[], draw: [] as number[], since: performance.now() });
 let seen = fresh();
 // Tuning panel (T, dev builds): live sliders for darkness, flight, sky haze, far ridge, cave and grain. The values are
@@ -281,17 +287,22 @@ const notePerf = (at: number, cpu: number) => {
   if (at - seen.since < 1000) return;
   const f = (n: number) => n.toFixed(2).padStart(6);
   const line = (name: string, l: number[]) => `${name} ${l.length ? f(l.reduce((a, b) => a + b, 0) / l.length) : '     –'} ms  worst ${l.length ? f(Math.max(...l)) : '     –'}`;
-  perf.textContent = `${Math.round((seen.frames * 1000) / (at - seen.since))} fps\n${line('frame', [seen.cpu / seen.frames]).replace(/worst.*/, `worst ${f(seen.cpuMax)}`)}\n${line('air  ', seen.step)}\n${line('drawn', seen.draw)}`;
+  perf.textContent = `${Math.round((seen.frames * 1000) / (at - seen.since))} fps\n${line('frame', [seen.cpu / seen.frames]).replace(/worst.*/, `worst ${f(seen.cpuMax)}`)}\n${line('air  ', seen.step)}\n${line('drawn', seen.draw)}${tiles()}`;
   seen = fresh(); seen.since = at;
 };
-// Beside the status dot in a game: round trip to host.js (from the pongs) and frames drawn in the last second.
-let frames = 0, framesFrom = 0, fps = 0;
+// Beside the status dot in a game: round trip to host.js (from the pongs), whether Lobby reaches the others directly
+// or through its relay, and frames drawn in the last second. The host's own round trip never leaves the machine, so
+// it says "host" instead of a number that looks like a fast connection.
+let frames = 0, framesFrom = 0, fps = 0, path = '';
 const showNet = () => {
   if (!together) return;
-  const parts = [];
-  if (together.rtt) parts.push(`${Math.max(1, Math.round(together.rtt))} ms`);
+  const parts = [], alone = (together.game?.players.length ?? 1) < 2;
+  if (together.role === 'host') parts.push('host');
+  else if (together.rtt) parts.push(`${Math.max(1, Math.round(together.rtt))} ms`);
+  if (path && !alone) parts.push(path);
   if (fps) parts.push(`${fps} fps`);
   ms.textContent = parts.join(' · ');
+  ms.title = together.role === 'host' ? 'You host this game, so nothing of yours waits on the network. Others see their round trip to you.' : 'Round trip to the host, how Lobby reaches them, and frames per second. Your own rocket never waits on it.';
 };
 const countFrames = (at: number) => {
   frames++;
@@ -315,7 +326,7 @@ const frame = (at: number) => {
 // ---- Shared game over Lobby's shared sessions. host.js on the host's machine is authoritative; this page flies its
 // own rocket, reports its position twenty times a second, and draws everyone else where they were last heard. ----
 
-type Now = { role: 'host' | 'guest'; you: number; state?: string };
+type Now = { role: 'host' | 'guest'; you: number; state?: string; path?: 'direct' | 'relay' };   // path: how Lobby reaches the others, straight or through its relay
 type Shared = {
   open(): Promise<{ ok: true } | { ok: false; reason: string }>;
   current(): Promise<Now | undefined>;
@@ -332,29 +343,40 @@ const TOGETHER: Kind = 'apollo';   // everyone flies the Apollo in a shared game
 type Other = { s: Ship; name: string; x: number; y: number; a: number; vx: number; vy: number; w: number; lv: number; on: boolean; dead: boolean; hx: number; hy: number; seen: number; was: boolean };
 const lobby = () => (window as unknown as { lobby?: { shared?: Shared } }).lobby?.shared;
 const SPOT = 60;                                   // px per rocket on a pad
-const WORLD = 7.5;                                 // course width in window widths (the host's window in a shared game)
+// Every course, solo or shared, is this size in px, whatever the window: at K px per metre, 5280 m by 391 m. Each page
+// scales it to its own window's height, so hops, climbs and the fuel they take are the same on every screen.
+const WORLD_W = 10800, WORLD_H = 800;
 const padSize = (g: Game) => Math.min(g.w * 0.25, Math.max(180, g.spots * SPOT + 40));   // px: a spot per player plus 40, at least 180, at most a quarter of the world
 let together: { role: 'host' | 'guest'; you: number; game: Game | null; built: string; round: number; ends: number; told: number; sent: number; pads: Pad[]; lag: number; rtt: number; pinged: number; named: number; said: string; saidAt: number; start?: Pad } | null = null;
 const people = new Map<number, Other>();
 const mine = () => together?.game?.players.find((x) => x.p === together!.you);
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
-// The world is WORLD windows wide and one tall. Each page shows it at its own window height, as much width as fits,
+// The course is WORLD_W by WORLD_H px. Each page shows it at its own window height, as much width as fits,
 // scrolling after the rocket; the sky scrolls with it.
 const scale = () => {
   const g: World | null = together?.game ?? solo;
-  if (!g) { box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; return; }
+  if (!g) { world.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; zoom = 1; shift = 0; return; }
   if (innerWidth < 1 || innerHeight < 1) return;   // zero-size while hidden: keep the current layout
   const k = innerHeight / g.h, wide = Math.min(g.w, Math.ceil(innerWidth / k));
-  box.style.cssText = `position:absolute;width:${wide}px;height:${g.h}px;left:${(innerWidth - wide * k) / 2}px;top:0;transform:scale(${k});transform-origin:0 0`;
-  const dpr = window.devicePixelRatio || 1;
-  if ((view !== wide || dpr !== viewDpr) && land) {
-    view = wide; viewDpr = dpr;   // also on a DPR change, or it would blur on a sharper screen
+  zoom = k; shift = (innerWidth - wide * k) / 2; paint.ui = 1 / k;
+  world.style.cssText = `width:${wide}px;height:${g.h}px;left:${shift}px;transform:scale(${k})`;
+  // Canvas pixels per course px: the screen's, times the zoom, so the course is drawn at the size it's shown rather
+  // than stretched. Kept so the star canvas, the widest, stays under 16384 px.
+  const dpr = Math.min((window.devicePixelRatio || 1) * k, 16384 / (wide + (g.w - wide) * STARS));
+  if ((view !== wide || Math.abs(dpr - viewDpr) > 0.01) && land) {
+    view = wide; viewDpr = dpr;   // also on a zoom or DPR change, or it would blur
     paint.resize(view, g.h, dpr, g.w);
     sky.style.cssText = `width:${g.w}px;transition:opacity 500ms ease-out`;
     stars.style.cssText = `width:${view + (g.w - view) * STARS}px;transition:opacity 500ms ease-out`;
     paint.backdrop(land); paint.walls(pad);
   }
+};
+// Looking back over the course: the wheel, two fingers on a trackpad, or a drag moves the view, which then stays
+// where it's put until you fire or turn, or the game moves on to the next pad.
+const look = (by: number) => {
+  const g: World | null = together?.game ?? solo;
+  if (g && view && land) held = clamp((held ?? scroll) + by / zoom, 0, Math.max(0, g.w - view));
 };
 // The view follows your rocket, staying where it exploded until it respawns, or the target pad while watching;
 // clamped at the world's ends.
@@ -362,21 +384,22 @@ const follow = (real: number) => {
   const game = together?.game, g: World | null = game ?? solo, v = view;
   if (!land || !v || !g) return;
   const x = (game ? mine()?.flying : true) && ship ? ship.x : (pad ?? land.launch).x;
-  const want = clamp(x * K - v / 2, 0, Math.max(0, g.w - v));
-  scroll += (want - scroll) * (1 - Math.pow(0.03, real));
-  if (Math.abs(want - scroll) < 0.2) scroll = want;
+  const most = Math.max(0, g.w - v), want = clamp(x * K - v / 2, 0, most);
+  if (held !== null) scroll = held = clamp(held, 0, most);   // looking back: the view stays where it was put
+  else { scroll += (want - scroll) * (1 - Math.pow(0.03, real)); if (Math.abs(want - scroll) < 0.2) scroll = want; }
   paint.scroll = Math.round(scroll * 2) / 2;
   sky.style.transform = `translateX(${-paint.scroll}px)`; stars.style.transform = `translateX(${-paint.scroll * STARS}px)`;
   // Pad off-screen: show an arrow on that side at its height.
   const px = pad && (!game || game.phase === 'play') ? pad.x * K - paint.scroll : NaN, off = px < -8 ? -1 : px > v + 8 ? 1 : 0;
   arrow.hidden = !off;
-  if (off) { arrow.classList.toggle('is-left', off < 0); arrow.style.top = `${Math.round(g.h - pad!.y * K - 18)}px`; }
+  if (off) { arrow.classList.toggle('is-left', off < 0); arrow.style.top = `${Math.round((g.h - pad!.y * K) * zoom - 18)}px`; }
 };
-// Places you on the shared launch pad: your own spot if clear, else the nearest clear place on the pad. Clear means
-// GAP rocket widths from every other rocket there that is standing, taking off or landing (within 30 m above it).
+// Places you on a pad, the shared launch pad unless told otherwise: your own spot if clear, else the nearest clear
+// place on it. Clear means GAP rocket widths from every other rocket there that is standing, taking off or landing
+// (within 30 m above it).
 // Returns null when nowhere is clear; the caller retries shortly.
-const placeMe = (): Ship | null => {
-  const g = together!.game!, me = mine(), l = land!, d = l.launch, wide = widthOf(TOGETHER);
+const placeMe = (d = land!.launch): Ship | null => {
+  const g = together!.game!, me = mine(), l = land!, wide = widthOf(TOGETHER);
   const n = Math.max(1, g.spots), each = d.len / n, spot = Math.min(n - 1, Math.max(0, me?.spot ?? 0));
   const lo = d.x - d.len / 2 + wide / 2, hi = d.x + d.len / 2 - wide / 2, want = clamp(d.x - d.len / 2 + each * (spot + 0.5), lo, hi);
   const there = [...people].filter(([p, o]) => counts(p, o)).map(([, o]) => o).filter((o) => !o.dead && Math.abs(o.x - d.x) <= d.len / 2 + wide && o.y - d.y < 30).map((o) => o.x);
@@ -405,13 +428,14 @@ const build = () => {
   ship = mine()?.flying ? placeMe() ?? shipAt(land!, TOGETHER, 1, land!.launch.x, land!.launch) : null;
   if (!ship) { ship = shipAt(land, TOGETHER); ship.dead = true; }
   for (const o of people.values()) o.s = shipAt(land, o.s.craft.kind);
+  held = null;
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, g.w - view));
 };
 // Sets the current pad, identical on every machine, and the previous one, which everyone takes off from.
 const pads = (g: Game) => {
   // Wait for the shared course: until the host's size arrives, the land is still the solo course.
   if (!land?.course || !together!.start || g.round === together!.round) return;
-  together!.round = g.round;
+  together!.round = g.round; held = null;
   const list: Pad[] = [];
   // Pads run left to right along the course, the same on every screen.
   const len = padSize(g) / K, thick = PAD_THICK / K;
@@ -423,8 +447,9 @@ const pads = (g: Game) => {
   const stays = !!ship && !ship.dead && ship.on === 'pad' && !!pad && g.round >= 2 && Math.abs(pad.x - list[g.round - 2].x) < 1e-6 && !near(ship.x);
   pad = g.phase === 'play' || g.phase === 'between' ? list[g.round - 1] ?? null : null;
   if (pad) pad.used = false;
-  // The previous pad is now the launch pad; the start pad and older ones are gone.
+  // The previous pad is now the launch pad; the start pad and older ones stay behind it, grey and solid.
   land.launch = g.round >= 2 ? list[g.round - 2] : together!.start!;
+  land.past = g.round >= 2 ? [together!.start!, ...list.slice(0, g.round - 2)] : [];
   paint.walls(pad);
   // Full tank for everyone: where they stand if they landed here, else on their own spot.
   if (mine()?.flying && ship) ship = stays ? shipAt(land, TOGETHER, 1, ship.x, land.launch) : placeMe() ?? shipAt(land, TOGETHER, 1, land.launch.x, land.launch);
@@ -589,6 +614,8 @@ const showState = (now: Now) => {
   live.classList.toggle('is-off', !on);
   live.title = on ? 'Live' : 'Reconnecting';
   live.setAttribute('aria-label', live.title);
+  path = now.path === 'direct' || now.path === 'relay' ? now.path : '';
+  showNet();
 };
 let leaving = false;   // left a game Lobby is still closing: ignore its updates so they can't rejoin it
 const enter = (now: Now) => {
@@ -601,7 +628,7 @@ const enter = (now: Now) => {
   // The host leaving ends the game for everyone; a guest leaving, only for them.
   const label = now.role === 'host' ? 'End the game for everyone (H)' : 'Leave the game (H)';
   quit.setAttribute('aria-label', label.replace(' (H)', '')); quit.title = label;
-  void lobby()?.send({ t: 'hello', w: Math.round(box.clientWidth * WORLD), h: box.clientHeight });
+  void lobby()?.send({ t: 'hello', w: WORLD_W, h: WORLD_H });
   // Host only, after the stored setting is read: a reopened page must not send night before it knows it.
   if (now.role === 'host') void nightRead.then(() => { if (together?.role === 'host') void lobby()?.send({ t: 'night', on: DARK.all > 0 }); });
   showNight();
@@ -610,7 +637,7 @@ const leave = () => {
   if (!together) return;
   together = null; people.clear(); paint.others = []; paint.simple = false;
   say.hidden = true; board.hidden = true; arrow.hidden = true; quit.hidden = true; net.hidden = true; ms.textContent = ''; fps = 0; frames = 0; framesFrom = 0; copy.hidden = true; box.classList.remove('is-together');
-  box.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; paint.scroll = 0;
+  world.style.cssText = ''; sky.style.cssText = ''; stars.style.cssText = ''; paint.scroll = 0;
   showNight();
   fit();
 };
@@ -704,10 +731,24 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyS') { if (!e.repeat && together?.role === 'host') { const ph = together.game?.phase; if (ph === 'waiting') void lobby()?.send({ t: 'start' }); else if (ph === 'over') void lobby()?.send({ t: 'again' }); } return; }
   const k = KEY[e.code];
   if (!k) return;
-  keys[k] = true; e.preventDefault();
+  keys[k] = true; e.preventDefault(); held = null;
   hint.classList.add('is-gone');
 });
 addEventListener('keyup', (e) => { const k = KEY[e.code]; if (k) keys[k] = false; });
+// (preventDefault: or a sideways swipe on a trackpad goes back a page. Not with Ctrl: that's a pinch, to zoom)
+addEventListener('wheel', (e) => {
+  if (e.ctrlKey || (e.target as Element | null)?.closest?.('.tune, .ask')) return;
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerWidth : 1;
+  look((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit);
+}, { passive: false });
+box.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || (e.target as Element).closest('button, input, a, .tune, .ask, .board')) return;
+  dragAt = e.clientX; box.setPointerCapture(e.pointerId);
+});
+box.addEventListener('pointermove', (e) => { if (dragAt === null) return; look(dragAt - e.clientX); dragAt = e.clientX; box.classList.add('is-dragged'); });
+const drop = () => { dragAt = null; box.classList.remove('is-dragged'); };
+box.addEventListener('pointerup', drop); box.addEventListener('pointercancel', drop);
 addEventListener('blur', () => { keys.up = keys.left = keys.right = false; });
 // Hidden: frames stop on their own; hold the audio too.
 document.addEventListener('visibilitychange', () => hold(document.visibilityState === 'hidden'));

@@ -49,9 +49,9 @@ function mixer() {
     return null;
   }
 }
-function hold(held) {
+function hold(held2) {
   if (!ctx) return;
-  if (held) void ctx.suspend();
+  if (held2) void ctx.suspend();
   else if (on) void ctx.resume();
 }
 
@@ -870,8 +870,8 @@ function courseOf(seed2, wpx, hpx, k, size, count2) {
       return { kind: "pit", sh: [out2, rim, out2, rim] };
     }
     if (!nearCave && i >= 2 && r < 0.12 + 0.22 * (i / count2) + 0.14 * hard) {
-      const cliff = Math.min(hi * 0.94, h0 + H2 * (0.2 + 0.12 * rnd()) * hard), drop = Math.max(lo, h0 - H2 * (0.12 + 0.1 * rnd()) * hard);
-      return rnd() < 0.5 ? { kind: "ledge", sh: [FLAT + 30, cliff, FLAT + 40, drop] } : { kind: "ledge", sh: [FLAT + 40, drop, FLAT + 30, cliff] };
+      const cliff = Math.min(hi * 0.94, h0 + H2 * (0.2 + 0.12 * rnd()) * hard), drop2 = Math.max(lo, h0 - H2 * (0.12 + 0.1 * rnd()) * hard);
+      return rnd() < 0.5 ? { kind: "ledge", sh: [FLAT + 30, cliff, FLAT + 40, drop2] } : { kind: "ledge", sh: [FLAT + 40, drop2, FLAT + 30, cliff] };
     }
     const wall = FLAT + EASE + 12 + rnd() * 30;
     if (rnd() < 0.22 * hard) {
@@ -1098,6 +1098,7 @@ function surfaceAt(l, pad2, x, y, out2) {
     }
   }
   deckSurface(l.launch, x, y, out2);
+  if (l.past) for (const p of l.past) deckSurface(p, x, y, out2);
   if (pad2 && !pad2.gone) deckSurface(pad2, x, y, out2);
   return out2;
 }
@@ -1154,6 +1155,7 @@ function wallsOf(l, pad2, gx, gy, x0, y0, cell, out2) {
     for (let j = Math.max(0, j0); j <= Math.min(gy - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(gx - 1, i1); i++) out2[j * gx + i] = 255;
   };
   fillDeck(l.launch);
+  if (l.past) for (const p of l.past) fillDeck(p);
   if (pad2 && !pad2.gone) fillDeck(pad2);
   return out2;
 }
@@ -1174,7 +1176,7 @@ function crater(l, x, y, r, deep) {
     for (let go = 0; go < 3 * r && Math.abs(slope(x)) > 0.6; go += 0.25) x += down * 0.25;
     y = heightAt(l, x);
   }
-  const k = l.k, n = l.top.length - 1, keep = (m) => Math.abs(m - l.launch.x) < l.launch.len / 2 + 4 || (l.course ?? []).some((p) => Math.abs(m - p.x) < 70 / k);
+  const k = l.k, n = l.top.length - 1, keep = (m) => Math.abs(m - l.launch.x) < l.launch.len / 2 + 4 || (l.past ?? []).some((p) => Math.abs(m - p.x) < p.len / 2 + 4) || (l.course ?? []).some((p) => Math.abs(m - p.x) < 70 / k);
   let changed = false;
   for (let i = Math.max(0, Math.floor((x - 1.4 * r) * k)); i <= Math.min(n, Math.ceil((x + 1.4 * r) * k)); i++) {
     const m = i / k, u = Math.abs(m - x) / r;
@@ -1871,8 +1873,9 @@ function probe(s, l, pad2, i, c, n, pts = s.points) {
       ny = o.ny;
     }
   }
-  for (let slot = 0; slot < 2; slot++) {
-    const deck = slot === 0 ? l.launch : pad2;
+  const past = l.past;
+  for (let slot = 0, n2 = 2 + (past ? past.length : 0); slot < n2; slot++) {
+    const deck = slot === 0 ? l.launch : slot === 1 ? pad2 : past[slot - 2];
     if (!deck) continue;
     const dx = px - deck.x, h = deck.len / 2;
     if (Math.abs(dx) >= h || py >= deck.y || py <= deck.y - deck.thick) continue;
@@ -2102,6 +2105,11 @@ var MOST = 6e6;
 var JET = 0.45;
 var FROST = 2.6;
 var GRIP2 = 300;
+var TILE = 32;
+var FEW = 4;
+var REACH = 2;
+var HOLD2 = 10;
+var LATE = 8;
 var GALE = 0.8;
 var none = new Float32Array(3);
 var CLOUDS = {
@@ -2262,6 +2270,39 @@ void main() {
   if (uv.y - px.y < ground) v.y = max(v.y, 0.0);
   if (walled > 0.0) { if (solid(uv - vec2(px.x, 0.0))) v.x = max(v.x, 0.0); if (solid(uv + vec2(px.x, 0.0))) v.x = min(v.x, 0.0); if (solid(uv - vec2(0.0, px.y))) v.y = max(v.y, 0.0); if (solid(uv + vec2(0.0, px.y))) v.y = min(v.y, 0.0); }
   o = vec4(v, V.b, 0.0);
+}`,
+  // Whether anything is worth simulating (see TILE), in two steps so that no pixel has much to read: first one pixel
+  // per FEW by FEW air cells, then one per tile from those.
+  some: `uniform sampler2D vel, dye; uniform float few, fined;
+void main() {
+  int n = int(few), fine = int(fined);
+  ivec2 at = ivec2(gl_FragCoord.xy) * n, vs = textureSize(vel, 0), ds = textureSize(dye, 0);
+  float hit = 0.0;
+  for (int j = 0; j < n * fine && hit == 0.0; j++) for (int i = 0; i < n * fine; i++) {
+    ivec2 q = at * fine + ivec2(i, j);
+    if (q.x >= ds.x || q.y >= ds.y) break;
+    vec4 d = texelFetch(dye, q, 0);
+    if (abs(d.r) > 0.002 || d.g > 0.004 || abs(d.b) > 0.002 || d.a > 0.01) { hit = 1.0; break; }
+  }
+  for (int j = 0; j < n && hit == 0.0; j++) for (int i = 0; i < n; i++) {
+    ivec2 q = at + ivec2(i, j);
+    if (q.x >= vs.x || q.y >= vs.y) break;
+    vec4 v = texelFetch(vel, q, 0);
+    if (v.b > 0.002 || v.a > 0.0) { hit = 1.0; break; }
+  }
+  o = vec4(hit);
+}`,
+  busy: `uniform sampler2D src; uniform float per_;
+void main() {
+  int n = int(per_);
+  ivec2 at = ivec2(gl_FragCoord.xy) * n, ss = textureSize(src, 0);
+  float hit = 0.0;
+  for (int j = 0; j < n && hit == 0.0; j++) for (int i = 0; i < n; i++) {
+    ivec2 q = at + ivec2(i, j);
+    if (q.x >= ss.x || q.y >= ss.y) break;
+    if (texelFetch(src, q, 0).r > 0.0) { hit = 1.0; break; }
+  }
+  o = vec4(hit);
 }`,
   // blast front: air in a ring at the front's radius is knocked outward
   front: `uniform vec2 mid, size; uniform float far, wide, knock;
@@ -2442,6 +2483,11 @@ var Fire = class {
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       const two = (w, h, f) => ({ a: this.tex(w, h, f), b: this.tex(w, h, f) });
+      this.tx = Math.ceil(gx / TILE);
+      this.ty = Math.ceil(gy / TILE);
+      this.on = new Uint8Array(this.tx * this.ty);
+      this.busy = this.tex(this.tx, this.ty, gl.RGBA8);
+      this.some = this.tex(Math.ceil(gx / FEW), Math.ceil(gy / FEW), gl.R8);
       this.vel = two(gx, gy, gl.RGBA16F);
       this.prs = two(Math.ceil(gx / COARSE), Math.ceil(gy / COARSE), gl.R16F);
       this.div = this.tex(gx, gy, gl.R16F);
@@ -2512,6 +2558,25 @@ var Fire = class {
   floor = null;
   lampU = 0.5;
   lampV = 0;
+  // Tiles (see TILE): how many across and up; which are worked on this step, as a mask and as rectangles in tile
+  // units (null: all of them); masks of where things were, each with the pan it was true at and the last step it
+  // counts for; read-backs in flight; and the count of steps and of cells panned.
+  tx = 1;
+  ty = 1;
+  busy;
+  some;
+  on = new Uint8Array(1);
+  zone = null;
+  rects = null;
+  marks = [];
+  seenAt = -1e9;
+  reads = [];
+  spare = [];
+  steps = 0;
+  pannedBy = 0;
+  epoch = 0;
+  spots = null;
+  // spots: where on screen to draw, when not everywhere
   puts = [];
   time = 0;
   m = new Float32Array(9);
@@ -2588,7 +2653,154 @@ var Fire = class {
       gl.bindTexture(gl.TEXTURE_2D, this.walled && this.wallTex ? this.wallTex : this.noWalls);
       gl.uniform1i(wl, unit);
     }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const z = this.zone, s = this.spots;
+    if (!to && s) {
+      for (const b of s) if (this.box(b[0], b[1], b[2], b[3])) gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return;
+    }
+    if (!z || !to) {
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return;
+    }
+    for (const r of z) {
+      this.cut(to, r);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+  }
+  // Scissor to a rectangle of tiles (see boxes), in a target's own cells.
+  cut(t2, r) {
+    const kx = t2 === this.busy ? 1 : t2 === this.some ? TILE / FEW : TILE * t2.w / this.gx, ky = t2 === this.busy ? 1 : t2 === this.some ? TILE / FEW : TILE * t2.h / this.gy;
+    const x0 = Math.floor(r[0] * kx), y0 = Math.floor(r[1] * ky);
+    this.gl.scissor(x0, y0, Math.min(t2.w, Math.ceil(r[2] * kx)) - x0, Math.min(t2.h, Math.ceil(r[3] * ky)) - y0);
+  }
+  // Rectangles [x0, y0, x1, y1), in tiles, covering the tiles set in a mask (want: 1) or not set (want: 0): runs along
+  // each row, joined to the same run in the row below.
+  boxes(mask, want) {
+    const out2 = [], { tx, ty } = this;
+    let open = [];
+    for (let y = 0; y < ty; y++) {
+      const row = [];
+      for (let x = 0; x < tx; x++) {
+        if (mask[y * tx + x] !== want) continue;
+        let x1 = x + 1;
+        while (x1 < tx && mask[y * tx + x1] === want) x1++;
+        const up = open.find((r) => r[0] === x && r[2] === x1);
+        if (up) {
+          up[3] = y + 1;
+          row.push(up);
+        } else {
+          const r = [x, y, x1, y + 1];
+          out2.push(r);
+          row.push(r);
+        }
+        x = x1;
+      }
+      open = row;
+    }
+    return out2;
+  }
+  // Which tiles to work on this step. cells: how far the contents are about to be panned. Returns false when it
+  // can't be known, and then all are.
+  choose(cells, h) {
+    const gl = this.gl, { tx, ty } = this, n = tx * ty;
+    while (this.reads.length) {
+      const r = this.reads[0], got = gl.clientWaitSync(r.sync, 0, 0);
+      if (got === gl.TIMEOUT_EXPIRED) break;
+      this.reads.shift();
+      gl.deleteSync(r.sync);
+      this.spare.push(r.buf);
+      if (got === gl.WAIT_FAILED || r.epoch !== this.epoch) continue;
+      const px = new Uint8Array(n * 4), mask = new Uint8Array(n);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, r.buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      for (let i = 0; i < n; i++) mask[i] = px[i * 4] ? 1 : 0;
+      this.marks = this.marks.filter((m) => m.till !== Infinity);
+      this.marks.push({ mask, pan: r.pan, till: Infinity });
+      this.seenAt = r.step;
+    }
+    const mine2 = new Uint8Array(n);
+    const span = (u0, v0, u1, v1) => {
+      const x0 = Math.max(0, Math.floor(u0 * this.gx / TILE)), x1 = Math.min(tx - 1, Math.floor(u1 * this.gx / TILE)), y0 = Math.max(0, Math.floor(v0 * this.gy / TILE)), y1 = Math.min(ty - 1, Math.floor(v1 * this.gy / TILE));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mine2[y * tx + x] = 1;
+    };
+    for (const p of this.puts) {
+      if (p.at > this.time) continue;
+      const far = p.r * 3;
+      span(Math.min(p.ax, p.bx) - far / this.wm, Math.min(p.ay, p.by) - far / this.hm, Math.max(p.ax, p.bx) + far / this.wm, Math.max(p.ay, p.by) + far / this.hm);
+    }
+    const fr = this.front;
+    if (fr) {
+      const r = fr.far + fr.speed * h + 20 + fr.far * 0.1;
+      span(fr.u - r / this.wm, fr.v - r / this.hm, fr.u + r / this.wm, fr.v + r / this.hm);
+    }
+    this.marks = this.marks.filter((m) => m.till >= this.steps);
+    this.marks.push({ mask: mine2, pan: this.pannedBy, till: this.steps + HOLD2 });
+    if (this.follows || this.steps - this.seenAt > LATE) return false;
+    const on2 = new Uint8Array(n);
+    for (const m of this.marks) {
+      const a = (this.pannedBy - m.pan) / TILE, b = (this.pannedBy + cells - m.pan) / TILE, lo = Math.floor(-Math.max(a, b)) - REACH, hi = Math.ceil(-Math.min(a, b)) + REACH;
+      for (let y = 0; y < ty; y++) for (let x = 0; x < tx; x++) {
+        if (!m.mask[y * tx + x]) continue;
+        for (let yy = Math.max(0, y - REACH); yy <= Math.min(ty - 1, y + REACH); yy++) for (let xx = Math.max(0, x + lo); xx <= Math.min(tx - 1, x + hi); xx++) on2[yy * tx + xx] = 1;
+      }
+    }
+    const gone = new Uint8Array(n);
+    let any = false;
+    for (let i = 0; i < n; i++) if (!on2[i] && (!this.rects || this.on[i])) {
+      gone[i] = 1;
+      any = true;
+    }
+    if (any) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.clearColor(0, 0, 0, 0);
+      const out2 = this.boxes(gone, 1);
+      for (const t2 of [this.vel.a, this.vel.b, this.dye.a, this.dye.b, this.prs.a, this.prs.b, this.div, this.curl]) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t2.f);
+        gl.viewport(0, 0, t2.w, t2.h);
+        for (const r of out2) {
+          this.cut(t2, r);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+      }
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    this.on = on2;
+    this.rects = this.boxes(on2, 1);
+    return true;
+  }
+  // For the dev readout: tiles worked on last step, of how many, in how many rectangles, and how many steps old the
+  // read-back was.
+  get tiles() {
+    const of = this.tx * this.ty;
+    return { on: this.rects ? this.on.reduce((a, b) => a + b, 0) : of, of, rects: this.rects ? this.rects.length : 1, late: Math.min(99, this.steps - this.seenAt) };
+  }
+  // Ask the GPU which tiles hold anything, of those worked on; the answer comes a frame or two later (choose).
+  sense() {
+    const gl = this.gl, b = this.busy;
+    if (this.zone) gl.enable(gl.SCISSOR_TEST);
+    this.run("some", this.some, { vel: this.vel.a, dye: this.dye.a, few: FEW, fined: this.fine });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.f);
+    gl.viewport(0, 0, b.w, b.h);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.zone) gl.enable(gl.SCISSOR_TEST);
+    this.run("busy", b, { src: this.some, per_: TILE / FEW });
+    gl.disable(gl.SCISSOR_TEST);
+    if (this.reads.length >= 4) return;
+    const buf = this.spare.pop() ?? gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, b.w * b.h * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, b.w, b.h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) {
+      this.spare.push(buf);
+      return;
+    }
+    gl.flush();
+    this.reads.push({ buf, sync, pan: this.pannedBy, step: this.steps, epoch: this.epoch });
   }
   swap(p) {
     const t2 = p.a;
@@ -2598,6 +2810,11 @@ var Fire = class {
   clear() {
     this.live = 0;
     this.puts.length = 0;
+    this.marks = [];
+    this.rects = null;
+    this.zone = null;
+    this.seenAt = -1e9;
+    this.epoch++;
     if (!this.ok) return;
     const gl = this.gl;
     gl.disable(gl.SCISSOR_TEST);
@@ -2696,9 +2913,9 @@ var Fire = class {
   panned = 0;
   // initial velocity of a carried window's contents when it is first placed
   ride(vx, vy, rho) {
-    const held = 1 - Math.exp(-rho * GRIP2 * 0.2);
-    this.fvx = vx * (1 - held);
-    this.fvy = vy * (1 - held);
+    const held2 = 1 - Math.exp(-rho * GRIP2 * 0.2);
+    this.fvx = vx * (1 - held2);
+    this.fvy = vy * (1 - held2);
     this.follows = true;
   }
   // Carry the window with a moving point (x, y), drawn big times its size. Contents are not carried: in air they come
@@ -2708,11 +2925,11 @@ var Fire = class {
   // before adding inputs.
   follow(x, y, vx, vy, sx, sy, big, gx, gy, rho, dt, rush = 1) {
     if (!this.ok || dt <= 0) return;
-    const held = 1 - Math.exp(-rho * GRIP2 * dt);
+    const held2 = 1 - Math.exp(-rho * GRIP2 * dt);
     this.fvx += gx * dt;
     this.fvy += gy * dt;
-    this.fvx -= this.fvx * held;
-    this.fvy -= this.fvy * held;
+    this.fvx -= this.fvx * held2;
+    this.fvy -= this.fvy * held2;
     this.owx += (this.fvx - vx) * dt * rush - sx;
     this.owy += (this.fvy - vy) * dt * rush - sy;
     this.rvx = (vx - this.fvx) * rush + sx / dt;
@@ -2879,6 +3096,7 @@ var Fire = class {
       this.puts = this.puts.filter((p) => p.at > this.time);
       return false;
     }
+    if (!this.choose(this.follows ? 0 : Math.round(this.panned / cell), h)) this.rects = null;
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     let n = 0, bright = 0;
@@ -2968,26 +3186,27 @@ var Fire = class {
     this.lamp += (bright - this.lamp) * (1 - Math.exp(-h / (bright > this.lamp ? 0.2 : 0.8)));
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
-    const shift = [0, 0], windy = this.follows ? 1 : 0;
+    const shift2 = [0, 0], windy = this.follows ? 1 : 0;
     let blow = 0;
     if (this.follows) {
       const sw = this.big * this.wm, sh = this.big * this.hm, sx = (this.owx * this.uy - this.owy * this.ux) / sw, sy = (this.owx * this.ux + this.owy * this.uy) / sh;
-      shift[0] = Math.round(sx * this.gx) / this.gx;
-      shift[1] = Math.round(sy * this.gy) / this.gy;
-      const rx = (sx - shift[0]) * sw, ry = (sy - shift[1]) * sh;
+      shift2[0] = Math.round(sx * this.gx) / this.gx;
+      shift2[1] = Math.round(sy * this.gy) / this.gy;
+      const rx = (sx - shift2[0]) * sw, ry = (sy - shift2[1]) * sh;
       this.owx = rx * this.uy + ry * this.ux;
       this.owy = -rx * this.ux + ry * this.uy;
-      this.dx -= shift[0] * this.wm;
-      this.dy -= shift[1] * this.hm;
+      this.dx -= shift2[0] * this.wm;
+      this.dy -= shift2[1] * this.hm;
       this.h0 = h;
       blow = Math.hypot(this.rvx, this.rvy) / this.big;
     } else if (this.panned) {
       const cells = Math.round(this.panned / cell);
       if (cells) {
         const by = cells / this.gx;
-        shift[0] = -by;
+        shift2[0] = -by;
         this.ax += cells * cell;
         this.panned -= cells * cell;
+        this.pannedBy += cells;
         for (const p of this.puts) {
           p.ax -= by;
           p.bx -= by;
@@ -2996,6 +3215,8 @@ var Fire = class {
       }
     }
     const drift = [this.dx, this.dy], rising = LIFT * a * (this.follows ? 0.35 : 1), D = this.dial, cools = D.cool > 0 ? D.cool : B.cool;
+    this.zone = this.rects;
+    if (this.zone) gl.enable(gl.SCISSOR_TEST);
     this.run("spin", this.curl, { vel: this.vel.a });
     this.run("force", this.vel.b, { vel: this.vel.a, curl: this.curl, dye: this.dye.a, dt: h, swirl: SWIRL * (0.3 + 0.7 * a) * D.wild, lift: rising, sink: K2.sink * D.falls, rise: K2.rise, carry: this.carried, hush: HUSH, boil: BOIL * (0.3 + 0.7 * a) * D.wild, rough: 1.6 * (0.25 + 0.75 * a) * D.wild, gale: GALE * blow * Math.max(0, D.wild - 1), drift, time: this.time, size });
     this.swap(this.vel);
@@ -3008,12 +3229,15 @@ var Fire = class {
     }
     this.run("level", this.vel.b, { prs: this.prs.a, vel: this.vel.a, coarse: COARSE });
     this.swap(this.vel);
-    this.run("move", this.vel.b, { vel: this.vel.a, dye: this.dye.a, per, shift, windy, dt: h, slow: K2.slow * a, keep: Math.exp(-h * (0.06 + 0.4 * a)), fade: Math.exp(-h * FADE), rate: BURN * (0.25 + 0.75 * a), catch_: CATCH, rich: RICH });
+    this.run("move", this.vel.b, { vel: this.vel.a, dye: this.dye.a, per, shift: shift2, windy, dt: h, slow: K2.slow * a, keep: Math.exp(-h * (0.06 + 0.4 * a)), fade: Math.exp(-h * FADE), rate: BURN * (0.25 + 0.75 * a), catch_: CATCH, rich: RICH });
     this.swap(this.vel);
-    this.run("carry", this.dye.b, { vel: this.vel.a, dye: this.dye.a, per, size, shift, drift, windy, gush: D.gush * (1 - a) * h / 0.12, gushy: D.gush * (1 - a), thaw: Math.exp(-h / (K2.thaw * D.lasts)), melt: K2.melt / D.lasts * h, time: this.time, dt: h, mixing: B.mix * a, wet: B.wet * a, swell: B.swell / 0.12, carry: this.carried, hush: HUSH, bloom: 0.5 * this.carried * h / 0.12, yield_: HEAT, room: ROOM / 0.12, cool: B.quench * B.cool / cools * h, soot: B.makes * (0.35 + 0.65 * a), sooty: this.sooty ? 1 : 0, keep: [Math.exp(-h / cools), Math.exp(-h / (D.thin + (K2.stays - D.thin) * a)), Math.exp(-h / 0.12), Math.exp(-h / (1.2 + (CLOUDS.smoke.stays - 1.2) * a))] });
+    this.run("carry", this.dye.b, { vel: this.vel.a, dye: this.dye.a, per, size, shift: shift2, drift, windy, gush: D.gush * (1 - a) * h / 0.12, gushy: D.gush * (1 - a), thaw: Math.exp(-h / (K2.thaw * D.lasts)), melt: K2.melt / D.lasts * h, time: this.time, dt: h, mixing: B.mix * a, wet: B.wet * a, swell: B.swell / 0.12, carry: this.carried, hush: HUSH, bloom: 0.5 * this.carried * h / 0.12, yield_: HEAT, room: ROOM / 0.12, cool: B.quench * B.cool / cools * h, soot: B.makes * (0.35 + 0.65 * a), sooty: this.sooty ? 1 : 0, keep: [Math.exp(-h / cools), Math.exp(-h / (D.thin + (K2.stays - D.thin) * a)), Math.exp(-h / 0.12), Math.exp(-h / (1.2 + (CLOUDS.smoke.stays - 1.2) * a))] });
     this.swap(this.dye);
     this.run("light", this.lightmap, { dye: this.dye.a, grid, size, drift, frost: FROST, time: this.time, lit: K2.lit, lamp: this.lamp, lampAt: this.walled ? [this.lampU, this.lampV] : [0.5, this.solid ? this.base : 0], lump: K2.lump, lumpy: K2.lumpy, shadow: K2.shadow });
     if (this.sooty) this.run("dusk", this.duskmap, { dye: this.dye.a, grid, size });
+    this.sense();
+    this.zone = null;
+    this.steps++;
     return true;
   }
   // Size the canvas to the screen (w by h CSS px at dpr), capped at MOST pixels, and clear it. Returns false if
@@ -3088,14 +3312,31 @@ var Fire = class {
       y0 = Math.min(y0, sy);
       y1 = Math.max(y1, sy);
     }
-    if (!this.box(x0, y0, x1, y1)) {
+    const d = this.dpr;
+    if (Math.min(this.cw, Math.ceil(x1 * d)) <= Math.max(0, Math.floor(x0 * d)) || Math.min(this.ch, Math.ceil(y1 * d)) <= Math.max(0, Math.floor(y0 * d))) {
       this.unseen++;
       return;
     }
     this.unseen = 0;
+    const spots = [];
+    if (!this.rects) spots.push([x0, y0, x1, y1]);
+    else for (const r of this.rects) {
+      let sx0 = Infinity, sy0 = Infinity, sx1 = -Infinity, sy1 = -Infinity;
+      for (let i = 0; i < 4; i++) {
+        const u = Math.min(1, r[i & 1 ? 2 : 0] * TILE / this.gx), v = Math.min(1, r[i >> 1 ? 3 : 1] * TILE / this.gy), du = (u - 0.5) * sw, dv = (v - this.base) * sh, wx = this.ax + this.uy * du + this.ux * dv, wy = this.ay - this.ux * du + this.uy * dv;
+        const sx = cam.m11 * wx + cam.m12 * wy + cam.tx, sy = cam.m21 * wx + cam.m22 * wy + cam.ty;
+        sx0 = Math.min(sx0, sx);
+        sx1 = Math.max(sx1, sx);
+        sy0 = Math.min(sy0, sy);
+        sy1 = Math.max(sy1, sy);
+      }
+      spots.push([Math.max(x0, sx0 - 1), Math.max(y0, sy0 - 1), Math.min(x1, sx1 + 1), Math.min(y1, sy1 + 1)]);
+    }
+    this.spots = spots;
     gl.disable(gl.BLEND);
     for (let i = 0; i < 6; i++) for (let k = 0; k < 3; k++) this.flat[i * 3 + k] = cols[i][k] / 255;
     this.run("draw", null, { dye: this.dye.a, lightmap: this.lightmap, duskmap: this.duskmap, res: [this.cw, this.ch], grid: [this.gx * this.fine, this.gy * this.fine], lgrid: [this.gx * this.fine / LIGHT, this.gy * this.fine / LIGHT], size: [this.wm, this.hm], drift: [this.dx, this.dy], frost: FROST, dpr: this.dpr, time: this.time, bands: this.burns.bands, lit: this.cloud.lit, lump: this.cloud.lump, lumpy: this.cloud.lumpy, steps: Math.max(2, Math.round(this.cloud.steps)), glowing: this.cloud.glow, dark: this.cloud.dark, pale: this.cloud.pale, to: m, cols: this.flat, lineA: this.cloud.line, lineB: CLOUDS.smoke.line, line: LINE, shock: this.front ? [this.front.u, this.front.v, this.front.far, this.front.left] : [0, 0, 0, 0] });
+    this.spots = null;
     gl.disable(gl.SCISSOR_TEST);
     this.used = true;
   }
@@ -3398,7 +3639,7 @@ var Fx = class {
     if (d.calm > 0.25 || low < 0 && uy > 0.2 && d.contactTime > 14) {
       d.rest = true;
       d.vx = d.vy = d.w = 0;
-      if (d.burns) d.fuel = Math.max(d.fuel, WRECK_BURN);
+      if (d.burns && d.settledFor === 0) d.fuel = Math.max(d.fuel, WRECK_BURN);
     }
   }
   // Vents gas at (x, y) in direction (dx, dy) from a body moving at (vx, vy). In air it's a jet that slows and spreads
@@ -3467,15 +3708,15 @@ var Fx = class {
         mx += px / bit.length;
         my += py / bit.length;
       }
-      const path = new Path2D(), pts = new Float32Array(bit.length * 2);
+      const path2 = new Path2D(), pts = new Float32Array(bit.length * 2);
       bit.forEach(([px, py], i) => {
         pts[i * 2] = px - mx;
         pts[i * 2 + 1] = py - my;
         rad = Math.max(rad, Math.hypot(px - mx, py - my));
-        if (i) path.lineTo(px - mx, py - my);
-        else path.moveTo(px - mx, py - my);
+        if (i) path2.lineTo(px - mx, py - my);
+        else path2.moveTo(px - mx, py - my);
       });
-      path.closePath();
+      path2.closePath();
       const bx = mx - mass.cx, by = my - mass.cy, wx = bx * c + by * n, wy = -bx * n + by * c, away = Math.hypot(wx, wy) || 1;
       let pvx, pvy;
       if (aloft) {
@@ -3488,7 +3729,7 @@ var Fx = class {
         pvx = uy * out2 + ux * lift;
         pvy = -ux * out2 + uy * lift;
       }
-      this.pieces.push({ path, pts, rad, x: at3.x + wx * big, y: at3.y + wy * big, vx: at3.vx * 0.2 + pvx, vy: at3.vy * 0.2 + pvy, a: at3.a, w: (rnd() - 0.5) * 14 / Math.max(0.7, rad / 1.5), hot: 0.7 + rnd() * 0.5, rest: false, settledFor: 0, k: big, bounce: 0.25 + rnd() * 0.22, calm: 0, contactTime: 0, opacity: 1, burns: (at0 === 0 || rnd() < 0.34) && ++burning <= 14, fuel: 5 + rnd() * 9 });
+      this.pieces.push({ path: path2, pts, rad, x: at3.x + wx * big, y: at3.y + wy * big, vx: at3.vx * 0.2 + pvx, vy: at3.vy * 0.2 + pvy, a: at3.a, w: (rnd() - 0.5) * 14 / Math.max(0.7, rad / 1.5), hot: 0.7 + rnd() * 0.5, rest: false, settledFor: 0, k: big, bounce: 0.25 + rnd() * 0.22, calm: 0, contactTime: 0, opacity: 1, burns: (at0 === 0 || rnd() < 0.34) && ++burning <= 14, fuel: 5 + rnd() * 9 });
     }
   }
   // Draws to the screen, with the context at one unit per CSS pixel; the pass behind the rocket comes first. Smoke,
@@ -3497,9 +3738,10 @@ var Fx = class {
   // unharmed. Sparks are small and sharp, so they're drawn directly.
   layer = document.createElement("canvas");
   lg = this.layer.getContext("2d");
-  // The ground changed (a crater), so resting pieces fall again.
-  wake() {
-    for (const d of this.pieces) {
+  // The ground changed (a crater at x, r metres across), so pieces resting on it fall again. Only those: waking every
+  // piece on the course made each of them rock, and relit the burning ones, on every crash anywhere.
+  wake(x, r) {
+    for (const d of this.pieces) if (d.rest && Math.abs(d.x - x) <= r + d.rad * d.k + 2) {
       d.rest = false;
       d.calm = 0;
       d.contactTime = 0;
@@ -3809,15 +4051,15 @@ var Plume = class {
   // Called every frame with the world heading in radians. Emitted gas advances along the direction it was thrown;
   // gas leaving this frame is spread between the old and new heading.
   curve(theta, dt) {
-    const n = 16, t2 = this.turn, d = Number.isNaN(this.last) ? 0 : Math.atan2(Math.sin(this.last - theta), Math.cos(this.last - theta)), shift = Math.min(n, dt / LAG * n);
+    const n = 16, t2 = this.turn, d = Number.isNaN(this.last) ? 0 : Math.atan2(Math.sin(this.last - theta), Math.cos(this.last - theta)), shift2 = Math.min(n, dt / LAG * n);
     this.last = theta;
     if (Math.abs(d) > 0.8) {
       t2.fill(0);
       return;
     }
     for (let k = n; k >= 0; k--) {
-      const q = k - shift;
-      if (q <= 0) t2[k] = shift > 0 ? d * (k / shift) : 0;
+      const q = k - shift2;
+      if (q <= 0) t2[k] = shift2 > 0 ? d * (k / shift2) : 0;
       else {
         const i = Math.floor(q), f = q - i;
         t2[k] = (i >= n ? t2[n] : t2[i] + (t2[i + 1] - t2[i]) * f) + d;
@@ -4055,6 +4297,8 @@ var Painter = class {
   wake;
   // Multiplayer: other players' rockets as last heard, set by the page each frame, with their names.
   others = [];
+  ui = 1;
+  // course px per window px: names above rockets are scaled by it to stay 11 px on screen at any zoom
   ready = false;
   // the local player pressed R; draws a check after their name
   deep = 0;
@@ -4083,15 +4327,15 @@ var Painter = class {
   lookOf(c) {
     const had = this.looks.get(c);
     if (had) return had;
-    const look2 = { parts: c.drawing.shapes.map((list) => list.map((s) => ({ path: new Path2D(s.d), src: s.d, fill: s.fill, stroke: s.stroke, opacity: s.opacity, closed: /z\s*$/i.test(s.d) }))), alone: null, dish: [], outline: new Float64Array(0) };
-    if (c.kind === "capsule") this.shield(c, look2, c.drawing.shapes[CAPSULE_PART.capsule]);
-    look2.outline = this.outlineOf(c, look2);
-    this.looks.set(c, look2);
-    return look2;
+    const look3 = { parts: c.drawing.shapes.map((list) => list.map((s) => ({ path: new Path2D(s.d), src: s.d, fill: s.fill, stroke: s.stroke, opacity: s.opacity, closed: /z\s*$/i.test(s.d) }))), alone: null, dish: [], outline: new Float64Array(0) };
+    if (c.kind === "capsule") this.shield(c, look3, c.drawing.shapes[CAPSULE_PART.capsule]);
+    look3.outline = this.outlineOf(c, look3);
+    this.looks.set(c, look3);
+    return look3;
   }
   // The capsule's base ring: the lowest closed four-point stroke, if it is a thin band. Its lower edge is bowed into
   // a heat-shield curve starting a third of the way down each side.
-  shield(c, look2, list) {
+  shield(c, look3, list) {
     let best = -1, low = -Infinity, top = Infinity, pts = [];
     list.forEach((sh, i) => {
       if (!sh.stroke || !/z\s*$/i.test(sh.d)) return;
@@ -4107,17 +4351,17 @@ var Painter = class {
     const y0 = Math.min(...pts.map((q) => q[1])), y1 = low, up = pts.filter((q) => q[1] < (y0 + y1) / 2).sort((a, b) => a[0] - b[0]), dn = pts.filter((q) => q[1] >= (y0 + y1) / 2).sort((a, b) => a[0] - b[0]);
     if (up.length !== 2 || dn.length !== 2 || y1 - y0 > (y1 - top) * 0.25) return;
     const f = 0.3, yr = y0 + (y1 - y0) * f, xl = up[0][0] + (dn[0][0] - up[0][0]) * f, xr = up[1][0] + (dn[1][0] - up[1][0]) * f, mx = (xl + xr) / 2, cy = 2 * y1 - yr, D = c.drawing;
-    look2.alone = look2.parts[CAPSULE_PART.capsule].map((d, i) => i === best ? { ...d, path: new Path2D(`M${up[0][0]} ${y0}L${up[1][0]} ${y0}L${xr} ${yr}Q${mx} ${cy} ${xl} ${yr}Z`) } : d);
+    look3.alone = look3.parts[CAPSULE_PART.capsule].map((d, i) => i === best ? { ...d, path: new Path2D(`M${up[0][0]} ${y0}L${up[1][0]} ${y0}L${xr} ${yr}Q${mx} ${cy} ${xl} ${yr}Z`) } : d);
     for (let i = 0; i <= 10; i++) {
       const u = i / 10, x = (1 - u) * (1 - u) * xr + 2 * u * (1 - u) * mx + u * u * xl, y = (1 - u) * (1 - u) * yr + 2 * u * (1 - u) * cy + u * u * yr;
-      look2.dish.push([(x - D.cx) * D.scale, (D.feet - y) * D.scale]);
+      look3.dish.push([(x - D.cx) * D.scale, (D.feet - y) * D.scale]);
     }
   }
   // convex hull in the craft's frame, anticlockwise; for the capsule, the dish replaces the flat ring's corners
-  outlineOf(c, look2) {
-    const b = c.body, p = [], dish = look2.dish.length > 0;
+  outlineOf(c, look3) {
+    const b = c.body, p = [], dish = look3.dish.length > 0;
     for (let i = 0; i < b.hull.length; i += 2) if (!dish || b.hull[i + 1] > b.minY + 0.05) p.push([b.hull[i], b.hull[i + 1]]);
-    if (dish) p.push(...look2.dish);
+    if (dish) p.push(...look3.dish);
     p.sort((a, c2) => a[0] - c2[0] || a[1] - c2[1]);
     const turn = (o, a, c2) => (a[0] - o[0]) * (c2[1] - o[1]) - (a[1] - o[1]) * (c2[0] - o[0]);
     const lo = [], hi = [];
@@ -4175,10 +4419,10 @@ var Painter = class {
     this.fire?.dispose();
     this.fire = null;
   }
-  // terrain cratered: rebuild its path and the air's walls; the sky glow is left as is
-  dent(l) {
+  // terrain cratered at x, r metres across: rebuild its path and the air's walls; the sky glow is left as is
+  dent(l, x, r) {
     this.arcs = /* @__PURE__ */ new WeakMap();
-    this.fx.wake();
+    this.fx.wake(x, r);
     const h = this.h, n = l.top.length - 1, hills = new Path2D();
     hills.moveTo(-40, h + 40);
     for (let i = -40; i <= n + 40; i += 2) hills.lineTo(i, h - l.top[Math.min(n, Math.max(0, i))] * l.k);
@@ -4347,6 +4591,9 @@ var Painter = class {
     this.fx.step(dt, this.world);
   }
   // GPU times (ms) for the air's steps and draws since last asked
+  airTiles() {
+    return this.fire?.tiles ?? null;
+  }
   airMs() {
     const F = this.fire;
     if (!F) return { step: [], draw: [] };
@@ -4497,6 +4744,7 @@ var Painter = class {
     g.fillStyle = v ? `rgb(${v},${v},${v})` : HILL;
     g.fill(this.hills);
     if (this.rock) g.fill(this.rock);
+    if (l.past) for (const p of l.past) this.slab(p, t2, null, l, true);
     if (l.launch.ground) this.slab(l.launch, t2, null, l, true);
     else this.launchDeck(l, t2);
     this.cave = s.dead ? 0 : this.caveAt(l, s);
@@ -4691,8 +4939,8 @@ var Painter = class {
       if (Math.random() < much * dt * 4 * this.fx.quality) this.fx.vent(x, y, wx, wy, s.vx, s.vy, RHO, 1, speed, r * 1.5);
       return;
     }
-    const far = r * 2.5, held = 0.15;
-    W.jet(x, y, x + wx * far, y + wy * far, r, s.vx * held + wx * speed, s.vy * held + wy * speed, -1, 0, 0.5);
+    const far = r * 2.5, held2 = 0.15;
+    W.jet(x, y, x + wx * far, y + wy * far, r, s.vx * held2 + wx * speed, s.vy * held2 + wy * speed, -1, 0, 0.5);
     W.chill(x - s.vx * dt, y - s.vy * dt, x + wx * r, y + wy * r, r, much * dt);
   }
   flank(y, side) {
@@ -4745,16 +4993,16 @@ var Painter = class {
   // width in the edge colour, then shapes filled over so only the outer 1.5 px shows; then interior edges, faint.
   // Keyed by look and part list, so a hull drawn every frame is filtered once.
   kept = /* @__PURE__ */ new WeakMap();
-  crisp(look2, parts) {
+  crisp(look3, parts) {
     const g = this.g, w = g.lineWidth, key = parts.join();
-    let byParts = this.kept.get(look2);
+    let byParts = this.kept.get(look3);
     if (!byParts) {
       byParts = /* @__PURE__ */ new Map();
-      this.kept.set(look2, byParts);
+      this.kept.set(look3, byParts);
     }
     let kept = byParts.get(key);
     if (!kept) {
-      const list = parts.flatMap((p) => look2.parts[p]);
+      const list = parts.flatMap((p) => look3.parts[p]);
       const nums = (d) => (d.src.match(/-?[\d.]+/g) ?? []).map(Number), boxes = list.filter((d) => d.closed && !/[aA]/.test(d.src)).map((d) => {
         const n = nums(d), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
         return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -4846,15 +5094,15 @@ var Painter = class {
   cone(s, mid, half2, y0, top) {
     const g = this.g, h = top - y0, lx = -0.6 * Math.cos(s.a) - 0.8 * Math.sin(s.a), ly = 0.8 * Math.cos(s.a) - 0.6 * Math.sin(s.a);
     const P = [mid - half2, y0, mid + half2, y0, mid + half2 * 0.6, top, mid - half2 * 0.6, top], cy = y0 + h / 2;
-    const path = new Path2D();
-    for (let i = 0; i < 8; i += 2) (i ? path.lineTo : path.moveTo).call(path, P[i], P[i + 1]);
-    path.closePath();
+    const path2 = new Path2D();
+    for (let i = 0; i < 8; i += 2) (i ? path2.lineTo : path2.moveTo).call(path2, P[i], P[i + 1]);
+    path2.closePath();
     const r = Math.max(half2, h / 2), shade = g.createLinearGradient(mid + lx * r, cy + ly * r, mid - lx * r, cy - ly * r);
     shade.addColorStop(0, "#3d474b");
     shade.addColorStop(0.5, "#1a1e20");
     shade.addColorStop(1, "#050606");
     g.fillStyle = shade;
-    g.fill(path);
+    g.fill(path2);
     const band = h * 0.16, sag2 = h * 0.07, inset = half2 * (0.4 * band) / h;
     g.beginPath();
     g.moveTo(mid - half2, y0);
@@ -4882,7 +5130,7 @@ var Painter = class {
     g.fill();
     g.lineWidth = 1.2 / K;
     g.strokeStyle = "#a7b5b9";
-    g.stroke(path);
+    g.stroke(path2);
     const lit = lx < 0 ? [P[0], P[1], P[6], P[7]] : [P[2], P[3], P[4], P[5]], up = ly > 0.2;
     g.beginPath();
     g.moveTo(lit[0], lit[1]);
@@ -4954,7 +5202,7 @@ var Painter = class {
       this.outline(s);
       return;
     }
-    const g = this.g, d = this.dpr, b = s.craft.body, c = this.cam, look2 = this.look, line = crisp ? EDGE : LINE2, fill = BG;
+    const g = this.g, d = this.dpr, b = s.craft.body, c = this.cam, look3 = this.look, line = crisp ? EDGE : LINE2, fill = BG;
     g.setTransform(d * c.m11, 0, 0, d * c.m22, d * c.tx, d * c.ty);
     g.translate(s.x, s.y);
     g.rotate(-s.a);
@@ -5040,7 +5288,7 @@ var Painter = class {
       g.save();
       this.toDrawing();
       g.lineWidth = 1 / (K * this.cur.drawing.scale);
-      this.crisp(look2, b.parts);
+      this.crisp(look3, b.parts);
       g.restore();
       return;
     }
@@ -5048,7 +5296,7 @@ var Painter = class {
       g.save();
       this.toDrawing();
       g.lineWidth = 1 / (K * this.cur.drawing.scale);
-      this.shapes(p === CAPSULE_PART.capsule && s.craft.kind === "capsule" && look2.alone ? look2.alone : look2.parts[p]);
+      this.shapes(p === CAPSULE_PART.capsule && s.craft.kind === "capsule" && look3.alone ? look3.alone : look3.parts[p]);
       g.restore();
     }
     if (s.craft.kind === "booster") this.legs(s);
@@ -5153,38 +5401,39 @@ var Painter = class {
   }
   // Another player's rocket: hull drawn like the local one, without nozzle glow (its exhaust runs in engines()).
   other(s) {
-    const cur = this.cur, look2 = this.look, hot = this.hot;
+    const cur = this.cur, look3 = this.look, hot = this.hot;
     this.cur = s.craft;
     this.look = this.lookOf(s.craft);
     this.hot = this.cold;
     this.hull(s);
     this.cur = cur;
-    this.look = look2;
+    this.look = look3;
     this.hot = hot;
   }
   // each player's name, 18 px above their rocket
   names(me) {
     if (!this.simple) return;
     const g = this.g, c = this.cam;
-    g.font = '400 11px "Space Mono", monospace';
+    const u = this.ui;
+    g.font = `400 ${11 * u}px "Space Mono", monospace`;
     g.textAlign = "center";
     g.textBaseline = "alphabetic";
     for (const { s, name, ready } of [...this.others, { s: me, name: "You", ready: this.ready }]) {
       if (s.dead || !name) continue;
       const b = s.craft.body, top = outlineSpan(s.craft).top, x = worldX(s, (b.minX + b.maxX) / 2, top), y = worldY(s, 0, top);
-      const sx = c.m11 * x + c.tx, sy = c.m22 * Math.max(y, s.y) + c.ty - 18;
+      const sx = c.m11 * x + c.tx, sy = c.m22 * Math.max(y, s.y) + c.ty - 18 * u;
       g.fillStyle = s === me ? "rgba(238,238,238,0.7)" : "rgba(220,220,220,0.5)";
       g.fillText(name, sx, sy);
       if (ready) {
-        const w = g.measureText(name).width / 2 + 4;
+        const w = g.measureText(name).width / 2 + 4 * u;
         g.strokeStyle = "#34c759";
-        g.lineWidth = 1.5;
+        g.lineWidth = 1.5 * u;
         g.lineCap = "round";
         g.lineJoin = "round";
         g.beginPath();
-        g.moveTo(sx + w, sy - 4);
-        g.lineTo(sx + w + 2.5, sy - 1.5);
-        g.lineTo(sx + w + 7, sy - 7);
+        g.moveTo(sx + w, sy - 4 * u);
+        g.lineTo(sx + w + 2.5 * u, sy - 1.5 * u);
+        g.lineTo(sx + w + 7 * u, sy - 7 * u);
         g.stroke();
       }
     }
@@ -5280,7 +5529,7 @@ var Painter = class {
   // DARK.every s out to DARK.reach m at 156 m/s, lighting what they reach as dots that fade over DARK.stays s and with
   // distance (the pad's top in yellow). A yellow chevron 30 px out points to the pad when it is beyond sonar range.
   dark(l, pad2, s, t2) {
-    const g = this.g, h = this.h, D = Math.max(this.dim, this.cave), k = l.k, PING = DARK.every, REACH = DARK.reach, SOUND = 156, LAST = DARK.stays;
+    const g = this.g, h = this.h, D = Math.max(this.dim, this.cave), k = l.k, PING = DARK.every, REACH2 = DARK.reach, SOUND = 156, LAST = DARK.stays;
     const X = (x) => x * k, Y = (y) => h - y * k;
     if (!s.dead) {
       let burn = 0;
@@ -5306,7 +5555,7 @@ var Painter = class {
     if (!s.dead && (this.dim > 0.5 || this.cave > 0.05) && t2 - this.pinged >= PING) {
       this.pinged = t2;
       this.pingsMade++;
-      this.pings.push(this.ping(l, pad2, s.x, s.y, t2, REACH, SOUND));
+      this.pings.push(this.ping(l, pad2, s.x, s.y, t2, REACH2, SOUND));
     }
     this.pings = this.pings.filter((p) => t2 - p.t < 260 / SOUND + LAST);
     g.lineWidth = 1;
@@ -5335,7 +5584,7 @@ var Painter = class {
           b[i + 4] = 1;
           if (!s.on && !s.dead) this.keep(b[i], b[i + 1], b[i + 3]);
         }
-        const far = Math.max(0, 1 - Math.hypot(b[i] - s.x, b[i + 1] - s.y) / REACH);
+        const far = Math.max(0, 1 - Math.hypot(b[i] - s.x, b[i + 1] - s.y) / REACH2);
         const a = (1 - (t2 - when) / LAST) * D * far;
         if (a <= 0) continue;
         const sz = DARK.edge * (1 + 0.5 * Math.max(0, 1 - (t2 - when) / 0.25));
@@ -5356,7 +5605,7 @@ var Painter = class {
     g.globalAlpha = 1;
     if (s.dead || s.on) return;
     const sx = X(s.x), sy = Y(s.y);
-    if (pad2 && Math.hypot(pad2.x - s.x, pad2.y - s.y) > REACH) {
+    if (pad2 && Math.hypot(pad2.x - s.x, pad2.y - s.y) > REACH2) {
       const a = Math.atan2(Y(pad2.y) - sy, X(pad2.x) - sx);
       g.save();
       g.translate(sx + Math.cos(a) * 30, sy + Math.sin(a) * 30);
@@ -5473,7 +5722,7 @@ var Painter = class {
       line(cap);
     }
     if (pad2) for (let px = pad2.x - pad2.len / 2; px <= pad2.x + pad2.len / 2; px += 1.5) take(px, pad2.y, 1);
-    const slabs = [pad2, l.launch].filter((b) => !!b);
+    const slabs = [pad2, l.launch, ...l.past ?? []].filter((b) => !!b);
     const hits = (px, py) => solid(px, py) || slabs.some((b) => Math.abs(px - b.x) <= b.len / 2 && py <= b.y && py >= b.y - b.thick);
     const stop = new Float32Array(RAYS).fill(reach);
     for (let i = 0; i < RAYS; i++) {
@@ -5573,6 +5822,7 @@ var FUEL_TICKS = 28;
 var KEY = { ArrowUp: "up", KeyW: "up", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
 var $ = (s) => document.querySelector(s);
 var box = $(".game");
+var world = $(".world");
 var sky = $(".sky");
 var stars = $(".stars");
 var ground = $(".ground");
@@ -5651,9 +5901,13 @@ var kind = "apollo";
 var solo = null;
 var at2 = 0;
 var anew = 0;
+var held = null;
+var dragAt = null;
 var view = 0;
 var viewDpr = 0;
 var scroll = 0;
+var zoom = 1;
+var shift = 0;
 var SOLO_PAD = 120;
 var SOLO_PADS = 10;
 var run = 0;
@@ -5682,14 +5936,14 @@ var fit = () => {
     build();
     return;
   }
-  box.style.cssText = "";
+  world.style.cssText = "";
   sky.style.cssText = "";
   stars.style.cssText = "";
   const w = box.clientWidth, h = box.clientHeight;
   if (!w || !h) return;
   fitted = [w, h];
-  solo = { w: Math.round(w * WORLD), h };
-  land = courseOf(seed, solo.w, h, K, SOLO_PAD, SOLO_PADS);
+  solo = { w: WORLD_W, h: WORLD_H };
+  land = courseOf(seed, solo.w, solo.h, K, SOLO_PAD, SOLO_PADS);
   const L = land.launch, floor = L.y - 32 / K;
   const start = { x: L.x, y: floor + PAD_THICK / K, len: SOLO_PAD / K, thick: PAD_THICK / K, born: 0, gone: 0, used: true, ground: true };
   land.launch = start;
@@ -5699,6 +5953,7 @@ var fit = () => {
   at2 = 0;
   pad = soloPad(0);
   paint.walls(pad);
+  held = null;
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, solo.w - view));
 };
 var soloPad = (i) => {
@@ -5707,6 +5962,7 @@ var soloPad = (i) => {
 };
 var nextPad = () => {
   if (!land || !pad) return;
+  (land.past ??= []).push(land.launch);
   land.launch = pad;
   at2 += 1;
   pad = soloPad(at2);
@@ -5787,7 +6043,7 @@ var readout = (s) => {
   put(down, `${s.vy <= 0 ? "\u2193" : "\u2191"} ${num(s.vy, -s.vy > safe.vn)}`);
   put(across, `${s.vx >= 0 ? "\u2192" : "\u2190"} ${num(s.vx, Math.abs(s.vx) > safe.vt)}`);
   put(high, `<i>${Math.max(0, feet - heightAt(land, s.x)).toFixed(0)} m up</i>`);
-  const b = s.craft.body, x = s.x * K - paint.scroll, y = box.clientHeight - s.y * K, out2 = b.core / 2 * K + 30, w = box.clientWidth, left = x > w * 0.7;
+  const g = together?.game ?? solo, b = s.craft.body, x = shift + (s.x * K - paint.scroll) * zoom, y = ((g?.h ?? 0) - s.y * K) * zoom, out2 = b.core / 2 * K * zoom + 30, w = box.clientWidth, left = x > w * 0.7;
   readBox.style.left = left ? "" : `${Math.round(x + out2)}px`;
   readBox.style.right = left ? `${Math.round(w - x + out2)}px` : "";
   readBox.style.top = `${Math.round(y)}px`;
@@ -5806,7 +6062,7 @@ var windFor = (sd, i, of, now) => {
 var dig = (s) => {
   if (!land || !s.hit) return;
   const f = FLY.size * (s.craft.kind === "booster" ? 1.6 : 1);
-  if (crater(land, s.hit.x, s.hit.y, 10 * f, 5 * f)) paint.dent(land);
+  if (crater(land, s.hit.x, s.hit.y, 10 * f, 5 * f)) paint.dent(land, s.hit.x, 10 * f);
 };
 var advance = (real) => {
   if (!land || !ship) return;
@@ -5860,9 +6116,11 @@ var advance = (real) => {
   if (ship.dead && t >= again) {
     if (!together?.game) ship = shipAt(land, kind);
     else if (mine()?.flying && together.game.phase !== "over") {
-      const s = placeMe();
-      if (s) ship = s;
-      else again = t + 0.3;
+      const home = (mine()?.landed ?? 0) > 0 && pad ? pad : null, s = placeMe(home ?? land.launch);
+      if (s) {
+        if (home) s.on = "pad";
+        ship = s;
+      } else again = t + 0.3;
     }
   }
   paint.step(real * TIME);
@@ -5881,6 +6139,11 @@ var advance = (real) => {
   }
 };
 var perf = $(".perf");
+var tiles = () => {
+  const a = paint.airTiles();
+  return a ? `
+tiles ${a.on}/${a.of} in ${a.rects}, read ${a.late} late` : "";
+};
 var fresh = () => ({ frames: 0, cpu: 0, cpuMax: 0, step: [], draw: [], since: performance.now() });
 var seen = fresh();
 var tune = $(".tune");
@@ -5898,19 +6161,23 @@ var notePerf = (at3, cpu) => {
   perf.textContent = `${Math.round(seen.frames * 1e3 / (at3 - seen.since))} fps
 ${line("frame", [seen.cpu / seen.frames]).replace(/worst.*/, `worst ${f(seen.cpuMax)}`)}
 ${line("air  ", seen.step)}
-${line("drawn", seen.draw)}`;
+${line("drawn", seen.draw)}${tiles()}`;
   seen = fresh();
   seen.since = at3;
 };
 var frames = 0;
 var framesFrom = 0;
 var fps = 0;
+var path = "";
 var showNet = () => {
   if (!together) return;
-  const parts = [];
-  if (together.rtt) parts.push(`${Math.max(1, Math.round(together.rtt))} ms`);
+  const parts = [], alone = (together.game?.players.length ?? 1) < 2;
+  if (together.role === "host") parts.push("host");
+  else if (together.rtt) parts.push(`${Math.max(1, Math.round(together.rtt))} ms`);
+  if (path && !alone) parts.push(path);
   if (fps) parts.push(`${fps} fps`);
   ms.textContent = parts.join(" \xB7 ");
+  ms.title = together.role === "host" ? "You host this game, so nothing of yours waits on the network. Others see their round trip to you." : "Round trip to the host, how Lobby reaches them, and frames per second. Your own rocket never waits on it.";
 };
 var countFrames = (at3) => {
   frames++;
@@ -5948,7 +6215,8 @@ var frame = (at3) => {
 var TOGETHER = "apollo";
 var lobby = () => window.lobby?.shared;
 var SPOT = 60;
-var WORLD = 7.5;
+var WORLD_W = 10800;
+var WORLD_H = 800;
 var padSize = (g) => Math.min(g.w * 0.25, Math.max(180, g.spots * SPOT + 40));
 var together = null;
 var people = /* @__PURE__ */ new Map();
@@ -5957,16 +6225,21 @@ var ordinal = (n) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n 
 var scale = () => {
   const g = together?.game ?? solo;
   if (!g) {
-    box.style.cssText = "";
+    world.style.cssText = "";
     sky.style.cssText = "";
     stars.style.cssText = "";
+    zoom = 1;
+    shift = 0;
     return;
   }
   if (innerWidth < 1 || innerHeight < 1) return;
   const k = innerHeight / g.h, wide = Math.min(g.w, Math.ceil(innerWidth / k));
-  box.style.cssText = `position:absolute;width:${wide}px;height:${g.h}px;left:${(innerWidth - wide * k) / 2}px;top:0;transform:scale(${k});transform-origin:0 0`;
-  const dpr = window.devicePixelRatio || 1;
-  if ((view !== wide || dpr !== viewDpr) && land) {
+  zoom = k;
+  shift = (innerWidth - wide * k) / 2;
+  paint.ui = 1 / k;
+  world.style.cssText = `width:${wide}px;height:${g.h}px;left:${shift}px;transform:scale(${k})`;
+  const dpr = Math.min((window.devicePixelRatio || 1) * k, 16384 / (wide + (g.w - wide) * STARS));
+  if ((view !== wide || Math.abs(dpr - viewDpr) > 0.01) && land) {
     view = wide;
     viewDpr = dpr;
     paint.resize(view, g.h, dpr, g.w);
@@ -5976,13 +6249,20 @@ var scale = () => {
     paint.walls(pad);
   }
 };
+var look2 = (by) => {
+  const g = together?.game ?? solo;
+  if (g && view && land) held = clamp((held ?? scroll) + by / zoom, 0, Math.max(0, g.w - view));
+};
 var follow = (real) => {
   const game = together?.game, g = game ?? solo, v = view;
   if (!land || !v || !g) return;
   const x = (game ? mine()?.flying : true) && ship ? ship.x : (pad ?? land.launch).x;
-  const want = clamp(x * K - v / 2, 0, Math.max(0, g.w - v));
-  scroll += (want - scroll) * (1 - Math.pow(0.03, real));
-  if (Math.abs(want - scroll) < 0.2) scroll = want;
+  const most2 = Math.max(0, g.w - v), want = clamp(x * K - v / 2, 0, most2);
+  if (held !== null) scroll = held = clamp(held, 0, most2);
+  else {
+    scroll += (want - scroll) * (1 - Math.pow(0.03, real));
+    if (Math.abs(want - scroll) < 0.2) scroll = want;
+  }
   paint.scroll = Math.round(scroll * 2) / 2;
   sky.style.transform = `translateX(${-paint.scroll}px)`;
   stars.style.transform = `translateX(${-paint.scroll * STARS}px)`;
@@ -5990,11 +6270,11 @@ var follow = (real) => {
   arrow.hidden = !off;
   if (off) {
     arrow.classList.toggle("is-left", off < 0);
-    arrow.style.top = `${Math.round(g.h - pad.y * K - 18)}px`;
+    arrow.style.top = `${Math.round((g.h - pad.y * K) * zoom - 18)}px`;
   }
 };
-var placeMe = () => {
-  const g = together.game, me = mine(), l = land, d = l.launch, wide = widthOf(TOGETHER);
+var placeMe = (d = land.launch) => {
+  const g = together.game, me = mine(), l = land, wide = widthOf(TOGETHER);
   const n = Math.max(1, g.spots), each = d.len / n, spot = Math.min(n - 1, Math.max(0, me?.spot ?? 0));
   const lo = d.x - d.len / 2 + wide / 2, hi = d.x + d.len / 2 - wide / 2, want = clamp(d.x - d.len / 2 + each * (spot + 0.5), lo, hi);
   const there = [...people].filter(([p, o]) => counts(p, o)).map(([, o]) => o).filter((o) => !o.dead && Math.abs(o.x - d.x) <= d.len / 2 + wide && o.y - d.y < 30).map((o) => o.x);
@@ -6036,11 +6316,13 @@ var build = () => {
     ship.dead = true;
   }
   for (const o of people.values()) o.s = shipAt(land, o.s.craft.kind);
+  held = null;
   scroll = clamp(land.launch.x * K - view / 2, 0, Math.max(0, g.w - view));
 };
 var pads = (g) => {
   if (!land?.course || !together.start || g.round === together.round) return;
   together.round = g.round;
+  held = null;
   const list = [];
   const len = padSize(g) / K, thick = PAD_THICK / K;
   (land.course ?? []).slice(0, g.round).forEach((c, i) => list.push({ x: c.x, y: c.y + thick, len, thick, born: 0, gone: 0, used: false, ground: true, night: nightPad(g.seed, i, g.pads) }));
@@ -6050,6 +6332,7 @@ var pads = (g) => {
   pad = g.phase === "play" || g.phase === "between" ? list[g.round - 1] ?? null : null;
   if (pad) pad.used = false;
   land.launch = g.round >= 2 ? list[g.round - 2] : together.start;
+  land.past = g.round >= 2 ? [together.start, ...list.slice(0, g.round - 2)] : [];
   paint.walls(pad);
   if (mine()?.flying && ship) ship = stays ? shipAt(land, TOGETHER, 1, ship.x, land.launch) : placeMe() ?? shipAt(land, TOGETHER, 1, land.launch.x, land.launch);
 };
@@ -6278,6 +6561,8 @@ var showState = (now) => {
   live.classList.toggle("is-off", !on2);
   live.title = on2 ? "Live" : "Reconnecting";
   live.setAttribute("aria-label", live.title);
+  path = now.path === "direct" || now.path === "relay" ? now.path : "";
+  showNet();
 };
 var leaving = false;
 var enter = (now) => {
@@ -6293,7 +6578,7 @@ var enter = (now) => {
   const label = now.role === "host" ? "End the game for everyone (H)" : "Leave the game (H)";
   quit.setAttribute("aria-label", label.replace(" (H)", ""));
   quit.title = label;
-  void lobby()?.send({ t: "hello", w: Math.round(box.clientWidth * WORLD), h: box.clientHeight });
+  void lobby()?.send({ t: "hello", w: WORLD_W, h: WORLD_H });
   if (now.role === "host") void nightRead.then(() => {
     if (together?.role === "host") void lobby()?.send({ t: "night", on: DARK.all > 0 });
   });
@@ -6316,7 +6601,7 @@ var leave = () => {
   framesFrom = 0;
   copy.hidden = true;
   box.classList.remove("is-together");
-  box.style.cssText = "";
+  world.style.cssText = "";
   sky.style.cssText = "";
   stars.style.cssText = "";
   paint.scroll = 0;
@@ -6487,12 +6772,36 @@ addEventListener("keydown", (e) => {
   if (!k) return;
   keys[k] = true;
   e.preventDefault();
+  held = null;
   hint.classList.add("is-gone");
 });
 addEventListener("keyup", (e) => {
   const k = KEY[e.code];
   if (k) keys[k] = false;
 });
+addEventListener("wheel", (e) => {
+  if (e.ctrlKey || e.target?.closest?.(".tune, .ask")) return;
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerWidth : 1;
+  look2((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit);
+}, { passive: false });
+box.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || e.target.closest("button, input, a, .tune, .ask, .board")) return;
+  dragAt = e.clientX;
+  box.setPointerCapture(e.pointerId);
+});
+box.addEventListener("pointermove", (e) => {
+  if (dragAt === null) return;
+  look2(dragAt - e.clientX);
+  dragAt = e.clientX;
+  box.classList.add("is-dragged");
+});
+var drop = () => {
+  dragAt = null;
+  box.classList.remove("is-dragged");
+};
+box.addEventListener("pointerup", drop);
+box.addEventListener("pointercancel", drop);
 addEventListener("blur", () => {
   keys.up = keys.left = keys.right = false;
 });
