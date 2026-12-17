@@ -1,0 +1,30 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+
+/* Name at the top; how many monsters, the boss and the city's health at the bottom. A medium widget draws the city
+   beside them. */
+.widget { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; padding: var(--lobby-space-12); cursor: pointer; outline: none; }
+.name { flex: 1; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.city { display: none; }
+.count { font-size: var(--lobby-text-24); line-height: var(--lobby-leading-24); font-weight: var(--lobby-weight-550); }
+.sub { overflow: hidden; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); white-space: nowrap; text-overflow: ellipsis; }
+.sub.boss { color: var(--lobby-color-warning); }
+.health { position: relative; height: 4px; margin-top: var(--lobby-space-8); overflow: hidden; border-radius: 2px; background: var(--lobby-color-border); }
+.health-fill { position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--lobby-color-success); }
+.health-fill.hurt { background: var(--lobby-color-warning); }
+.health-fill.falling { background: var(--lobby-color-danger); }
+
+@media (min-width: 250px) {
+  .widget { display: grid; grid-template-columns: 116px 1fr; grid-template-rows: 1fr auto auto auto; column-gap: var(--lobby-space-12); }
+  .name { grid-column: 1; grid-row: 1; }
+  .count { grid-column: 1; grid-row: 2; }
+  .sub { grid-column: 1; grid-row: 3; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .health { grid-column: 1; grid-row: 4; }
+  .city { display: block; grid-column: 2; grid-row: 1 / 5; width: 100%; height: 100%; min-width: 0; border-radius: var(--lobby-radius-6); }
+}
