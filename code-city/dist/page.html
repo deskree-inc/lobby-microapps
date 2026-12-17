@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Code city</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<header class="bar">
+<label for="project" class="visually-hidden">Project</label>
+<select id="project" class="c-select project"></select>
+<button type="button" class="c-btn primary build">Build city</button>
+<button type="button" class="c-btn live" aria-pressed="false">Live</button>
+<button type="button" class="c-btn ghost home" title="Back to the whole city">Whole city</button>
+<span class="status" role="status"></span>
+</header>
+<main class="stage">
+<canvas class="city" tabindex="0" aria-label="The project as a city: each folder a district, each file a building"></canvas>
+<div class="labels" aria-hidden="true"></div>
+<div class="tip" hidden><span class="tip-path"></span><span class="tip-meta"></span></div>
+<section class="empty" hidden>
+<h1 class="empty-title">Code city</h1>
+<p class="empty-text"></p>
+<button type="button" class="c-btn primary allow" hidden>Allow</button>
+</section>
+<aside class="panel" hidden>
+<section class="stats">
+<h2 class="name"></h2>
+<p class="facts"></p>
+<p class="agents"></p>
+</section>
+<section class="picked" hidden>
+<h3 class="section-title">Building</h3>
+<p class="picked-path"></p>
+<p class="picked-meta"></p>
+<button type="button" class="c-btn ghost reveal">Show folder</button>
+</section>
+<section class="feed-box" hidden>
+<h3 class="section-title">Being edited now</h3>
+<ul class="feed"></ul>
+</section>
+<section>
+<h3 class="section-title">Busiest in 30 days</h3>
+<ul class="hot"></ul>
+</section>
+<section>
+<h3 class="section-title">Kinds</h3>
+<ul class="legend"></ul>
+</section>
+</aside>
+<p class="help">Drag to turn, right-drag to move, scroll to zoom. Taller means bigger; brighter means changed lately.</p>
+</main>
+</div>
+</body>
+</html>

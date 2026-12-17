@@ -1,0 +1,22 @@
+{
+  "name": "code-city-microapp",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs && node --test tests/*.test.mjs",
+    "preview": "node build.mjs && node dev/preview.mjs",
+    "check": "node build.mjs && node \"${LOBBY_DIR:-../../lobby/apps/lobby}/out/cli/lobby.mjs\" check dist --tools",
+    "e2e": "node build.mjs && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.25.0",
+    "three": "0.187.0",
+    "typescript": "^5.9.0"
+  }
+}
