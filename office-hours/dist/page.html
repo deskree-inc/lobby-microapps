@@ -24,10 +24,15 @@
 <h2 id="start-title">Answer questions about your code, without handing it over</h2>
 <p class="lead">Host office hours and send teammates the invitation. They ask about your code; your agent reads it on this Mac, read-only, and answers. They see the answers, never the repository.</p>
 <ol class="steps">
-<li>Pick the folder your agent reads, and turn on <b>Read files with your agent</b> and <b>Shared sessions</b>, in <button type="button" class="linkish settings">Office hours’ settings</button>.</li>
-<li>Press <b>Hold office hours</b>, then <b>Copy invitation</b> and send it.</li>
+<li>In <button type="button" class="linkish settings">Office hours’ settings</button>, turn on <b>Read files with your agent</b> and <b>Shared sessions</b>.</li>
+<li>Pick the project to answer about, press <b>Hold office hours</b>, then <b>Copy invitation</b> and send it.</li>
 <li>Let each question through, or choose to answer without asking. An hourly cap keeps your plan safe.</li>
 </ol>
+<div class="pick">
+<label class="c-label" for="project">Project</label>
+<select id="project" class="c-input c-select project"></select>
+<p class="pick-help"><button type="button" class="linkish allow-projects" hidden>Let your agent read your projects</button><span class="pick-note"></span></p>
+</div>
 <p class="ways">
 <button type="button" class="c-btn primary host">Hold office hours</button>
 <button type="button" class="c-btn join">Join office hours</button>
@@ -61,6 +66,7 @@
 <label class="c-label" for="cap">Answers an hour, at most</label>
 <input id="cap" class="c-input cap" type="number" min="1" max="100" step="1">
 <p class="usage"></p>
+<p class="notify-row"><button type="button" class="linkish notify">Notify me when questions wait</button></p>
 </section>
 
 <section class="here" aria-labelledby="here-title" hidden>

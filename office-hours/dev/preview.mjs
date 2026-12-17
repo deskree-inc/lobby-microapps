@@ -37,8 +37,16 @@ window.lobby = {
   state: { get: async (k) => structuredClone(kept.get(k)), set: async (k, v) => { kept.set(k, structuredClone(v)); }, remove: async (k) => { kept.delete(k); } },
   openPage: async () => true,
   openSettings: async () => {},
+  notify: async (n) => { window.__notes = (window.__notes ?? []).concat([n]); return { ok: true }; },
+  permissions: { request: async (names) => { window.__asked = (window.__asked ?? []).concat(names); return true; } },
+  sessions: { projects: async () => [
+    { id: "lobby", name: "lobby", harnesses: ["claude-code"], places: [{ folder: "/work/lobby", branch: "main", worktree: false }, { folder: "/work/lobby-wt", branch: "shared-sessions", worktree: true }] },
+    { id: "site", name: "website", harnesses: ["claude-code"], places: [{ folder: "/work/website", branch: "main", worktree: false }] },
+  ] },
   tools: { call: async (app, tool, input) => { window.__saved = (window.__saved ?? []).concat([{ app, tool, input }]); return { ok: true }; } },
   agent: {
+    followUp: async (taskId, req, onEvent) => window.lobby.agent.run({ ...req, followUpOf: taskId }, onEvent),
+    end: async () => {},
     run: async (req, onEvent) => {
       const id = "t" + ++tasks;
       const answer = req.data.includes("TypeScript") ? ANSWER_TS : ANSWER;
@@ -57,7 +65,7 @@ window.lobby = {
     cancel: async () => window.__cancel?.(),
   },
   shared: {
-    open: async () => ({ ok: false, reason: "Set a relay in settings first." }),
+    open: async (opts) => { window.__opened = opts ?? null; return { ok: false, reason: "Set a relay in settings first." }; },
     join: async () => ({ ok: false, reason: "The person did not join." }),
     current: async () => now,
     send: async (data) => { const d = JSON.parse(JSON.stringify(data)); later(() => toHost.forEach((cb) => cb(you, d))); return { ok: true }; },
@@ -68,6 +76,7 @@ window.lobby = {
   },
   host: {
     people: async () => people,
+    project: async () => (as === "host" ? "/work/lobby" : null),
     onJoin: () => () => {}, onLeave: () => () => {},
     onMessage: (cb) => { toHost.push(cb); return () => {}; },
     send: async (to, data) => { const d = JSON.parse(JSON.stringify(data)); if (to === "all" || to === you) later(() => toPage.forEach((cb) => cb(d))); return { ok: true }; },

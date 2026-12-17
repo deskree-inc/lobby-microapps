@@ -36,6 +36,9 @@ h1, h2, p { margin: 0; }
 .lead { color: var(--lobby-color-text-muted); }
 .steps { margin: 0; padding-left: var(--lobby-space-20); display: flex; flex-direction: column; gap: var(--lobby-space-6); color: var(--lobby-color-text-muted); }
 .steps b { color: var(--lobby-color-text); font-weight: var(--lobby-weight-550); }
+.pick { display: flex; flex-direction: column; gap: var(--lobby-space-6); max-width: 360px; }
+.pick .project { width: 100%; box-sizing: border-box; }
+.pick-help, .notify-row { font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
 .ways { display: flex; gap: var(--lobby-space-8); }
 .problem { min-height: var(--lobby-leading-13); font-size: var(--lobby-text-13); color: var(--lobby-color-text-muted); }
 
