@@ -141,6 +141,14 @@
         "standup-room/screens/2.jpg",
         "standup-room/screens/3.jpg"
       ]
+    },
+    {
+      "path": "city-siege/dist",
+      "about": "Your real problems as monsters on your city. Failing checks from PR radar, blocker notes from Handoff notes, questions from Ask-me desk and agents in the same files on Crew radio each land on the building of the file they name, in a skyline drawn from Code city. You cannot click a monster dead: it falls only when the real thing is fixed, and the longer a problem stands, the bigger it grows, until the oldest becomes the boss.\n\nKills score more for older monsters and quick fixes. Click a monster to point Code city at its file, open its pull request, or send a read-only scout that writes a battle plan. Your agents read the siege with the list_monsters tool.",
+      "screens": [
+        "city-siege/screens/1.jpg",
+        "city-siege/screens/2.jpg"
+      ]
     }
   ]
 }
