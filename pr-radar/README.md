@@ -11,7 +11,8 @@ Lobby never holds a token.
   says so. **Watch all** switches on every project in turn.
 - **Refresh** reads each watched repository with one `gh api graphql` call: its open pull requests, which of them
   ask for your review (directly or through a team), GitHub's review decision, and the last commit's checks with the
-  name and link of each failing one. A repository that gh can't read keeps its last pull requests, with why beside
+  name and link of each failing one. A repository that was renamed or moved since it was watched (the project's git
+  remote still says the old name) is followed to its new name, and the new name is kept. A repository that gh can't read keeps its last pull requests, with why beside
   them (gh not installed, not signed in, no such repository).
 - **The tiles** count what waits for your review (never one of your own), what has failing checks, your own open
   pull requests and all of them; each tile filters the list below it. A title opens the pull request in your
