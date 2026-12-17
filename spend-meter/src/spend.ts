@@ -194,7 +194,7 @@ export function ago(at: number, now = Date.now()): string {
 // ---------------------------------------------------------------------------------------------------------------
 // State
 
-const KEYS = { snap: "snapshot", budget: "budget", auto: "auto", running: "running" } as const;
+const KEYS = { snap: "snapshot", budget: "budget", auto: "auto", running: "running", told: "told" } as const;
 // A scan older than this is refreshed by the widget when "Keep it current" is on.
 export const STALE_AFTER = 15 * 60_000;
 // A refresh marked as running longer ago than this is taken to have died with its page.
@@ -258,6 +258,51 @@ export async function refresh(): Promise<Outcome> {
     await lobby().state.remove(KEYS.running).catch(() => undefined);
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Keeping it current on its own, and the budget notifications
+
+// How far today is into the budget: 0 under 80 %, 1 from 80 %, 2 over it.
+export const budgetLevel = (spent: number, budget: number | null) => (!budget ? 0 : spent > budget ? 2 : spent >= budget * 0.8 ? 1 : 0);
+
+// The notification for a level, in Lobby's limits (a title of at most 80 characters, a body of at most 240).
+export function budgetMessage(level: number, spent: number, budget: number): { title: string; body: string } | null {
+  if (level === 0) return null;
+  return {
+    title: level === 2 ? `Over today's ${money(budget)} budget` : `${Math.round((spent / budget) * 100)}% of today's ${money(budget)} budget`,
+    body: `${money(spent)} of Claude Code use today, estimated at API list prices.`,
+  };
+}
+
+// After a read: when today has reached a higher level than it was told today, notifies (only when `tell`: a read the
+// person started from the page tells them nothing they don't see) and remembers it, so each level is said once a day.
+export async function tellBudget(snap: Snapshot, tell: boolean, now = new Date()): Promise<void> {
+  const budget = await readBudget();
+  const today = dayOf(now), spent = sum(between(snap.rows, today, today)).cost;
+  const level = budgetLevel(spent, budget);
+  const told = await lobby().state.get(KEYS.told).catch(() => undefined);
+  const before = isObj(told) && told.day === today && typeof told.level === "number" ? told.level : 0;
+  if (level <= before) return;
+  await lobby().state.set(KEYS.told, { day: today, level }).catch(() => undefined);
+  const m = budgetMessage(level, spent, budget!);
+  if (tell && m) await lobby().notify?.(m).catch(() => undefined);
+}
+
+// The read "Keep it current" runs, from the widget or a wake: only when it is on and the last read is old (a minute
+// early, so a wake every 15 minutes finds it due). Don't run switches it off, so Lobby's dialog stops coming.
+export async function autoRefresh(): Promise<Outcome | null> {
+  if (!(await readAuto())) return null;
+  const last = await readSnapshot();
+  if (last && Date.now() - last.at < STALE_AFTER - 60_000) return null;
+  const r = await refresh();
+  if (r.ok) await tellBudget(r.snap, true);
+  else if (r.declined) await writeAuto(false).catch(() => undefined);
+  return r;
+}
+
+// Wakes from Lobby every 15 minutes (lobby.json's "wake") under the "Run on its own" switch: the widget or the page
+// gets them when open, and otherwise Lobby loads the page unseen for a minute. An older Lobby has no wakes.
+export const onWake = (cb: () => void) => lobby().onWake?.(cb);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The tool

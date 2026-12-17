@@ -1,7 +1,7 @@
 // End-to-end tests of the page, the widget and the tool in the preview (dev/preview.mjs), with a stand-in for Lobby.
 import { expect, test } from "@playwright/test";
 
-type Win = { ran: { argv: string[]; opts: { purpose?: string } }[]; opened?: boolean; tools: Record<string, (input: unknown) => Promise<any>> };
+type Win = { notified: { title: string; body: string }[]; asked: string[]; wake: () => void; ran: { argv: string[]; opts: { purpose?: string } }[]; opened?: boolean; tools: Record<string, (input: unknown) => Promise<any>> };
 
 test("the first visit explains, and Read my usage runs the perl scan with a purpose, then shows the report", async ({ page }) => {
   await page.goto("/page.html");
@@ -92,4 +92,46 @@ test("with Keep it current on, the widget reads the logs again when the last rea
   });
   await page.goto("/widget.html?size=small");
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).ran.length)).toBe(1);
+});
+
+// A wake with Keep it current on: the logs are read again, and a budget today has passed is told once, not again on
+// the next read. The seeded usage is several dollars a day, so a $1 budget is over.
+test("a wake reads the logs when due and notifies once a day when today goes over the budget", async ({ page }) => {
+  await page.goto("/page.html?seed&budget=1");
+  await page.locator(".auto-box").check();
+  expect(await page.evaluate(() => (window as unknown as Win).asked)).toEqual(["background", "notifications"]);
+  const age = () => page.evaluate(() => {
+    const s = JSON.parse(sessionStorage.getItem("state")!);
+    s.snapshot.at -= 60 * 60_000;
+    sessionStorage.setItem("state", JSON.stringify(s));
+  });
+  await age();
+  await page.evaluate(() => (window as unknown as Win).wake());
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).ran.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).notified)).toEqual([
+    { title: "Over today's $1.00 budget", body: expect.stringMatching(/^\$[\d,.]+ of Claude Code use today, estimated at API list prices\.$/) },
+  ]);
+  // Read again later the same day: still over, nothing more said.
+  await age();
+  await page.evaluate(() => (window as unknown as Win).wake());
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).ran.length)).toBe(2);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as Win).notified)).toHaveLength(1);
+});
+
+test("a wake with Keep it current off reads nothing; refusing the permissions says where to switch them on", async ({ page }) => {
+  await page.goto("/page.html?seed&noperm");
+  await page.evaluate(() => (window as unknown as Win).wake());
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as Win).ran.length)).toBe(0);
+  await page.locator(".auto-box").check();
+  await expect(page.locator(".problem")).toContainText("Run on its own and Show notifications");
+});
+
+test("a read the person starts records the level without a notification", async ({ page }) => {
+  await page.goto("/page.html?seed&budget=1");
+  await page.locator(".refresh").click();
+  await expect(page.locator(".status")).toHaveText(/Read just now/);
+  expect(await page.evaluate(() => (window as unknown as Win).notified)).toEqual([]);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("state")!).told.level)).toBe(2);
 });

@@ -1,7 +1,7 @@
 // The widget: today's estimated cost and tokens, the budget bar when there is a budget, and on a medium widget a bar
-// per day for the last 7 days. With "Keep it current" on, it reads the logs again when the last read is old. A click
-// opens the page.
-import { ago, between, dayOf, lastDays, money, readAuto, readBudget, readSnapshot, refresh, serveTools, STALE_AFTER, sum, tokens, writeAuto } from "./spend";
+// per day for the last 7 days. With "Keep it current" on, it reads the logs again when the last read is old, and
+// notifies when today passes 80 % or 100 % of the budget. A click opens the page.
+import { ago, autoRefresh, between, dayOf, lastDays, money, onWake, readAuto, readBudget, readSnapshot, serveTools, STALE_AFTER, sum, tokens } from "./spend";
 
 // The tool first, before anything waits, so an agent's call reaches the widget while the page is closed.
 serveTools();
@@ -52,10 +52,9 @@ async function tick() {
   if (snap && Date.now() - snap.at < STALE_AFTER) return;
   busy = true;
   await draw().catch(() => undefined);
-  const r = await refresh().catch(() => undefined);
+  // (a Don't run switches "Keep it current" off, so the widget stops asking until it is turned on again)
+  await autoRefresh().catch(() => undefined);
   busy = false;
-  // The person said Don't run: stop asking until they turn it on again in the page.
-  if (r && !r.ok && r.declined) await writeAuto(false).catch(() => undefined);
   await draw().catch(() => undefined);
 }
 
@@ -69,4 +68,5 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (document.visibilityState === "visible") void tick();
 }, 60_000);
+onWake(() => void tick());
 void tick();

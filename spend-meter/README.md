@@ -12,7 +12,11 @@ prices, per day, per project and per model. It adds up Claude Code's own logs on
   (`<repo>/.claude/worktrees/<name>`) count as their repository.
 - **Daily budget** fills a bar with today's spend and draws a line on the chart. Agents see it through `get_spend`.
 - **Keep it current** lets the widget read the logs again when the last read is more than 15 minutes old. Without it,
-  only Refresh reads them. If you answer Don't run, it switches itself off.
+  only Refresh reads them. If you answer Don't run, it switches itself off. Ticking it also asks Lobby for **Run on
+  its own** and **Show notifications**: then Spend meter reads every 15 minutes even while neither the page nor the
+  widget is open, so agents calling `get_spend` see fresh numbers, and a notification tells you once a day when
+  today passes 80 % of your daily budget, and again when it goes over. Refuse either and the widget still keeps it
+  current while it is on show.
 - **The widget** shows today's cost, its tokens and the budget bar; at medium size, also a bar per day for the last
   7 days. Click it to open the page.
 
@@ -45,6 +49,10 @@ don't pay per token, so read the figures as how much work your agents did.
 
 - **Run programs** (`commands`): to run the perl command that reads the logs. Lobby asks before each run unless you
   choose Always run.
+- **Run on its own** (`background`) and **Show notifications** (`notifications`): asked for when you tick Keep it
+  current, to read every 15 minutes while Spend meter is closed and to tell you about the budget. With Run on its
+  own, Lobby's dialog for the command can come up while Spend meter is closed: choose Always run, or leave Keep it
+  current off.
 - **Share tools with your agents** (`outside-tools`): so agent sessions outside Lobby can call `get_spend`. Tasks
   started in Lobby can call it without it.
 

@@ -3,7 +3,7 @@
 // widget run it again when the last read is old.
 import {
   ago, baseName, between, daysBack, dayOf, groupBy, lastDays, money, projectNames, projectOf, readAuto, readBudget,
-  readSnapshot, refresh, serveTools, sum, tokens, unpriced, writeAuto, writeBudget, type Snapshot, type Sum,
+  readSnapshot, refresh, serveTools, autoRefresh, onWake, tellBudget, sum, tokens, unpriced, writeAuto, writeBudget, type Snapshot, type Sum,
 } from "./spend";
 
 // The tool comes first, so it is registered before anything waits (as `lobby check --tools` needs).
@@ -134,7 +134,7 @@ async function doRefresh() {
   draw();
   const r = await refresh();
   busy = false;
-  if (r.ok) snap = r.snap;
+  if (r.ok) { snap = r.snap; await tellBudget(r.snap, false); }
   else if (r.off) problem.textContent = "Running programs is switched off for Spend meter. Turn on Run programs in Lobby's settings for it, then try again.";
   else if (!r.declined) problem.textContent = r.reason;
   draw();
@@ -142,7 +142,13 @@ async function doRefresh() {
 
 refreshBtn.addEventListener("click", () => void doRefresh());
 readBtn.addEventListener("click", () => void doRefresh());
-autoBox.addEventListener("change", () => void writeAuto(autoBox.checked));
+autoBox.addEventListener("change", async () => {
+  // Asked straight from the click, as Lobby needs: to read on its own while Spend meter is closed, and to notify when
+  // today passes the budget. Either can be refused; the widget still keeps it current while it is on show.
+  const asked = autoBox.checked ? window.lobby.permissions.request(["background", "notifications"]).catch(() => false) : Promise.resolve(true);
+  await writeAuto(autoBox.checked).catch(() => undefined);
+  problem.textContent = (await asked) ? "" : "The widget keeps it current while it is on show. To read on its own and notify you, switch on Run on its own and Show notifications in Lobby's settings.";
+});
 budgetInput.addEventListener("change", async () => {
   const n = Number(budgetInput.value);
   budget = budgetInput.value.trim() === "" || !Number.isFinite(n) || n <= 0 ? null : Math.round(n * 100) / 100;
@@ -157,6 +163,15 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(".range-btn")) {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void load();
+});
+// Lobby's wake: here when the page is open, or when Lobby loaded it unseen because neither it nor the widget is.
+onWake(async () => {
+  if (busy) return;
+  busy = true;
+  draw();
+  await autoRefresh().catch(() => undefined);
+  busy = false;
+  await load();
 });
 // The widget may read the logs while the page is open; pick up what it kept.
 setInterval(() => {
