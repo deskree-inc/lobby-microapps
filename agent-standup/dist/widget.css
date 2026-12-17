@@ -1,0 +1,40 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; overflow: hidden; }
+
+/* The name at the top, today's total under it, the counts by status at the bottom (small) or on the right (medium). */
+.widget { box-sizing: border-box; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; padding: var(--lobby-space-12); gap: var(--lobby-space-4); cursor: pointer; }
+.name { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.head { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.total { font-size: var(--lobby-text-32); line-height: var(--lobby-leading-32); font-weight: var(--lobby-weight-550); }
+.unit { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+
+.rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--lobby-space-2) var(--lobby-space-6); }
+.row { display: flex; align-items: center; gap: var(--lobby-space-4); min-width: 0; font-size: var(--lobby-text-11); line-height: var(--lobby-leading-11); color: var(--lobby-color-text-muted); white-space: nowrap; }
+.row .n { color: var(--lobby-color-text); font-weight: var(--lobby-weight-550); font-variant-numeric: tabular-nums; }
+.row.none { opacity: 0.45; }
+.dot { width: 6px; height: 6px; border-radius: var(--lobby-radius-full); flex: none; }
+.waiting .dot { background: var(--lobby-color-waiting); }
+.running .dot { background: var(--lobby-color-running); }
+.idle .dot { background: var(--lobby-color-idle); }
+.finished .dot { background: var(--lobby-color-finished); }
+
+/* Medium: the counts move to a column of their own on the right, one status a row. */
+@media (min-width: 260px) {
+  .widget { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; }
+  .name { grid-column: 1 / -1; }
+  .rows { grid-template-columns: auto; align-content: center; gap: var(--lobby-space-4); font-size: var(--lobby-text-13); }
+  .row { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); }
+  .total { font-size: var(--lobby-text-40); line-height: var(--lobby-leading-40); }
+}
+
+.allow { display: none; justify-self: start; }
+.off .allow { display: inline-flex; }
+.off .rows { display: none; }
+.off .unit { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); }
+@media (min-width: 260px) { .off .allow { grid-column: 1 / -1; } }
