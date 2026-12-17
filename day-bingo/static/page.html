@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Day bingo</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main class="app">
+<header class="top">
+<h1>Day bingo</h1>
+<span class="date"></span>
+<span class="streak" hidden></span>
+<span class="grow"></span>
+<span class="net" hidden><span class="dot"></span><span class="net-text"></span></span>
+<button type="button" class="c-btn host">Race a crew</button>
+<button type="button" class="c-btn join">Join a race</button>
+<button type="button" class="c-btn copy" hidden>Copy invitation</button>
+<button type="button" class="c-btn ghost leave" hidden></button>
+</header>
+
+<section class="play">
+<div class="banner" role="status" hidden></div>
+<div class="board" role="grid" aria-label="Today's card"></div>
+<section class="empty" hidden>
+<h2>Your day is the game</h2>
+<p class="lead">Each square is something real: an agent you answered within a minute, a blocker note closed, every check green, a day under budget. Day bingo watches your agent sessions and the microapps you use, and ticks the squares itself.</p>
+<p class="lead">To deal a card it needs to see your agent sessions, or at least eight squares from other microapps.</p>
+<p><button type="button" class="c-btn primary allow-sessions">Let it see my agent sessions</button></p>
+</section>
+<p class="problem" role="status"></p>
+</section>
+
+<aside class="side">
+<section class="panel-x score-box" aria-labelledby="score-title">
+<h2 id="score-title" class="score-title"></h2>
+<p class="score-sub"></p>
+</section>
+
+<section class="panel-x detail" aria-labelledby="detail-title">
+<h2 id="detail-title" class="detail-title">Pick a square</h2>
+<p class="detail-text">Click a square to see what it takes and how it was ticked.</p>
+<p class="detail-how"></p>
+<p class="detail-from"></p>
+</section>
+
+<section class="panel-x race" aria-labelledby="race-title" hidden>
+<h2 id="race-title">The race</h2>
+<p class="race-sub"></p>
+<ol class="standings"></ol>
+</section>
+
+<section class="panel-x sources" aria-labelledby="sources-title">
+<h2 id="sources-title">Reading from</h2>
+<ul class="source-list"></ul>
+<p class="hint">Squares come only from what answers. Install a microapp, or turn its switch on in settings, and tomorrow's card can use it.</p>
+<p class="actions">
+<button type="button" class="c-btn small bg" hidden>Keep score in the background</button>
+<button type="button" class="c-btn ghost small settings">Settings</button>
+</p>
+</section>
+
+<section class="panel-x past" aria-labelledby="past-title" hidden>
+<h2 id="past-title">Past days</h2>
+<ol class="days"></ol>
+</section>
+</aside>
+</main>
+</body>
+</html>

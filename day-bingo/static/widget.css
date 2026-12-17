@@ -1,0 +1,47 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; overflow: hidden; }
+[hidden] { display: none !important; }
+
+/* Small: the name, the card as dots, and how far to bingo. Medium: the dots on the left, the score and what to chase on
+   the right. Large: the whole card with each square's name. */
+.widget { box-sizing: border-box; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; padding: var(--lobby-space-12); gap: var(--lobby-space-6); cursor: pointer; outline: none; }
+.head { display: flex; align-items: center; gap: var(--lobby-space-6); min-width: 0; }
+.name { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--lobby-color-success); }
+
+.mini { display: grid; gap: 3px; grid-template-columns: repeat(5, 1fr); align-self: center; justify-self: start; width: 66px; }
+.mini[data-size="4"] { grid-template-columns: repeat(4, 1fr); width: 54px; }
+.mini[data-size="3"] { grid-template-columns: repeat(3, 1fr); width: 42px; }
+.dot { aspect-ratio: 1; border-radius: 3px; background: var(--lobby-color-border); }
+.dot.is-wanted { box-shadow: inset 0 0 0 1px #f5c542; }
+.dot.is-on { background: #ff4f8b; box-shadow: none; }
+.dot.is-line { background: #f5c542; }
+
+.side { display: flex; flex-direction: column; min-width: 0; }
+.big { font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); white-space: nowrap; }
+.what { font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next { display: none; }
+.widget:not(.is-wide):not(.is-large) .line { display: none; }
+.line { font-size: var(--lobby-text-11); line-height: var(--lobby-leading-11); color: var(--lobby-color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.widget.is-wide { grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: var(--lobby-space-16); }
+.widget.is-wide .head { grid-column: 1 / -1; }
+.widget.is-wide .mini { grid-row: 2 / 4; width: 92px; }
+.widget.is-wide .mini[data-size="4"] { width: 80px; }
+.widget.is-wide .mini[data-size="3"] { width: 66px; }
+.widget.is-wide .side { flex-direction: column; gap: var(--lobby-space-2); align-self: center; }
+.widget.is-wide .big { font-size: var(--lobby-text-24); line-height: var(--lobby-leading-24); }
+.widget.is-wide .next { display: block; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.widget.is-large { grid-template-rows: auto 1fr auto; }
+.widget.is-large .mini { width: 100%; height: 100%; gap: 3px; align-self: stretch; }
+.widget.is-large .dot { aspect-ratio: auto; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1px; font-size: 9px; line-height: 10px; color: var(--lobby-color-text-muted); overflow: hidden; border-radius: 5px; }
+.widget.is-large .dot.is-on { color: #fff; }
+.widget.is-large .dot.is-line { color: #1c1400; }
+.widget.is-large .side { display: none; }
