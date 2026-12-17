@@ -51,6 +51,15 @@
 </div>
 <p class="run-status" role="status"></p>
 <div class="output hidden"></div>
+<div class="follow hidden">
+<label for="ask" class="c-label">Ask your agent about this run</label>
+<textarea id="ask" class="c-textarea ask" rows="2" maxlength="2000" placeholder="Which file does step 3 mean?"></textarea>
+<div class="follow-row">
+<button type="button" class="c-btn primary ask-go">Ask</button>
+<button type="button" class="c-btn ghost ask-end">Done</button>
+<span class="follow-help">It still has the project and its answer, for 10 minutes after it last answered.</span>
+</div>
+</div>
 </section>
 <details class="history">
 <summary class="history-title"></summary>

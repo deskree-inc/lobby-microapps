@@ -239,6 +239,15 @@ export async function keepRun(run: Omit<Run, "id">): Promise<Run> {
   return kept;
 }
 
+/** Adds a follow-up question and its answer to the end of a kept run; past MAX_RUN_TEXT the end is cut. */
+export function addToRun(id: string, question: string, answer: string): Promise<Run | null> {
+  return change(readRuns, RUNS, (runs) => {
+    let found: Run | null = null;
+    const value = runs.map((r) => (r.id === id ? (found = { ...r, text: `${r.text}\n\nYou asked: ${question}\n\n${answer}`.slice(0, MAX_RUN_TEXT) }) : r));
+    return { value, result: found as Run | null };
+  });
+}
+
 /** Removes every run of one playbook. */
 export function clearRuns(playbookId: string): Promise<number> {
   return change(readRuns, RUNS, (runs) => {

@@ -4,7 +4,7 @@
 // ../../lobby/apps/lobby). /page.html is the page and /widget.html the widget (?size=medium draws it at that size).
 // The stand-in keeps the state in sessionStorage, so the page and the widget in two tabs share it, and serves the
 // tools as window.tools[name](input), for the end-to-end tests. ?projects lets the page see two made-up projects and
-// run tasks on them; ?fail makes every task fail.
+// run tasks on them; ?fail makes every task fail; ?closed answers every follow-up as closed.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -25,6 +25,7 @@ const PROJECTS = [
 let granted = q.has("projects");
 window.asked = [];
 window.tasks = [];
+window.ended = [];
 window.lobby = {
   state: {
     get: async (key) => structuredClone(read()[key]),
@@ -52,6 +53,17 @@ window.lobby = {
         : (onEvent({ type: "text", text: "Result: ready.", message: 1 }), onEvent({ type: "done", outcome: "completed" })));
       return { ok: true, taskId: id };
     },
+    // A follow-up on a kept task: the made-up agent answers the question in one line. ?closed: Lobby closed it.
+    followUp: async (id, req, onEvent) => {
+      const last = window.tasks.find((t) => t.id === id);
+      if (q.has("closed") || !last?.req.keep || last.ended) return { ok: false, reason: "The agent's session has closed." };
+      const task = { id: "t" + window.tasks.length, req: { ...last.req, prompt: req.prompt, data: req.data, followUpOf: id }, cancelled: false, onCancel: () => onEvent({ type: "done", outcome: "cancelled" }) };
+      window.tasks.push(task);
+      setTimeout(() => { if (!task.cancelled) onEvent({ type: "text", text: "About that: " + req.prompt.length + " characters asked, answered.", message: 0 }); }, 50);
+      setTimeout(() => { if (!task.cancelled) onEvent({ type: "done", outcome: "completed" }); }, 120);
+      return { ok: true, taskId: task.id };
+    },
+    end: async (id) => { const t = window.tasks.find((t) => t.id === id); if (t) { t.ended = true; window.ended.push(id); } },
     cancel: async (id) => { const t = window.tasks.find((t) => t.id === id); if (t && !t.cancelled) { t.cancelled = true; setTimeout(() => t.onCancel?.(), 0); } },
   },
   permissions: { request: async (names) => { window.asked.push(...names); if (names.includes("agent-projects")) granted = true; return true; } },

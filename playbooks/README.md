@@ -13,6 +13,10 @@ from Lobby and read what your agent found at each step, or hand it to any agent 
   there, reading only: it reports on each step, in order, and ends with a one-line result. **Show my projects** asks
   Lobby to let the page list your projects and run read-only tasks on them. One playbook runs at a time; **Stop**
   ends it. The last 30 answers are kept under **past runs**.
+- **Ask your agent about this run** shows under a run that finished: Lobby keeps the agent's session open, so a
+  question such as "which file did step 3 mean?" goes to the same agent, which still has the project, the playbook and
+  its answer. Each answer is added to that run under the question. The session closes 10 minutes after the last answer,
+  when you press **Done**, start another run or close the page.
 - **Copy as prompt** copies the playbook as instructions to paste into any agent session, for the playbooks that
   should change files: a run from Lobby never does.
 - **Share with my agents** lets agent sessions outside Lobby (Claude Code, Codex, Cursor) use the tools, so you can
