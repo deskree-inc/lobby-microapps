@@ -1,0 +1,34 @@
+{
+  "sessions": [
+    { "id": "s1", "project": "harborbook", "title": "Add waitlist SMS reminders", "status": "finished", "startMin": 150, "lastMin": 38, "fresh": true },
+    { "id": "s2", "project": "tidepool-api", "title": "Rate-limit the export endpoint", "status": "running", "startMin": 55, "lastMin": 0, "fresh": true },
+    { "id": "s3", "project": "clipdeck", "title": "Tidy the README", "status": "idle", "startMin": 200, "lastMin": 170, "fresh": false },
+    { "id": "s4", "project": "sketches", "title": "Try a canvas grain shader", "status": "finished", "startMin": 300, "lastMin": 260, "fresh": true },
+    { "id": "s5", "project": "harborbook", "title": "Fix the flaky checkout test", "status": "finished", "startMin": 1620, "lastMin": 1540, "fresh": true }
+  ],
+  "projects": {
+    "harborbook": {
+      "branch": "waitlist-sms",
+      "commits": [
+        { "min": 140, "subject": "Add a reminders table and its migration", "files": [["db/migrations/0042_reminders.sql", 38, 0], ["db/schema.ts", 22, 1]] },
+        { "min": 104, "subject": "Send a text an hour before a waitlist slot opens", "files": [["src/waitlist/remind.ts", 96, 0], ["src/waitlist/queue.ts", 14, 6], ["src/sms/client.ts", 9, 2], ["src/config.ts", 3, 0]] },
+        { "min": 71, "subject": "Let guests reply STOP to stop reminders", "files": [["src/sms/inbound.ts", 41, 3], ["src/waitlist/remind.ts", 12, 4], ["tests/waitlist/remind.test.ts", 88, 0], ["tests/sms/inbound.test.ts", 52, 0]] },
+        { "min": 45, "subject": "Document the reminder settings", "files": [["docs/waitlist.md", 27, 2], ["assets/remind-flow.png", null, null]] },
+        { "min": 1580, "subject": "Wait for the payment frame before clicking Pay", "files": [["tests/e2e/checkout.spec.ts", 9, 14], ["tests/e2e/helpers.ts", 18, 0]] },
+        { "min": 2900, "subject": "Bump the payments SDK", "files": [["package.json", 1, 1], ["pnpm-lock.yaml", 40, 38]] }
+      ],
+      "pending": [[" M", "src/waitlist/remind.ts"], ["??", "src/waitlist/quiet-hours.ts"]]
+    },
+    "tidepool-api": {
+      "branch": "main",
+      "commits": [
+        { "min": 30, "subject": "Rate-limit /export to 10 requests a minute per key", "files": [["src/routes/export.ts", 18, 4], ["src/middleware/limit.ts", 64, 0], ["tests/limit.test.ts", 71, 0]] },
+        { "min": 400, "subject": "Log slow queries over 500 ms", "files": [["src/db.ts", 12, 2]] }
+      ],
+      "pending": [["M ", "src/middleware/limit.ts"], [" M", "README.md"], ["R ", "src/routes/export-v1.ts", "src/routes/export-old.ts"]]
+    },
+    "clipdeck": { "branch": "main", "commits": [{ "min": 3000, "subject": "Initial import", "files": [["README.md", 10, 0]] }], "pending": [] },
+    "sketches": { "git": false }
+  },
+  "summary": "The session added SMS reminders to the waitlist: guests get a text an hour before their slot opens, and can reply STOP.\n- A new reminders table, with its migration, keeps who to text and when.\n- remind.ts schedules and sends the texts through the existing SMS client.\n- Inbound texts saying STOP turn reminders off for that guest, with tests for both paths.\n- docs/waitlist.md explains the new settings.\nCheck: quiet-hours.ts is new and not committed, and remind.ts has changes after the last commit."
+}
