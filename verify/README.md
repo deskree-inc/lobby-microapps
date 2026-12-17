@@ -33,6 +33,13 @@ Electron, never an installed Lobby, so it runs the Lobby you are about to ship.
 Add a scenario for an app by adding its id to `SCENARIOS`: it gets the page, `check(name, ok, detail)` and the world.
 An app without one is only checked to open and run quietly, which is the least it should do, not proof that it works.
 
+## Trust
+
+The check grants each app every permission its manifest asks for and answers every command it asks to run with Run
+once, so that a command can be seen to work. Those commands run on your Mac as you (with the temporary home folder
+and PATH above, and the fixture as the folder they are meant to read), so run it only on a checkout of this
+repository you trust. `--root` checks that each app's folder is inside that checkout and that each id is a plain name.
+
 ## What it cannot say
 
 - Whether real GitHub answers as the fake does: when an app's gh call changes, run it once with your own `gh` (the

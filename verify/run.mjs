@@ -10,6 +10,10 @@
 //
 // LOBBY_DIR is the same as --lobby (default ../../lobby/apps/lobby). Lobby has to be built (`pnpm exec electron-vite
 // build` there); --build does that. The apps are the ones in catalog.json, as committed in dist/. Exit status 1 when any fails.
+//
+// Run it only on a checkout you trust (the apps are code that gets every permission it asks for and every command
+// it asks to run answered Run once: that is the point, so a command can be seen to work). The commands run on this
+// Mac as you, with the home folder and PATH of the temporary world, and only the fixture is theirs to read.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -36,8 +40,15 @@ const electron = createRequire(path.join(lobbyApp, "package.json"))("electron");
 
 // The apps: every microapp in catalog.json, from its committed dist/.
 const catalog = JSON.parse(fs.readFileSync(path.join(root, "catalog.json"), "utf8")).microapps;
-const apps = catalog.map((e) => ({ dir: path.join(root, e.path), manifest: JSON.parse(fs.readFileSync(path.join(root, e.path, "lobby.json"), "utf8")) }))
-  .filter((a) => !only || only.includes(a.manifest.id));
+// (an app's folder stays inside the checkout, and its id is a plain name, since both become paths)
+const inside = (dir, parent) => dir === parent || dir.startsWith(parent + path.sep);
+const apps = catalog.map((e) => {
+  const dir = path.resolve(root, e.path);
+  if (!inside(dir, root)) throw new Error(`catalog.json names a folder outside the checkout: ${e.path}`);
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, "lobby.json"), "utf8"));
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(manifest.id ?? "")) throw new Error(`${e.path}/lobby.json has an id that is not a plain name: ${manifest.id}`);
+  return { dir, manifest };
+}).filter((a) => !only || only.includes(a.manifest.id));
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "microapps-verify-"));
 const world = makeWorld(tmp);
