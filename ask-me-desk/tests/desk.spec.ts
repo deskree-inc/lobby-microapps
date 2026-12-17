@@ -138,3 +138,53 @@ test("the widget counts, shows the first in line, and answers an option from Hom
   await call(page, "ask_person", { project: "relay", question: "x?" });
   await expect(page.locator(".count")).toHaveText("3");
 });
+
+test("an agent that cannot go on asks and waits in one call; the desk notifies and publishes", async ({ page }) => {
+  await page.goto("/page.html?notify&away");
+  const waiting = call(page, "ask_person", { project: "/Users/you/Projects/api", question: "Drop the users table?", options: ["Yes", "No"], urgent: true, by: "Codex", wait: 600 });
+  const card = page.locator(".open-questions .question");
+  await expect(card).toHaveCount(1);
+  await page.waitForTimeout(2500);
+  // The answer reaches the waiting call through the desk's own event, well before its next read of the state (2 s).
+  const t0 = Date.now();
+  await card.getByRole("button", { name: "No" }).click();
+  expect(await waiting).toMatchObject({ status: "answered", answer: "No", askedBefore: false });
+  expect(Date.now() - t0).toBeLessThan(800);
+
+  expect(await page.evaluate(() => (window as unknown as { notified: unknown[] }).notified)).toEqual([
+    { title: "Urgent: Codex asks about api", body: "Drop the users table?" },
+  ]);
+  const published = await page.evaluate(() => (window as unknown as { published: { event: string; data: any }[] }).published);
+  expect(published.map((p) => p.event)).toEqual(["question-asked", "question-answered"]);
+  expect(published[1].data).toMatchObject({ project: "/Users/you/Projects/api", answer: "No", yourCall: false });
+
+  // Asking the same question again neither notifies nor publishes twice.
+  await call(page, "ask_person", { project: "api", question: "Rename it?" });
+  await call(page, "ask_person", { project: "api", question: "Rename it?" });
+  expect((await page.evaluate(() => (window as unknown as { notified: unknown[] }).notified)).length).toBe(2);
+  const withdrawn = await call(page, "list_questions", { project: "api" });
+  await call(page, "withdraw_question", { id: withdrawn.questions[0].id });
+  expect((await page.evaluate(() => (window as unknown as { published: { event: string }[] }).published)).map((p) => p.event).pop()).toBe("question-withdrawn");
+});
+
+test("a new question does not notify while the person works on the page", async ({ page }) => {
+  await page.goto("/page.html?notify");
+  await call(page, "ask_person", { project: "api", question: "Seen already?" });
+  await expect(page.locator(".open-questions .question")).toHaveCount(1);
+  expect(await page.evaluate(() => (window as unknown as { notified: unknown[] }).notified)).toEqual([]);
+});
+
+test("a wake reminds once of questions that have waited half an hour", async ({ page }) => {
+  await page.goto("/page.html?seed&notify");
+  await expect(page.locator(".open-questions .question")).toHaveCount(3);
+  const wake = () => page.evaluate(() => (window as unknown as { wake: () => void }).wake());
+  await wake();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { notified: unknown[] }).notified)).toEqual([
+    { title: "2 questions still wait for you", body: "clipdeck: Should pinned items sync across devices, or stay on this Mac?" },
+  ]);
+  await wake();
+  await page.waitForTimeout(300);
+  expect((await page.evaluate(() => (window as unknown as { notified: unknown[] }).notified)).length).toBe(1);
+  await page.locator(".notify-me").click();
+  expect(await page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toEqual(["notifications", "background"]);
+});

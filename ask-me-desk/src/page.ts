@@ -3,8 +3,8 @@
 // tools, a line for agents' instructions, whether a session still runs in each project, and the decision log. Every
 // piece of text goes on the page as text, never as markup.
 import {
-  ago, answerAndLog, clearClosed, closedAt, inDeskOrder, isOpen, plural, projectName, Question, readQuestions, readSettings,
-  remove, sameProject, saveSettings, serveTools, statusOf,
+  ago, answerAndLog, clearClosed, closedAt, inDeskOrder, isOpen, onDeskChange, plural, projectName, Question, readQuestions, readSettings,
+  remind, remove, sameProject, saveSettings, serveTools, statusOf,
 } from "./questions";
 
 // The tools come first, so they are registered before anything waits (as `lobby check --tools` needs).
@@ -25,7 +25,8 @@ const setupStatus = $(".setup-status"), logBox = $<HTMLInputElement>(".log-decis
 const showSessions = $<HTMLButtonElement>(".show-sessions"), sessionsText = $(".sessions-text");
 
 const TIP = "When a choice is mine to make but need not stop you, ask it with ask-me-desk__ask_person and keep working on your assumption. " +
-  "Call ask-me-desk__get_answer with the id at natural breaks and before you finish. When you start, call get_answer with your working directory to pick up answers left for you.";
+  "Call ask-me-desk__get_answer with the id at natural breaks and before you finish. When you start, call get_answer with your working directory to pick up answers left for you. " +
+  "Only when you cannot go on without the answer, give ask_person a wait in seconds.";
 $(".tip").textContent = TIP;
 
 let questions: Question[] = [];
@@ -266,6 +267,15 @@ $(".copy-tip").addEventListener("click", () => {
   setupStatus.textContent = ok ? "Copied." : "Select the text above and copy it.";
 });
 
+$(".notify-me").addEventListener("click", async () => {
+  const yes = await window.lobby.permissions.request(["notifications", "background"]);
+  setupStatus.textContent = yes ? "You'll get a notification when an agent asks, and a reminder for questions left waiting." : "No notifications. You can switch them on in Lobby's settings.";
+});
+
+// Every change, from any frame, is published: redraw at once. Lobby wakes the desk every half hour to remind.
+onDeskChange(() => void refresh());
+if (typeof window.lobby.onWake === "function") window.lobby.onWake(() => { void remind().then(refresh); });
+
 window.lobby.sessions.onChange((feed) => {
   sessions = feed.granted ? feed.records.map((r) => ({ cwd: r.cwd, status: r.status })) : null;
   showSessions.classList.toggle("hidden", sessions !== null);
@@ -274,10 +284,10 @@ window.lobby.sessions.onChange((feed) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void refresh();
 });
-// (a tool call served by the widget, or a page loaded unseen, changes the questions too; read again while on show)
+// (changes are published, but an older Lobby has no events, and a frame can miss one: read again now and then)
 setInterval(() => {
   if (document.visibilityState === "visible") void refresh();
-}, 3_000);
+}, 10_000);
 
 void refresh();
 void readSessions();

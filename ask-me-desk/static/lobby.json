@@ -1,46 +1,113 @@
 {
   "id": "ask-me-desk",
   "name": "Ask-me desk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Agents leave you questions without stopping and keep working; you answer them from one list.",
   "icon": "icon.svg",
   "page": "page.html",
   "widget": {
     "file": "widget.html",
-    "sizes": ["small", "medium", "large"]
+    "sizes": [
+      "small",
+      "medium",
+      "large"
+    ]
   },
-  "permissions": ["sessions", "outside-tools"],
+  "permissions": [
+    "sessions",
+    "outside-tools",
+    "notifications",
+    "background"
+  ],
+  "wake": {
+    "every": 30
+  },
   "tools": [
     {
       "name": "ask_person",
-      "description": "Leaves the person a question without stopping you: keep working on your assumption, then pick up the answer later with get_answer. Use it for a choice the person should make but that need not block you. Give your working directory as project. Gives back the question's id. Asking the same open question again gives back the same id.",
+      "description": "Leaves the person a question without stopping you: keep working on your assumption, then pick up the answer later with get_answer. Use it for a choice the person should make. Give your working directory as project. Gives back the question's id, and the answer too when you give wait and it comes in time. Asking the same open question again gives back the same id.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "project": { "type": "string", "maxLength": 400, "description": "Your working directory, or the project's name." },
-          "question": { "type": "string", "maxLength": 1000, "description": "The question, in one or two plain sentences." },
-          "options": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 120 }, "description": "Up to 6 short answers the person can pick with one click. They can always write their own." },
-          "assumption": { "type": "string", "maxLength": 400, "description": "What you will do meanwhile if no answer comes, such as the option you are going with." },
-          "context": { "type": "string", "maxLength": 2000, "description": "What the person needs to know to answer: the file, the trade-off, what each option means." },
-          "urgent": { "type": "boolean", "description": "True when your work goes the wrong way if the answer comes late. Default false." },
-          "by": { "type": "string", "maxLength": 80, "description": "Who asks, such as the agent's name or the task." }
+          "project": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "Your working directory, or the project's name."
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "The question, in one or two plain sentences."
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Up to 6 short answers the person can pick with one click. They can always write their own."
+          },
+          "assumption": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "What you will do meanwhile if no answer comes, such as the option you are going with."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "What the person needs to know to answer: the file, the trade-off, what each option means."
+          },
+          "urgent": {
+            "type": "boolean",
+            "description": "True when your work goes the wrong way if the answer comes late. Default false."
+          },
+          "by": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Who asks, such as the agent's name or the task."
+          },
+          "wait": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3600,
+            "description": "Seconds to wait for the answer before this call returns. Default 0: it returns at once and you keep working. Give a wait only when you cannot go on without the answer; while it waits, your other calls to Lobby wait too."
+          }
         },
-        "required": ["project", "question"],
+        "required": [
+          "project",
+          "question"
+        ],
         "additionalProperties": false
-      }
+      },
+      "waits": true
     },
     {
       "name": "get_answer",
-      "description": "Picks up the person's answer to a question you asked with ask_person, by its id; or, with project and no id, every answer in that project you have not picked up yet, which the next session should also check when it starts. wait holds the call up to 25 seconds for an answer to come.",
+      "description": "Picks up the person's answer to a question you asked with ask_person, by its id; or, with project and no id, every answer in that project you have not picked up yet, which the next session should also check when it starts. wait holds the call until an answer comes, up to an hour.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "maxLength": 40, "description": "The question's id from ask_person." },
-          "project": { "type": "string", "maxLength": 400, "description": "Your working directory or the project's name, to get every answer not yet picked up there." },
-          "wait": { "type": "integer", "minimum": 0, "maximum": 25, "description": "Seconds to wait for an answer when there is none yet. Default 0." }
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The question's id from ask_person."
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "Your working directory or the project's name, to get every answer not yet picked up there."
+          },
+          "wait": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3600,
+            "description": "Seconds to wait for an answer when there is none yet. Default 0. While it waits, your other calls to Lobby wait too."
+          }
         },
         "additionalProperties": false
-      }
+      },
+      "waits": true
     },
     {
       "name": "list_questions",
@@ -48,9 +115,21 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "project": { "type": "string", "maxLength": 400, "description": "The project's folder or name. Leave it out for every project." },
-          "includeClosed": { "type": "boolean", "description": "Also list answered and withdrawn questions. Default false." },
-          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "At most this many. Default 30." }
+          "project": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "The project's folder or name. Leave it out for every project."
+          },
+          "includeClosed": {
+            "type": "boolean",
+            "description": "Also list answered and withdrawn questions. Default false."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "At most this many. Default 30."
+          }
         },
         "additionalProperties": false
       }
@@ -61,15 +140,35 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "maxLength": 40, "description": "The question's id." },
-          "reason": { "type": "string", "maxLength": 400, "description": "Why it is no longer needed, in a few words." }
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The question's id."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "Why it is no longer needed, in a few words."
+          }
         },
-        "required": ["id"],
+        "required": [
+          "id"
+        ],
         "additionalProperties": false
       }
     }
   ],
+  "events": [
+    "question-asked",
+    "question-answered",
+    "question-withdrawn"
+  ],
   "uses": [
-    { "microapp": "handoff-notes", "tools": ["add_note"] }
+    {
+      "microapp": "handoff-notes",
+      "tools": [
+        "add_note"
+      ]
+    }
   ]
 }

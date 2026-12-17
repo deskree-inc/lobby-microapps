@@ -3,7 +3,8 @@
 // dist/. Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run check` (default
 // ../../lobby/apps/lobby). /page.html is the page and /widget.html the widget. The stand-in keeps the questions in
 // sessionStorage and serves the tools as window.tools[name](input), for the end-to-end tests. ?seed starts with a few
-// questions, ?sessions lets the page see two made-up sessions, and ?nohandoff makes Handoff notes' tool fail; the
+// questions, ?sessions lets the page see two made-up sessions, and ?nohandoff makes Handoff notes' tool fail,
+// ?notify lets it show notifications (recorded in window.notified; events in window.published, and window.wake() wakes it); the
 // stand-in records each Handoff notes call in window.logged.
 import fs from "node:fs";
 import http from "node:http";
@@ -32,6 +33,13 @@ const RECORDS = [
 let granted = q.has("sessions");
 window.asked = [];
 window.logged = [];
+window.published = [];
+window.notified = [];
+// (events reach every frame of the microapp: this tab, and the page or widget in another tab, through a channel)
+const listeners = [];
+const hear = (event, data) => listeners.filter((l) => l.microapp === "ask-me-desk" && l.event === event).forEach((l) => l.cb(structuredClone(data)));
+const bus = new BroadcastChannel("ask-me-desk-events");
+bus.onmessage = (e) => hear(e.data.event, e.data.data);
 window.lobby = {
   state: {
     get: async (key) => structuredClone(read()[key]),
@@ -51,9 +59,17 @@ window.lobby = {
       return { added: { id: "n1" } };
     },
   },
+  events: {
+    publish: async (event, data) => { window.published.push({ event, data }); bus.postMessage({ event, data }); hear(event, data); return { ok: true }; },
+    on: (microapp, event, cb) => { const l = { microapp, event, cb }; listeners.push(l); return () => listeners.splice(listeners.indexOf(l), 1); },
+  },
+  notify: async (n) => { if (!q.has("notify")) return { ok: false, reason: "Notifications are switched off." }; window.notified.push(n); return { ok: true }; },
+  onWake: (cb) => { window.wake = cb; return () => {}; },
   permissions: { request: async (names) => { window.asked.push(...names); if (names.includes("sessions")) granted = true; return true; } },
   openPage: async () => { window.opened = true; return true; },
 };
+// (?away: as if the person were in another app, so a new question notifies)
+if (q.has("away")) document.hasFocus = () => false;
 window.tools = {};
 document.modelContext = { registerTool: ({ name, execute }) => { window.tools[name] = execute; }, unregisterTool: (name) => { delete window.tools[name]; } };
 `;

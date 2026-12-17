@@ -1,7 +1,7 @@
 // The widget: how many questions wait, and how many are urgent. Medium shows the first in line; large lists the first
 // two, each with its options as buttons, so a quick choice is one click from Home. It serves the tools while the page
 // is closed, and opens the page on any other click.
-import { answerAndLog, inDeskOrder, isOpen, plural, projectName, Question, readQuestions, serveTools } from "./questions";
+import { answerAndLog, inDeskOrder, isOpen, onDeskChange, plural, projectName, Question, readQuestions, remind, serveTools } from "./questions";
 
 // The tools come first, so they are registered before anything waits (as `lobby check --tools` needs).
 serveTools(() => void refresh());
@@ -71,8 +71,11 @@ widget.addEventListener("keydown", (e) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void refresh();
 });
-// (a tool call served by the page, or a page loaded unseen, changes the questions too; read again while on show)
+// Every change, from any frame, is published: redraw at once. Lobby wakes the desk every half hour to remind.
+onDeskChange(() => void refresh());
+if (typeof window.lobby.onWake === "function") window.lobby.onWake(() => { void remind().then(refresh); });
+// (an older Lobby has no events, and a frame can miss one: read again now and then)
 setInterval(() => {
   if (document.visibilityState === "visible") void refresh();
-}, 5_000);
+}, 10_000);
 void refresh();
