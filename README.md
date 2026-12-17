@@ -12,6 +12,7 @@ Microapps for Lobby.
 | [PR radar](pr-radar/) | Pull requests waiting for your review and failing checks, across the projects your agents work in. |
 | [Planning poker](planning-poker/) | Estimate stories together: pick cards in secret, reveal them at once, settle on an estimate. |
 | [Playbooks](playbooks/) | Your saved prompts and checklists: run one on a project, or hand it to any agent with get_playbook. |
+| [Change replay](change-replay/) | What each agent session changed while you were away: its commits, files touched, and a plain summary. |
 
 ## Install
 

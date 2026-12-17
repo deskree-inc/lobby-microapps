@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Change replay</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<aside class="side" aria-label="Sessions">
+<header class="side-head"><span class="side-title">Sessions</span><button type="button" class="c-btn ghost read-all">Read all</button></header>
+<p class="away" hidden></p>
+<div class="sessions" role="listbox" aria-label="Sessions"></div>
+<p class="hint">Lobby asks before each git command. Choose <b>Always run this command</b> in its dialog and reads run without asking.</p>
+</aside>
+<main class="main">
+<div class="notice" hidden></div>
+<p class="empty" hidden></p>
+<section class="detail" hidden>
+<header class="top">
+<div class="head-text">
+<h1 class="s-title"></h1>
+<div class="s-meta"></div>
+</div>
+<span class="grow"></span>
+<button type="button" class="c-btn read">Read changes</button>
+<button type="button" class="c-btn primary summarize">Summarize</button>
+</header>
+<div class="s-window"></div>
+<div class="tiles">
+<div class="tile t-commits"><span class="n"></span><span class="t">commits</span></div>
+<div class="tile t-files"><span class="n"></span><span class="t">files changed</span></div>
+<div class="tile t-add"><span class="n"></span><span class="t">lines added</span></div>
+<div class="tile t-del"><span class="n"></span><span class="t">lines removed</span></div>
+</div>
+<div class="summary c-card" hidden><div class="summary-head"><span class="summary-title">Summary</span><span class="summary-when"></span></div><div class="summary-body"></div></div>
+<p class="unread" hidden></p>
+<ol class="timeline"></ol>
+</section>
+</main>
+</div>
+</body>
+</html>

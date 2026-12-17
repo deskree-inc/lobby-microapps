@@ -71,6 +71,15 @@
         "playbooks/screens/2.jpg",
         "playbooks/screens/3.jpg"
       ]
+    },
+    {
+      "path": "change-replay/dist",
+      "about": "What each agent session changed while you were away. Pick a session and see a timeline of its commits with the files each touched, what is still not committed, and the totals. Summarize has your agent read the diff and write what the session achieved and what to check.\n\nOn Home, its widget shows how many sessions ran while you were away and their commits. Agents can ask too, with its what_changed tool. It reads git with your own git command.",
+      "screens": [
+        "change-replay/screens/1.jpg",
+        "change-replay/screens/2.jpg",
+        "change-replay/screens/3.jpg"
+      ]
     }
   ]
 }
