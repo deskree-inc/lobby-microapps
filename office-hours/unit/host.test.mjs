@@ -11,13 +11,14 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 // A session with these people (participant 0 is the host). The agent is a stand-in: each task waits until the test
 // answers it with reply(), fail() or by cancelling it.
-async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null } = {}) {
+async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null, starting = null } = {}) {
   const listeners = { join: [], leave: [], message: [] };
   const inbox = new Map();
   let people = names.map((name, participant) => ({ participant, name }));
   const deliver = (p, data) => { if (!inbox.has(p)) inbox.set(p, []); inbox.get(p).push(structuredClone(data)); };
   const state = new Map(Object.entries(structuredClone(kept)));
   const tasks = [];
+  const cancelled = [];
   const host = {
     people: async () => people.map((x) => ({ ...x })),
     onJoin: (cb) => { listeners.join.push(cb); return () => undefined; },
@@ -43,9 +44,10 @@ async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null 
         if (refuse) return { ok: false, reason: refuse };
         const task = { req, onEvent, id: `t${tasks.length}` };
         tasks.push(task);
+        if (starting) await starting;   // Lobby takes a while to say the task's id
         return { ok: true, taskId: task.id };
       },
-      cancel: async (id) => { const t = tasks.find((x) => x.id === id); if (t) t.onEvent({ type: "done", outcome: "cancelled" }); },
+      cancel: async (id) => { cancelled.push(id); const t = tasks.find((x) => x.id === id); if (t) t.onEvent({ type: "done", outcome: "cancelled" }); },
     },
   };
   const timers = [];
@@ -58,7 +60,7 @@ async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null 
   await tick();
   const msgs = (p) => inbox.get(p) ?? [];
   return {
-    state, tasks,
+    state, tasks, cancelled,
     say: async (from, data) => { for (const cb of listeners.message) cb(from, data); await tick(); },
     join: async (participant, name) => { people.push({ participant, name }); for (const cb of listeners.join) cb({ participant, name }); await tick(); },
     room: (p) => [...msgs(p)].reverse().find((m) => m.t === "room"),
@@ -231,6 +233,8 @@ test("a newcomer gets the room and the questions so far; only the host marks one
   assert.equal(s.item(5, "Q1").saved, false);
   await s.say(0, { t: "saved", id });
   assert.equal(s.item(5, "Q1").saved, true);
+  await tick();
+  assert.equal(s.state.get("log")[0].saved, true, "the kept answer is marked too, so it isn't offered again");
 });
 
 test("questions and names are cut to size; messages that aren't objects are ignored", async (t) => {
@@ -258,4 +262,17 @@ test("a long answer streams in pieces and is cut to 16,000 characters", async (t
   t0.onEvent({ type: "done", outcome: "completed" });
   await tick();
   assert.equal(s.item(1, "Long").answer, "b".repeat(16000));
+});
+
+test("Stop pressed before Lobby gives the task's id still stops it", async (t) => {
+  let go;
+  const s = await session({ starting: new Promise((r) => { go = r; }) });
+  t.after(s.stop);
+  await s.say(0, { t: "ask", text: "Slow start" });
+  await s.say(0, { t: "stop", id: s.item(0, "Slow start").id });
+  assert.deepEqual(s.cancelled, []);
+  go();
+  await tick();
+  assert.deepEqual(s.cancelled, ["t0"]);
+  assert.equal(s.item(0, "Slow start").status, "stopped");
 });

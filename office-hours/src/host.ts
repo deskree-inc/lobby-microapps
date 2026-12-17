@@ -5,7 +5,7 @@
 // prompt, and never in a command or a path. The agent's answer is shown as text. The host lets each question through
 // unless they chose to answer without asking, and an hourly cap bounds how many tasks guests can start.
 
-import { keep, readSettings, readStarts, writeSettings, writeStarts, type Settings } from './log';
+import { keep, markSaved, readSettings, readStarts, writeSettings, writeStarts, type Settings } from './log';
 import {
   ANSWER_MAX, CAP_MAX, HOUR, OPEN, PENDING_MAX, QUESTION_MAX, SHOWN_MAX, TOPIC_MAX, cut,
   type Item, type Room, type ToPage,
@@ -35,7 +35,7 @@ const items: Item[] = [];           // oldest first
 let settings: Settings = { auto: false, cap: 20, topic: '' };
 let starts: number[] = [];          // when each answer in the last hour started
 let taking = true;
-let running: { id: string; taskId: string | null } | null = null;
+let running: { id: string; taskId: string | null; stop: boolean } | null = null;
 
 const nameOf = (p: number) => people.get(p)?.name || (p === 0 ? 'Host' : `Guest ${p}`);
 const used = (now = Date.now()) => starts.filter((t) => t > now - HOUR).length;
@@ -161,7 +161,7 @@ setInterval(() => { if (!running && items.some((y) => y.status === 'queued')) { 
 function run(x: Item) {
   x.status = 'answering';
   x.reading = true;
-  running = { id: x.id, taskId: null };
+  running = { id: x.id, taskId: null, stop: false };
   starts = [...starts.filter((t) => t > Date.now() - HOUR), Date.now()];
   void writeStarts(starts);
   tellItem(x);
@@ -193,7 +193,12 @@ function run(x: Item) {
       else finish('failed', e.reason ?? 'The agent task failed.');
     }
   }).then((r) => {
-    if (r.ok) { if (running?.id === x.id) running.taskId = r.taskId; }
+    if (r.ok) {
+      if (running?.id !== x.id) return;
+      running.taskId = r.taskId;
+      // The host pressed Stop before Lobby said which task it was.
+      if (running.stop) void lobby.agent.cancel(r.taskId);
+    }
     else finish('failed', r.reason);
   }, () => finish('failed', 'The agent task could not start.'));
 }
@@ -201,6 +206,7 @@ function run(x: Item) {
 function stop(x: Item) {
   if (x.status !== 'answering' || running?.id !== x.id) return;
   if (running.taskId) void lobby.agent.cancel(running.taskId);
+  else running.stop = true;
 }
 
 // --- messages ---------------------------------------------------------------------------------------------------
@@ -229,7 +235,7 @@ host.onMessage((from, data) => {
       if (runs && x) stop(x);
       return;
     case 'saved':
-      if (runs && x && x.status === 'answered' && !x.saved) { x.saved = true; tellItem(x); }
+      if (runs && x && x.status === 'answered' && !x.saved) { x.saved = true; tellItem(x); void markSaved(x.id); }
       return;
     case 'room': {
       if (!runs) return;

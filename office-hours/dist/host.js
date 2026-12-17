@@ -38,6 +38,12 @@
     { id: x.id, name: cut(x.name, 32), text: cut(x.text, QUESTION_MAX), answer: x.answer.slice(0, KEPT_ANSWER_MAX), topic: cut(x.topic, TOPIC_MAX), at: x.at, saved: x.saved },
     ...log.filter((y) => y.id !== x.id)
   ]);
+  var markSaved = (id) => change((log) => {
+    const x = log.find((y) => y.id === id);
+    if (!x || x.saved) return null;
+    x.saved = true;
+    return log;
+  });
   async function readSettings() {
     const v = await state()?.get("settings").catch(() => void 0);
     const cap = typeof v?.cap === "number" && Number.isInteger(v.cap) ? Math.max(1, Math.min(CAP_MAX, v.cap)) : CAP_DEFAULT;
@@ -209,7 +215,7 @@ ${x.text}`);
   function run(x) {
     x.status = "answering";
     x.reading = true;
-    running = { id: x.id, taskId: null };
+    running = { id: x.id, taskId: null, stop: false };
     starts = [...starts.filter((t) => t > Date.now() - HOUR), Date.now()];
     void writeStarts(starts);
     tellItem(x);
@@ -247,13 +253,16 @@ ${x.text}`);
       }
     }).then((r) => {
       if (r.ok) {
-        if (running?.id === x.id) running.taskId = r.taskId;
+        if (running?.id !== x.id) return;
+        running.taskId = r.taskId;
+        if (running.stop) void lobby.agent.cancel(r.taskId);
       } else finish("failed", r.reason);
     }, () => finish("failed", "The agent task could not start."));
   }
   function stop(x) {
     if (x.status !== "answering" || running?.id !== x.id) return;
     if (running.taskId) void lobby.agent.cancel(running.taskId);
+    else running.stop = true;
   }
   host.onMessage((from, data) => {
     if (typeof data !== "object" || data === null || Array.isArray(data)) return;
@@ -286,6 +295,7 @@ ${x.text}`);
         if (runs && x && x.status === "answered" && !x.saved) {
           x.saved = true;
           tellItem(x);
+          void markSaved(x.id);
         }
         return;
       case "room": {
