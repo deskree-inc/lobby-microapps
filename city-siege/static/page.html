@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>City siege</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<header class="bar">
+<h1 class="title">City siege</h1>
+<div class="stat">
+<span class="stat-label">City health</span>
+<span class="health"><span class="health-fill"></span></span>
+<span class="stat-value health-num"></span>
+</div>
+<div class="stat"><span class="stat-label">Score</span><span class="stat-value score">0</span></div>
+<div class="stat"><span class="stat-label">Slain today</span><span class="stat-value today">0</span></div>
+<span class="spacer"></span>
+<span class="read-at" role="status"></span>
+<button type="button" class="c-btn scan">Scan now</button>
+</header>
+<div class="body">
+<div class="stage">
+<canvas class="city" aria-label="Your projects as a city, with a monster on it for each real problem"></canvas>
+<p class="banner" role="status"></p>
+</div>
+<aside class="side">
+<section class="card hidden" aria-live="polite">
+<div class="card-head">
+<span class="card-kind"></span>
+<button type="button" class="c-btn ghost card-close" aria-label="Close">Close</button>
+</div>
+<h2 class="card-title"></h2>
+<p class="card-meta"></p>
+<p class="card-detail"></p>
+<p class="card-how"></p>
+<div class="card-actions">
+<button type="button" class="c-btn primary goto">Show in Code city</button>
+<button type="button" class="c-btn open-pr">Open pull request</button>
+<button type="button" class="c-btn scout">Send a scout</button>
+</div>
+<p class="card-status" role="status"></p>
+<div class="plan hidden">
+<h3 class="plan-title">Scout's battle plan</h3>
+<p class="plan-text"></p>
+<button type="button" class="c-btn ghost plan-stop">Call the scout back</button>
+</div>
+</section>
+<section class="roster">
+<h2 class="side-title monsters-title">Monsters</h2>
+<ul class="monsters"></ul>
+<p class="empty"></p>
+</section>
+<details class="fallen-box">
+<summary class="side-title fallen-title">Fallen</summary>
+<ul class="bestiary"></ul>
+<ul class="fallen"></ul>
+</details>
+<section class="scouting">
+<h2 class="side-title">Lookouts</h2>
+<ul class="sources"></ul>
+<button type="button" class="c-btn ghost share">Share with my agents</button>
+<p class="share-status" role="status"></p>
+</section>
+</aside>
+</div>
+</div>
+</body>
+</html>

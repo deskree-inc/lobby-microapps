@@ -22,6 +22,7 @@ Microapps for Lobby.
 | [Standup room](standup-room/) | A standup with your team, by voice: everyone brings what their agents did, each person gets a turn on a timer, and blockers and questions land in Handoff notes and Ask-me desk. |
 | [Pit crew](pit-crew/) | Your agent sessions race as cars on their real commits; a session that waits on you pits, and your unblock time is the score. Bet on each run's time, files and cost. |
 | [Review roulette](review-roulette/) | A quick review game: call your agents' real hunks ship it or needs work in 30 seconds, then see your agent's verdict. Disagreements become Handoff notes. |
+| [City siege](city-siege/) | Your real problems as monsters on your city: failing checks, blockers, open questions and colliding agents. Each falls only when the real thing is fixed, and the oldest grows into a boss. |
 | [Lost in the city](lost-in-the-city/) | A guessing game on your own code: the camera flies to an unnamed building of your project, your agent writes a clue, and you name the file. |
 
 ## Install

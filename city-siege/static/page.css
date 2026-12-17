@@ -1,0 +1,85 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: var(--lobby-color-bg); color: var(--lobby-color-text); font-family: var(--lobby-font-ui); font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); -webkit-font-smoothing: antialiased; }
+button { font: inherit; }
+.hidden { display: none !important; }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+
+/* The bar: the city's health, the score, and the scan. */
+.bar { display: flex; align-items: center; gap: var(--lobby-space-24); padding: var(--lobby-space-12) var(--lobby-space-20); border-bottom: var(--lobby-border-1) solid var(--lobby-color-border); }
+.title { margin: 0; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
+.stat { display: flex; align-items: center; gap: var(--lobby-space-8); }
+.stat-label { font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+.stat-value { font-weight: var(--lobby-weight-550); font-variant-numeric: tabular-nums; }
+.health { position: relative; width: 96px; height: 8px; overflow: hidden; border-radius: 4px; background: var(--lobby-color-border); }
+.health-fill { position: absolute; inset: 0 auto 0 0; width: 100%; border-radius: 4px; background: var(--lobby-color-success); transition: width 0.6s, background-color 0.6s; }
+.health-fill.hurt { background: var(--lobby-color-warning); }
+.health-fill.falling { background: var(--lobby-color-danger); }
+.spacer { flex: 1; }
+.read-at { font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 320px; }
+.stage { position: relative; min-width: 0; min-height: 0; }
+.city { display: block; width: 100%; height: 100%; outline: none; }
+.banner { position: absolute; left: 50%; top: var(--lobby-space-16); transform: translateX(-50%); margin: 0; padding: var(--lobby-space-6) var(--lobby-space-12); border-radius: var(--lobby-radius-8); background: rgba(10, 12, 20, 0.85); color: #f3f5ff; font-size: var(--lobby-text-13); pointer-events: none; transition: opacity 0.4s; }
+.banner:empty { opacity: 0; }
+
+/* The side: the picked monster, every monster, the fallen, and where each kind comes from. */
+.side { display: flex; flex-direction: column; gap: var(--lobby-space-16); min-height: 0; overflow-y: auto; padding: var(--lobby-space-16); border-left: var(--lobby-border-1) solid var(--lobby-color-border); }
+.side-title { margin: 0 0 var(--lobby-space-8); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+.card { display: flex; flex-direction: column; gap: var(--lobby-space-8); padding: var(--lobby-space-12); border: var(--lobby-border-1) solid var(--lobby-color-border); border-left-width: 3px; border-radius: var(--lobby-radius-8); background: var(--lobby-color-surface); }
+.card.check { border-left-color: #ff5a4e; }
+.card.blocker { border-left-color: #e0a33a; }
+.card.question { border-left-color: #5aa8ff; }
+.card.collision { border-left-color: #b57cff; }
+.card-head { display: flex; align-items: center; justify-content: space-between; }
+.card-kind { font-size: var(--lobby-text-12); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); }
+.card-title { margin: 0; font-size: var(--lobby-text-16); line-height: var(--lobby-leading-16); font-weight: var(--lobby-weight-550); overflow-wrap: anywhere; }
+.card-meta, .card-how { margin: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.card-detail { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); }
+.card-detail:empty, .card-status:empty { display: none; }
+.card-actions { display: flex; flex-wrap: wrap; gap: var(--lobby-space-6); }
+.card-status { margin: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.card-status.bad { color: var(--lobby-color-danger); }
+.plan { display: flex; flex-direction: column; align-items: flex-start; gap: var(--lobby-space-6); padding-top: var(--lobby-space-8); border-top: var(--lobby-border-1) solid var(--lobby-color-border); }
+.plan-title { margin: 0; font-size: var(--lobby-text-12); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); }
+.plan-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); }
+
+.monsters, .fallen, .bestiary, .sources { margin: 0; padding: 0; list-style: none; }
+.monster { display: flex; align-items: center; gap: var(--lobby-space-8); width: 100%; padding: var(--lobby-space-6) var(--lobby-space-8); border: 0; border-radius: var(--lobby-radius-6); background: transparent; color: var(--lobby-color-text); text-align: left; cursor: pointer; }
+.monster:hover { background: var(--lobby-color-hover); }
+.monster.on { background: var(--lobby-color-selected); }
+.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.dot.check { background: #ff5a4e; }
+.dot.blocker { background: #e0a33a; }
+.dot.question { background: #5aa8ff; }
+.dot.collision { background: #b57cff; }
+.monster-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.monster-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--lobby-text-13); }
+.monster-meta { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.monster-meta.boss { color: var(--lobby-color-warning); }
+.empty { margin: 0; font-size: var(--lobby-text-13); color: var(--lobby-color-text-muted); }
+.empty:empty { display: none; }
+
+.fallen-box summary { cursor: pointer; }
+.bestiary { display: grid; grid-template-columns: 1fr 1fr; gap: var(--lobby-space-6); margin-bottom: var(--lobby-space-8); }
+.beast { display: flex; align-items: center; gap: var(--lobby-space-6); font-size: var(--lobby-text-12); }
+.fallen li { display: flex; gap: var(--lobby-space-8); padding: var(--lobby-space-4) 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.fallen .fallen-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lobby-color-text); }
+.fallen .pts { font-variant-numeric: tabular-nums; color: var(--lobby-color-success); }
+
+.scouting { display: flex; flex-direction: column; align-items: flex-start; gap: var(--lobby-space-6); margin-top: auto; padding-top: var(--lobby-space-12); border-top: var(--lobby-border-1) solid var(--lobby-color-border); }
+.sources { width: 100%; }
+.source { display: flex; align-items: baseline; gap: var(--lobby-space-8); padding: var(--lobby-space-2) 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); }
+.source-name { flex: none; width: 92px; }
+.source-state { color: var(--lobby-color-text-muted); }
+.source-state.off { color: var(--lobby-color-warning); }
+.share-status { margin: 0; font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+.share-status:empty { display: none; }
