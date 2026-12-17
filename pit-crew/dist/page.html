@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pit crew</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<header class="top">
+<div class="brand"><h1>Pit crew</h1><span class="tagline">Your agents race. You are the pit crew.</span></div>
+<div class="crew" aria-label="Today's crew">
+<div class="stat s-stops"><span class="n">–</span><span class="t">pit stops today</span></div>
+<div class="stat s-best"><span class="n">–</span><span class="t">fastest stop</span></div>
+<div class="stat s-avg"><span class="n">–</span><span class="t">average stop</span></div>
+<div class="stat s-points"><span class="n">–</span><span class="t">crew points</span></div>
+</div>
+<span class="grow"></span>
+<label class="live" title="Read each racing project's git as its session works, so the cars move"><span>Live timing</span><button type="button" class="c-switch live-switch" role="switch" aria-checked="false" aria-label="Live timing"></button></label>
+<button type="button" class="c-btn read-track">Read the track</button>
+</header>
+<div class="notice c-callout warning" hidden><span class="notice-text grow"></span><button type="button" class="c-btn notice-act" hidden></button></div>
+<div class="stage">
+<canvas class="track" aria-label="The race track"></canvas>
+<p class="track-empty" hidden></p>
+<div class="radio" aria-live="polite"></div>
+</div>
+<div class="cols">
+<section class="pane">
+<h2>On track</h2>
+<form class="betbox c-card" hidden>
+<div class="bet-head">Bet on <b class="bet-car"></b></div>
+<div class="betform">
+<label>Run length, min<input class="c-input g-min" type="number" min="1" max="1440" step="1" inputmode="numeric"></label>
+<label>Files touched<input class="c-input g-files" type="number" min="0" max="5000" step="1" inputmode="numeric"></label>
+<label>Cost, USD<input class="c-input g-cost" type="number" min="0" max="10000" step="0.01" inputmode="decimal"></label>
+<button type="submit" class="c-btn primary bet-go">Place bet</button>
+<button type="button" class="c-btn ghost bet-cancel">Cancel</button>
+<span class="why"></span>
+</div>
+</form>
+<ol class="cars"></ol>
+<p class="pane-empty cars-empty" hidden>No cars on the track. When an agent session starts working, it lines up here.</p>
+</section>
+<section class="pane">
+<h2>Pit wall</h2>
+<div class="pitwall"></div>
+<p class="pane-empty pit-empty">Nobody is in the pit. When a session waits on you, its stopwatch runs here, and how fast you answer is your score.</p>
+<h3>Today's pit stops</h3>
+<ol class="stops"></ol>
+<p class="pane-empty stops-empty">No pit stops yet today.</p>
+</section>
+</div>
+<div class="cols">
+<section class="pane">
+<h2>Finished</h2>
+<ol class="done"></ol>
+<p class="pane-empty done-empty">No finished runs yet. A run ends when its session stops working.</p>
+</section>
+<section class="pane">
+<h2>Bets <span class="bet-total"></span></h2>
+<ol class="bets"></ol>
+<p class="pane-empty bets-empty">No bets yet. Press Bet on a car to guess how long its run takes, how many files it touches and what it costs.</p>
+</section>
+</div>
+<p class="hint">Cars move on real work: a changed line is one step, a commit 25, and 250 make a lap. Lobby asks before each git command; choose <b>Always run this command</b> and live timing runs without asking.</p>
+</div>
+</body>
+</html>

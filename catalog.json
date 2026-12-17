@@ -141,6 +141,14 @@
         "standup-room/screens/2.jpg",
         "standup-room/screens/3.jpg"
       ]
+    },
+    {
+      "path": "pit-crew/dist",
+      "about": "Your agent sessions race as cars. Each one moves on its real work, a step for every changed line and 25 for a commit, read from its folder with your own git. When a session waits on you, its car pits and a stopwatch runs: how fast you answer is your score, with a medal for every stop and crew points for the day.\n\nBet on a run before it ends: how long it takes, how many files it touches, and what it costs, settled by git and by Spend meter. A finished run's branch looks for its pull request, and a merged one takes the chequered flag. On Home, its widget shows the stopwatch of the session waiting longest. Agents read the race with pit_board, and other microapps hear pit-in, pit-out and race-finished.",
+      "screens": [
+        "pit-crew/screens/1.jpg",
+        "pit-crew/screens/2.jpg"
+      ]
     }
   ]
 }
