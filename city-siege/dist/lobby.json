@@ -1,0 +1,32 @@
+{
+  "id": "city-siege",
+  "name": "City siege",
+  "version": "1.0.0",
+  "description": "Your real problems as monsters on your city: failing checks, blocker notes, open questions and agents in the same files. A monster falls only when you fix the real thing, and the oldest grows into a boss.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["agent-read", "agent-projects", "outside-tools"],
+  "tools": [{
+    "name": "list_monsters",
+    "description": "Lists the monsters on the person's City siege: each one is a real problem from another app (a pull request with failing checks, an open blocker note, an unanswered question, or two agents editing the same files), with its project, file when known, age and level. The oldest becomes the boss. A monster dies only when the real problem is fixed, so use it to pick what to fix first. Reads the last scan; never asks the other apps anew.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": { "type": "string", "maxLength": 400, "description": "Only this project: its folder, owner/name or name. Leave it out for every project." }
+      },
+      "additionalProperties": false
+    }
+  }],
+  "events": ["monster-landed", "monster-slain"],
+  "uses": [
+    { "microapp": "pr-radar", "tools": ["list_prs"] },
+    { "microapp": "handoff-notes", "tools": ["list_notes"], "events": ["note-added", "note-changed"] },
+    { "microapp": "ask-me-desk", "tools": ["list_questions"], "events": ["question-asked", "question-answered", "question-withdrawn"] },
+    { "microapp": "crew-radio", "tools": ["who_is_touching"], "events": ["collision"] },
+    { "microapp": "code-city", "tools": ["list_hotspots", "go_to_file"] }
+  ]
+}
