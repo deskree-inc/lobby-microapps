@@ -9,6 +9,7 @@ Microapps for Lobby.
 | [Obysphere](obysphere/) | Your Obysphere Sphere inside Lobby: what waits for you, conversations, who asked whom. |
 | [Agent standup](agent-standup/) | What your agents worked on today, project by project, as a standup to paste. |
 | [Handoff notes](handoff-notes/) | Notes per project that one agent session leaves for the next, and for you. |
+| [PR radar](pr-radar/) | Pull requests waiting for your review and failing checks, across the projects your agents work in. |
 
 ## Install
 

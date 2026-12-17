@@ -1,0 +1,28 @@
+{
+  "viewer": "you",
+  "projects": [
+    { "name": "harborbook", "remote": "https://github.com/harbor-labs/harborbook.git" },
+    { "name": "clipdeck", "remote": "https://github.com/clipdeck/clipdeck.git" },
+    { "name": "tidepool-api", "remote": "https://github.com/harbor-labs/tidepool-api" },
+    { "name": "sketches", "remote": null },
+    { "name": "ledger-cli", "remote": "https://gitlab.com/someone/ledger-cli.git" }
+  ],
+  "prs": {
+    "harbor-labs/harborbook": [
+      { "number": 412, "title": "Guests can move a booking to another table", "author": "mira-k", "hours": 1, "review": "REVIEW_REQUIRED", "asked": true, "checks": "SUCCESS" },
+      { "number": 409, "title": "Waitlist texts go out in the guest's language", "author": "you", "hours": 3, "review": "CHANGES_REQUESTED", "checks": "FAILURE", "failing": [["e2e (webkit)", "CheckRun"], ["lint", "CheckRun"]] },
+      { "number": 405, "title": "Floor plan editor: snap tables to the grid", "author": "olu-dev", "hours": 20, "review": "REVIEW_REQUIRED", "asked": true, "checks": "PENDING" },
+      { "number": 398, "title": "Bump the payments SDK to v7", "author": "renovate-bot", "hours": 30, "review": "REVIEW_REQUIRED", "checks": "FAILURE", "failing": [["unit", "CheckRun"], ["ci/circleci: build", "StatusContext"]] },
+      { "number": 391, "title": "Draft: nightly report of no-shows", "author": "you", "hours": 70, "draft": true, "checks": null }
+    ],
+    "clipdeck/clipdeck": [
+      { "number": 88, "title": "Pinned clips survive a restart", "author": "jun-park", "hours": 5, "review": "APPROVED", "checks": "SUCCESS" },
+      { "number": 86, "title": "Picker opens on the screen with the pointer", "author": "you", "hours": 26, "review": "APPROVED", "checks": "SUCCESS" },
+      { "number": 85, "title": "Search matches across words", "author": "ana-r", "hours": 50, "review": "REVIEW_REQUIRED", "asked": true, "checks": "FAILURE", "failing": [["test (macos-14)", "CheckRun"]] }
+    ],
+    "harbor-labs/tidepool-api": [
+      { "number": 1203, "title": "Rate-limit the public reservations endpoint", "author": "you", "hours": 2, "review": "REVIEW_REQUIRED", "checks": "PENDING" },
+      { "number": 1199, "title": "Migrate tide tables to the new schema", "author": "sam-w", "hours": 9, "review": "REVIEW_REQUIRED", "asked": true, "checks": "SUCCESS" }
+    ]
+  }
+}
