@@ -1,0 +1,20 @@
+{
+  "id": "code-city",
+  "name": "Code city",
+  "version": "1.0.0",
+  "description": "Each project as a 3D city: folders are districts, files are buildings. Tall means big, bright means changed lately, and beams rise over the files your agents are editing now.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["sessions", "commands"],
+  "tools": [
+    {
+      "name": "list_hotspots",
+      "description": "Lists the files that changed most often in the last 30 days, and the largest files, of the project last drawn in Code city. Use it to find the busy or oversized parts of a codebase before refactoring.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    }
+  ]
+}

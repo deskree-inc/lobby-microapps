@@ -15,6 +15,7 @@ Microapps for Lobby.
 | [Spend meter](spend-meter/) | Tokens and estimated cost of your Claude Code sessions, per project and per day, with a daily budget. |
 | [Change replay](change-replay/) | What each agent session changed while you were away: its commits, files touched, and a plain summary. |
 | [Agent control room](control-room/) | Your agent sessions as robots in a 3D room: typing while they work, a hand up when they need you. |
+| [Code city](code-city/) | Each project as a 3D city: folders are districts, files are buildings, and what your agents edit lights up live. |
 
 ## Install
 
