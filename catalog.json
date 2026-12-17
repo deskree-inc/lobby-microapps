@@ -143,6 +143,14 @@
       ]
     },
     {
+      "path": "pit-crew/dist",
+      "about": "Your agent sessions race as cars. Each one moves on its real work, a step for every changed line and 25 for a commit, read from its folder with your own git. When a session waits on you, its car pits and a stopwatch runs: how fast you answer is your score, with a medal for every stop and crew points for the day.\n\nBet on a run before it ends: how long it takes, how many files it touches, and what it costs, settled by git and by Spend meter. A finished run's branch looks for its pull request, and a merged one takes the chequered flag. On Home, its widget shows the stopwatch of the session waiting longest. Agents read the race with pit_board, and other microapps hear pit-in, pit-out and race-finished.",
+      "screens": [
+        "pit-crew/screens/1.jpg",
+        "pit-crew/screens/2.jpg"
+      ]
+    },
+    {
       "path": "day-bingo/dist",
       "about": "A bingo card for your workday that ticks itself from real work: an agent you answered within a minute, a blocker note closed, every pull request of yours green, still under budget after 5 PM. There is nothing to click to tick a square, so the only way to win is to do the work.\n\nA new card each day, dealt from the squares it can see: your agent sessions and Handoff notes, Ask-me desk, PR radar, Spend meter, Crew radio, Code city, Planning poker and Standup room. Race a crew on the same card in a shared session, keep a streak of days with a bingo, and glance at the card on Home. Agents can read it with the get_card tool.",
       "screens": [
