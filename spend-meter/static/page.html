@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spend meter</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main class="main">
+<header class="head">
+<div class="head-text">
+<h1 class="title">Spend meter</h1>
+<p class="status" role="status"></p>
+</div>
+<div class="head-actions">
+<label class="auto"><input type="checkbox" class="auto-box"> Keep it current</label>
+<button type="button" class="c-btn refresh">Refresh</button>
+</div>
+</header>
+<p class="problem" role="alert"></p>
+
+<section class="intro hidden">
+<h2 class="intro-title">How much work did your agents do?</h2>
+<p class="intro-text">Spend meter adds up the tokens in Claude Code's logs on this Mac, under ~/.claude/projects, and shows them per day and per project with what they would cost at Anthropic's API prices. Nothing leaves your Mac.</p>
+<p class="intro-text">Lobby asks before it runs the command that reads the logs. Choose <b>Always run this command</b> there so the widget can keep the numbers current.</p>
+<button type="button" class="c-btn primary read">Read my usage</button>
+</section>
+
+<section class="report hidden">
+<div class="tiles">
+<div class="tile"><span class="tile-label">Today</span><span class="tile-cost t-today"></span><span class="tile-sub s-today"></span></div>
+<div class="tile"><span class="tile-label">Yesterday</span><span class="tile-cost t-yesterday"></span><span class="tile-sub s-yesterday"></span></div>
+<div class="tile"><span class="tile-label">Last 7 days</span><span class="tile-cost t-week"></span><span class="tile-sub s-week"></span></div>
+<div class="tile"><span class="tile-label">Last 30 days</span><span class="tile-cost t-month"></span><span class="tile-sub s-month"></span></div>
+</div>
+
+<div class="budget-row">
+<label for="budget" class="c-label">Daily budget</label>
+<span class="budget-input"><span class="dollar">$</span><input type="number" id="budget" class="c-input budget" min="0" step="1" placeholder="None"></span>
+<span class="gauge"><span class="gauge-fill"></span></span>
+<span class="budget-text"></span>
+</div>
+
+<section class="sec">
+<div class="sec-head">
+<h2 class="sec-title">Per day</h2>
+<span class="chart-legend"></span>
+</div>
+<div class="chart" role="img"></div>
+<div class="chart-axis"><span class="axis-from"></span><span class="axis-to">Today</span></div>
+</section>
+
+<div class="range-row">
+<span class="range-label">Projects and models over</span>
+<div class="range" role="group" aria-label="Range">
+<button type="button" class="c-btn ghost range-btn" data-days="1">Today</button>
+<button type="button" class="c-btn ghost range-btn" data-days="7">7 days</button>
+<button type="button" class="c-btn ghost range-btn" data-days="30">30 days</button>
+<button type="button" class="c-btn ghost range-btn" data-days="60">60 days</button>
+</div>
+</div>
+
+<section class="sec">
+<h2 class="sec-title">Per project</h2>
+<table class="table projects">
+<thead><tr><th>Project</th><th class="num">Cost</th><th class="num">Tokens</th><th class="num">Output</th><th class="num">Messages</th><th class="share-col"></th></tr></thead>
+<tbody></tbody>
+</table>
+<p class="empty projects-empty"></p>
+</section>
+
+<section class="sec">
+<h2 class="sec-title">Per model</h2>
+<table class="table models">
+<thead><tr><th>Model</th><th class="num">Cost</th><th class="num">Input</th><th class="num">Output</th><th class="num">Cache write</th><th class="num">Cache read</th></tr></thead>
+<tbody></tbody>
+</table>
+</section>
+
+<p class="foot"></p>
+</section>
+</main>
+</body>
+</html>
