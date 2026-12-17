@@ -39,6 +39,8 @@ let active: Active | null = null;
 /** What the last run of each playbook ended with, shown until another starts: an error or a note. */
 /** Whether a run was refused because a permission is off, so the page offers to ask for it. */
 let needsAllow = false;
+/** The past runs shown open: those the person opened, and each run this page finished. */
+const openRuns = new Set<string>();
 const lastStatus = new Map<string, { text: string; error: boolean }>();
 
 // --- Drawing ---
@@ -104,9 +106,11 @@ function renderHistory(p: Playbook): void {
   const mine = runs.filter((r) => r.playbookId === p.id);
   history.classList.toggle("hidden", mine.length === 0);
   historyTitle.textContent = plural(mine.length, "past run", "past runs");
-  runsList.replaceChildren(...mine.map((r, i) => {
+  runsList.replaceChildren(...mine.map((r) => {
     const li = el("li"), d = el("details", "run-item"), s = el("summary");
-    d.open = i === 0 && history.open;
+    // (kept open across redraws: the page reads the library again every few seconds)
+    d.open = openRuns.has(r.id);
+    d.addEventListener("toggle", () => { if (d.open) openRuns.add(r.id); else openRuns.delete(r.id); });
     s.append(el("span", "run-project", r.project), el("span", "run-when", ago(r.at)),
       el("span", `run-outcome ${r.outcome}`, r.outcome === "completed" ? "" : r.outcome === "failed" ? "Failed" : "Stopped"));
     (s.children[1] as HTMLElement).title = `${new Date(r.at).toLocaleString()} · ${r.folder}`;
@@ -166,7 +170,7 @@ go.addEventListener("click", () => {
     else if (e.outcome === "failed") lastStatus.set(p.id, { text, error: true });
     else if (e.outcome === "cancelled") lastStatus.set(p.id, { text: "Stopped.", error: false });
     keepRun({ playbookId: p.id, playbookName: p.name, folder, project: pr.name, at: task.at, outcome: e.outcome, text })
-      .then(() => { history.open = true; return refresh(); }, (err) => { lastStatus.set(p.id, { text: message(err), error: true }); render(); });
+      .then((kept) => { history.open = true; openRuns.add(kept.id); return refresh(); }, (err) => { lastStatus.set(p.id, { text: message(err), error: true }); render(); });
   });
   render();
   started.then((r) => {

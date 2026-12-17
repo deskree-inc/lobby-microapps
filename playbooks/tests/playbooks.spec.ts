@@ -87,6 +87,9 @@ test("running a playbook on a project shows the answer and keeps it", async ({ p
   await expect(page.locator(".item.running")).toContainText("Running on relay");
   await expect(page.locator(".history-title")).toHaveText("1 past run");
   await expect(page.locator(".run-text").first()).toContainText("Result: ready.");
+  // (still open after the page reads the library again)
+  await page.waitForTimeout(5500);
+  await expect(page.locator(".run-text").first()).toBeVisible();
 
   // What the agent was given: the project, and the playbook only as data.
   const req = await page.evaluate(() => (window as unknown as { tasks: { req: { prompt: string; data: string; project: string } }[] }).tasks[0].req);
