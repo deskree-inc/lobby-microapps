@@ -1,0 +1,25 @@
+{
+  "id": "spend-meter",
+  "name": "Spend meter",
+  "version": "1.0.0",
+  "description": "Tokens and estimated cost of your Claude Code sessions, per project and per day, read from the logs on this Mac.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["commands", "outside-tools"],
+  "tools": [{
+    "name": "get_spend",
+    "description": "Gives back the person's Claude Code token use and its estimated cost at API list prices, as of Spend meter's last read: today, the last few days, by project, by day and by model, and the daily budget the person set with what is left of it today. Call it before starting large work to check the budget. Never reads the logs anew; asOf says when they were read.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "days": { "type": "integer", "minimum": 1, "maximum": 60, "description": "How many days back, today included. Default 7." },
+        "project": { "type": "string", "maxLength": 400, "description": "Only this project: its folder (your working directory) or its name. Leave it out for every project." }
+      },
+      "additionalProperties": false
+    }
+  }]
+}
