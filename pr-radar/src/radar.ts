@@ -1,6 +1,7 @@
 // What the page and the widget share: the projects watched, the last read of each repository, the refresh that
 // reads them with gh, the counts, and the list_prs tool. Everything is kept in the microapp's own state.
 import { ghProblem, isRepo, prArgs, prPurpose, readPrs, remoteArgs, remotePurpose, repoOf, type Pr } from "./github";
+import { message, whatsNew } from "./news";
 
 const lobby = window.lobby;
 
@@ -109,6 +110,25 @@ export async function due(): Promise<boolean> {
   const tried = await lobby.state.get(KEYS.tried).catch(() => undefined);
   return Date.now() - Math.max((await readSnap()).at, typeof tried === "number" ? tried : 0) >= AUTO_EVERY;
 }
+
+// The refresh auto refresh runs, from the widget, the page or a wake: only when one is due, and afterwards a
+// notification when a review was newly asked of the person or checks newly fail on a pull request of theirs. A
+// refresh the person starts never notifies: they are looking. With notifications switched off Lobby refuses quietly.
+export async function autoRefresh(onProgress?: (p: Progress) => void): Promise<Outcome | null> {
+  if (!(await due())) return null;
+  const before = await readSnap();
+  const out = await refresh(onProgress);
+  if (out.ok) {
+    const told = message(whatsNew(before, out.snap, reposOf(await readWatch())));
+    if (told) await lobby.notify?.(told).catch(() => undefined);
+  }
+  return out;
+}
+
+// Wakes from Lobby while it runs, every few minutes (lobby.json's "wake"), under the "Run on its own" switch: the
+// widget or the page gets them when open, and otherwise Lobby loads the page unseen for a minute. An older Lobby has
+// no wakes.
+export const onWake = (cb: () => void) => lobby.onWake?.(cb);
 
 // "just now", "5 min ago", "3 h ago", "2 d ago"
 export function ago(t: number | string, now = Date.now()): string {

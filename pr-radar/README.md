@@ -16,13 +16,18 @@ Lobby never holds a token.
 - **The tiles** count what waits for your review (never one of your own), what has failing checks, your own open
   pull requests and all of them; each tile filters the list below it. A title opens the pull request in your
   browser, and a failing check's name opens its run.
-- **Auto refresh** reads again every 10 minutes while Lobby is open, from the page or the widget.
+- **Auto refresh** reads again every 10 minutes while Lobby is open, from the page or the widget. Switching it on
+  also asks Lobby for **Run on its own** and **Show notifications**: then it reads even while neither is open (Lobby
+  wakes it every 10 minutes), and a notification tells you when a review is newly asked of you or checks newly fail
+  on one of your pull requests. A refresh you start yourself never notifies, and a repository read for the first
+  time tells nothing. Refuse either and auto refresh still runs while the page or the widget is open.
 - **The widget**, small or medium, shows reviews waiting and failing checks. A click opens the page.
 
 Lobby asks before each command runs. Choose **Always run this command** in its dialog and that command runs without
 asking from then on: the programs are named by full path (`/usr/bin/git`, and `gh` through `/usr/bin/env`), so
 Lobby can offer it. Each repository's command is its own, so each is asked about once. A command you decline stops
-the refresh, and auto refresh waits its 10 minutes before asking again.
+the refresh, and auto refresh waits its 10 minutes before asking again. With Run on its own, Lobby's dialog can come
+up while PR radar is closed: choose Always run for each command, or leave auto refresh off.
 
 ## The list_prs tool
 
@@ -34,7 +39,8 @@ review decision, whether your review is requested, whether it is yours, its chec
 ## Install
 
 In Lobby, open **+ › Community apps** and add PR radar. It asks for two permissions: **See your agent sessions**,
-to list your projects, and **Run programs**, for git and gh. It needs [GitHub's `gh`](https://cli.github.com)
+to list your projects, and **Run programs**, for git and gh. **Run on its own** and **Show notifications** are asked
+for only when you switch on auto refresh. It needs [GitHub's `gh`](https://cli.github.com)
 installed and signed in (`gh auth login`).
 
 ## Development
@@ -55,7 +61,8 @@ path. `e2e` and `dev/shots.mjs` use the Mac's Chrome; set `CHROMIUM` to a browse
 | Path | Contents |
 | --- | --- |
 | `src/github.ts` | The git and gh commands, the GraphQL query, and the readers of their output |
-| `src/radar.ts` | What the page and the widget share: the watched projects, the last read, the refresh, the counts and the `list_prs` tool |
+| `src/news.ts` | What is new between two reads (reviews newly asked of you, checks newly failing on yours), and its notification |
+| `src/radar.ts` | What the page and the widget share: the watched projects, the last read, the refresh and auto refresh, the counts and the `list_prs` tool |
 | `src/page.ts` | The page: the tiles, the lists and the projects panel |
 | `src/widget.ts` | Home screen widget |
 | `src/lobby.d.ts` | Types for `window.lobby` |

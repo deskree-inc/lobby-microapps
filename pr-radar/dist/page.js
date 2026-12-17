@@ -16,7 +16,7 @@ var prArgs = (repo) => [
   `r=repo:${repo} is:pr is:open review-requested:@me`
 ];
 var fits = (text, plain) => text.length <= 120 ? text : plain;
-var remotePurpose = (name) => fits(`Find which GitHub repository ${name} is, from its git remote`, "Find which GitHub repository a project is, from its git remote");
+var remotePurpose = (name2) => fits(`Find which GitHub repository ${name2} is, from its git remote`, "Find which GitHub repository a project is, from its git remote");
 var prPurpose = (repo) => fits(`Read the open pull requests in ${repo} and their checks from GitHub, with gh`, "Read a repository's open pull requests and their checks from GitHub, with gh");
 function repoOf(url) {
   const m = /^(?:[a-z+]+:\/\/)?(?:[^@/\s]+@)?(?:www\.)?github\.com[:/]+([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/i.exec(url.trim());
@@ -29,7 +29,7 @@ var ROLLUP = { SUCCESS: "passing", FAILURE: "failing", ERROR: "failing", PENDING
 var REVIEW = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };
 var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var arr = (v) => Array.isArray(v) ? v : [];
-var str = (v, cut = 300) => typeof v === "string" ? v.slice(0, cut) : "";
+var str = (v, cut2 = 300) => typeof v === "string" ? v.slice(0, cut2) : "";
 var https = (v) => {
   const s = str(v, 2e3);
   return /^https:\/\//.test(s) ? s : void 0;
@@ -83,6 +83,36 @@ function ghProblem(code, stderr) {
   return line ? `gh stopped: ${line.slice(0, 200)}` : `gh stopped with code ${code}.`;
 }
 
+// src/news.ts
+var key = (p) => `${p.repo}#${p.number}`;
+function whatsNew(before, after, repos) {
+  const reviews = [], failing2 = [];
+  for (const repo of repos) {
+    const was = before.repos[repo], now = after.repos[repo];
+    if (!was || !was.at || !now || now.at <= was.at) continue;
+    const old = new Map(was.prs.map((p) => [key(p), p]));
+    for (const p of now.prs) {
+      const o = old.get(key(p));
+      if (p.asked && !p.mine && !p.draft && !o?.asked) reviews.push(p);
+      if (p.mine && p.checks === "failing" && o?.checks !== "failing") failing2.push(p);
+    }
+  }
+  return { reviews, failing: failing2 };
+}
+var cut = (s, n) => s.length <= n ? s : s.slice(0, n - 1) + "\u2026";
+var many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+var name = (p) => `${p.repo.split("/")[1]} #${p.number} ${p.title}`;
+function message(n) {
+  if (n.reviews.length === 0 && n.failing.length === 0) return null;
+  const parts = [
+    n.reviews.length ? `${many(n.reviews.length, "review", "reviews")} asked of you` : "",
+    n.failing.length ? `checks failing on ${many(n.failing.length, "PR", "PRs")} of yours` : ""
+  ].filter(Boolean).join(", ");
+  const title = cut(parts[0].toUpperCase() + parts.slice(1), 80);
+  const body = cut([...n.failing.map((p) => `Failing: ${name(p)}`), ...n.reviews.map((p) => `Review: ${name(p)}`)].join(" \xB7 "), 240);
+  return { title, body };
+}
+
 // src/radar.ts
 var lobby = window.lobby;
 var AUTO_EVERY = 10 * 6e4;
@@ -116,8 +146,8 @@ async function run(argv, purpose) {
   if (r.ok) return r;
   return { ok: false, reason: r.reason, declined: /chose not to run/i.test(r.reason), off: /switched off/i.test(r.reason) };
 }
-async function findRepo(name, folder) {
-  const r = await run(remoteArgs(folder), remotePurpose(name));
+async function findRepo(name2, folder) {
+  const r = await run(remoteArgs(folder), remotePurpose(name2));
   if (!r.ok) return { ran: r };
   return { repo: r.code === 0 ? repoOf(r.stdout) ?? null : null };
 }
@@ -155,6 +185,17 @@ async function due() {
   const tried = await lobby.state.get(KEYS.tried).catch(() => void 0);
   return Date.now() - Math.max((await readSnap()).at, typeof tried === "number" ? tried : 0) >= AUTO_EVERY;
 }
+async function autoRefresh(onProgress) {
+  if (!await due()) return null;
+  const before = await readSnap();
+  const out = await refresh(onProgress);
+  if (out.ok) {
+    const told = message(whatsNew(before, out.snap, reposOf(await readWatch())));
+    if (told) await lobby.notify?.(told).catch(() => void 0);
+  }
+  return out;
+}
+var onWake = (cb) => lobby.onWake?.(cb);
 function ago(t, now = Date.now()) {
   const ms = now - (typeof t === "number" ? t : Date.parse(t));
   if (!Number.isFinite(ms)) return "";
@@ -405,7 +446,7 @@ async function toggleWatch(p, thenRefresh = true) {
   if (got.repo && thenRefresh && !snap.repos[got.repo]) void doRefresh();
   return true;
 }
-async function doRefresh() {
+async function doRefresh(auto = false) {
   if (busy) return;
   if (!reposOf(await readWatch()).length) {
     drawList();
@@ -413,14 +454,15 @@ async function doRefresh() {
   }
   busy = true;
   refreshBtn.disabled = true;
-  unsay();
-  const out = await refresh((p) => drawWhen(`Reading ${p.repo} (${p.done + 1} of ${p.of})\u2026`));
+  if (!auto) unsay();
+  const progress = (p) => drawWhen(`Reading ${p.repo} (${p.done + 1} of ${p.of})\u2026`);
+  const out = auto ? await autoRefresh(progress) : await refresh(progress);
   busy = false;
   refreshBtn.disabled = false;
   snap = await readSnap();
   watch = await readWatch();
-  if (!out.ok && out.off) commandsOff(() => void doRefresh());
-  else if (!out.ok && !out.declined) say(out.reason, out.busy ? "info" : "danger");
+  if (out && !out.ok && out.off) commandsOff(() => void doRefresh());
+  else if (out && !out.ok && !out.declined && !(auto && out.busy)) say(out.reason, out.busy ? "info" : "danger");
   drawWhen();
   drawList();
 }
@@ -458,8 +500,12 @@ autoSwitch.addEventListener("click", async () => {
   const on = !autoSwitch.classList.contains("on");
   autoSwitch.classList.toggle("on", on);
   autoSwitch.setAttribute("aria-checked", String(on));
+  const asked = on ? lobby2.permissions.request(["background", "notifications"]).catch(() => false) : Promise.resolve(true);
   await writeAuto(on).catch(() => void 0);
-  if (on && await due()) void doRefresh();
+  if (!await asked) say("Auto refresh runs while the page or the widget is open. To read on its own and notify you, switch on Run on its own and Show notifications in settings.", "info", [
+    { text: "Open settings", go: () => void lobby2.openSettings() }
+  ]);
+  if (on && await due()) void doRefresh(true);
 });
 watchAll.addEventListener("click", async () => {
   watchAll.disabled = true;
@@ -483,7 +529,8 @@ document.addEventListener("visibilitychange", async () => {
 });
 setInterval(async () => {
   drawWhen(busy ? when.textContent ?? "" : void 0);
-  if (!busy && await due()) void doRefresh();
+  if (!busy && await due()) void doRefresh(true);
 }, 6e4);
+onWake(() => void doRefresh(true));
 await load();
-if (await due()) void doRefresh();
+if (await due()) void doRefresh(true);

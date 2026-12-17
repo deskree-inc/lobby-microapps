@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ghProblem, prArgs, prPurpose, readPrs, remotePurpose, repoOf } from "../src/github";
+import { ghProblem, prArgs, prPurpose, readPrs, remotePurpose, repoOf, type Pr } from "../src/github";
+import { message, whatsNew } from "../src/news";
 
 // End-to-end: the page and the widget in the preview (dev/preview.mjs), on its made-up projects. The query string
 // sets how the preview's stand-ins behave: ?watched, ?nosessions, ?nocommands, ?decline, ?nogh, ?noauth.
@@ -144,4 +145,63 @@ test("readers", () => {
   ] } } }));
   expect(one?.prs).toEqual([{ repo: "a/b", number: 2, title: "T", url: "https://github.com/a/b/pull/2", author: "me", draft: false, updated: "2026-01-01T00:00:00Z", review: "none", asked: true, mine: true, checks: "none", failing: [] }]);
   expect(ghProblem(1, "gh: Could not resolve to a Repository with the name 'a/b'.")).toContain("no such repository");
+});
+
+// Auto refresh, from a wake: what changed since the last read comes as one notification. The stored read is made
+// older, with a review request and a failing check taken out of it, so the next read finds both new.
+test("a wake reads again when due and notifies new reviews and newly failing checks", async ({ page }) => {
+  await page.goto("/?watched");
+  await page.locator(".refresh").click();
+  await expect(tile(page, "all").locator(".n")).toHaveText("10");
+  const notified = () => page.evaluate(() => (window as unknown as { notified: { title: string; body: string }[] }).notified);
+  expect(await notified()).toEqual([]);   // a read the person started, and a first read, tell nothing
+
+  await page.locator(".auto-switch").click();
+  expect(await page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toEqual(["background", "notifications"]);
+  await page.evaluate(() => {
+    const all = JSON.parse(sessionStorage.getItem("pr-radar-preview")!);
+    const snap = all.snapshot, old = Date.now() - 11 * 60_000;
+    snap.at = old;
+    all.tried = old;
+    for (const r of Object.values(snap.repos) as { at: number; prs: { number: number; checks: string }[] }[]) r.at = old;
+    const hb = snap.repos["harbor-labs/harborbook"];
+    hb.prs = hb.prs.filter((p: { number: number }) => p.number !== 412);
+    hb.prs.find((p: { number: number }) => p.number === 409).checks = "passing";
+    sessionStorage.setItem("pr-radar-preview", JSON.stringify(all));
+  });
+  await page.evaluate(() => (window as unknown as { wake: () => void }).wake());
+  await expect.poll(notified).toEqual([{
+    title: "1 review asked of you, checks failing on 1 PR of yours",
+    body: "Failing: harborbook #409 Waitlist texts go out in the guest's language · Review: harborbook #412 Guests can move a booking to another table",
+  }]);
+  // Not due again for 10 minutes: another wake reads nothing.
+  const before = (await ran(page)).length;
+  await page.evaluate(() => (window as unknown as { wake: () => void }).wake());
+  await page.waitForTimeout(400);
+  expect((await ran(page)).length).toBe(before);
+});
+
+test("refusing Run on its own and notifications keeps auto refresh, and says where to switch them on", async ({ page }) => {
+  await page.goto("/?watched&noperm");
+  await page.locator(".auto-switch").click();
+  await expect(page.locator(".auto-switch")).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator(".notice")).toContainText("Run on its own and Show notifications");
+});
+
+test("news: only what is new since a read of the same repository", () => {
+  const pr = (number: number, more: Partial<Pr> = {}): Pr => ({ repo: "a/shop", number, title: `PR ${number}`, url: "", author: "x", draft: false, updated: "", review: "none", asked: false, mine: false, checks: "passing", failing: [], ...more });
+  const before = { repos: { "a/shop": { at: 1, prs: [pr(1, { asked: true }), pr(2, { mine: true, checks: "failing" }), pr(3, { mine: true })] } } };
+  const after = { repos: {
+    "a/shop": { at: 2, prs: [pr(1, { asked: true }), pr(2, { mine: true, checks: "failing" }), pr(3, { mine: true, checks: "failing" }), pr(4, { asked: true }), pr(5, { asked: true, draft: true }), pr(6, { asked: true, mine: true })] },
+    "a/new": { at: 2, prs: [pr(9, { repo: "a/new", asked: true })] },
+  } };
+  const n = whatsNew(before, after, ["a/shop", "a/new"]);
+  expect(n.reviews.map((p) => p.number)).toEqual([4]);
+  expect(n.failing.map((p) => p.number)).toEqual([3]);
+  expect(message(n)).toEqual({ title: "1 review asked of you, checks failing on 1 PR of yours", body: "Failing: shop #3 PR 3 · Review: shop #4 PR 4" });
+  expect(whatsNew(before, before, ["a/shop"])).toEqual({ reviews: [], failing: [] });   // the same read again
+  expect(message({ reviews: [], failing: [] })).toBeNull();
+  const long = message({ reviews: Array.from({ length: 30 }, (_, i) => pr(i, { title: "x".repeat(100) })), failing: [] })!;
+  expect(long.title).toBe("30 reviews asked of you");
+  expect(long.body.length).toBeLessThanOrEqual(240);
 });

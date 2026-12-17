@@ -22,7 +22,7 @@ var ROLLUP = { SUCCESS: "passing", FAILURE: "failing", ERROR: "failing", PENDING
 var REVIEW = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };
 var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var arr = (v) => Array.isArray(v) ? v : [];
-var str = (v, cut = 300) => typeof v === "string" ? v.slice(0, cut) : "";
+var str = (v, cut2 = 300) => typeof v === "string" ? v.slice(0, cut2) : "";
 var https = (v) => {
   const s = str(v, 2e3);
   return /^https:\/\//.test(s) ? s : void 0;
@@ -74,6 +74,36 @@ function ghProblem(code, stderr) {
   if (/Could not resolve to a Repository|NOT_FOUND|HTTP 404/i.test(stderr)) return "GitHub has no such repository, or your gh login can't see it.";
   if (/rate limit/i.test(stderr)) return "GitHub's rate limit is reached. Try again later.";
   return line ? `gh stopped: ${line.slice(0, 200)}` : `gh stopped with code ${code}.`;
+}
+
+// src/news.ts
+var key = (p) => `${p.repo}#${p.number}`;
+function whatsNew(before, after, repos) {
+  const reviews2 = [], failing2 = [];
+  for (const repo of repos) {
+    const was = before.repos[repo], now = after.repos[repo];
+    if (!was || !was.at || !now || now.at <= was.at) continue;
+    const old = new Map(was.prs.map((p) => [key(p), p]));
+    for (const p of now.prs) {
+      const o = old.get(key(p));
+      if (p.asked && !p.mine && !p.draft && !o?.asked) reviews2.push(p);
+      if (p.mine && p.checks === "failing" && o?.checks !== "failing") failing2.push(p);
+    }
+  }
+  return { reviews: reviews2, failing: failing2 };
+}
+var cut = (s, n) => s.length <= n ? s : s.slice(0, n - 1) + "\u2026";
+var many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+var name = (p) => `${p.repo.split("/")[1]} #${p.number} ${p.title}`;
+function message(n) {
+  if (n.reviews.length === 0 && n.failing.length === 0) return null;
+  const parts = [
+    n.reviews.length ? `${many(n.reviews.length, "review", "reviews")} asked of you` : "",
+    n.failing.length ? `checks failing on ${many(n.failing.length, "PR", "PRs")} of yours` : ""
+  ].filter(Boolean).join(", ");
+  const title = cut(parts[0].toUpperCase() + parts.slice(1), 80);
+  const body = cut([...n.failing.map((p) => `Failing: ${name(p)}`), ...n.reviews.map((p) => `Review: ${name(p)}`)].join(" \xB7 "), 240);
+  return { title, body };
 }
 
 // src/radar.ts
@@ -141,6 +171,17 @@ async function due() {
   const tried = await lobby.state.get(KEYS.tried).catch(() => void 0);
   return Date.now() - Math.max((await readSnap()).at, typeof tried === "number" ? tried : 0) >= AUTO_EVERY;
 }
+async function autoRefresh(onProgress) {
+  if (!await due()) return null;
+  const before = await readSnap();
+  const out = await refresh(onProgress);
+  if (out.ok) {
+    const told = message(whatsNew(before, out.snap, reposOf(await readWatch())));
+    if (told) await lobby.notify?.(told).catch(() => void 0);
+  }
+  return out;
+}
+var onWake = (cb) => lobby.onWake?.(cb);
 function ago(t, now = Date.now()) {
   const ms = now - (typeof t === "number" ? t : Date.parse(t));
   if (!Number.isFinite(ms)) return "";
@@ -208,7 +249,7 @@ async function tick() {
   if (busy || !await due().catch(() => false)) return;
   busy = true;
   await draw();
-  await refresh(() => void draw()).catch(() => void 0);
+  await autoRefresh(() => void draw()).catch(() => void 0);
   busy = false;
   await draw().catch(() => void 0);
 }
@@ -217,4 +258,5 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void tick();
 });
 setInterval(() => void tick(), 6e4);
+onWake(() => void tick());
 void tick();
