@@ -181,3 +181,14 @@ export function summaryData(group) {
     .map((r) => `${sessionTitle(r)} | ${harnessName(r.harness)} | ${r.status} | last active ${timeOf(r.lastEventAt)}`)
     .join("\n");
 }
+
+// A follow-up on the session that wrote a project's summary: the person's own words on how to change it. Their words
+// are theirs, so they go in the prompt; the answer replaces the summary, in the same form.
+export const REWRITE_MAX = 300;
+export function rewritePrompt(words) {
+  return [
+    "Rewrite your standup note for this project as the person asks below. Keep its form: 2 to 5 lines, each starting with \"- \", in plain words, no heading, no other text.",
+    "Read more files if you need to. You can still only read.",
+    `The person asks: ${String(words).slice(0, REWRITE_MAX)}`,
+  ].join("\n");
+}

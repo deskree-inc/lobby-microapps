@@ -1,7 +1,8 @@
 // A preview of the page and the widget outside Lobby: dist/ as Lobby serves it, Lobby's design files under /_lobby/,
 // and a stand-in for window.lobby with made-up sessions in three projects. Nothing here is built into dist/.
 // Run `npm run build` first. LOBBY_DIR is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
-// Query: ?off (sessions switched off), ?none (no sessions today), ?fail (the agent fails), ?agentoff (agent tasks off).
+// Query: ?off (sessions switched off), ?none (no sessions today), ?fail (the agent fails), ?agentoff (agent tasks off),
+// ?closed (every follow-up finds the session closed).
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -69,9 +70,19 @@ window.lobby = {
       }, 400);
       return { ok: true, taskId: "t" + window.ran.length };
     },
+    // A follow-up on a kept task rewrites the note in one line; ?closed: Lobby closed the session.
+    followUp: async (id, req, on) => {
+      window.ran.push({ ...req, followUpOf: id });
+      if (q.has("closed") || window.ended.includes(id)) return { ok: false, reason: "The agent's session has closed." };
+      setTimeout(() => on({ type: "text", text: "- Pinned items, sync retries and picker tests.", message: 0 }), 100);
+      setTimeout(() => on({ type: "done", outcome: "completed" }), 200);
+      return { ok: true, taskId: "t" + window.ran.length };
+    },
+    end: async (id) => { window.ended.push(id); },
     cancel: async () => {},
   },
 };
+window.ended = [];
 const tools = new Map();
 document.modelContext = { registerTool: ({ name, execute }) => tools.set(name, execute), unregisterTool: (n) => tools.delete(n) };
 window.callTool = (name, input) => tools.get(name)(input ?? {});

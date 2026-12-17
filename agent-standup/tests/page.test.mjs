@@ -65,6 +65,40 @@ await test("summarize runs a read-only task on the project and keeps the answer"
   if (shots) await page.screenshot({ path: path.join(shots, "page-summary.png"), fullPage: true });
 });
 
+await test("after a summary the same agent rewrites it as the person asks; a new summary closes the old session", async (page) => {
+  await page.goto(`${base}/page.html`);
+  const first = page.locator(".project").first();
+  await first.getByRole("button", { name: "Summarize" }).click();
+  await first.locator(".rewrite-field").waitFor();
+  assert.equal(await page.evaluate(() => window.ran[0].keep), true);
+  await first.locator(".rewrite-field").fill("Make it one line");
+  await first.getByRole("button", { name: "Rewrite" }).click();
+  await page.waitForFunction(() => document.querySelector(".project .points")?.textContent === "Pinned items, sync retries and picker tests." && !document.querySelector(".working"));
+  const req = await page.evaluate(() => window.ran[1]);
+  assert.equal(req.followUpOf, "t1");
+  assert.match(req.prompt, /The person asks: Make it one line$/);
+  assert.match(await page.locator(".text").inputValue(), /- Pinned items, sync retries and picker tests\./);
+  assert.equal(await first.locator(".rewrite-field").inputValue(), "");
+  // Summarizing another project closes the first one's session once the new summary is in.
+  await page.locator(".project").nth(1).getByRole("button", { name: "Summarize" }).click();
+  await page.locator(".project").nth(1).locator(".rewrite-field").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ended), ["t2"]);
+  assert.equal(await first.locator(".rewrite-field").count(), 0);
+  if (shots) await page.screenshot({ path: path.join(shots, "page-rewrite.png"), fullPage: true });
+});
+
+await test("a rewrite on a closed session says so and keeps the summary", async (page) => {
+  await page.goto(`${base}/page.html?closed`);
+  const first = page.locator(".project").first();
+  await first.getByRole("button", { name: "Summarize" }).click();
+  await first.locator(".rewrite-field").fill("Shorter");
+  await first.locator(".rewrite-field").press("Enter");
+  await first.locator(".error").waitFor();
+  assert.equal(await first.locator(".error").textContent(), "The agent's session has closed. Summarize again to change it.");
+  assert.equal(await first.locator(".points li").count(), 3);
+  assert.equal(await first.locator(".rewrite-field").count(), 0);
+});
+
 await test("copy summary copies or selects the text", async (page) => {
   await page.goto(`${base}/page.html`);
   await page.waitForSelector(".project");

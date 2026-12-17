@@ -34,6 +34,8 @@ h2 { font-size: var(--lobby-text-16); line-height: var(--lobby-leading-16); font
 .actions { display: flex; gap: var(--lobby-space-8); flex: none; }
 
 .summary { display: flex; flex-direction: column; gap: var(--lobby-space-6); align-items: flex-start; }
+.rewrite { display: flex; gap: var(--lobby-space-8); width: 100%; }
+.rewrite-field { flex: 1; }
 .points { margin: 0; padding-left: var(--lobby-space-20); display: flex; flex-direction: column; gap: var(--lobby-space-4); }
 .meta, .working { color: var(--lobby-color-text-muted); font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); }
 .working { color: var(--lobby-color-running); }

@@ -12,6 +12,9 @@ What your agents worked on today, project by project, ready to paste into a stan
   worktree's) and write two to five lines on what was done. It only reads; it never changes a file. The session titles
   go along as data, so the agent can mention work not yet committed. A summary is kept until the end of the day;
   **Summarize again** writes a new one.
+- **Rewrite**, under a summary just written, has the same agent rewrite it as you ask ("shorter", "mention the
+  tests"): Lobby keeps its session open, so it still has what it read. The rewrite replaces the summary. The session
+  closes 10 minutes after the last answer, when another project's summary comes in, or when the page closes.
 - **Summary to paste**, at the bottom, is the whole standup as plain text: each project with its counts, then its
   summary, or its sessions' titles when it has none, and which sessions wait on you. **Copy summary** copies it; when
   the clipboard is not available, the text is selected so ⌘C copies it.
