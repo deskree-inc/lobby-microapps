@@ -1,0 +1,42 @@
+// What the person does in the apps that read git or gh, against the made-up world in fixture.mjs. Each takes the
+// app's page, `check(name, ok, detail)`, and the world.
+const within = (page, fn, arg, timeout = 30000) => page.waitForFunction(fn, arg, { timeout });
+
+export const SCENARIOS = {
+  // The repository's remote says the name GitHub has since changed: the radar has to follow it, not show nothing.
+  "pr-radar": async ({ page, check, NOW }) => {
+    await page.click(".watch-all");
+    await within(page, () => document.querySelector('.tile[data-filter="all"] .n')?.textContent === "2").then(
+      () => check("a repository renamed on GitHub still lists its pull requests", true),
+      async () => check("a repository renamed on GitHub still lists its pull requests", false, `all open: ${await page.textContent('.tile[data-filter="all"] .n')}; ${(await page.textContent(".empty").catch(() => "")).trim()}`));
+    const sub = await page.locator(".project", { hasText: "shop" }).locator(".project-sub").textContent().catch(() => "");
+    check("it keeps the name GitHub gives now", sub === NOW, sub);
+    check("the person's own failing pull request is counted", (await page.textContent('.tile[data-filter="failing"] .n').catch(() => "")) === "1");
+  },
+  // Opens on a git repository, builds it from the real git, and draws.
+  "code-city": async ({ page, check }) => {
+    await page.waitForSelector(".project option", { state: "attached" });
+    const start = await page.evaluate(() => document.querySelector(".project").selectedOptions[0]?.textContent);
+    check("opens on a git repository, not a folder outside git", start === "shop", start);
+    await page.click(".build");
+    await within(page, () => /buildings\.?$/.test(document.querySelector(".status")?.textContent ?? "") || document.querySelector(".status.problem")).catch(() => undefined);
+    const status = await page.textContent(".status");
+    check("Build city reads the project with git", /^4 buildings/.test(status), status);
+    check("the city is drawn", (await page.textContent(".facts").catch(() => "")).startsWith("4 files"));
+  },
+  // Sessions in the fixture: one in the repository, one in a folder that is not one.
+  "change-replay": async ({ page, check }) => {
+    await page.waitForSelector(".session");
+    await page.locator(".session", { hasText: "Add the shop pages" }).click();
+    await within(page, () => document.querySelectorAll(".ev.commit").length >= 3).then(
+      () => check("a session's commits are read with git and listed", true),
+      async () => check("a session's commits are read with git and listed", false, (await page.locator(".notice, .main").first().innerText().catch(() => "")).slice(0, 200)));
+    await page.locator(".session", { hasText: "Write the notes" }).click();
+    await within(page, () => { const t = [...document.querySelectorAll(".session")].find((e) => e.textContent.includes("Write the notes"))?.querySelector(".session-changes")?.textContent; return t && t !== "Reading…"; }, null, 15000).catch(() => undefined);
+    const other = await page.locator(".session", { hasText: "Write the notes" }).locator(".session-changes").textContent().catch(() => "");
+    check("a session in a folder outside git says why it has no commits", /not in a git repository|isn't in a git repository/i.test(other) || /outside git/i.test(other), other);
+  },
+  "agent-standup": async ({ page, check }) => {
+    check("lists today's sessions from Lobby", (await page.evaluate(() => document.body.innerText)).includes("Add the shop pages"));
+  },
+};
