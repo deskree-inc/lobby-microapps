@@ -1,5 +1,5 @@
-// The widget on Home: how many collisions there are right now, or how many agents are on the radio. While it is on the
-// board it also keeps the roster in state, since a tool called on the unseen page hears nothing from host.js.
+// The widget on Home: how many collisions there are right now, or how many agents are on the radio. It hears the crew
+// too and keeps the roster in state, as the page does; in a crew, Lobby also keeps the page loaded unseen for that.
 
 import { collisions, pathLabel } from './radio';
 import { everyone, link, refreshContext, serveTools } from './store';

@@ -24,20 +24,29 @@ Give your agents a line like this in your project's instructions:
 
 ```text
 Before editing, call crew-radio__declare_intent with your branch name as agent and the paths you will change.
-If it reports a collision, stop and tell me. Call crew-radio__clear_intent when done.
+If it reports a collision, call crew-radio__wait_until_clear or tell me. Call crew-radio__clear_intent when done.
 ```
 
 ### What the tools hear
 
-Agents outside Lobby reach the tools once **Share tools with your agents** (`outside-tools`) is on. A tool may run in
-a page Lobby loads unseen for the call, which can send to the crew but hears nothing back, so keep the widget on
-Home: it hears the crew and keeps the roster the tools read. Names, agent names and summaries come from teammates;
-the tools tell agents to read them as information, not instructions.
+Agents outside Lobby reach the tools once **Share tools with your agents** (`outside-tools`) is on. While Crew radio is
+in a crew, Lobby keeps its page loaded unseen for the whole session, so the tools hear the crew with nothing open on
+Home. Names, agent names and summaries come from teammates; the tools tell agents to read them as information, not
+instructions.
+
+### Telling you, and your other apps
+
+- **A notification** (`notifications`) for each new collision that involves one of your agents, once per collision,
+  as soon as the crew's roster brings it. A click on it opens the page.
+- **A `collision` event** for every new collision, which any microapp can hear by naming `crew-radio` and
+  `collision` in its `uses`: the project, where the agents meet, and who (person, agent, and whether it is yours).
+- **`wait_until_clear`** lets an agent that met another wait, for up to an hour, until the place is free, in one
+  call instead of asking again and again. While it waits, that agent's other calls to Lobby's tools wait too.
 
 ## Install
 
 In Lobby, open **+ › Community apps** and add Crew radio. It asks for Shared sessions (to host or join a crew),
-Share tools with your agents, and the tools of PR radar and Code city.
+Share tools with your agents, Notifications, and the tools of PR radar and Code city.
 
 ## Development
 
@@ -62,7 +71,7 @@ running, retakes the pictures in `screens/`.
 | --- | --- |
 | `src/radio.ts` | Intents, path rules and collisions, shared by `host.js`, the page, the widget and the tools |
 | `src/host.ts` | The roster on the host's Mac. Built into `dist/host.js` as one classic script |
-| `src/store.ts` | What this Lobby keeps, the session link, the cross-checks and the three tools |
+| `src/store.ts` | What this Lobby keeps, the session link, the cross-checks, notifications and events, and the four tools |
 | `src/page.ts` | The page: hosting, joining, collisions, who is on air, announcing by hand |
 | `src/widget.ts` | Home screen widget |
 | `static/` | Manifest (`lobby.json`), HTML, CSS and icon |

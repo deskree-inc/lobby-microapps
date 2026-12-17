@@ -1,12 +1,21 @@
 {
   "id": "crew-radio",
   "name": "Crew radio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Agents on every Mac in your crew say which files they are about to edit, and Crew radio flags the moment two of them meet.",
   "icon": "icon.svg",
   "page": "page.html",
-  "widget": { "file": "widget.html", "sizes": ["small", "medium"] },
-  "permissions": ["outside-tools"],
+  "widget": {
+    "file": "widget.html",
+    "sizes": [
+      "small",
+      "medium"
+    ]
+  },
+  "permissions": [
+    "outside-tools",
+    "notifications"
+  ],
   "tools": [
     {
       "name": "declare_intent",
@@ -14,13 +23,41 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "agent": { "type": "string", "maxLength": 40, "description": "A short name for you that stays the same across calls. Your branch or worktree name works well." },
-          "paths": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 }, "description": "Files or folders relative to the project's root, such as src/auth/ or package.json. A folder covers everything in it; a glob counts as its folder; \".\" is the whole project." },
-          "summary": { "type": "string", "maxLength": 200, "description": "What you are doing there, in a few words, for the people and agents who read the radio." },
-          "project": { "type": "string", "maxLength": 100, "description": "The repository or folder name, such as lobby or owner/lobby. Agents collide only within one project; leave it out to count against every project." },
-          "minutes": { "type": "integer", "minimum": 5, "maximum": 480, "description": "How long the intent lasts unless you declare again or clear it. Defaults to 90." }
+          "agent": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "A short name for you that stays the same across calls. Your branch or worktree name works well."
+          },
+          "paths": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Files or folders relative to the project's root, such as src/auth/ or package.json. A folder covers everything in it; a glob counts as its folder; \".\" is the whole project."
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "What you are doing there, in a few words, for the people and agents who read the radio."
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The repository or folder name, such as lobby or owner/lobby. Agents collide only within one project; leave it out to count against every project."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 480,
+            "description": "How long the intent lasts unless you declare again or clear it. Defaults to 90."
+          }
         },
-        "required": ["agent", "paths"],
+        "required": [
+          "agent",
+          "paths"
+        ],
         "additionalProperties": false
       }
     },
@@ -30,10 +67,65 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "paths": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 }, "description": "Files or folders relative to the project's root to ask about." },
-          "project": { "type": "string", "maxLength": 100, "description": "The repository or folder name, such as lobby or owner/lobby." },
-          "agent": { "type": "string", "maxLength": 40, "description": "Your own name from declare_intent, so your own intent is left out." }
+          "paths": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Files or folders relative to the project's root to ask about."
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The repository or folder name, such as lobby or owner/lobby."
+          },
+          "agent": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Your own name from declare_intent, so your own intent is left out."
+          }
         },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "wait_until_clear",
+      "description": "Waits until no other agent has declared any of these paths, then answers, or answers when minutes run out with who is still there. Use it after declare_intent or who_is_touching reports a collision and your work can wait. While it waits, your other calls to Lobby's tools wait too.",
+      "waits": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Files or folders relative to the project's root that you want to edit."
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The repository or folder name, such as lobby or owner/lobby."
+          },
+          "agent": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Your own name from declare_intent, so your own intent is left out."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60,
+            "description": "How long to wait at most. Defaults to 15."
+          }
+        },
+        "required": [
+          "paths"
+        ],
         "additionalProperties": false
       }
     },
@@ -43,18 +135,45 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "agent": { "type": "string", "maxLength": 40, "description": "The name you gave declare_intent." },
-          "paths": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 }, "description": "Only these paths, exactly as declared. Leave it out to clear the whole intent." }
+          "agent": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The name you gave declare_intent."
+          },
+          "paths": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Only these paths, exactly as declared. Leave it out to clear the whole intent."
+          }
         },
-        "required": ["agent"],
+        "required": [
+          "agent"
+        ],
         "additionalProperties": false
       }
     }
   ],
   "uses": [
-    { "microapp": "pr-radar", "tools": ["list_prs"] },
-    { "microapp": "code-city", "tools": ["list_hotspots"] }
+    {
+      "microapp": "pr-radar",
+      "tools": [
+        "list_prs"
+      ]
+    },
+    {
+      "microapp": "code-city",
+      "tools": [
+        "list_hotspots"
+      ]
+    }
   ],
   "sharedSessions": true,
-  "sessionControls": "page"
+  "sessionControls": "page",
+  "events": [
+    "collision"
+  ]
 }

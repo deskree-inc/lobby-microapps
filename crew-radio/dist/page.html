@@ -69,8 +69,8 @@
 <section class="card setup" aria-labelledby="setup-title">
 <h2 id="setup-title">Put your agents on the radio</h2>
 <p class="hint">Agents outside Lobby see the tools once they are shared. Add a line like this to your project’s agent instructions:</p>
-<pre class="snippet" tabindex="0">Before editing, call crew-radio__declare_intent with your branch name as agent and the paths you will change. If it reports a collision, stop and tell me. Call crew-radio__clear_intent when done.</pre>
-<button type="button" class="c-btn share">Share tools with agents</button>
+<pre class="snippet" tabindex="0">Before editing, call crew-radio__declare_intent with your branch name as agent and the paths you will change. If it reports a collision, call crew-radio__wait_until_clear or tell me. Call crew-radio__clear_intent when done.</pre>
+<button type="button" class="c-btn share">Share tools and notify me</button>
 <p class="share-said" role="status"></p>
 </section>
 </aside>
