@@ -25,6 +25,7 @@ let tree: Map<string, number> | undefined;          // the working tree's change
 let looking = false, again = false, lookTimer = 0;
 const feed: { path: string; at: number }[] = [];
 let agentsHere = 0;
+let records: SessionRecord[] = [];
 
 const say = (text: string, problem = false) => { status.textContent = text; status.classList.toggle('problem', problem); };
 const short = (p: string) => p.split('/').slice(-2).join('/');
@@ -180,7 +181,9 @@ async function build(): Promise<void> {
     const t = await window.lobby.commands.run(treeArgs(place.folder), { purpose: 'to list the files of this project and their sizes, with git', timeoutMs: 60_000 });
     if (!t.ok) return say(t.reason, true);
     if (t.code !== 0) return say(NOT_GIT.test(t.stderr) ? 'This folder is not a git repository with a commit yet.' : (t.stderr.trim().split('\n')[0] || 'git could not list the files.'), true);
+    // (output cut short may end in half a line: leave that one out)
     const files = parseTree(t.stdout);
+    if (t.truncated) files.pop();
     if (!files.length) return say('git lists no files in this project.', true);
     say('Reading the last 30 days of changes…');
     const l = await window.lobby.commands.run(logArgs(place.folder), { purpose: 'to see which files changed in the last 30 days, with git log (times and file names only)', timeoutMs: 60_000 });
@@ -198,8 +201,9 @@ async function build(): Promise<void> {
 // Live: when a session in this project moves, look at the working tree, and light what changed since the last look.
 const inside = (cwd: string, folder: string) => cwd === folder || cwd.startsWith(`${folder}/`);
 
-function countAgents(records?: SessionRecord[]) {
-  if (records) agentsHere = shown ? records.filter((r) => inside(r.cwd, shown!.folder) && (r.status === 'running' || r.status === 'waiting')).length : 0;
+function countAgents(now?: SessionRecord[]) {
+  if (now) records = now;
+  agentsHere = shown ? records.filter((r) => inside(r.cwd, shown!.folder) && (r.status === 'running' || r.status === 'waiting')).length : 0;
   renderAgents();
 }
 
@@ -259,6 +263,7 @@ window.setInterval(() => { if (live && agentsHere > 0) void look(); }, 20_000);
 buildBtn.addEventListener('click', () => void build());
 homeBtn.addEventListener('click', () => city?.home());
 liveBtn.addEventListener('click', () => {
+  if (!live && !shown) return say('Build the city first, then turn on Live.', true);
   setLive(!live);
   if (live) { say('Live: looking at the working tree…'); void look(); }
 });
