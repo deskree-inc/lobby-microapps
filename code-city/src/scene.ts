@@ -32,7 +32,7 @@ export class City {
   private hovered = -1;
   private picked = -1;
   private dirty = true;
-  private labels: { el: HTMLElement; at: THREE.Vector3 }[] = [];
+  private labels: { el: HTMLElement; at: THREE.Vector3; width?: number }[] = [];
   private fly?: { from: THREE.Vector3; to: THREE.Vector3; camFrom: THREE.Vector3; camTo: THREE.Vector3; t0: number };
   private ray = new THREE.Raycaster();
   onHover: (index: number, x: number, y: number) => void = () => {};
@@ -169,7 +169,7 @@ export class City {
 
     // names over the largest districts at the top
     this.labelLayer.replaceChildren();
-    this.labels = plan.districts.filter((d) => d.depth === 1).sort((a, b) => b.w * b.d - a.w * a.d).slice(0, 14).map((d) => {
+    this.labels = plan.districts.filter((d) => d.depth === 1).sort((a, b) => b.w * b.d - a.w * a.d).slice(0, 10).map((d) => {
       const el = document.createElement('span');
       el.className = 'label';
       el.textContent = d.name;
@@ -299,11 +299,19 @@ export class City {
     this.dirty = false;
     this.composer.render();
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight, v = new THREE.Vector3();
+    // The names, biggest district first; one that would sit on a name already placed is left out, so they stay readable.
+    const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
     for (const l of this.labels) {
       v.copy(l.at).project(this.camera);
-      const off = v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1;
+      let off = v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1;
+      const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
+      if (!off) {
+        const hw = (l.width ??= l.el.offsetWidth || 80) / 2 + 6, box = { x0: x - hw, x1: x + hw, y0: y - 28, y1: y + 4 };
+        off = taken.some((t) => box.x0 < t.x1 && box.x1 > t.x0 && box.y0 < t.y1 && box.y1 > t.y0);
+        if (!off) taken.push(box);
+      }
       l.el.hidden = off;
-      if (!off) l.el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -100%)`;
+      if (!off) l.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     }
   }
 }

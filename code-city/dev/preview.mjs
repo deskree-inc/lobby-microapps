@@ -24,6 +24,14 @@ const PROJECTS = repos.map((f) => ({ id: f, name: path.basename(f), harnesses: [
 const stub = `
 const q = new URLSearchParams(location.search);
 const PROJECTS = ${JSON.stringify(PROJECTS)};
+// ?crowded: a folder outside git first on the list, a project with worktrees, and two projects of one name, as on a
+// Mac where agents have worked in many folders.
+if (q.has("crowded")) {
+  const home = PROJECTS[0];
+  PROJECTS.unshift({ id: "/Users/you/Projects", name: "Projects", harnesses: ["claude-code"], places: [{ folder: "/Users/you/Projects", branch: null, worktree: false }] });
+  home.places.push({ folder: home.places[0].folder + "/.worktrees/fix-a", branch: "fix/a", worktree: true }, { folder: home.places[0].folder + "/.worktrees/spike", branch: null, worktree: true });
+  PROJECTS.push({ id: "/Users/you/clone/" + home.name, name: home.name, harnesses: ["claude-code"], places: [{ folder: "/Users/you/clone/" + home.name, branch: "main", worktree: false }] });
+}
 const read = () => JSON.parse(sessionStorage.getItem("state") ?? "{}");
 let granted = !q.has("noperm");
 const listeners = new Set();
