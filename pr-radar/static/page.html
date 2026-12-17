@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PR radar</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<main class="main">
+<header class="top">
+<h1>PR radar</h1>
+<span class="when" role="status"></span>
+<span class="grow"></span>
+<label class="auto" title="Read every 10 minutes while Lobby is open"><span>Auto refresh</span><button type="button" class="c-switch auto-switch" role="switch" aria-checked="false" aria-label="Auto refresh"></button></label>
+<button type="button" class="c-btn primary refresh">Refresh</button>
+</header>
+<div class="notice" hidden></div>
+<div class="tiles">
+<button type="button" class="tile" data-filter="needs-review"><span class="n"></span><span class="t">Reviews waiting</span></button>
+<button type="button" class="tile" data-filter="failing"><span class="n"></span><span class="t">Failing checks</span></button>
+<button type="button" class="tile" data-filter="mine"><span class="n"></span><span class="t">Your open PRs</span></button>
+<button type="button" class="tile" data-filter="all"><span class="n"></span><span class="t">All open</span></button>
+</div>
+<p class="empty" hidden></p>
+<div class="prs"></div>
+</main>
+<aside class="side" aria-label="Projects">
+<header class="side-head"><span class="side-title">Projects</span><button type="button" class="c-btn ghost watch-all">Watch all</button></header>
+<div class="projects"></div>
+<p class="hint">Lobby asks before each git and gh command. Choose <b>Always run this command</b> in its dialog and refreshes run without asking.</p>
+</aside>
+</div>
+</body>
+</html>

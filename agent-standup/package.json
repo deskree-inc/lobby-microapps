@@ -1,0 +1,12 @@
+{
+  "name": "agent-standup-microapp",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs && node \"${LOBBY_DIR:-../../lobby/apps/lobby}/out/cli/lobby.mjs\" check dist",
+    "preview": "node build.mjs && node dev/preview.mjs",
+    "e2e": "node build.mjs && node tests/page.test.mjs"
+  }
+}

@@ -1,0 +1,57 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: var(--lobby-color-bg); color: var(--lobby-color-text); font-family: var(--lobby-font-ui); font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); -webkit-font-smoothing: antialiased; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+button { font: inherit; }
+
+.app { display: grid; grid-template-columns: 240px 1fr; height: 100%; }
+
+/* The projects, with how many notes each has open, and the two asks under them. */
+.side { display: flex; flex-direction: column; gap: var(--lobby-space-8); min-height: 0; padding: var(--lobby-space-16) var(--lobby-space-12); border-right: var(--lobby-border-1) solid var(--lobby-color-border); }
+.side-title { margin: 0 var(--lobby-space-8); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.projects { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.project { display: flex; align-items: center; gap: var(--lobby-space-8); width: 100%; padding: var(--lobby-space-6) var(--lobby-space-8); border: 0; border-radius: var(--lobby-radius-6); background: transparent; color: var(--lobby-color-text); text-align: left; cursor: pointer; }
+.project:hover { background: var(--lobby-color-hover); }
+.project.on { background: var(--lobby-color-selected); }
+.project-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.project-count { font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+.project-count.blocked { color: var(--lobby-color-warning); }
+.setup { display: flex; flex-direction: column; align-items: flex-start; gap: var(--lobby-space-6); padding: var(--lobby-space-12) var(--lobby-space-8) 0; border-top: var(--lobby-border-1) solid var(--lobby-color-border); }
+.setup-text, .setup-status { margin: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.setup-status:empty { display: none; }
+.hidden { display: none !important; }
+
+/* One project's notes: a field to add one, the open ones, then the closed ones folded away. */
+.main { min-height: 0; overflow-y: auto; padding: var(--lobby-space-24) var(--lobby-space-32); }
+.head { margin-bottom: var(--lobby-space-16); }
+.title { margin: 0; font-size: var(--lobby-text-24); line-height: var(--lobby-leading-24); font-weight: var(--lobby-weight-550); overflow-wrap: anywhere; }
+.path { margin: var(--lobby-space-4) 0 0; font-family: var(--lobby-font-mono); font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); overflow-wrap: anywhere; }
+.path:empty { display: none; }
+.compose { display: flex; flex-direction: column; gap: var(--lobby-space-8); max-width: 720px; margin-bottom: var(--lobby-space-24); }
+.compose-project { display: flex; flex-direction: column; gap: var(--lobby-space-4); }
+.compose textarea { width: 100%; box-sizing: border-box; }
+.compose-row { display: flex; align-items: center; gap: var(--lobby-space-8); }
+.problem { font-size: var(--lobby-text-13); color: var(--lobby-color-danger); }
+
+.notes { max-width: 720px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--lobby-space-8); }
+.note { display: flex; flex-direction: column; gap: var(--lobby-space-6); padding: var(--lobby-space-12); border: var(--lobby-border-1) solid var(--lobby-color-border); border-left-width: 3px; border-radius: var(--lobby-radius-8); background: var(--lobby-color-surface); }
+.note.next { border-left-color: var(--lobby-color-info); }
+.note.blocker { border-left-color: var(--lobby-color-warning); }
+.note.is-closed { opacity: 0.7; }
+.note-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-meta { display: flex; align-items: center; gap: var(--lobby-space-8); font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+.note-meta .spacer { flex: 1; }
+.note-kind { font-weight: var(--lobby-weight-550); }
+.note.next .note-kind { color: var(--lobby-color-info); }
+.note.blocker .note-kind { color: var(--lobby-color-warning); }
+.note-meta .c-btn { height: 24px; padding: 0 var(--lobby-space-8); font-size: var(--lobby-text-12); }
+.empty { max-width: 720px; color: var(--lobby-color-text-muted); }
+.empty:empty { display: none; }
+.closed { max-width: 720px; margin-top: var(--lobby-space-24); }
+.closed-title { cursor: pointer; color: var(--lobby-color-text-muted); margin-bottom: var(--lobby-space-8); }
+.closed .clear { margin-top: var(--lobby-space-8); }
