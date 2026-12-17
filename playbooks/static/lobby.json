@@ -1,0 +1,52 @@
+{
+  "id": "playbooks",
+  "name": "Playbooks",
+  "version": "1.0.0",
+  "description": "Your saved prompts and checklists, such as release or triage a bug: run one on a project, or hand it to any agent.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["agent-read", "agent-projects", "outside-tools"],
+  "tools": [
+    {
+      "name": "list_playbooks",
+      "description": "Lists the person's saved playbooks: repeatable procedures such as a release, triaging a bug or writing tests. Each has an id, a name, a one-line summary and how many steps it has. Call it when the person names a routine you do not know, then fetch one with get_playbook.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "maxLength": 200, "description": "Only playbooks whose name, summary or steps contain these words. Leave it out for all." }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_playbook",
+      "description": "Gives one playbook by its id or name: its steps in order, and the same steps as a checklist to follow. A name matches without regard to letter case, and a part of a name matches when only one playbook has it. Follow the steps the person asked you to run, in order.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "maxLength": 200, "description": "The playbook's id or name, such as release or Triage a bug." }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "save_playbook",
+      "description": "Saves a playbook the person asked for, such as the steps of something you just did together, so it can be run again. A playbook with the same name is replaced. Gives back the playbook as saved.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "maxLength": 80, "description": "A short name, such as Release or Triage a bug." },
+          "summary": { "type": "string", "maxLength": 200, "description": "One line on what it is for." },
+          "steps": { "type": "array", "maxItems": 40, "items": { "type": "string", "maxLength": 500 }, "description": "The steps, in order, each a plain instruction." }
+        },
+        "required": ["name", "steps"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

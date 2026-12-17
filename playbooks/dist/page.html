@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Playbooks</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+<div class="side-head">
+<label for="search" class="visually-hidden">Find a playbook</label>
+<input type="search" id="search" class="c-input search" placeholder="Find a playbook" maxlength="200">
+<button type="button" class="c-btn new" title="New playbook">New</button>
+</div>
+<ul class="list"></ul>
+<p class="list-empty"></p>
+<div class="setup">
+<p class="setup-text">Let your agent sessions outside Lobby fetch these with get_playbook.</p>
+<button type="button" class="c-btn share">Share with my agents</button>
+<button type="button" class="c-btn ghost restore">Restore the starters</button>
+<p class="setup-status" role="status"></p>
+</div>
+</aside>
+<main class="main">
+<section class="view">
+<header class="head">
+<h1 class="title"></h1>
+<p class="summary"></p>
+<div class="head-actions">
+<button type="button" class="c-btn edit">Edit</button>
+<button type="button" class="c-btn copy">Copy as prompt</button>
+<button type="button" class="c-btn ghost delete">Delete</button>
+<span class="copied" role="status"></span>
+</div>
+<textarea class="copy-box visually-hidden" aria-hidden="true" tabindex="-1" readonly></textarea>
+</header>
+<ol class="steps"></ol>
+<section class="run">
+<h2 class="section-title">Run on a project</h2>
+<p class="run-help">Your agent reads the project and reports on each step. It never changes a file: for that, copy it as a prompt into an agent session.</p>
+<div class="run-row">
+<label for="project" class="visually-hidden">Project</label>
+<select id="project" class="c-select project"></select>
+<button type="button" class="c-btn primary go">Run</button>
+<button type="button" class="c-btn stop hidden">Stop</button>
+<button type="button" class="c-btn allow hidden">Show my projects</button>
+</div>
+<p class="run-status" role="status"></p>
+<div class="output hidden"></div>
+</section>
+<details class="history">
+<summary class="history-title"></summary>
+<ul class="runs"></ul>
+<button type="button" class="c-btn ghost clear-runs">Clear these runs</button>
+</details>
+</section>
+<section class="editor hidden">
+<h1 class="editor-title">New playbook</h1>
+<label for="name" class="c-label">Name</label>
+<input type="text" id="name" class="c-input" maxlength="80" placeholder="Release check">
+<label for="sum" class="c-label">What it is for</label>
+<input type="text" id="sum" class="c-input" maxlength="200" placeholder="One line, optional">
+<label for="stepsField" class="c-label">Steps, one per line</label>
+<textarea id="stepsField" class="c-textarea steps-field" rows="12" placeholder="Find what changed since the last release.&#10;Check the changelog covers it.&#10;Run the tests."></textarea>
+<div class="editor-row">
+<button type="button" class="c-btn primary save">Save</button>
+<button type="button" class="c-btn ghost cancel">Cancel</button>
+<span class="problem" role="status"></span>
+</div>
+</section>
+<p class="nothing hidden">No playbook yet. Press New to write one.</p>
+</main>
+</div>
+</body>
+</html>
