@@ -114,6 +114,15 @@
         "ask-me-desk/screens/1.jpg",
         "ask-me-desk/screens/2.jpg"
       ]
+    },
+    {
+      "path": "crew-radio/dist",
+      "about": "Keep agents out of each other's way, across every Mac in your crew. Before an agent edits, it says which files with declare_intent, and asks who_is_touching before it edits more. When two agents reach for the same place, Crew radio flags it at once, on the page and in the agent's answer, with that place's busiest files from Code city and open pull requests from PR radar that may touch it.\n\nHost a crew and share the invitation so teammates' agents hear yours; until then, the agents on your Mac hear each other. On Home, its widget shows how many collisions there are, or how many agents are on air.",
+      "screens": [
+        "crew-radio/screens/1.jpg",
+        "crew-radio/screens/2.jpg",
+        "crew-radio/screens/3.jpg"
+      ]
     }
   ]
 }

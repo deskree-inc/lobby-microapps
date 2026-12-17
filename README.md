@@ -17,6 +17,7 @@ Microapps for Lobby.
 | [Agent control room](control-room/) | Your agent sessions as robots in a 3D room: typing while they work, a hand up when they need you. |
 | [Code city](code-city/) | Each project as a 3D city: folders are districts, files are buildings, and what your agents edit lights up live. |
 | [Ask-me desk](ask-me-desk/) | Agents leave you questions without stopping and keep working; you answer them all from one list, with one click. |
+| [Crew radio](crew-radio/) | Agents on every Mac in your crew say which files they are about to edit, and collisions are flagged the moment they happen. |
 
 ## Install
 
