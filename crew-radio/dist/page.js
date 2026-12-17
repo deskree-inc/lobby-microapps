@@ -54,9 +54,9 @@ function collisions(intents, now = Date.now()) {
 }
 function collide(a, b) {
   if (ownerKey(a.participant, a.agent) === ownerKey(b.participant, b.agent) || !sameProject(a.project, b.project)) return void 0;
-  const where = /* @__PURE__ */ new Set();
-  for (const x of a.paths) for (const y of b.paths) if (overlaps(x, y)) where.add(meet(x, y));
-  return where.size ? { a, b, where: [...where] } : void 0;
+  const where2 = /* @__PURE__ */ new Set();
+  for (const x of a.paths) for (const y of b.paths) if (overlaps(x, y)) where2.add(meet(x, y));
+  return where2.size ? { a, b, where: [...where2] } : void 0;
 }
 function merged(roster, mine, me) {
   return [...roster.filter((i) => i.participant !== me.participant), ...mine.map((i) => ({ ...i, ...me }))];
@@ -213,11 +213,40 @@ function keywords(paths) {
   return [...words];
 }
 var escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function annotate(ctx, project, where) {
-  const hot = ctx.hot && sameProject(project, ctx.hot.project) ? ctx.hot.list.filter((h) => where.some((w) => overlaps(w, h.path) && (w === "" || h.path.toLowerCase().startsWith(w.toLowerCase())))).slice(0, 5) : [];
-  const words = keywords(where);
+function annotate(ctx, project, where2) {
+  const hot = ctx.hot && sameProject(project, ctx.hot.project) ? ctx.hot.list.filter((h) => where2.some((w) => overlaps(w, h.path) && (w === "" || h.path.toLowerCase().startsWith(w.toLowerCase())))).slice(0, 5) : [];
+  const words = keywords(where2);
   const prs = ctx.prs && words.length ? ctx.prs.list.filter((p) => sameProject(project, p.repo) && words.some((w) => new RegExp(`(^|[^a-z0-9])${escape(w)}`, "i").test(p.title))).slice(0, 5) : [];
   return { hot, prs };
+}
+var told = (c) => `${[ownerKey(c.a.participant, c.a.agent), ownerKey(c.b.participant, c.b.agent)].sort().join("|")}@${[...c.where].sort().join(",")}`;
+async function announce(hits, me) {
+  const before = await state.get("told").catch(() => void 0);
+  const seen = new Set(Array.isArray(before) ? before.filter((k) => typeof k === "string") : []);
+  const fresh = hits.filter((c) => !seen.has(told(c)));
+  await state.set("told", hits.map(told).slice(0, 200)).catch(() => void 0);
+  const lobby = window.lobby;
+  for (const c of fresh) {
+    const project = c.a.project || c.b.project;
+    if (typeof lobby.events?.publish === "function") {
+      void lobby.events.publish("collision", {
+        project: project || null,
+        where: c.where,
+        agents: [c.a, c.b].map((i) => ({ person: i.name, agent: i.agent, mine: i.participant === me }))
+      }).catch(() => void 0);
+    }
+  }
+  const ours = fresh.filter((c) => c.a.participant === me || c.b.participant === me).slice(0, 3);
+  if (typeof lobby.notify !== "function") return;
+  for (const hit of ours) {
+    const c = hit.b.participant === me && hit.a.participant !== me ? { ...hit, a: hit.b, b: hit.a } : hit;
+    const them = c.b.participant === me ? `your ${c.b.agent}` : `${c.b.name}\u2019s ${c.b.agent}`;
+    const project = c.a.project || c.b.project;
+    await lobby.notify({
+      title: `Your ${c.a.agent} and ${them} meet`.slice(0, 80),
+      body: `${project ? `${project}: ` : ""}${c.where.map((w) => w || "the whole project").join(", ")}`.slice(0, 240)
+    }).catch(() => void 0);
+  }
 }
 var iso = (t) => new Date(t).toISOString();
 var show = (i) => ({ person: i.name, agent: i.agent, project: i.project || null, paths: i.paths.map((p) => p || "(whole project)"), summary: i.summary || null, since: iso(i.at), until: iso(i.until) });
@@ -238,11 +267,12 @@ async function declareTool(input) {
   const [{ live, all, me }, ctx] = await Promise.all([everyone(), context()]);
   const mineNow = all.find((i) => ownerKey(i.participant, i.agent) === ownerKey(me.participant, intent.agent));
   const found = all.map((o) => collide(mineNow, o)).filter((c) => !!c);
+  await announce(collisions(all), me.participant);
   return {
     declared: { agent: intent.agent, project: intent.project || null, paths: intent.paths.map((p) => p || "(whole project)"), until: iso(intent.until) },
     ...onAir(live),
     collisions: found.map((c) => describe(c, ctx)),
-    advice: found.length ? "Another agent works where you are about to. Prefer other files, coordinate through the person, or narrow your paths and declare again." : "Nobody else works there now. Declare again when you move to other files, and call clear_intent when you are done."
+    advice: found.length ? "Another agent works where you are about to. Prefer other files, wait with wait_until_clear, coordinate through the person, or narrow your paths and declare again." : "Nobody else works there now. Declare again when you move to other files, and call clear_intent when you are done."
   };
 }
 async function whoTool(input) {
@@ -266,6 +296,26 @@ async function whoTool(input) {
   if (ctx.problems.prs || ctx.problems.hot) result.crossChecks = Object.values(ctx.problems);
   return result;
 }
+var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function othersOn(paths, project, agent) {
+  const { all, me } = await everyone();
+  const self = agent ? ownerKey(me.participant, agent.trim()) : void 0;
+  const probe = { agent: "(asking)", participant: -1, name: me.name, project, paths: paths.map(normPath), summary: "", at: Date.now(), until: Date.now() + 1 };
+  return all.filter((o) => ownerKey(o.participant, o.agent) !== self && sameProject(project, o.project)).map((o) => collide(probe, o)).filter((c) => !!c);
+}
+async function waitTool(input, step = 5e3) {
+  const minutes = Math.min(60, Math.max(1, input.minutes ?? 15));
+  const start = Date.now();
+  const end = start + minutes * 6e4;
+  for (; ; ) {
+    const found = await othersOn(input.paths, input.project ?? "", input.agent);
+    if (!found.length) return { clear: true, waitedSeconds: Math.round((Date.now() - start) / 1e3), advice: "Nobody else works there now. Declare your intent before you start." };
+    if (Date.now() + step > end) {
+      return { clear: false, waitedSeconds: Math.round((Date.now() - start) / 1e3), stillThere: found.map((c) => ({ ...show(c.b), where: c.where.map((p) => p || "(whole project)") })), advice: "Still taken. Tell the person, or work elsewhere and ask again later." };
+    }
+    await sleep(step);
+  }
+}
 async function clearTool(input) {
   const { found, left } = await clear(input.agent, input.paths);
   if (!found) return { cleared: false, note: `No intent from "${input.agent}" is on the radio from this Mac.` };
@@ -275,6 +325,7 @@ function serveTools() {
   const mc = document.modelContext;
   mc.registerTool({ name: "declare_intent", execute: (i) => declareTool(i) });
   mc.registerTool({ name: "who_is_touching", execute: (i) => whoTool(i) });
+  mc.registerTool({ name: "wait_until_clear", execute: (i) => waitTool(i) });
   mc.registerTool({ name: "clear_intent", execute: (i) => clearTool(i) });
 }
 
@@ -354,15 +405,15 @@ function drawHits(hits, me, ctx) {
   ui.hitList.replaceChildren(...hits.map((hit) => {
     const c = hit.b.participant === me && hit.a.participant !== me ? { ...hit, a: hit.b, b: hit.a } : hit;
     const li = el("li", "hit");
-    const where = el("div", "hit-where");
-    where.append(el("span", void 0, c.a.project || c.b.project ? `${c.a.project || c.b.project}:` : "Both at"), ...c.where.map((p) => chip(p, true)));
+    const where2 = el("div", "hit-where");
+    where2.append(el("span", void 0, c.a.project || c.b.project ? `${c.a.project || c.b.project}:` : "Both at"), ...c.where.map((p) => chip(p, true)));
     const who = el("div", "hit-who");
     for (const i of [c.a, c.b]) {
       const s = el("div", "side-of");
       s.append(el("b", void 0, `${whose(i, me)} \xB7 ${i.agent}`), el("span", void 0, i.summary || i.paths.map(pathLabel).join(", ")));
       who.append(s);
     }
-    li.append(where, who);
+    li.append(where2, who);
     const notes = annotate(ctx, c.a.project || c.b.project, c.where);
     if (notes.hot.length || notes.prs.length) {
       const facts = el("ul", "facts");
@@ -397,7 +448,7 @@ function drawCrew(all, hits, me) {
     const agents = el("ul", "agents");
     for (const i of list) {
       const met = hits.filter((h) => h.a === i || h.b === i);
-      const where = new Set(met.flatMap((h) => h.where.map((w) => w.toLowerCase())));
+      const where2 = new Set(met.flatMap((h) => h.where.map((w) => w.toLowerCase())));
       const row = el("li", met.length ? "agent is-hit" : "agent");
       const title = el("div", "agent-title");
       title.append(el("b", void 0, i.agent));
@@ -412,7 +463,7 @@ function drawCrew(all, hits, me) {
         end.append(b);
       }
       const paths = el("div", "agent-paths");
-      paths.append(...i.paths.map((x) => chip(x, [...where].some((w) => w === x.toLowerCase() || w.startsWith(`${x.toLowerCase()}/`) || x === ""))));
+      paths.append(...i.paths.map((x) => chip(x, [...where2].some((w) => w === x.toLowerCase() || w.startsWith(`${x.toLowerCase()}/`) || x === ""))));
       row.append(title, end, paths);
       if (i.summary) row.append(el("p", "agent-summary", i.summary));
       agents.append(row);
@@ -472,14 +523,24 @@ ui.refresh.addEventListener("click", async () => {
   void draw();
 });
 ui.share.addEventListener("click", async () => {
-  const ok = await window.lobby.permissions.request(["outside-tools"]);
-  ui.shareSaid.textContent = ok ? "Agent sessions outside Lobby can call Crew radio\u2019s tools now." : "Not shared. You can turn it on in Crew radio\u2019s settings.";
+  const ok = await window.lobby.permissions.request(["outside-tools", "notifications"]);
+  ui.shareSaid.textContent = ok ? "Agents outside Lobby can call Crew radio\u2019s tools now, and you get a notification when yours collide." : "Not turned on. You can turn it on in Crew radio\u2019s settings.";
 });
-link(() => void draw());
+var where = typeof window.lobby.surface === "function" ? window.lobby.surface().catch(() => "page") : Promise.resolve("page");
+link(() => {
+  void draw();
+  void where.then(async (surface) => {
+    if (surface !== "background") return;
+    const { live, all, me } = await everyone();
+    if (live) await announce(collisions(all), me.participant);
+  });
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void draw();
 });
-setInterval(() => void draw(), 3e3);
+setInterval(() => {
+  if (document.visibilityState === "visible") void draw();
+}, 3e3);
 setInterval(() => void refreshContext().then(draw, () => void 0), 2 * 6e4);
 void refreshContext().then(draw, () => void 0);
 void draw();

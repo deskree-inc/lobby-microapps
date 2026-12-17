@@ -198,6 +198,42 @@ export function annotate(ctx: Context, project: string, where: string[]) {
   return { hot, prs };
 }
 
+// --- telling the person and other apps, once per collision -----------------------------------------------------
+
+const told = (c: Collision) => `${[ownerKey(c.a.participant, c.a.agent), ownerKey(c.b.participant, c.b.agent)].sort().join('|')}@${[...c.where].sort().join(',')}`;
+
+/**
+ * Publishes each collision not told before as a `collision` event, and shows a notification for each that involves
+ * this Lobby's own agents. Only the collisions of now are remembered, so one that ends and comes back is told again.
+ */
+export async function announce(hits: Collision[], me: number) {
+  const before = await state.get('told').catch(() => undefined);
+  const seen = new Set(Array.isArray(before) ? before.filter((k): k is string => typeof k === 'string') : []);
+  const fresh = hits.filter((c) => !seen.has(told(c)));
+  await state.set('told', hits.map(told).slice(0, 200)).catch(() => undefined);
+  const lobby = window.lobby;
+  for (const c of fresh) {
+    const project = c.a.project || c.b.project;
+    if (typeof lobby.events?.publish === 'function') {
+      void lobby.events.publish('collision', {
+        project: project || null, where: c.where,
+        agents: [c.a, c.b].map((i) => ({ person: i.name, agent: i.agent, mine: i.participant === me })),
+      }).catch(() => undefined);
+    }
+  }
+  const ours = fresh.filter((c) => c.a.participant === me || c.b.participant === me).slice(0, 3);
+  if (typeof lobby.notify !== 'function') return;
+  for (const hit of ours) {
+    const c = hit.b.participant === me && hit.a.participant !== me ? { ...hit, a: hit.b, b: hit.a } : hit;
+    const them = c.b.participant === me ? `your ${c.b.agent}` : `${c.b.name}’s ${c.b.agent}`;
+    const project = c.a.project || c.b.project;
+    await lobby.notify({
+      title: `Your ${c.a.agent} and ${them} meet`.slice(0, 80),
+      body: `${project ? `${project}: ` : ''}${c.where.map((w) => w || 'the whole project').join(', ')}`.slice(0, 240),
+    }).catch(() => undefined);
+  }
+}
+
 // --- the tools ------------------------------------------------------------------------------------------------
 
 const iso = (t: number) => new Date(t).toISOString();
@@ -224,12 +260,13 @@ export async function declareTool(input: Declare) {
   const [{ live, all, me }, ctx] = await Promise.all([everyone(), context()]);
   const mineNow = all.find((i) => ownerKey(i.participant, i.agent) === ownerKey(me.participant, intent.agent))!;
   const found = all.map((o) => collide(mineNow, o)).filter((c): c is Collision => !!c);
+  await announce(collisions(all), me.participant);
   return {
     declared: { agent: intent.agent, project: intent.project || null, paths: intent.paths.map((p) => p || '(whole project)'), until: iso(intent.until) },
     ...onAir(live),
     collisions: found.map((c) => describe(c, ctx)),
     advice: found.length
-      ? 'Another agent works where you are about to. Prefer other files, coordinate through the person, or narrow your paths and declare again.'
+      ? 'Another agent works where you are about to. Prefer other files, wait with wait_until_clear, coordinate through the person, or narrow your paths and declare again.'
       : 'Nobody else works there now. Declare again when you move to other files, and call clear_intent when you are done.',
   };
 }
@@ -258,17 +295,43 @@ export async function whoTool(input: { paths?: string[]; project?: string; agent
   return result;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Who else has declared any of these paths now, leaving out the asking agent. */
+async function othersOn(paths: string[], project: string, agent?: string) {
+  const { all, me } = await everyone();
+  const self = agent ? ownerKey(me.participant, agent.trim()) : undefined;
+  const probe: CrewIntent = { agent: '(asking)', participant: -1, name: me.name, project, paths: paths.map(normPath), summary: '', at: Date.now(), until: Date.now() + 1 };
+  return all.filter((o) => ownerKey(o.participant, o.agent) !== self && sameProject(project, o.project))
+    .map((o) => collide(probe, o)).filter((c): c is Collision => !!c);
+}
+
+export async function waitTool(input: { paths: string[]; project?: string; agent?: string; minutes?: number }, step = 5000) {
+  const minutes = Math.min(60, Math.max(1, input.minutes ?? 15));
+  const start = Date.now();
+  const end = start + minutes * 60_000;
+  for (;;) {
+    const found = await othersOn(input.paths, input.project ?? '', input.agent);
+    if (!found.length) return { clear: true, waitedSeconds: Math.round((Date.now() - start) / 1000), advice: 'Nobody else works there now. Declare your intent before you start.' };
+    if (Date.now() + step > end) {
+      return { clear: false, waitedSeconds: Math.round((Date.now() - start) / 1000), stillThere: found.map((c) => ({ ...show(c.b), where: c.where.map((p) => p || '(whole project)') })), advice: 'Still taken. Tell the person, or work elsewhere and ask again later.' };
+    }
+    await sleep(step);
+  }
+}
+
 export async function clearTool(input: { agent: string; paths?: string[] }) {
   const { found, left } = await clear(input.agent, input.paths);
   if (!found) return { cleared: false, note: `No intent from "${input.agent}" is on the radio from this Mac.` };
   return left ? { cleared: true, stillDeclared: left.paths.map((p) => p || '(whole project)') } : { cleared: true, stillDeclared: [] };
 }
 
-/** Serves the three tools. Called at the top of the page and the widget, before anything waits. */
+/** Serves the four tools. Called at the top of the page and the widget, before anything waits. */
 export function serveTools() {
   const mc = document.modelContext;
   mc.registerTool({ name: 'declare_intent', execute: (i) => declareTool(i as unknown as Declare) });
   mc.registerTool({ name: 'who_is_touching', execute: (i) => whoTool(i as { paths?: string[]; project?: string; agent?: string }) });
+  mc.registerTool({ name: 'wait_until_clear', execute: (i) => waitTool(i as { paths: string[]; project?: string; agent?: string; minutes?: number }) });
   mc.registerTool({ name: 'clear_intent', execute: (i) => clearTool(i as { agent: string; paths?: string[] }) });
 }
 

@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { load } from "./load.mjs";
 
-const fake = { kept: new Map(), now: undefined, sent: [], calls: [], answers: {} };
+const fake = { kept: new Map(), now: undefined, sent: [], calls: [], answers: {}, notes: [], events: [] };
 globalThis.window = {
   lobby: {
     state: { get: async (k) => structuredClone(fake.kept.get(k)), set: async (k, v) => { fake.kept.set(k, structuredClone(v)); } },
     shared: { current: async () => fake.now, send: async (d) => { fake.sent.push(structuredClone(d)); return { ok: true }; } },
+    notify: async (n) => { fake.notes.push(n); return { ok: true }; },
+    events: { publish: async (name, data) => { fake.events.push([name, structuredClone(data)]); return { ok: true }; } },
     tools: { call: async (app, tool, input) => { fake.calls.push([app, tool, input]); const a = fake.answers[app]; if (a instanceof Error) throw a; if (!a) throw new Error("not installed"); return a; } },
   },
 };
@@ -25,10 +27,10 @@ const PRS = { readAt: new Date().toISOString(), prs: [
 const HOT = { project: "lobby", readAt: new Date().toISOString(), mostChanged: [{ path: "src/auth/session.ts", commits: 14 }, { path: "src/ui/board.ts", commits: 9 }] };
 const live = (you = 1) => ({ role: "guest", you, state: "live", path: "relay", people: [{ participant: 0, name: "Ana" }, { participant: 1, name: "Ben" }] });
 
-beforeEach(() => { fake.kept.clear(); fake.now = undefined; fake.sent = []; fake.calls = []; fake.answers = { "pr-radar": PRS, "code-city": HOT }; });
+beforeEach(() => { fake.kept.clear(); fake.now = undefined; fake.sent = []; fake.notes = []; fake.events = []; fake.calls = []; fake.answers = { "pr-radar": PRS, "code-city": HOT }; });
 
 test("all three tools are served", () => {
-  assert.deepEqual([...tools.keys()].sort(), ["clear_intent", "declare_intent", "who_is_touching"]);
+  assert.deepEqual([...tools.keys()].sort(), ["clear_intent", "declare_intent", "wait_until_clear", "who_is_touching"]);
 });
 
 test("alone on this Mac: two agents hear each other, with the busy files and a related pull request", async () => {
@@ -100,4 +102,44 @@ test("the cross-checks are kept and not asked again within two minutes", async (
 
 test("an agent with no paths that survive cleaning is refused", async () => {
   await assert.rejects(tools.get("declare_intent")({ agent: "  ", paths: ["x"] }));
+});
+
+test("a new collision is told once: a notification for the person and a collision event for other apps", async () => {
+  await tools.get("declare_intent")({ agent: "a", paths: ["src/auth/"], project: "lobby" });
+  assert.equal(fake.notes.length, 0);
+  await tools.get("declare_intent")({ agent: "b", paths: ["src/auth/login.ts"], project: "lobby" });
+  assert.equal(fake.notes.length, 1);
+  assert.match(fake.notes[0].title, /^Your (a|b) and your (a|b) meet$/);
+  assert.equal(fake.notes[0].body, "lobby: src/auth/login.ts");
+  assert.deepEqual(fake.events.map(([n]) => n), ["collision"]);
+  assert.deepEqual(fake.events[0][1].where, ["src/auth/login.ts"]);
+  // Declaring again with the same paths tells nobody again.
+  await tools.get("declare_intent")({ agent: "b", paths: ["src/auth/login.ts"], project: "lobby", summary: "still here" });
+  assert.equal(fake.notes.length, 1);
+  // Once it ends and comes back, it is told again.
+  await tools.get("clear_intent")({ agent: "b" });
+  await tools.get("declare_intent")({ agent: "c", paths: ["docs/"], project: "lobby" });
+  await tools.get("declare_intent")({ agent: "b", paths: ["src/auth/login.ts"], project: "lobby" });
+  assert.equal(fake.notes.length, 2);
+});
+
+test("a teammate's collision is published but not notified", async () => {
+  fake.now = live(1);
+  const intent = (participant, name, agent, paths) => ({ participant, name, agent, project: "lobby", paths, summary: "", at: Date.now(), until: Date.now() + 600_000 });
+  const crew = [intent(0, "Ana", "x", ["src"]), intent(2, "Cy", "y", ["src/a.ts"])];
+  const hits = (await load("radio.ts")).collisions(crew);
+  await store.announce(hits, 1);
+  assert.equal(fake.events.length, 1);
+  assert.equal(fake.notes.length, 0);
+});
+
+test("wait_until_clear answers once the other agent clears, or says who is still there", async () => {
+  await tools.get("declare_intent")({ agent: "other", paths: ["src/ui/"], project: "lobby" });
+  const timedOut = await store.waitTool({ paths: ["src/ui/button.ts"], project: "lobby", agent: "me", minutes: 1 }, 70_000);
+  assert.equal(timedOut.clear, false);
+  assert.equal(timedOut.stillThere[0].agent, "other");
+  const waiting = store.waitTool({ paths: ["src/ui/button.ts"], project: "lobby", agent: "me" }, 20);
+  setTimeout(() => void tools.get("clear_intent")({ agent: "other" }), 60);
+  const r = await waiting;
+  assert.equal(r.clear, true);
 });

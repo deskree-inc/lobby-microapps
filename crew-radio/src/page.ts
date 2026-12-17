@@ -3,7 +3,7 @@
 // piece of text goes on with textContent.
 
 import { collisions, minutesLeft, pathLabel, type Collision, type CrewIntent } from './radio';
-import { annotate, clear, declare, everyone, link, readContext, refreshContext, serveTools, type Context } from './store';
+import { announce, annotate, clear, declare, everyone, link, readContext, refreshContext, serveTools, type Context } from './store';
 
 // The tools come first, before anything waits, so a page loaded unseen for a call registers them in time.
 serveTools();
@@ -188,14 +188,24 @@ ui.refresh.addEventListener('click', async () => {
 });
 
 ui.share.addEventListener('click', async () => {
-  const ok = await window.lobby.permissions.request(['outside-tools']);
-  ui.shareSaid.textContent = ok ? 'Agent sessions outside Lobby can call Crew radio’s tools now.' : 'Not shared. You can turn it on in Crew radio’s settings.';
+  const ok = await window.lobby.permissions.request(['outside-tools', 'notifications']);
+  ui.shareSaid.textContent = ok ? 'Agents outside Lobby can call Crew radio’s tools now, and you get a notification when yours collide.' : 'Not turned on. You can turn it on in Crew radio’s settings.';
 });
 
-link(() => void draw());
+// While the microapp is in a crew, Lobby keeps this page loaded unseen for the whole session: there it tells the
+// person, and other apps, about each new collision as soon as the roster brings it, with nothing open on Home.
+const where = typeof window.lobby.surface === 'function' ? window.lobby.surface().catch(() => 'page' as const) : Promise.resolve('page' as const);
+link(() => {
+  void draw();
+  void where.then(async (surface) => {
+    if (surface !== 'background') return;
+    const { live, all, me } = await everyone();
+    if (live) await announce(collisions(all), me.participant);
+  });
+});
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void draw(); });
 // Agents announce through tools that write state; look again every few seconds, and keep the cross-checks fresh.
-setInterval(() => void draw(), 3000);
+setInterval(() => { if (document.visibilityState === 'visible') void draw(); }, 3000);
 setInterval(() => void refreshContext().then(draw, () => undefined), 2 * 60_000);
 void refreshContext().then(draw, () => undefined);
 void draw();
