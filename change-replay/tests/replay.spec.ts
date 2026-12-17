@@ -184,3 +184,42 @@ test("each command fits Lobby's dialog, with a long folder and name", () => {
     expect(rows).toBeLessThanOrEqual(40);
   }
 });
+
+// Follow-ups (ADR 0068): the summary's session is kept; a question goes to the same agent and its answer is kept.
+test("after a summary the person asks about the changes on the same session; the answer is kept, Done ends it", async ({ page }) => {
+  type X = { tasks: { keep?: boolean; prompt: string; followUpOf?: string }[]; ended: string[] };
+  await page.goto("/?read");
+  await page.locator(".summarize").click();
+  await expect(page.locator(".summarize")).toHaveText("Summarize again");
+  expect((await page.evaluate(() => (window as unknown as X).tasks))[0].keep).toBe(true);
+  await expect(page.locator(".follow")).toBeVisible();
+
+  await page.locator(".ask").fill("Why quiet hours?");
+  await page.locator(".ask-go").click();
+  await expect(page.locator(".ask-q")).toHaveText(["Why quiet hours?"]);
+  await expect(page.locator(".ask-a")).toHaveText(["Quiet hours stop texts at night."]);
+  const tasks = await page.evaluate(() => (window as unknown as X).tasks);
+  expect(tasks[1]).toMatchObject({ prompt: "Why quiet hours?", followUpOf: "t1" });
+  await expect(page.locator(".ask")).toHaveValue("");
+
+  // Kept with the summary.
+  await page.reload();
+  await session(page, "Add waitlist SMS reminders").click();
+  await expect(page.locator(".ask-q")).toHaveText(["Why quiet hours?"]);
+  await expect(page.locator(".follow")).toBeHidden();   // a new page has no session open
+
+  await page.locator(".summarize").click();
+  await expect(page.locator(".follow")).toBeVisible();
+  await page.locator(".ask-end").click();
+  await expect(page.locator(".follow")).toBeHidden();
+  expect(await page.evaluate(() => (window as unknown as X).ended)).toEqual(["t1"]);
+});
+
+test("a question on a closed session says so", async ({ page }) => {
+  await page.goto("/?read&closed");
+  await page.locator(".summarize").click();
+  await page.locator(".ask").fill("Why?");
+  await page.locator(".ask-go").click();
+  await expect(page.locator(".notice")).toContainText("The agent's session has closed. Summarize again to ask about it.");
+  await expect(page.locator(".follow")).toBeHidden();
+});

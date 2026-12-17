@@ -20,6 +20,10 @@ It reads git with your own `git` command, in the session's folder, and never cha
   the files as they are now for the latest session), then starts a read-only task on your agent that reads the
   project and writes one sentence on what the session achieved, a few lines on the main changes, and what to check.
   The summary is kept with the session.
+- **Ask your agent about these changes** shows under a summary just written: Lobby keeps the agent's session open, so
+  a question such as "why did it add quiet hours?" goes to the same agent, which still has the project, the commits
+  and the diff. Each question and answer is kept under the summary (the last 10). The session closes 10 minutes after
+  the last answer, when you press **Done**, summarize again or close the page.
 - **The widget**, small or medium, shows how many sessions ran while you were away and how many commits they made,
   as last read. It never runs git itself. A click opens the page.
 

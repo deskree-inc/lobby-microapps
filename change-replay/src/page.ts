@@ -3,8 +3,8 @@
 // Every piece of text from git, Lobby or the agent goes on the page with textContent.
 import { diffArgs, diffPurpose, lines, type Commit, type Pending } from "./git";
 import {
-  ago, changesOf, clock, dayOf, folderName, hm, length, live, noteSeen, placeOf, plural, readFolder, readReads, readSeen, readSummaries, readViewed,
-  run, saveSummary, sinceAway, spans, title, whatChanged, writeViewed, type Reads, type Seen, type Span, type Summary,
+  ago, asksOf, changesOf, clock, dayOf, folderName, hm, length, live, noteSeen, placeOf, plural, readFolder, readReads, readSeen, readSummaries, readViewed,
+  run, saveAsk, saveSummary, sinceAway, spans, title, whatChanged, writeViewed, type Reads, type Seen, type Span, type Summary,
 } from "./replay";
 
 // The tool first, before anything waits, so it is registered even when the page is loaded unseen for a call.
@@ -15,6 +15,7 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 const notice = $(".notice"), empty = $(".empty"), detail = $(".detail"), list = $(".sessions"), away = $(".away");
 const readBtn = $<HTMLButtonElement>(".read"), sumBtn = $<HTMLButtonElement>(".summarize"), readAll = $<HTMLButtonElement>(".read-all");
 const summaryBox = $(".summary"), summaryBody = $(".summary-body"), summaryWhen = $(".summary-when"), timeline = $(".timeline"), unread = $(".unread");
+const asksBox = $(".asks"), follow = $(".follow"), askField = $<HTMLTextAreaElement>(".ask"), askGo = $<HTMLButtonElement>(".ask-go"), askEnd = $<HTMLButtonElement>(".ask-end");
 
 let records: SessionRecord[] = [];
 let projects: Project[] = [];
@@ -25,7 +26,12 @@ let sums: Record<string, Summary> = {};
 let since = 0;                         // when the person last looked, before this visit
 let picked: string | undefined;        // the picked session's key
 let reading = new Set<string>();       // folders being read
-let summarizing: { key: string; text: string; taskId?: string } | undefined;
+// The task writing a summary, or answering a question about one (ask).
+let summarizing: { key: string; text: string; taskId?: string; ask?: string } | undefined;
+// The last summary's session, which Lobby keeps open for questions (keep: true): its session's key, the id of its
+// last turn, and when Lobby closes it, 10 minutes after that turn. One at a time.
+let talk: { key: string; taskId: string; until: number } | undefined;
+const KEPT_FOR = 10 * 60_000;
 let watching = false;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
@@ -126,7 +132,7 @@ function drawDetail() {
   readBtn.disabled = busy;
   readBtn.textContent = busy ? "Reading…" : c.read ? "Read again" : "Read changes";
   sumBtn.disabled = busy || !!summarizing || !c.read || (!c.commits.length && !c.pending.length);
-  sumBtn.textContent = summarizing?.key === s.rec.key ? "Summarizing…" : sums[s.rec.key] ? "Summarize again" : "Summarize";
+  sumBtn.textContent = summarizing?.key === s.rec.key && summarizing.ask === undefined ? "Summarizing…" : sums[s.rec.key] ? "Summarize again" : "Summarize";
   const set = (cls: string, v: string) => { ($(`.tile.t-${cls} .n`)).textContent = c.read ? v : "–"; };
   set("commits", String(c.commits.length));
   set("files", String(c.files));
@@ -206,7 +212,8 @@ function files(rows: { path: string; right: string; cls?: string }[], fold: bool
 
 // The summary: one line, then "- " points, then "Check:", each drawn as its own line.
 function drawSummary(s: Span) {
-  const live = summarizing?.key === s.rec.key ? summarizing.text : undefined;
+  drawAsks(s);
+  const live = summarizing?.key === s.rec.key && summarizing.ask === undefined ? summarizing.text : undefined;
   const saved = sums[s.rec.key];
   const text = live ?? saved?.text;
   summaryBox.hidden = text === undefined;
@@ -227,6 +234,15 @@ function drawSummary(s: Span) {
     }
   }
   summaryBody.replaceChildren(...out);
+}
+
+// The questions asked about the summary, each with its answer (the one being written last), and the box to ask.
+function drawAsks(s: Span) {
+  const asking = summarizing?.key === s.rec.key && summarizing.ask !== undefined ? summarizing : undefined;
+  const asks = [...asksOf(sums[s.rec.key]), ...(asking ? [{ q: asking.ask!, a: asking.text || "…" }] : [])];
+  asksBox.replaceChildren(...asks.flatMap((x) => [el("p", "ask-q", x.q), el("p", "ask-a", x.a)]));
+  if (talk && Date.now() > talk.until) talk = undefined;
+  follow.hidden = talk?.key !== s.rec.key || !talk.taskId || !!summarizing;
 }
 
 function draw() {
@@ -277,6 +293,7 @@ async function summarize() {
   const place = placeOf(s.rec.cwd, projects);
   if (!place) { say("Lobby's project list doesn't have this session's folder, so your agent can't read it. It appears there once an agent works in it with Lobby watching.", "warning"); return; }
   const key = s.rec.key;
+  endTalk();
   summarizing = { key, text: "" };
   unsay();
   draw();
@@ -289,7 +306,8 @@ async function summarize() {
     else if (!r.ok && r.off) { summarizing = undefined; draw(); allow("Change replay runs git to read the session's diff, and Lobby has commands switched off for it.", ["commands"], () => void summarize()); return; }
   }
   let message = 0;
-  const started = await lobby.agent.run({ prompt: prompt(s.rec.cwd, place.folder), data: data(s, c.commits, c.pending, diff), project: place.folder }, (e) => {
+  // keep: Lobby keeps the session open after the summary, so the person can ask about it (see Asking about it).
+  const started = await lobby.agent.run({ prompt: prompt(s.rec.cwd, place.folder), data: data(s, c.commits, c.pending, diff), project: place.folder, keep: true }, (e) => {
     if (!summarizing || summarizing.key !== key) return;
     if (e.type === "text") {
       // Only the highest-numbered message is the answer; what came before is the agent on its way.
@@ -298,9 +316,14 @@ async function summarize() {
       if (n === message) summarizing.text += e.text;
       draw();
     } else {
-      const text = summarizing.text.trim();
+      const text = summarizing.text.trim(), taskId = summarizing.taskId;
       summarizing = undefined;
-      if (e.outcome === "completed" && text) void saveSummary(key, text).then(async () => { sums = await readSummaries(); draw(); }, () => say("Change replay couldn't keep the summary: its saved state is full or unreadable.", "danger"));
+      if (e.outcome === "completed" && text) void saveSummary(key, text).then(async () => {
+        // (the done event can come before run's answer names the task: then it is named just below, by run)
+        talk = { key, taskId: taskId ?? "", until: Date.now() + KEPT_FOR };
+        sums = await readSummaries();
+        draw();
+      }, () => say("Change replay couldn't keep the summary: its saved state is full or unreadable.", "danger"));
       else if (e.outcome === "failed") say(e.reason ?? "Your agent couldn't finish the summary. Try again.", "danger");
       draw();
     }
@@ -311,7 +334,61 @@ async function summarize() {
     else say(started.reason, "danger");
     draw();
   } else if (summarizing) summarizing.taskId = started.taskId;
+  else if (talk?.key === key && !talk.taskId) talk.taskId = started.taskId;
 }
+
+// --- Asking about it ---
+
+// Closes the kept session, if there is one: Done, another summary, or leaving the page.
+function endTalk() {
+  if (talk?.taskId) void lobby.agent.end(talk.taskId);
+  talk = undefined;
+}
+
+// A follow-up turn on the summary's session: the agent still has the project, the data and the diff. The question is
+// the person's own words, so it goes as the prompt. The answer is kept with the summary.
+function ask() {
+  const q = askField.value.trim(), t = talk;
+  if (!q || !t?.taskId || summarizing) return;
+  const key = t.key, job: { key: string; text: string; taskId?: string; ask?: string } = { key, text: "", ask: q };
+  summarizing = job;
+  unsay();
+  let message = 0;
+  const closed = (why: string) => { talk = undefined; say(why, "danger"); };
+  void lobby.agent.followUp(t.taskId, { prompt: q }, (e) => {
+    if (summarizing !== job) return;
+    if (e.type === "text") {
+      const n = e.message ?? 0;
+      if (n > message) { message = n; job.text = ""; }
+      if (n === message) job.text += e.text;
+      draw();
+      return;
+    }
+    summarizing = undefined;
+    const a = job.text.trim();
+    if (e.outcome === "completed") {
+      if (job.taskId) talk = { key, taskId: job.taskId, until: Date.now() + KEPT_FOR };
+      if (a) {
+        askField.value = "";
+        void saveAsk(key, q, a).then(async () => { sums = await readSummaries(); draw(); }, () => say("Change replay couldn't keep the answer: its saved state is full or unreadable.", "danger"));
+      }
+    } else if (e.outcome === "failed") closed(e.reason ?? "Your agent stopped before it answered. Summarize again to ask more.");
+    else talk = undefined;
+    draw();
+  }).then((r) => {
+    if (r.ok) { job.taskId = r.taskId; return; }
+    if (summarizing === job) summarizing = undefined;
+    closed(`${r.reason} Summarize again to ask about it.`);
+    draw();
+  });
+  draw();
+}
+askGo.addEventListener("click", ask);
+askField.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ask(); }
+});
+askEnd.addEventListener("click", () => { endTalk(); draw(); });
+window.addEventListener("pagehide", endTalk);
 
 export function prompt(cwd: string, project: string) {
   return [
