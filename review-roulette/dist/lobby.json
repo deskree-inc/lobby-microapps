@@ -1,0 +1,32 @@
+{
+  "id": "review-roulette",
+  "name": "Review roulette",
+  "version": "1.0.0",
+  "description": "A quick review game on your agents' real changes: call each hunk ship it or needs work in 30 seconds, then see your agent's verdict.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["sessions", "commands", "agent-read", "agent-projects", "outside-tools"],
+  "uses": [
+    { "microapp": "change-replay", "tools": ["what_changed"] },
+    { "microapp": "handoff-notes", "tools": ["add_note"] },
+    { "microapp": "code-city", "tools": ["go_to_file"] }
+  ],
+  "events": ["dispute"],
+  "tools": [{
+    "name": "list_calls",
+    "description": "Lists the person's recent calls in Review roulette, newest first: each hunk of an agent's change they called ship it or needs work, the agent reviewer's verdict and why, and whether the two disagreed, with today's score. Use disputes_only for the hunks worth a second look. Reads saved calls only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "disputes_only": { "type": "boolean", "description": "Only the calls where the person and the agent disagreed." },
+        "project": { "type": "string", "maxLength": 400, "description": "Only calls in this project: its folder, or its name." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "At most this many calls. Default 20." }
+      },
+      "additionalProperties": false
+    }
+  }]
+}
