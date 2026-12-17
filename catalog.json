@@ -106,6 +106,14 @@
         "code-city/screens/2.jpg",
         "code-city/screens/3.jpg"
       ]
+    },
+    {
+      "path": "ask-me-desk/dist",
+      "about": "Your agents leave you questions without stopping. When an agent hits a choice that is yours but need not block it, it asks with ask_person, says what it will do meanwhile, and keeps working. You answer from one list across every project with a click on an option, a few words, or Your call, and the agent picks it up with get_answer.\n\nEach answer is logged to Handoff notes as a decision, so the next session knows. On Home, its widget shows how many questions wait; at large size you answer the first two with one click.",
+      "screens": [
+        "ask-me-desk/screens/1.jpg",
+        "ask-me-desk/screens/2.jpg"
+      ]
     }
   ]
 }
