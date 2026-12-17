@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Planning poker</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main class="app">
+<header class="top">
+<h1>Planning poker</h1>
+<span class="net" hidden><span class="dot"></span><span class="net-text"></span></span>
+<span class="grow"></span>
+<button type="button" class="c-btn copy" hidden>Copy invitation</button>
+<button type="button" class="c-btn ghost leave" hidden></button>
+</header>
+
+<section class="start" aria-labelledby="start-title">
+<h2 id="start-title">Estimate together</h2>
+<p class="lead">Everyone picks a card in secret. When the host reveals them, talk over the spread, vote again if you need to, and settle on an estimate.</p>
+<p class="ways">
+<button type="button" class="c-btn primary host">Host a session</button>
+<button type="button" class="c-btn join">Join a session</button>
+</p>
+<p class="problem" role="status"></p>
+</section>
+
+<section class="table" aria-label="The table" hidden>
+<div class="story">
+<label class="c-label" for="story">Story</label>
+<input id="story" class="c-input story-input" type="text" maxlength="140" autocomplete="off" spellcheck="false" placeholder="What are we estimating?" hidden>
+<p class="story-text"></p>
+</div>
+
+<ul class="seats" aria-label="People at the table"></ul>
+<p class="tally" role="status"></p>
+
+<div class="result" hidden>
+<div class="verdict">
+<span class="c-label">Estimate</span>
+<b class="estimate"></b>
+<span class="facts"></span>
+</div>
+<div class="pick" role="group" aria-label="Settle the estimate" hidden></div>
+</div>
+
+<div class="controls">
+<select class="c-select deck" aria-label="Deck" hidden></select>
+<button type="button" class="c-btn primary reveal" hidden>Reveal cards</button>
+<button type="button" class="c-btn again" hidden>Vote again</button>
+<button type="button" class="c-btn next" hidden>Next story</button>
+<span class="grow"></span>
+<button type="button" class="c-btn ghost sit" aria-pressed="false">Sit this one out</button>
+</div>
+
+<div class="hand" role="group" aria-label="Your card"></div>
+</section>
+
+<aside class="past" aria-labelledby="past-title">
+<div class="past-head">
+<h2 id="past-title">Estimates</h2>
+<button type="button" class="c-btn ghost forget" hidden>Clear</button>
+</div>
+<p class="empty">No estimates yet.</p>
+<ol class="past-list"></ol>
+</aside>
+</main>
+</body>
+</html>

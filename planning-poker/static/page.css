@@ -1,0 +1,87 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Space Mono";
+  src: url(/_lobby/fonts/space-mono-latin-400-normal.woff2) format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: var(--lobby-color-bg); color: var(--lobby-color-text); font-family: var(--lobby-font-ui); font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+h1, h2, p { margin: 0; }
+.grow { flex: 1; }
+
+/* The table on the left, the estimates so far on the right; one column when narrow. */
+.app { box-sizing: border-box; min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: auto 1fr; gap: var(--lobby-space-24) var(--lobby-space-32); padding: var(--lobby-space-24) var(--lobby-space-32); max-width: 1120px; margin: 0 auto; }
+@media (max-width: 760px) { .app { grid-template-columns: minmax(0, 1fr); padding: var(--lobby-space-16); } }
+
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--lobby-space-12); }
+.top h1 { font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
+.net { display: inline-flex; align-items: center; gap: var(--lobby-space-6); color: var(--lobby-color-text-muted); font-size: var(--lobby-text-12); }
+.net .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lobby-color-success); }
+.net.is-down .dot { background: var(--lobby-color-waiting); }
+
+/* Before a session: what it is, and the two ways in. */
+.start { align-self: start; display: flex; flex-direction: column; gap: var(--lobby-space-16); max-width: 520px; padding-top: var(--lobby-space-32); }
+.start h2 { font-size: var(--lobby-text-24); line-height: var(--lobby-leading-24); font-weight: var(--lobby-weight-550); }
+.lead { color: var(--lobby-color-text-muted); }
+.ways { display: flex; gap: var(--lobby-space-8); }
+.problem { min-height: var(--lobby-leading-13); font-size: var(--lobby-text-13); color: var(--lobby-color-text-muted); }
+
+/* The table. */
+.table { align-self: start; display: flex; flex-direction: column; gap: var(--lobby-space-20); }
+.story { display: flex; flex-direction: column; gap: var(--lobby-space-6); }
+.story-input { width: 100%; box-sizing: border-box; height: 40px; font-size: var(--lobby-text-16); }
+.story-text { font-size: var(--lobby-text-18); line-height: var(--lobby-leading-24); font-weight: var(--lobby-weight-475); overflow-wrap: anywhere; }
+.story-text.is-blank { color: var(--lobby-color-text-faint); font-weight: var(--lobby-weight-400); }
+
+/* Each seat: a card face and a name. Face down once voted, face up once revealed. */
+.seats { list-style: none; margin: 0; padding: var(--lobby-space-20); display: flex; flex-wrap: wrap; gap: var(--lobby-space-16); min-height: 96px; border-radius: var(--lobby-radius-12); border: 1px solid var(--lobby-color-border); background: var(--lobby-color-surface); }
+.seat { width: 72px; display: flex; flex-direction: column; align-items: center; gap: var(--lobby-space-6); }
+.face { box-sizing: border-box; width: 44px; height: 62px; display: grid; place-items: center; border-radius: var(--lobby-radius-6); border: 1.5px dashed var(--lobby-color-border-strong); color: var(--lobby-color-text-faint); font-size: var(--lobby-text-18); font-weight: var(--lobby-weight-550); transition: background-color 200ms, border-color 200ms, transform 200ms; }
+.face.is-down { border-style: solid; border-color: var(--lobby-color-primary); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--lobby-color-primary) 30%, transparent) 0 4px, color-mix(in srgb, var(--lobby-color-primary) 12%, transparent) 4px 8px); }
+.face.is-up { border-style: solid; border-color: var(--lobby-color-border-strong); background: var(--lobby-color-surface-raised); color: var(--lobby-color-text); transform: translateY(-2px); }
+.face.is-out { border-style: dotted; }
+.face.is-edge { border-color: var(--lobby-color-waiting); }
+.who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+.seat.is-me .who { color: var(--lobby-color-text); }
+.tally { min-height: var(--lobby-leading-13); margin-top: calc(-1 * var(--lobby-space-8)); font-size: var(--lobby-text-13); color: var(--lobby-color-text-muted); }
+
+/* The result: the estimate, what the votes say, and for the host a row of cards to settle on. */
+.result { display: flex; flex-direction: column; gap: var(--lobby-space-12); padding: var(--lobby-space-16) var(--lobby-space-20); border-radius: var(--lobby-radius-12); border: 1px solid var(--lobby-color-border); }
+.verdict { display: flex; align-items: baseline; gap: var(--lobby-space-12); flex-wrap: wrap; }
+.estimate { font-size: var(--lobby-text-32); line-height: var(--lobby-leading-32); font-weight: var(--lobby-weight-550); }
+.facts { color: var(--lobby-color-text-muted); }
+.pick { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lobby-space-6); }
+.pick .c-label { margin-right: var(--lobby-space-6); color: var(--lobby-color-text-muted); }
+.chip { min-width: 32px; height: 28px; padding: 0 var(--lobby-space-8); border-radius: var(--lobby-radius-6); border: 1px solid var(--lobby-color-border-strong); background: none; color: var(--lobby-color-text); font: inherit; font-size: var(--lobby-text-13); cursor: pointer; }
+.chip:hover { background: var(--lobby-color-hover); }
+.chip[aria-pressed="true"] { background: var(--lobby-color-primary); border-color: var(--lobby-color-primary); color: var(--lobby-color-on-primary); }
+
+.controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lobby-space-8); }
+.sit[aria-pressed="true"] { color: var(--lobby-color-text); }
+
+/* This person's hand. The held card stands up. */
+.hand { display: flex; flex-wrap: wrap; gap: var(--lobby-space-8); padding-top: var(--lobby-space-8); }
+.card { box-sizing: border-box; width: 52px; height: 76px; border-radius: var(--lobby-radius-8); border: 1.5px solid var(--lobby-color-border-strong); background: var(--lobby-color-surface-raised); color: var(--lobby-color-text); font: inherit; font-size: var(--lobby-text-18); font-weight: var(--lobby-weight-550); cursor: pointer; transition: transform 150ms ease-out, border-color 150ms, background-color 150ms; }
+.card:hover:not(:disabled) { transform: translateY(-4px); border-color: var(--lobby-color-border-hover); }
+.card[aria-pressed="true"] { transform: translateY(-10px); border-color: var(--lobby-color-primary); background: color-mix(in srgb, var(--lobby-color-primary) 18%, var(--lobby-color-surface-raised)); }
+.card:disabled { cursor: default; opacity: 0.45; }
+.card[aria-pressed="true"]:disabled { opacity: 0.8; }
+.card:focus-visible, .chip:focus-visible { outline: 2px solid var(--lobby-color-focus); outline-offset: 2px; }
+
+/* The estimates so far. */
+.past { align-self: start; display: flex; flex-direction: column; gap: var(--lobby-space-10); }
+.past-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.past h2 { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); }
+.empty { font-size: var(--lobby-text-13); color: var(--lobby-color-text-faint); }
+.past-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.past-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--lobby-space-12); padding: var(--lobby-space-8) 0; border-top: 1px solid var(--lobby-color-border); }
+.past-story { overflow-wrap: anywhere; font-size: var(--lobby-text-13); }
+.past-estimate { font-size: var(--lobby-text-15); font-weight: var(--lobby-weight-550); }
+.past-votes { grid-column: 1 / -1; font-family: var(--lobby-font-mono); font-size: var(--lobby-text-11); color: var(--lobby-color-text-faint); }
