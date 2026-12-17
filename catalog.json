@@ -62,6 +62,15 @@
         "planning-poker/screens/2.jpg",
         "planning-poker/screens/3.jpg"
       ]
+    },
+    {
+      "path": "playbooks/dist",
+      "about": "Your saved prompts and checklists: a release check, triaging a bug, writing tests, reviewing your changes and more, or your own. Run one on a project and your agent reads it step by step and reports what it found, without changing a file. Copy one as a prompt for an agent session that should make the changes.\n\nAgents fetch playbooks by name with the get_playbook tool, list them with list_playbooks, and save new ones with save_playbook. On Home, its widget shows the playbooks run lately.",
+      "screens": [
+        "playbooks/screens/1.jpg",
+        "playbooks/screens/2.jpg",
+        "playbooks/screens/3.jpg"
+      ]
     }
   ]
 }

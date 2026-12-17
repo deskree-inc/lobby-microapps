@@ -11,6 +11,7 @@ Microapps for Lobby.
 | [Handoff notes](handoff-notes/) | Notes per project that one agent session leaves for the next, and for you. |
 | [PR radar](pr-radar/) | Pull requests waiting for your review and failing checks, across the projects your agents work in. |
 | [Planning poker](planning-poker/) | Estimate stories together: pick cards in secret, reveal them at once, settle on an estimate. |
+| [Playbooks](playbooks/) | Your saved prompts and checklists: run one on a project, or hand it to any agent with get_playbook. |
 
 ## Install
 
