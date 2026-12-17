@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Office hours</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main class="app">
+<header class="top">
+<span class="logo"></span>
+<h1>Office hours</h1>
+<span class="topic-tag" hidden></span>
+<span class="net" hidden><span class="dot"></span><span class="net-text"></span></span>
+<span class="grow"></span>
+<button type="button" class="c-btn copy" hidden>Copy invitation</button>
+<button type="button" class="c-btn ghost leave" hidden></button>
+</header>
+
+<section class="start" aria-labelledby="start-title">
+<h2 id="start-title">Answer questions about your code, without handing it over</h2>
+<p class="lead">Host office hours and send teammates the invitation. They ask about your code; your agent reads it on this Mac, read-only, and answers. They see the answers, never the repository.</p>
+<ol class="steps">
+<li>Pick the folder your agent reads, and turn on <b>Read files with your agent</b> and <b>Shared sessions</b>, in <button type="button" class="linkish settings">Office hours’ settings</button>.</li>
+<li>Press <b>Hold office hours</b>, then <b>Copy invitation</b> and send it.</li>
+<li>Let each question through, or choose to answer without asking. An hourly cap keeps your plan safe.</li>
+</ol>
+<p class="ways">
+<button type="button" class="c-btn primary host">Hold office hours</button>
+<button type="button" class="c-btn join">Join office hours</button>
+</p>
+<p class="problem" role="status"></p>
+</section>
+
+<section class="room" aria-label="Questions" hidden>
+<form class="ask">
+<label class="c-label" for="question">Your question</label>
+<p class="following" hidden><span class="following-text"></span> <button type="button" class="linkish unfollow">Ask something new instead</button></p>
+<textarea id="question" class="c-input c-textarea question" rows="3" maxlength="1000" spellcheck="true" placeholder="How does the app decide which session needs me?"></textarea>
+<div class="ask-row">
+<span class="ask-hint"></span>
+<span class="grow"></span>
+<button type="submit" class="c-btn primary send">Ask</button>
+</div>
+</form>
+<p class="said" role="status"></p>
+<p class="none" hidden>No questions yet.</p>
+<ol class="qs" aria-label="Questions and answers"></ol>
+</section>
+
+<aside class="side">
+<section class="controls" aria-labelledby="controls-title" hidden>
+<h2 id="controls-title">Your office hours</h2>
+<label class="c-label" for="topic">What to ask about</label>
+<input id="topic" class="c-input topic" type="text" maxlength="60" autocomplete="off" placeholder="The project’s name">
+<label class="toggle"><input type="checkbox" class="taking"> Taking questions</label>
+<label class="toggle"><input type="checkbox" class="auto"> Answer without asking me</label>
+<label class="c-label" for="cap">Answers an hour, at most</label>
+<input id="cap" class="c-input cap" type="number" min="1" max="100" step="1">
+<p class="usage"></p>
+</section>
+
+<section class="here" aria-labelledby="here-title" hidden>
+<h2 id="here-title">Here</h2>
+<ul class="people"></ul>
+</section>
+
+<section class="past" aria-labelledby="past-title" hidden>
+<div class="past-head">
+<h2 id="past-title">Answers you gave</h2>
+<button type="button" class="c-btn ghost forget" hidden>Clear</button>
+</div>
+<p class="past-empty">None yet. Answers from the office hours you hold are kept here, and agents can read them with the list_questions tool.</p>
+<ol class="past-list"></ol>
+</section>
+</aside>
+</main>
+</body>
+</html>

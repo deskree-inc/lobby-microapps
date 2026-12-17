@@ -18,6 +18,7 @@ Microapps for Lobby.
 | [Code city](code-city/) | Each project as a 3D city: folders are districts, files are buildings, and what your agents edit lights up live. |
 | [Ask-me desk](ask-me-desk/) | Agents leave you questions without stopping and keep working; you answer them all from one list, with one click. |
 | [Crew radio](crew-radio/) | Agents on every Mac in your crew say which files they are about to edit, and collisions are flagged the moment they happen. |
+| [Office hours](office-hours/) | Teammates ask about your code in a shared session, and your agent answers from your Mac, read-only. They never get the repository. |
 
 ## Install
 

@@ -123,6 +123,15 @@
         "crew-radio/screens/2.jpg",
         "crew-radio/screens/3.jpg"
       ]
+    },
+    {
+      "path": "office-hours/dist",
+      "about": "Teammates ask about your code, and your agent answers from your Mac. Hold office hours and send the invitation; each question waits for you to let it through, or goes straight in once you choose to answer without asking. Your agent reads the one folder you picked, read-only, and streams its answer to everyone in the session. Teammates never get the repository.\n\nAn hourly cap keeps your plan safe, a follow-up carries the earlier answer, and Save to Handoff notes turns a good answer into a note for your next agent session. Agents can read past answers with the list_questions tool.",
+      "screens": [
+        "office-hours/screens/1.jpg",
+        "office-hours/screens/2.jpg",
+        "office-hours/screens/3.jpg"
+      ]
     }
   ]
 }
