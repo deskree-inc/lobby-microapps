@@ -178,6 +178,17 @@ async function keepRun(run) {
   await change(readPlaybooks, KEY, (list2) => ({ value: list2.map((p) => p.id === run.playbookId ? { ...p, lastRun: run.at } : p), result: null }));
   return kept;
 }
+function addToRun(id, question, answer) {
+  return change(readRuns, RUNS, (runs2) => {
+    let found = null;
+    const value = runs2.map((r) => r.id === id ? found = { ...r, text: `${r.text}
+
+You asked: ${question}
+
+${answer}`.slice(0, MAX_RUN_TEXT) } : r);
+    return { value, result: found };
+  });
+}
 function clearRuns(playbookId) {
   return change(readRuns, RUNS, (runs2) => {
     const value = runs2.filter((r) => r.playbookId !== playbookId);
@@ -271,6 +282,10 @@ var stop = $(".stop");
 var allow = $(".allow");
 var runStatus = $(".run-status");
 var output = $(".output");
+var follow = $(".follow");
+var askField = $(".ask");
+var askGo = $(".ask-go");
+var askEnd = $(".ask-end");
 var history = $(".history");
 var historyTitle = $(".history-title");
 var runsList = $(".runs");
@@ -286,6 +301,8 @@ var projects = [];
 var selected = null;
 var editing = null;
 var active = null;
+var talk = null;
+var KEPT_FOR = 10 * 6e4;
 var needsAllow = false;
 var openRuns = /* @__PURE__ */ new Set();
 var lastStatus = /* @__PURE__ */ new Map();
@@ -341,9 +358,15 @@ function renderRun(p) {
   stop.classList.toggle("hidden", !mine);
   const status = lastStatus.get(p.id);
   runStatus.classList.toggle("error", !mine && status?.error === true);
-  runStatus.textContent = mine ? `Your agent is working through ${plural(p.steps.length, "step", "steps")} on ${active.project}\u2026` : active ? `${playbooks.find((x) => x.id === active.playbookId)?.name ?? "Another playbook"} is running. One runs at a time.` : status?.text ?? (projects.length ? "" : "Lobby lists the projects your agents worked in. Show my projects lets this page see them.");
+  runStatus.textContent = mine && active.ask !== void 0 ? `Your agent is answering about ${active.project}\u2026` : mine ? `Your agent is working through ${plural(p.steps.length, "step", "steps")} on ${active.project}\u2026` : active ? `${playbooks.find((x) => x.id === active.playbookId)?.name ?? "Another playbook"} is running. One runs at a time.` : status?.text ?? (projects.length ? "" : "Lobby lists the projects your agents worked in. Show my projects lets this page see them.");
   output.classList.toggle("hidden", !mine || active.text === "");
   if (mine) output.textContent = active.text;
+  if (talk && Date.now() > talk.until) talk = null;
+  follow.classList.toggle("hidden", talk?.playbookId !== p.id || active !== null);
+}
+function endTalk() {
+  if (talk) void window.lobby.agent.end(talk.taskId);
+  talk = null;
 }
 function renderHistory(p) {
   const mine = runs.filter((r) => r.playbookId === p.id);
@@ -391,10 +414,11 @@ go.addEventListener("click", () => {
   const p = playbooks.find((x) => x.id === selected), folder = projectField.value;
   const pr = projects.find((x) => x.folder === folder);
   if (!p || !pr || active) return;
+  endTalk();
   const task = { playbookId: p.id, folder, project: pr.name, taskId: null, text: "", message: -1, at: Date.now() };
   active = task;
   lastStatus.delete(p.id);
-  const started = window.lobby.agent.run({ prompt: runPrompt(folder), data: checklist(p), project: folder }, (e) => {
+  const started = window.lobby.agent.run({ prompt: runPrompt(folder), data: checklist(p), project: folder, keep: true }, (e) => {
     if (e.type === "text") {
       const n = e.message ?? 0;
       if (n > task.message) {
@@ -411,9 +435,11 @@ go.addEventListener("click", () => {
     if (e.outcome === "completed" && text === "") lastStatus.set(p.id, { text: "Your agent gave no answer. Try again.", error: true });
     else if (e.outcome === "failed") lastStatus.set(p.id, { text, error: true });
     else if (e.outcome === "cancelled") lastStatus.set(p.id, { text: "Stopped.", error: false });
-    keepRun({ playbookId: p.id, playbookName: p.name, folder, project: pr.name, at: task.at, outcome: e.outcome, text }).then((kept) => {
+    keepRun({ playbookId: p.id, playbookName: p.name, folder, project: pr.name, at: task.at, outcome: e.outcome, text }).then(async (kept) => {
       history.open = true;
       openRuns.add(kept.id);
+      const taskId = task.taskId ?? await started.then((r) => r.ok ? r.taskId : null, () => null);
+      if (e.outcome === "completed" && text !== "" && taskId) talk = { playbookId: p.id, runId: kept.id, taskId, folder, project: pr.name, until: Date.now() + KEPT_FOR };
       return refresh();
     }, (err) => {
       lastStatus.set(p.id, { text: message(err), error: true });
@@ -436,6 +462,74 @@ go.addEventListener("click", () => {
     render();
   });
 });
+function ask() {
+  const question = askField.value.trim(), t = talk;
+  if (!question || !t || active) return;
+  const task = { playbookId: t.playbookId, folder: t.folder, project: t.project, taskId: null, text: "", message: -1, at: Date.now(), ask: question };
+  active = task;
+  lastStatus.delete(t.playbookId);
+  const closed = (text, error) => {
+    talk = null;
+    lastStatus.set(t.playbookId, { text, error });
+  };
+  window.lobby.agent.followUp(t.taskId, { prompt: question }, (e) => {
+    if (e.type === "text") {
+      const n = e.message ?? 0;
+      if (n > task.message) {
+        task.message = n;
+        task.text = "";
+      }
+      if (n === task.message) task.text += e.text;
+      if (active === task) render();
+      return;
+    }
+    if (e.type !== "done") return;
+    if (active === task) active = null;
+    const answer = task.text.trim();
+    if (e.outcome === "completed" && answer !== "") {
+      askField.value = "";
+      if (task.taskId) talk = { ...t, taskId: task.taskId, until: Date.now() + KEPT_FOR };
+      void addToRun(t.runId, question, answer).then(() => {
+        openRuns.add(t.runId);
+        history.open = true;
+        return refresh();
+      });
+      return;
+    }
+    if (e.outcome === "failed") closed(e.reason ?? "Your agent stopped before it answered. Run the playbook again.", true);
+    else if (e.outcome === "cancelled") closed("Stopped.", false);
+    else {
+      if (task.taskId) talk = { ...t, taskId: task.taskId, until: Date.now() + KEPT_FOR };
+      lastStatus.set(t.playbookId, { text: "Your agent gave no answer. Ask again.", error: true });
+    }
+    render();
+  }).then((r) => {
+    if (r.ok) {
+      task.taskId = r.taskId;
+      return;
+    }
+    if (active === task) active = null;
+    closed(`${r.reason} Run the playbook again to ask about it.`, true);
+    render();
+  }, (err) => {
+    if (active === task) active = null;
+    closed(message(err), true);
+    render();
+  });
+  render();
+}
+askGo.addEventListener("click", ask);
+askField.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    ask();
+  }
+});
+askEnd.addEventListener("click", () => {
+  endTalk();
+  render();
+});
+window.addEventListener("pagehide", endTalk);
 stop.addEventListener("click", () => {
   if (active?.taskId) void window.lobby.agent.cancel(active.taskId);
 });

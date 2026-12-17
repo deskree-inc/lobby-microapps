@@ -1,7 +1,7 @@
 {
   "id": "playbooks",
   "name": "Playbooks",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Your saved prompts and checklists, such as release or triage a bug: run one on a project, or hand it to any agent.",
   "icon": "icon.svg",
   "page": "page.html",

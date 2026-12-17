@@ -123,3 +123,52 @@ test("the widget counts the playbooks and opens the page", async ({ page }) => {
   await page.locator(".widget").click();
   expect(await page.evaluate(() => (window as unknown as { opened?: boolean }).opened)).toBe(true);
 });
+
+// Follow-ups (ADR 0068): the run's session is kept, the person asks about the answer, and the answer joins the run.
+test("after a run the person asks a follow-up on the same session, and Done closes it", async ({ page }) => {
+  type T = { id: string; req: { keep?: boolean; prompt: string; followUpOf?: string } };
+  const tasks = () => page.evaluate(() => (window as unknown as { tasks: T[] }).tasks);
+  await page.goto("/page.html?projects");
+  await expect(page.locator(".follow")).toBeHidden();
+  await page.locator(".go").click();
+  await expect(page.locator(".run-text").first()).toContainText("Result: ready.");
+  expect((await tasks())[0].req.keep).toBe(true);
+
+  await expect(page.locator(".follow")).toBeVisible();
+  await page.locator(".ask").fill("Which file did step 2 mean?");
+  await page.locator(".ask-go").click();
+  await expect(page.locator(".run-text").first()).toContainText("You asked: Which file did step 2 mean?");
+  await expect(page.locator(".run-text").first()).toContainText("About that: 27 characters asked, answered.");
+  const [, second] = await tasks();
+  expect(second.req).toMatchObject({ prompt: "Which file did step 2 mean?", followUpOf: "t0" });
+  await expect(page.locator(".ask")).toHaveValue("");
+
+  // The next follow-up goes on the latest turn; Done ends that one.
+  await page.locator(".ask").fill("And step 3?");
+  await page.locator(".ask").press("Control+Enter");
+  await expect(page.locator(".run-text").first()).toContainText("You asked: And step 3?");
+  expect((await tasks())[2].req.followUpOf).toBe("t1");
+  await page.locator(".ask-end").click();
+  await expect(page.locator(".follow")).toBeHidden();
+  expect(await page.evaluate(() => (window as unknown as { ended: string[] }).ended)).toEqual(["t2"]);
+});
+
+test("a follow-up on a closed session says so and offers no more", async ({ page }) => {
+  await page.goto("/page.html?projects&closed");
+  await page.locator(".go").click();
+  await expect(page.locator(".follow")).toBeVisible();
+  await page.locator(".ask").fill("Why?");
+  await page.locator(".ask-go").click();
+  await expect(page.locator(".run-status.error")).toHaveText("The agent's session has closed. Run the playbook again to ask about it.");
+  await expect(page.locator(".follow")).toBeHidden();
+});
+
+test("a new run closes the last run's session first", async ({ page }) => {
+  await page.goto("/page.html?projects");
+  await page.locator(".go").click();
+  await expect(page.locator(".follow")).toBeVisible();
+  await page.locator(".item", { hasText: "Security pass" }).click();
+  await expect(page.locator(".follow")).toBeHidden();
+  await page.locator(".go").click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { ended: string[] }).ended)).toEqual(["t0"]);
+});
