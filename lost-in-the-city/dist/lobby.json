@@ -1,0 +1,38 @@
+{
+  "id": "lost-in-the-city",
+  "name": "Lost in the city",
+  "version": "1.0.0",
+  "description": "A guessing game on your own code: the camera flies to a building of your project, your agent writes a one-line clue, and you name the file. Files your agents changed lately come up most.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["commands", "agent-read", "agent-projects", "outside-tools"],
+  "uses": [
+    { "microapp": "code-city", "tools": ["go_to_file"] }
+  ],
+  "tools": [
+    {
+      "name": "quiz_me_on",
+      "description": "Puts a file in the person's next game of Lost in the city, so they learn it by guessing it from a clue: for example a file you just wrote or changed that they have not read. It keeps coming up until they name it right. path is the file's path in the project (or absolute); project is the project's folder or name; why is a short note shown with the clue.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "maxLength": 1000, "description": "The file: a path in the project, or an absolute path." },
+          "project": { "type": "string", "maxLength": 400, "description": "The project's folder or name. Optional." },
+          "why": { "type": "string", "maxLength": 140, "description": "A short note on why the person should know it, shown with the clue. Optional." }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_city_scores",
+      "description": "Reads how the person does at Lost in the city: games, rounds, right guesses, best score, today's rounds, the last rounds, and the files they missed and have not named right since, with a line on what each is for. Use it to explain a file they keep missing.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    }
+  ],
+  "events": ["round-scored", "game-over"]
+}

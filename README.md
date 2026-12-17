@@ -20,6 +20,7 @@ Microapps for Lobby.
 | [Crew radio](crew-radio/) | Agents on every Mac in your crew say which files they are about to edit, and collisions are flagged the moment they happen. |
 | [Office hours](office-hours/) | Teammates ask about your code in a shared session, and your agent answers from your Mac, read-only. They never get the repository. |
 | [Standup room](standup-room/) | A standup with your team, by voice: everyone brings what their agents did, each person gets a turn on a timer, and blockers and questions land in Handoff notes and Ask-me desk. |
+| [Lost in the city](lost-in-the-city/) | A guessing game on your own code: the camera flies to an unnamed building of your project, your agent writes a clue, and you name the file. |
 
 ## Install
 

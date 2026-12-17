@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lost in the city</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<header class="bar">
+<label class="sr" for="project">Project</label>
+<select id="project" class="c-select project"></select>
+<button type="button" class="c-btn read">Read the city</button>
+<span class="city-meta"></span>
+<span class="grow"></span>
+<span class="best"></span>
+<button type="button" class="c-btn primary play">Play</button>
+</header>
+<div class="notice" hidden></div>
+<main class="main">
+<div class="map-wrap">
+<canvas class="map" aria-label="The city from above"></canvas>
+<p class="map-empty"></p>
+<p class="map-legend" hidden><span class="key warm"></span>changed lately <span class="key mark"></span>the building to name</p>
+</div>
+<aside class="side" aria-label="The game">
+<div class="score-row">
+<div class="stat s-round"><span class="n">–</span><span class="t">round</span></div>
+<div class="stat s-score"><span class="n">0</span><span class="t">points</span></div>
+<div class="stat s-streak"><span class="n">0</span><span class="t">in a row</span></div>
+</div>
+<section class="intro">
+<h1 class="intro-title">Which file is this?</h1>
+<p class="intro-text">The camera flies to a building of your project. Your agent reads the file and writes a one-line clue, and you pick its name from four. Files your agents changed lately come up most, so you learn the code you never read.</p>
+<p class="intro-text faint">Each game is 5 buildings. A right guess scores 100, plus 10 for each right guess before it in a row. The hint shows the building's folder for half the points.</p>
+</section>
+<section class="round" hidden>
+<div class="clue-box">
+<span class="clue-label">Clue</span>
+<p class="clue" aria-live="polite"></p>
+<p class="why-note"></p>
+</div>
+<div class="choices" role="group" aria-label="Which file is it?"></div>
+<div class="moves">
+<button type="button" class="c-btn ghost hint">Hint: show its folder</button>
+<span class="grow"></span>
+<button type="button" class="c-btn ghost quit">End game</button>
+</div>
+<div class="reveal" hidden>
+<p class="verdict"></p>
+<p class="about"></p>
+<p class="flew faint" hidden>Code city flew there too.</p>
+<button type="button" class="c-btn primary next">Next building</button>
+</div>
+</section>
+<section class="over" hidden>
+<p class="over-label">Game over</p>
+<p class="over-score"></p>
+<p class="over-rank"></p>
+<button type="button" class="c-btn primary again">Play again</button>
+</section>
+<section class="learn" hidden>
+<h2 class="learn-title">Still to learn</h2>
+<ul class="learn-list"></ul>
+</section>
+<p class="hint-text faint">Lobby asks before each git command. Choose <b>Always run this command</b> in its dialog and the city reads without asking.</p>
+</aside>
+</main>
+</div>
+</body>
+</html>

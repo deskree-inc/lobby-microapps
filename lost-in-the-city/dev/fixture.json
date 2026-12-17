@@ -1,0 +1,639 @@
+{
+ "name": "harborbook",
+ "files": [
+  [
+   "src/api/bookings.ts",
+   5705
+  ],
+  [
+   "src/api/guests.ts",
+   2871
+  ],
+  [
+   "src/api/waitlist.ts",
+   6868
+  ],
+  [
+   "src/api/auth.ts",
+   11064
+  ],
+  [
+   "src/api/payments.ts",
+   1191
+  ],
+  [
+   "src/api/webhooks.ts",
+   1586
+  ],
+  [
+   "src/api/index.ts",
+   13855
+  ],
+  [
+   "src/api/middleware/limit.ts",
+   9179
+  ],
+  [
+   "src/api/middleware/session.ts",
+   1942
+  ],
+  [
+   "src/api/middleware/errors.ts",
+   6391
+  ],
+  [
+   "src/api/middleware/cors.ts",
+   9948
+  ],
+  [
+   "src/db/client.ts",
+   1350
+  ],
+  [
+   "src/db/migrate.ts",
+   8713
+  ],
+  [
+   "src/db/seed.ts",
+   3917
+  ],
+  [
+   "src/db/migrations/001_init.sql",
+   1014
+  ],
+  [
+   "src/db/migrations/002_guests.sql",
+   1808
+  ],
+  [
+   "src/db/migrations/003_bookings.sql",
+   7504
+  ],
+  [
+   "src/db/migrations/004_waitlist.sql",
+   7251
+  ],
+  [
+   "src/db/migrations/005_reminders.sql",
+   1544
+  ],
+  [
+   "src/db/migrations/006_payments.sql",
+   4343
+  ],
+  [
+   "src/db/migrations/007_tables.sql",
+   1886
+  ],
+  [
+   "src/waitlist/queue.ts",
+   9428
+  ],
+  [
+   "src/waitlist/remind.ts",
+   7355
+  ],
+  [
+   "src/waitlist/sms.ts",
+   1368
+  ],
+  [
+   "src/waitlist/score.ts",
+   13947
+  ],
+  [
+   "src/waitlist/quiet-hours.ts",
+   9664
+  ],
+  [
+   "src/ui/App.tsx",
+   2428
+  ],
+  [
+   "src/ui/main.tsx",
+   4057
+  ],
+  [
+   "src/ui/theme.css",
+   10732
+  ],
+  [
+   "src/ui/router.tsx",
+   10679
+  ],
+  [
+   "src/ui/pages/Floor.tsx",
+   9951
+  ],
+  [
+   "src/ui/pages/Bookings.tsx",
+   1413
+  ],
+  [
+   "src/ui/pages/Guests.tsx",
+   9855
+  ],
+  [
+   "src/ui/pages/Settings.tsx",
+   9993
+  ],
+  [
+   "src/ui/pages/Waitlist.tsx",
+   6899
+  ],
+  [
+   "src/ui/pages/Login.tsx",
+   1212
+  ],
+  [
+   "src/ui/pages/Reports.tsx",
+   4022
+  ],
+  [
+   "src/ui/components/TableCard.tsx",
+   1163
+  ],
+  [
+   "src/ui/components/GuestRow.tsx",
+   9520
+  ],
+  [
+   "src/ui/components/TimePicker.tsx",
+   2581
+  ],
+  [
+   "src/ui/components/Modal.tsx",
+   5144
+  ],
+  [
+   "src/ui/components/Toast.tsx",
+   7267
+  ],
+  [
+   "src/ui/components/Avatar.tsx",
+   2763
+  ],
+  [
+   "src/ui/components/Badge.tsx",
+   9258
+  ],
+  [
+   "src/ui/components/SeatMap.tsx",
+   2329
+  ],
+  [
+   "src/ui/components/Search.tsx",
+   9753
+  ],
+  [
+   "src/ui/hooks/useBookings.ts",
+   5454
+  ],
+  [
+   "src/ui/hooks/useNow.ts",
+   9579
+  ],
+  [
+   "src/ui/hooks/useSocket.ts",
+   13771
+  ],
+  [
+   "src/ui/hooks/useAuth.ts",
+   11573
+  ],
+  [
+   "src/lib/money.ts",
+   3361
+  ],
+  [
+   "src/lib/dates.ts",
+   2088
+  ],
+  [
+   "src/lib/phone.ts",
+   9928
+  ],
+  [
+   "src/lib/ids.ts",
+   9758
+  ],
+  [
+   "src/lib/log.ts",
+   10867
+  ],
+  [
+   "src/lib/config.ts",
+   3478
+  ],
+  [
+   "src/jobs/nightly-report.ts",
+   6501
+  ],
+  [
+   "src/jobs/no-show.ts",
+   1996
+  ],
+  [
+   "src/jobs/cleanup.ts",
+   9374
+  ],
+  [
+   "tests/bookings.test.ts",
+   12067
+  ],
+  [
+   "tests/waitlist.test.ts",
+   1428
+  ],
+  [
+   "tests/money.test.ts",
+   9646
+  ],
+  [
+   "tests/dates.test.ts",
+   1376
+  ],
+  [
+   "tests/phone.test.ts",
+   10541
+  ],
+  [
+   "tests/limit.test.ts",
+   3774
+  ],
+  [
+   "tests/e2e/checkout.spec.ts",
+   8533
+  ],
+  [
+   "tests/e2e/floor.spec.ts",
+   11547
+  ],
+  [
+   "tests/e2e/login.spec.ts",
+   9111
+  ],
+  [
+   "docs/setup.md",
+   7405
+  ],
+  [
+   "docs/deploy.md",
+   13134
+  ],
+  [
+   "docs/api.md",
+   5546
+  ],
+  [
+   "docs/waitlist.md",
+   8028
+  ],
+  [
+   "scripts/release.sh",
+   9993
+  ],
+  [
+   "scripts/dump-db.sh",
+   7824
+  ],
+  [
+   "scripts/new-migration.ts",
+   6324
+  ],
+  [
+   "README.md",
+   5311
+  ],
+  [
+   "package.json",
+   4470
+  ],
+  [
+   "tsconfig.json",
+   13415
+  ],
+  [
+   "vite.config.ts",
+   3345
+  ],
+  [
+   ".eslintrc.json",
+   11852
+  ],
+  [
+   "pnpm-lock.yaml",
+   180000
+  ],
+  [
+   "public/logo.png",
+   24000
+  ],
+  [
+   "public/favicon.ico",
+   1741
+  ],
+  [
+   "src/ui/icons/Bell.tsx",
+   4198
+  ],
+  [
+   "src/ui/icons/Chair.tsx",
+   2436
+  ],
+  [
+   "src/ui/icons/Clock.tsx",
+   6361
+  ],
+  [
+   "src/ui/icons/Door.tsx",
+   8066
+  ],
+  [
+   "src/ui/icons/Fork.tsx",
+   1373
+  ],
+  [
+   "src/ui/icons/Glass.tsx",
+   515
+  ],
+  [
+   "src/ui/icons/Knife.tsx",
+   7987
+  ],
+  [
+   "src/ui/icons/Leaf.tsx",
+   4549
+  ],
+  [
+   "src/ui/icons/Moon.tsx",
+   4139
+  ],
+  [
+   "src/ui/icons/Phone.tsx",
+   3441
+  ],
+  [
+   "src/ui/icons/Plate.tsx",
+   8004
+  ],
+  [
+   "src/ui/icons/Star.tsx",
+   8104
+  ],
+  [
+   "src/ui/icons/Sun.tsx",
+   6806
+  ],
+  [
+   "src/ui/icons/Table.tsx",
+   2767
+  ],
+  [
+   "src/ui/icons/Wine.tsx",
+   4099
+  ],
+  [
+   "src/ui/icons/Cake.tsx",
+   2784
+  ],
+  [
+   "src/ui/icons/Coffee.tsx",
+   8871
+  ],
+  [
+   "src/ui/icons/Fish.tsx",
+   6688
+  ],
+  [
+   "src/ui/icons/Flame.tsx",
+   548
+  ],
+  [
+   "src/ui/icons/Gift.tsx",
+   1349
+  ],
+  [
+   "src/locales/en.json",
+   2911
+  ],
+  [
+   "src/locales/es.json",
+   1001
+  ],
+  [
+   "src/locales/fr.json",
+   5235
+  ],
+  [
+   "src/locales/de.json",
+   808
+  ],
+  [
+   "src/locales/it.json",
+   4714
+  ],
+  [
+   "src/locales/pt.json",
+   8045
+  ],
+  [
+   "src/locales/nl.json",
+   6650
+  ],
+  [
+   "src/locales/ja.json",
+   7294
+  ],
+  [
+   "src/api/admin/staff.ts",
+   6771
+  ],
+  [
+   "src/api/admin/shifts.ts",
+   7584
+  ],
+  [
+   "src/api/admin/menus.ts",
+   2497
+  ],
+  [
+   "src/api/admin/tables.ts",
+   6288
+  ],
+  [
+   "src/api/admin/audit.ts",
+   1896
+  ],
+  [
+   "src/api/admin/exports.ts",
+   887
+  ],
+  [
+   "src/reports/covers.ts",
+   2527
+  ],
+  [
+   "src/reports/revenue.ts",
+   8408
+  ],
+  [
+   "src/reports/turnover.ts",
+   3855
+  ],
+  [
+   "src/reports/noshows.ts",
+   4526
+  ],
+  [
+   "src/reports/staffing.ts",
+   7446
+  ],
+  [
+   "infra/main.tf",
+   5232
+  ],
+  [
+   "infra/variables.tf",
+   7200
+  ],
+  [
+   "infra/outputs.tf",
+   8610
+  ],
+  [
+   "infra/docker-compose.yml",
+   6622
+  ],
+  [
+   "infra/Dockerfile.dev",
+   6049
+  ]
+ ],
+ "commits": [
+  {
+   "days": 0.2,
+   "files": [
+    "src/waitlist/remind.ts",
+    "src/waitlist/sms.ts",
+    "src/db/migrations/005_reminders.sql"
+   ]
+  },
+  {
+   "days": 0.4,
+   "files": [
+    "src/waitlist/quiet-hours.ts",
+    "tests/waitlist.test.ts"
+   ]
+  },
+  {
+   "days": 1.1,
+   "files": [
+    "src/api/middleware/limit.ts",
+    "tests/limit.test.ts",
+    "docs/api.md"
+   ]
+  },
+  {
+   "days": 2.5,
+   "files": [
+    "src/ui/components/SeatMap.tsx",
+    "src/ui/pages/Floor.tsx"
+   ]
+  },
+  {
+   "days": 4,
+   "files": [
+    "src/lib/money.ts",
+    "src/api/payments.ts",
+    "tests/money.test.ts"
+   ]
+  },
+  {
+   "days": 9,
+   "files": [
+    "src/jobs/no-show.ts",
+    "src/ui/hooks/useSocket.ts"
+   ]
+  }
+ ],
+ "pending": [
+  "src/waitlist/score.ts",
+  "src/ui/pages/Waitlist.tsx",
+  "src/api/webhooks.ts"
+ ],
+ "clues": {
+  "src/waitlist/remind.ts": [
+   "Sends each guest a text an hour before their table is ready.",
+   "Schedules the SMS reminders for waitlist slots."
+  ],
+  "src/waitlist/sms.ts": [
+   "Wraps the text-message provider and handles guests who reply STOP.",
+   "The SMS client the waitlist uses."
+  ],
+  "src/db/migrations/005_reminders.sql": [
+   "Creates the table that records which reminders went out and when.",
+   "The migration that adds the reminders table."
+  ],
+  "src/waitlist/quiet-hours.ts": [
+   "Decides whether it is too late at night to message a guest.",
+   "Keeps reminders out of the night-time hours."
+  ],
+  "tests/waitlist.test.ts": [
+   "Checks that a guest's place moves up when someone ahead leaves.",
+   "The unit tests of the waitlist queue."
+  ],
+  "src/api/middleware/limit.ts": [
+   "Turns away a client that sends too many requests in a minute.",
+   "Rate-limits the API per client."
+  ],
+  "tests/limit.test.ts": [
+   "Fires a burst of requests and expects the last ones to be refused.",
+   "The tests of the rate limit."
+  ],
+  "docs/api.md": [
+   "Lists every endpoint with its body and what it answers.",
+   "The API reference for integrators."
+  ],
+  "src/ui/components/SeatMap.tsx": [
+   "Draws the dining room's tables and lets the host drag a party onto one.",
+   "The interactive table map."
+  ],
+  "src/ui/pages/Floor.tsx": [
+   "The host stand's main screen: who is seated, who is next, what is free.",
+   "The floor overview page."
+  ],
+  "src/lib/money.ts": [
+   "Adds and splits amounts in cents so a bill never loses a penny.",
+   "Money helpers in integer cents."
+  ],
+  "src/api/payments.ts": [
+   "Takes a deposit when a large party books and refunds it if they show.",
+   "The deposits and refunds endpoint."
+  ],
+  "tests/money.test.ts": [
+   "Splits a bill three ways and checks the cents still add up.",
+   "Tests of the money helpers."
+  ],
+  "src/jobs/no-show.ts": [
+   "Runs after service and marks the parties that never arrived.",
+   "The nightly no-show job."
+  ],
+  "src/ui/hooks/useSocket.ts": [
+   "Keeps a live connection so a new booking appears without a reload.",
+   "The websocket hook for live updates."
+  ],
+  "src/waitlist/score.ts": [
+   "Ranks waiting parties by size, wait so far and table fit.",
+   "Orders the waitlist by a fairness score."
+  ],
+  "src/ui/pages/Waitlist.tsx": [
+   "The screen where staff add a walk-in party and see the queue.",
+   "The waitlist page."
+  ],
+  "src/api/webhooks.ts": [
+   "Receives the payment provider's callbacks and checks they are signed.",
+   "The incoming webhooks endpoint."
+  ]
+ }
+}
