@@ -151,6 +151,15 @@
       ]
     },
     {
+      "path": "review-roulette/dist",
+      "about": "A quick review game on your agents' real work. It deals one hunk your agents changed in the last three days, and you call it ship it or needs work before 30 seconds run out. Then your agent reviewer gives its own verdict and why. Agree to build a streak; when you two disagree, it becomes a note for the project's next session in Handoff notes, and Code city can fly to the file.\n\nIt reads git with your own git command, and Change replay, when you have it, tells it which commits your agents made. On Home, its widget shows today's score and your last call. Agents read your calls with the list_calls tool.",
+      "screens": [
+        "review-roulette/screens/1.jpg",
+        "review-roulette/screens/2.jpg",
+        "review-roulette/screens/3.jpg"
+      ]
+    },
+    {
       "path": "city-siege/dist",
       "about": "Your real problems as monsters on your city. Failing checks from PR radar, blocker notes from Handoff notes, questions from Ask-me desk and agents in the same files on Crew radio each land on the building of the file they name, in a skyline drawn from Code city. You cannot click a monster dead: it falls only when the real thing is fixed, and the longer a problem stands, the bigger it grows, until the oldest becomes the boss.\n\nKills score more for older monsters and quick fixes. Click a monster to point Code city at its file, open its pull request, or send a read-only scout that writes a battle plan. Your agents read the siege with the list_monsters tool.",
       "screens": [
