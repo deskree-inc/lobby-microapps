@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent control room</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<main class="stage">
+<div class="labels"></div>
+<header class="bar">
+<h1 class="title">Agent control room</h1>
+<p class="tally" role="status"></p>
+</header>
+<div class="corner">
+<button type="button" class="c-btn ghost overview" title="See the whole room">Whole room</button>
+</div>
+<section class="gate" hidden>
+<h2 class="gate-title"></h2>
+<p class="gate-text"></p>
+<div class="gate-actions">
+<button type="button" class="c-btn primary allow" hidden>Let me see my sessions</button>
+<button type="button" class="c-btn ghost settings" hidden>Open settings</button>
+</div>
+</section>
+</main>
+<aside class="side">
+<section class="detail" hidden>
+<div class="detail-head">
+<span class="dot"></span>
+<h2 class="detail-name"></h2>
+<button type="button" class="c-btn ghost close" aria-label="Close">×</button>
+</div>
+<p class="detail-status"></p>
+<dl class="facts">
+<dt>Project</dt><dd class="fact-project"></dd>
+<dt>Folder</dt><dd class="fact-folder"></dd>
+<dt>Agent</dt><dd class="fact-harness"></dd>
+<dt>Last heard</dt><dd class="fact-last"></dd>
+</dl>
+<div class="detail-actions">
+<button type="button" class="c-btn primary resume">Copy resume command</button>
+<button type="button" class="c-btn show-folder">Show folder</button>
+</div>
+<p class="detail-note" role="status"></p>
+</section>
+<section class="roster">
+<div class="roster-head">
+<h2 class="side-title">Sessions</h2>
+<label class="finished-toggle"><input type="checkbox" class="with-finished"> Finished too</label>
+</div>
+<ul class="list"></ul>
+<p class="list-more"></p>
+</section>
+<p class="legend"><span class="key claude-code"></span>Claude Code <span class="key codex"></span>Codex <span class="key cursor"></span>Cursor</p>
+</aside>
+</div>
+</body>
+</html>

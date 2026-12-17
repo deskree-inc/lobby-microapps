@@ -14,6 +14,7 @@ Microapps for Lobby.
 | [Playbooks](playbooks/) | Your saved prompts and checklists: run one on a project, or hand it to any agent with get_playbook. |
 | [Spend meter](spend-meter/) | Tokens and estimated cost of your Claude Code sessions, per project and per day, with a daily budget. |
 | [Change replay](change-replay/) | What each agent session changed while you were away: its commits, files touched, and a plain summary. |
+| [Agent control room](control-room/) | Your agent sessions as robots in a 3D room: typing while they work, a hand up when they need you. |
 
 ## Install
 

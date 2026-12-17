@@ -1,0 +1,13 @@
+{
+  "id": "control-room",
+  "name": "Agent control room",
+  "version": "1.0.0",
+  "description": "A 3D room where each of your agent sessions is a robot at a desk: typing while it works, a hand up when it needs you, asleep when idle.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["sessions"]
+}
