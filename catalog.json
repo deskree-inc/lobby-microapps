@@ -28,6 +28,15 @@
         "obysphere/screens/2.jpg",
         "obysphere/screens/3.jpg"
       ]
+    },
+    {
+      "path": "pr-radar/dist",
+      "about": "Open pull requests across the projects your agents work in: which wait for your review, which have failing checks, and your own. Pick the projects to watch, and PR radar reads each GitHub repository with your gh command, so Lobby never holds a token.\n\nOn Home, its widget shows reviews waiting and failing checks. Agents can ask for the list too, with its list_prs tool. It needs GitHub's gh installed and signed in.",
+      "screens": [
+        "pr-radar/screens/1.jpg",
+        "pr-radar/screens/2.jpg",
+        "pr-radar/screens/3.jpg"
+      ]
     }
   ]
 }

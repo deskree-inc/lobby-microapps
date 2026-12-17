@@ -7,6 +7,7 @@ Microapps for Lobby.
 | [Rocket](rocket/) | Lunar-landing game. Play solo or host a game with friends. |
 | [Architecture map](architecture-map/) | How a project fits together, as maps your agent reads: what runs, its code, data, dependencies, changes and screens. |
 | [Obysphere](obysphere/) | Your Obysphere Sphere inside Lobby: what waits for you, conversations, who asked whom. |
+| [PR radar](pr-radar/) | Pull requests waiting for your review and failing checks, across the projects your agents work in. |
 
 ## Install
 
