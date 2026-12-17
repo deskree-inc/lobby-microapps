@@ -1,0 +1,57 @@
+{
+  "id": "handoff-notes",
+  "name": "Handoff notes",
+  "version": "1.0.0",
+  "description": "Notes per project that one agent session leaves for the next, and for you.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["sessions", "outside-tools"],
+  "tools": [
+    {
+      "name": "add_note",
+      "description": "Leaves a handoff note on a project for the next agent session and the person: what was done, what to do next, or what blocks the work. Give the project as your working directory. Gives back the note and how many open notes the project has.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": { "type": "string", "maxLength": 400, "description": "The project's folder (your working directory), or its name." },
+          "text": { "type": "string", "maxLength": 2000, "description": "The note, in a few plain sentences." },
+          "kind": { "type": "string", "enum": ["note", "next", "blocker"], "description": "note: what happened or what to know. next: a step still to do. blocker: what stops the work. Default note." },
+          "by": { "type": "string", "maxLength": 80, "description": "Who writes it, such as the agent's name." }
+        },
+        "required": ["project", "text"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_notes",
+      "description": "Lists the open handoff notes, newest first: read them when you start work on a project. A project matches its own folder, a folder inside it or its folder's name. Each note has an id for close_note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": { "type": "string", "maxLength": 400, "description": "The project's folder or name. Leave it out for every project." },
+          "kind": { "type": "string", "enum": ["note", "next", "blocker"], "description": "Only notes of this kind." },
+          "includeClosed": { "type": "boolean", "description": "Also list closed notes. Default false." },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "At most this many notes. Default 50." }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "close_note",
+      "description": "Closes a handoff note once it is dealt with, such as a next step you finished, by its id from list_notes. With reopen true, opens a closed note again.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "maxLength": 40, "description": "The note's id." },
+          "reopen": { "type": "boolean", "description": "Open the note again instead. Default false." }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

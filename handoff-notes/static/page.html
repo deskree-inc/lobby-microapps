@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handoff notes</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+<h2 class="side-title">Projects</h2>
+<ul class="projects"></ul>
+<div class="setup">
+<p class="setup-text">Let your agent sessions outside Lobby read and leave notes here.</p>
+<button type="button" class="c-btn share">Share with my agents</button>
+<p class="setup-text more-projects">See every project your agents worked in, not only those with notes.</p>
+<button type="button" class="c-btn ghost show-projects more-projects">Show my projects</button>
+<p class="setup-status" role="status"></p>
+</div>
+</aside>
+<main class="main">
+<header class="head">
+<h1 class="title"></h1>
+<p class="path"></p>
+</header>
+<section class="compose">
+<div class="compose-project">
+<label for="project" class="c-label">Project</label>
+<input type="text" id="project" class="c-input" list="known" maxlength="400" placeholder="A folder or a name">
+<datalist id="known"></datalist>
+</div>
+<label for="text" class="c-label visually-hidden">Note</label>
+<textarea id="text" class="c-textarea" maxlength="2000" placeholder="What the next session should know"></textarea>
+<div class="compose-row">
+<select class="c-select kind" aria-label="Kind">
+<option value="note">Note</option>
+<option value="next">Next step</option>
+<option value="blocker">Blocker</option>
+</select>
+<button type="button" class="c-btn primary add">Add note</button>
+<span class="problem" role="status"></span>
+</div>
+</section>
+<ul class="notes open-notes"></ul>
+<p class="empty"></p>
+<details class="closed">
+<summary class="closed-title"></summary>
+<ul class="notes closed-notes"></ul>
+<button type="button" class="c-btn ghost clear">Clear closed notes</button>
+</details>
+</main>
+</div>
+</body>
+</html>
