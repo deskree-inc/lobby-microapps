@@ -19,6 +19,8 @@ const ui = {
   copy: $<HTMLButtonElement>('.copy'), leave: $<HTMLButtonElement>('.leave'),
   start: $('.start'), host: $<HTMLButtonElement>('.host'), join: $<HTMLButtonElement>('.join'), problem: $('.problem'),
   settings: $<HTMLButtonElement>('.settings'),
+  project: $<HTMLSelectElement>('.project'), allowProjects: $<HTMLButtonElement>('.allow-projects'), pickNote: $('.pick-note'),
+  notify: $<HTMLButtonElement>('.notify'),
   room: $('.room'), ask: $<HTMLFormElement>('.ask'), question: $<HTMLTextAreaElement>('.question'), send: $<HTMLButtonElement>('.send'),
   askHint: $('.ask-hint'), following: $('.following'), followingText: $('.following-text'), unfollow: $<HTMLButtonElement>('.unfollow'),
   said: $('.said'), none: $('.none'), qs: $('.qs'),
@@ -105,12 +107,13 @@ function draw() {
     ui.net.classList.toggle('is-down', now.state === 'reconnecting');
     ui.netText.textContent = now.state === 'reconnecting' ? 'Reconnecting' : `${now.people.length} here`;
   }
-  ui.topicTag.hidden = !room?.topic;
-  ui.topicTag.textContent = room?.topic ? `about ${room.topic}` : '';
+  const about = room?.topic || room?.project || '';
+  ui.topicTag.hidden = !about;
+  ui.topicTag.textContent = about ? `about ${about}` : '';
   ui.controls.hidden = !runs();
   ui.here.hidden = !inside;
   ui.past.hidden = inside;
-  if (!inside) { void drawPast(); return; }
+  if (!inside) { void drawPast(); void drawProjects(); return; }
   drawControls();
   drawPeople();
   drawAsk();
@@ -121,6 +124,7 @@ function draw() {
 function drawControls() {
   if (!runs() || !room) return;
   if (document.activeElement !== ui.topic && topicDraft === null) ui.topic.value = room.topic;
+  ui.topic.placeholder = room.project || 'The project’s name';
   ui.taking.checked = room.taking;
   ui.auto.checked = room.auto;
   if (document.activeElement !== ui.cap) ui.cap.value = String(room.cap);
@@ -228,6 +232,32 @@ async function drawPast() {
   }));
 }
 
+// The projects the host can open office hours on: every place on Lobby's list. The host's agent reads the one picked,
+// read-only. With none picked, it reads the folder granted in settings instead.
+let projectsDrawn = false;
+async function drawProjects() {
+  const list = await lobby.sessions.projects().catch(() => []);
+  const places = list.flatMap((p) => p.places.map((pl) => ({
+    folder: pl.folder,
+    label: pl.worktree ? `${p.name} · ${pl.branch ?? pl.folder.split('/').pop()}` : p.name,
+  })));
+  const last = projectsDrawn ? ui.project.value : await lobby.state.get('project').catch(() => undefined);
+  ui.project.replaceChildren(new Option('The folder picked in settings', ''), ...places.map((x) => new Option(x.label, x.folder)));
+  if (typeof last === 'string' && places.some((x) => x.folder === last)) ui.project.value = last;
+  else if (!projectsDrawn && places[0]) ui.project.value = places[0].folder;
+  projectsDrawn = true;
+  ui.allowProjects.hidden = places.length > 0;
+  ui.pickNote.textContent = places.length > 0 ? '' : ' to pick one of them, or your agent reads the folder picked in settings.';
+}
+ui.allowProjects.addEventListener('click', async () => {
+  if (await lobby.permissions.request(['agent-projects'])) void drawProjects();
+});
+ui.project.addEventListener('change', () => void lobby.state.set('project', ui.project.value).catch(() => undefined));
+ui.notify.addEventListener('click', async () => {
+  const on = await lobby.permissions.request(['notifications']);
+  ui.notify.textContent = on ? 'Notifications are on' : 'Notify me when questions wait';
+});
+
 // --- actions ----------------------------------------------------------------------------------------------------
 
 // An answer becomes a note in Handoff notes, on the project the host named, so the next agent session there reads it.
@@ -263,7 +293,9 @@ ui.question.addEventListener('keydown', (e) => {
 
 ui.host.addEventListener('click', async () => {
   ui.problem.textContent = '';
-  const r = await shared.open();
+  // The project goes with the open, from this click: host.js may then read it, and only it, with no click of its own.
+  const project = ui.project.value;
+  const r = await shared.open(project ? { project } : undefined);
   if (!r.ok) say(r.reason);
 });
 ui.join.addEventListener('click', async () => {

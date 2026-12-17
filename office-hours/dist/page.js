@@ -106,6 +106,10 @@ var ui = {
   join: $(".join"),
   problem: $(".problem"),
   settings: $(".settings"),
+  project: $(".project"),
+  allowProjects: $(".allow-projects"),
+  pickNote: $(".pick-note"),
+  notify: $(".notify"),
   room: $(".room"),
   ask: $(".ask"),
   question: $(".question"),
@@ -218,13 +222,15 @@ function draw() {
     ui.net.classList.toggle("is-down", now.state === "reconnecting");
     ui.netText.textContent = now.state === "reconnecting" ? "Reconnecting" : `${now.people.length} here`;
   }
-  ui.topicTag.hidden = !room?.topic;
-  ui.topicTag.textContent = room?.topic ? `about ${room.topic}` : "";
+  const about = room?.topic || room?.project || "";
+  ui.topicTag.hidden = !about;
+  ui.topicTag.textContent = about ? `about ${about}` : "";
   ui.controls.hidden = !runs();
   ui.here.hidden = !inside;
   ui.past.hidden = inside;
   if (!inside) {
     void drawPast();
+    void drawProjects();
     return;
   }
   drawControls();
@@ -236,6 +242,7 @@ function draw() {
 function drawControls() {
   if (!runs() || !room) return;
   if (document.activeElement !== ui.topic && topicDraft === null) ui.topic.value = room.topic;
+  ui.topic.placeholder = room.project || "The project\u2019s name";
   ui.taking.checked = room.taking;
   ui.auto.checked = room.auto;
   if (document.activeElement !== ui.cap) ui.cap.value = String(room.cap);
@@ -334,6 +341,29 @@ async function drawPast() {
     return li;
   }));
 }
+var projectsDrawn = false;
+async function drawProjects() {
+  const list = await lobby.sessions.projects().catch(() => []);
+  const places = list.flatMap((p) => p.places.map((pl) => ({
+    folder: pl.folder,
+    label: pl.worktree ? `${p.name} \xB7 ${pl.branch ?? pl.folder.split("/").pop()}` : p.name
+  })));
+  const last = projectsDrawn ? ui.project.value : await lobby.state.get("project").catch(() => void 0);
+  ui.project.replaceChildren(new Option("The folder picked in settings", ""), ...places.map((x) => new Option(x.label, x.folder)));
+  if (typeof last === "string" && places.some((x) => x.folder === last)) ui.project.value = last;
+  else if (!projectsDrawn && places[0]) ui.project.value = places[0].folder;
+  projectsDrawn = true;
+  ui.allowProjects.hidden = places.length > 0;
+  ui.pickNote.textContent = places.length > 0 ? "" : " to pick one of them, or your agent reads the folder picked in settings.";
+}
+ui.allowProjects.addEventListener("click", async () => {
+  if (await lobby.permissions.request(["agent-projects"])) void drawProjects();
+});
+ui.project.addEventListener("change", () => void lobby.state.set("project", ui.project.value).catch(() => void 0));
+ui.notify.addEventListener("click", async () => {
+  const on = await lobby.permissions.request(["notifications"]);
+  ui.notify.textContent = on ? "Notifications are on" : "Notify me when questions wait";
+});
 async function save(x, done) {
   const topic = "topic" in x ? x.topic : room?.topic ?? "";
   try {
@@ -377,7 +407,8 @@ ui.question.addEventListener("keydown", (e) => {
 });
 ui.host.addEventListener("click", async () => {
   ui.problem.textContent = "";
-  const r = await shared.open();
+  const project = ui.project.value;
+  const r = await shared.open(project ? { project } : void 0);
   if (!r.ok) say(r.reason);
 });
 ui.join.addEventListener("click", async () => {

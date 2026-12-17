@@ -11,7 +11,7 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 // A session with these people (participant 0 is the host). The agent is a stand-in: each task waits until the test
 // answers it with reply(), fail() or by cancelling it.
-async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null, starting = null } = {}) {
+async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null, starting = null, project = null, old = false } = {}) {
   const listeners = { join: [], leave: [], message: [] };
   const inbox = new Map();
   let people = names.map((name, participant) => ({ participant, name }));
@@ -19,7 +19,10 @@ async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null,
   const state = new Map(Object.entries(structuredClone(kept)));
   const tasks = [];
   const cancelled = [];
+  const notes = [];
+  const ended = [];
   const host = {
+    ...(old ? {} : { project: async () => project }),
     people: async () => people.map((x) => ({ ...x })),
     onJoin: (cb) => { listeners.join.push(cb); return () => undefined; },
     onLeave: (cb) => { listeners.leave.push(cb); return () => undefined; },
@@ -47,20 +50,32 @@ async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null,
         if (starting) await starting;   // Lobby takes a while to say the task's id
         return { ok: true, taskId: task.id };
       },
+      ...(old ? {} : {
+        followUp: async (taskId, req, onEvent) => {
+          const from = tasks.find((x) => x.id === taskId);
+          if (!from || !from.req.keep || from.closed || ended.includes(taskId)) return { ok: false, reason: "That task is not kept open, or its session has closed." };
+          from.closed = true;
+          const task = { req: { ...req, keep: true, followUpOf: taskId }, onEvent, id: `t${tasks.length}` };
+          tasks.push(task);
+          return { ok: true, taskId: task.id };
+        },
+        end: async (id) => { ended.push(id); },
+      }),
       cancel: async (id) => { cancelled.push(id); const t = tasks.find((x) => x.id === id); if (t) t.onEvent({ type: "done", outcome: "cancelled" }); },
     },
   };
+  if (!old) lobby.notify = async (n) => { notes.push(n); return { ok: true }; };
   const timers = [];
   const context = vm.createContext({
     window: { lobby }, document: {},
     setInterval: (f, ms) => { const t = setInterval(f, ms); timers.push(t); return t; }, clearInterval,
-    setTimeout, clearTimeout, Date, Math, Promise, JSON, Object, Array, Map, Set, Number, String, Boolean, TextEncoder,
+    setTimeout: (f, ms) => { const t = setTimeout(f, ms); timers.push(t); return t; }, clearTimeout, Date, Math, Promise, JSON, Object, Array, Map, Set, Number, String, Boolean, TextEncoder,
   });
   vm.runInContext(code, context);
   await tick();
   const msgs = (p) => inbox.get(p) ?? [];
   return {
-    state, tasks, cancelled,
+    state, tasks, cancelled, notes, ended,
     say: async (from, data) => { for (const cb of listeners.message) cb(from, data); await tick(); },
     join: async (participant, name) => { people.push({ participant, name }); for (const cb of listeners.join) cb({ participant, name }); await tick(); },
     room: (p) => [...msgs(p)].reverse().find((m) => m.t === "room"),
@@ -75,7 +90,7 @@ async function session({ names = ["Ana", "Ben", "Cy"], kept = {}, refuse = null,
       await tick();
     },
     fail: async (i, reason) => { tasks[i].onEvent({ type: "done", outcome: "failed", reason }); await tick(); },
-    stop: () => timers.forEach(clearInterval),
+    stop: () => timers.forEach((x) => { clearInterval(x); clearTimeout(x); }),
   };
 }
 
@@ -93,7 +108,8 @@ test("a guest's question waits for the host, goes to a read-only task as data, a
   assert.equal(s.tasks.length, 1);
   const { req } = s.tasks[0];
   assert.equal(req.mode, undefined, "read-only: no acting mode");
-  assert.equal(req.project, undefined);
+  assert.equal(req.project, undefined, "no project: the granted folder only");
+  assert.equal(req.keep, true, "kept open for a follow-up");
   assert.ok(!req.prompt.includes("Where are sessions stored?"), "the question is never in the prompt");
   assert.ok(!req.prompt.includes("Ben"), "nor the guest's name");
   assert.match(req.data, /Question from Ben:\nWhere are sessions stored\?/);
@@ -203,7 +219,7 @@ test("a refused task fails with Lobby's words and the next question still runs",
   assert.equal(s.item(0, "Q").reason, "Agent tasks are switched off for this microapp");
 });
 
-test("a follow-up carries the earlier question and answer, as data", async (t) => {
+test("a follow-up goes to the same agent session, with only the new question as data", async (t) => {
   const s = await session();
   t.after(s.stop);
   await s.say(0, { t: "room", auto: true, topic: "Lobby app" });
@@ -211,12 +227,67 @@ test("a follow-up carries the earlier question and answer, as data", async (t) =
   await s.reply(0, "The session's source of truth.");
   await s.say(2, { t: "ask", text: "Where does it run?", about: s.item(2, "What is host.js?").id });
   const { req } = s.tasks[1];
-  assert.match(req.data, /Project: Lobby app/);
-  assert.match(req.data, /Earlier question from Ben:\nWhat is host\.js\?/);
-  assert.match(req.data, /Your earlier answer:\nThe session's source of truth\./);
-  assert.match(req.data, /Follow-up question from Cy:\nWhere does it run\?/);
-  assert.ok(!req.prompt.includes("Lobby app"), "the topic is data too");
+  assert.equal(req.followUpOf, "t0");
+  assert.equal(req.data, "Follow-up question from Cy:\nWhere does it run?");
+  assert.ok(!req.prompt.includes("Where does it run?"));
+  await s.reply(1, "On the host's Mac.");
+  assert.equal(s.item(1, "Where does it run?").answer, "On the host's Mac.");
   assert.equal(s.item(1, "Where does it run?").about, s.item(1, "What is host.js?").id);
+  // The first answer's session moved on: a second follow-up to it starts afresh, with the chain as data.
+  await s.say(1, { t: "ask", text: "And the guests?", about: s.item(1, "What is host.js?").id });
+  const third = s.tasks[2].req;
+  assert.equal(third.followUpOf, undefined);
+  assert.match(third.data, /Project: Lobby app/);
+  assert.match(third.data, /Earlier question from Ben:\nWhat is host\.js\?/);
+  assert.match(third.data, /Your earlier answer:\nThe session's source of truth\./);
+  assert.match(third.data, /Follow-up question from Ben:\nAnd the guests\?/);
+  assert.ok(!third.prompt.includes("Lobby app"), "the topic is data too");
+});
+
+test("a follow-up after the session closed starts afresh; at most three sessions are kept", async (t) => {
+  const s = await session();
+  t.after(s.stop);
+  await s.say(0, { t: "room", auto: true });
+  for (const [i, q] of ["Q1", "Q2", "Q3", "Q4"].entries()) { await s.say(1, { t: "ask", text: q }); await s.reply(i, `A${i + 1}`); }
+  assert.deepEqual(s.ended, ["t0"], "the oldest session is ended to make room for the fourth");
+  await s.say(2, { t: "ask", text: "More on Q1?", about: s.item(2, "Q1").id });
+  assert.equal(s.tasks[4].req.followUpOf, undefined, "Q1's session was ended: a fresh task");
+  assert.match(s.tasks[4].req.data, /Earlier question from Ben:\nQ1/);
+});
+
+test("an older Lobby without follow-ups or a project still answers, one turn each", async (t) => {
+  const s = await session({ old: true });
+  t.after(s.stop);
+  await s.say(0, { t: "ask", text: "Q" });
+  assert.equal(s.tasks[0].req.keep, undefined);
+  await s.reply(0, "A");
+  await s.say(0, { t: "ask", text: "Q2", about: s.item(0, "Q").id });
+  assert.match(s.tasks[1].req.data, /Your earlier answer:\nA/);
+});
+
+test("the project the host opened with is read, and named in the prompt", async (t) => {
+  const s = await session({ project: "/work/lobby" });
+  t.after(s.stop);
+  assert.equal(s.room(1).project, "lobby");
+  await s.say(0, { t: "ask", text: "Q" });
+  assert.equal(s.tasks[0].req.project, "/work/lobby");
+  assert.match(s.tasks[0].req.prompt, /the project at \/work\/lobby/);
+});
+
+test("the host is notified when questions wait, with counts and no one's words", async (t) => {
+  const s = await session();
+  t.after(s.stop);
+  await s.say(1, { t: "ask", text: "Secret plan" });
+  await s.say(2, { t: "ask", text: "Another" });
+  await tick(10);
+  assert.equal(s.notes.length, 0, "questions that come together are gathered first");
+  await tick(2100);
+  assert.equal(s.notes.length, 1);
+  assert.equal(s.notes[0].title, "2 questions wait for you");
+  assert.ok(!JSON.stringify(s.notes).includes("Ben") && !JSON.stringify(s.notes).includes("Secret"));
+  await s.say(0, { t: "ask", text: "Mine" });
+  await tick(2100);
+  assert.equal(s.notes.length, 1, "the host's own question waits for no one");
 });
 
 test("a newcomer gets the room and the questions so far; only the host marks one saved", async (t) => {

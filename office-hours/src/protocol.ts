@@ -45,6 +45,7 @@ export type Room = {
   cap: number;            // answers an hour
   used: number;           // answers started in the last hour
   topic: string;
+  project: string;        // the name of the project the host opened office hours on, or ''
   people: { p: number; name: string }[];
 };
 
