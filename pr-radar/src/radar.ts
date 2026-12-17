@@ -1,6 +1,6 @@
 // What the page and the widget share: the projects watched, the last read of each repository, the refresh that
 // reads them with gh, the counts, and the list_prs tool. Everything is kept in the microapp's own state.
-import { ghProblem, isRepo, prArgs, prPurpose, readPrs, remoteArgs, remotePurpose, repoOf, type Pr } from "./github";
+import { GONE, ghProblem, isRepo, prArgs, prPurpose, readPrs, remoteArgs, remotePurpose, repoOf, type Pr } from "./github";
 import { message, whatsNew } from "./news";
 
 const lobby = window.lobby;
@@ -79,22 +79,39 @@ export async function refresh(onProgress?: (p: Progress) => void): Promise<Outco
   try {
     const repos = reposOf(await readWatch());
     let snap = await readSnap();
-    for (const [i, repo] of repos.entries()) {
+    for (const [i, listed] of repos.entries()) {
+      let repo = listed;
       onProgress?.({ repo, done: i, of: repos.length });
-      const r = await run(prArgs(repo), prPurpose(repo));
+      let r = await run(prArgs(repo), prPurpose(repo));
       if (!r.ok) return { ok: false, reason: r.reason, declined: r.declined, off: r.off };
-      const read = readPrs(repo, r.stdout);
+      let read = readPrs(repo, r.stdout);
+      // A repository renamed or moved since it was watched: GitHub's search finds nothing under the old name. Follow it
+      // to its name now, keep that for the watched project, and read it there.
+      if (read?.moved && r.code === 0) {
+        const now = read.moved;
+        await writeWatch((await readWatch()).map((w) => (w.repo === repo ? { ...w, repo: now } : w)));
+        const kept = await readSnap();
+        delete kept.repos[repo];
+        await writeSnap(kept);
+        repo = now;
+        r = await run(prArgs(repo), prPurpose(repo));
+        if (!r.ok) return { ok: false, reason: r.reason, declined: r.declined, off: r.off };
+        read = readPrs(repo, r.stdout);
+      }
       snap = await readSnap();
       const last = snap.repos[repo];
-      snap.repos[repo] = read && r.code === 0
-        ? { at: Date.now(), prs: read.prs }
-        : { at: last?.at ?? 0, prs: last?.prs ?? [], problem: ghProblem(r.code, r.stderr) };
+      snap.repos[repo] = read?.gone && r.code === 0
+        ? { at: Date.now(), prs: [], problem: GONE }
+        : read && !read.moved && r.code === 0
+          ? { at: Date.now(), prs: read.prs }
+          : { at: last?.at ?? 0, prs: last?.prs ?? [], problem: ghProblem(r.code, r.stderr) };
       if (read?.viewer) snap.viewer = read.viewer;
       snap.at = Date.now();
       await writeSnap(snap);
     }
     // Repositories no longer watched are dropped from what is kept.
-    for (const r of Object.keys(snap.repos)) if (!repos.includes(r)) delete snap.repos[r];
+    const watching = reposOf(await readWatch());
+    for (const r of Object.keys(snap.repos)) if (!watching.includes(r)) delete snap.repos[r];
     snap.at = Date.now();
     await writeSnap(snap);
     return { ok: true, snap };

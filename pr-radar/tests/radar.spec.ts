@@ -26,8 +26,8 @@ test("Watch all reads each remote, then each GitHub repository once", async ({ p
   await expect(tile(page, "all").locator(".n")).toHaveText("10");
   const argv = await ran(page);
   expect(argv.filter((a) => a[0] === "/usr/bin/git")).toHaveLength(5);
-  expect(argv.filter((a) => a[1] === "gh").map((a) => a.find((x) => x.startsWith("q="))).sort())
-    .toEqual(["q=repo:clipdeck/clipdeck is:pr is:open sort:updated-desc", "q=repo:harbor-labs/harborbook is:pr is:open sort:updated-desc", "q=repo:harbor-labs/tidepool-api is:pr is:open sort:updated-desc"]);
+  expect(argv.filter((a) => a[1] === "gh").map((a) => a.find((x) => x.startsWith("r="))).sort())
+    .toEqual(["r=repo:clipdeck/clipdeck is:pr is:open review-requested:@me", "r=repo:harbor-labs/harborbook is:pr is:open review-requested:@me", "r=repo:harbor-labs/tidepool-api is:pr is:open review-requested:@me"]);
   // Projects not on GitHub say so.
   await expect(page.locator(".project", { hasText: "sketches" }).locator(".project-sub")).toHaveText("Not on GitHub");
   await expect(page.locator(".project", { hasText: "ledger-cli" }).locator(".project-sub")).toHaveText("Not on GitHub");
@@ -139,12 +139,14 @@ test("readers", () => {
   expect(repoOf("https://github.com.evil.example/a/b")).toBeUndefined();
   expect(readPrs("a/b", "not json")).toBeUndefined();
   expect(readPrs("a/b", JSON.stringify({ errors: [{ message: "x" }] }))).toBeUndefined();
-  const one = readPrs("a/b", JSON.stringify({ data: { viewer: { login: "me" }, r: { nodes: [{ number: 2 }] }, s: { nodes: [
+  expect(readPrs("a/b", JSON.stringify({ data: { viewer: { login: "me" }, repository: null } }))?.gone).toBe(true);
+  expect(readPrs("a/b", JSON.stringify({ data: { viewer: { login: "me" }, r: { nodes: [] }, repository: { nameWithOwner: "A/Renamed", pullRequests: { nodes: [] } } } }))?.moved).toBe("A/Renamed");
+  const one = readPrs("a/b", JSON.stringify({ data: { viewer: { login: "me" }, r: { nodes: [{ number: 2 }] }, repository: { nameWithOwner: "A/B", pullRequests: { nodes: [
     { number: 2, title: "T", url: "https://github.com/a/b/pull/2", isDraft: false, updatedAt: "2026-01-01T00:00:00Z", reviewDecision: null, author: { login: "me" }, commits: { nodes: [{ commit: { statusCheckRollup: null } }] } },
     { number: 3, url: "javascript:alert(1)" },
-  ] } } }));
+  ] } } } }));
   expect(one?.prs).toEqual([{ repo: "a/b", number: 2, title: "T", url: "https://github.com/a/b/pull/2", author: "me", draft: false, updated: "2026-01-01T00:00:00Z", review: "none", asked: true, mine: true, checks: "none", failing: [] }]);
-  expect(ghProblem(1, "gh: Could not resolve to a Repository with the name 'a/b'.")).toContain("no such repository");
+  expect(ghProblem(1, "gh: Could not resolve to a Repository with the name 'a/b'.")).toContain("no repository by this name");
 });
 
 // Auto refresh, from a wake: what changed since the last read comes as one notification. The stored read is made
@@ -204,4 +206,15 @@ test("news: only what is new since a read of the same repository", () => {
   const long = message({ reviews: Array.from({ length: 30 }, (_, i) => pr(i, { title: "x".repeat(100) })), failing: [] })!;
   expect(long.title).toBe("30 reviews asked of you");
   expect(long.body.length).toBeLessThanOrEqual(240);
+});
+
+test("a repository renamed since it was watched is followed to its new name", async ({ page }) => {
+  // GitHub's search finds nothing under the old name; the radar looks the repository up, saves the name it has now,
+  // and reads it there. The project's own git remote still says the old name.
+  await page.goto("/?renamed");
+  await page.locator(".project", { hasText: "relay" }).locator(".c-switch").click();
+  await expect(page.locator(".pr", { hasText: "Retry the queue on a lost lease" })).toHaveCount(1);
+  await expect(page.locator(".project", { hasText: "relay" }).locator(".project-sub")).toHaveText("harbor-labs/relay");
+  const asked = (await ran(page)).filter((a) => a[1] === "gh").map((a) => a.find((x) => x.startsWith("r=")));
+  expect(asked).toEqual(["r=repo:harbor-labs/relay-old is:pr is:open review-requested:@me", "r=repo:harbor-labs/relay is:pr is:open review-requested:@me"]);
 });
