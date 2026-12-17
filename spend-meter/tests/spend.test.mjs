@@ -96,3 +96,14 @@ test("days are counted by the calendar in local time", () => {
   const d = new Date(2026, 2, 30, 1, 0); // past a daylight saving change in many places
   assert.deepEqual(spend.lastDays(d, 3), ["2026-03-28", "2026-03-29", "2026-03-30"]);
 });
+
+test("budget levels and their notification", () => {
+  assert.equal(spend.budgetLevel(5, null), 0);
+  assert.equal(spend.budgetLevel(7.99, 10), 0);
+  assert.equal(spend.budgetLevel(8, 10), 1);
+  assert.equal(spend.budgetLevel(10, 10), 1);
+  assert.equal(spend.budgetLevel(10.01, 10), 2);
+  assert.equal(spend.budgetMessage(0, 1, 10), null);
+  assert.deepEqual(spend.budgetMessage(1, 8.5, 10), { title: "85% of today's $10.00 budget", body: "$8.50 of Claude Code use today, estimated at API list prices." });
+  assert.equal(spend.budgetMessage(2, 12345.67, 9999.99).title.length <= 80, true);
+});

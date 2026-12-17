@@ -4,7 +4,8 @@
 // ../../lobby/apps/lobby). /page.html is the page and /widget.html the widget (?size=medium draws it at that size).
 // The stand-in keeps the state in sessionStorage, so the page and the widget in two tabs share it, answers the scan
 // with 40 days of made-up usage over four projects, and serves the tools as window.tools[name](input), for the
-// end-to-end tests. ?seed starts with a scan already kept; ?decline answers the command with Don't run.
+// end-to-end tests. ?seed starts with a scan already kept; ?decline answers the command with Don't run; ?noperm
+// refuses what the page asks for. window.wake() wakes it as Lobby would; window.notified logs notifications.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -39,6 +40,10 @@ const scanOutput = () => scanRows().map((r) => r.slice(0, 3).join("\\t") + "\\t"
 const read = () => JSON.parse(sessionStorage.getItem("state") ?? "{}");
 const save = (s) => sessionStorage.setItem("state", JSON.stringify(s));
 window.ran = [];
+window.asked = [];
+window.notified = [];
+const wakers = [];
+window.wake = () => wakers.forEach((cb) => cb());
 window.lobby = {
   state: {
     get: async (key) => structuredClone(read()[key]),
@@ -54,7 +59,10 @@ window.lobby = {
       return { ok: true, code: 0, stdout: scanOutput(), stderr: "", truncated: false };
     },
   },
-  permissions: { request: async () => true },
+  permissions: { request: async (names) => { window.asked.push(...names); return !q.has("noperm"); } },
+  // Wakes come when a test calls window.wake(); notifications are logged in window.notified.
+  onWake: (cb) => { wakers.push(cb); return () => wakers.splice(wakers.indexOf(cb), 1); },
+  notify: async (n) => { window.notified.push(n); return { ok: true }; },
   openPage: async () => { window.opened = true; return true; },
 };
 window.tools = {};

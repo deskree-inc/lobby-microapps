@@ -74,7 +74,7 @@
     },
     {
       "path": "spend-meter/dist",
-      "about": "How much work your agents did, in tokens and in dollars at Anthropic's API prices: today, yesterday, the last 7 and 30 days, a bar per day, and the spend per project and per model. Spend meter adds up Claude Code's own logs on your Mac; nothing leaves it.\n\nSet a daily budget and watch it fill. On Home, its widget shows today's cost and the last 7 days. Agents can check the budget before big work with the get_spend tool.",
+      "about": "How much work your agents did, in tokens and in dollars at Anthropic's API prices: today, yesterday, the last 7 and 30 days, a bar per day, and the spend per project and per model. Spend meter adds up Claude Code's own logs on your Mac; nothing leaves it.\n\nSet a daily budget and watch it fill, and Spend meter can tell you in a notification when today passes it. On Home, its widget shows today's cost and the last 7 days. Agents can check the budget before big work with the get_spend tool.",
       "screens": [
         "spend-meter/screens/1.jpg",
         "spend-meter/screens/2.jpg"

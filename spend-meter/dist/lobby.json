@@ -1,7 +1,7 @@
 {
   "id": "spend-meter",
   "name": "Spend meter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Tokens and estimated cost of your Claude Code sessions, per project and per day, read from the logs on this Mac.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -9,7 +9,8 @@
     "file": "widget.html",
     "sizes": ["small", "medium"]
   },
-  "permissions": ["commands", "outside-tools"],
+  "permissions": ["commands", "outside-tools", "background", "notifications"],
+  "wake": { "every": 15 },
   "tools": [{
     "name": "get_spend",
     "description": "Gives back the person's Claude Code token use and its estimated cost at API list prices, as of Spend meter's last read: today, the last few days, by project, by day and by model, and the daily budget the person set with what is left of it today. Call it before starting large work to check the budget. Never reads the logs anew; asOf says when they were read.",

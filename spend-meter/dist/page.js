@@ -129,7 +129,7 @@ function ago(at, now = Date.now()) {
   const d = Math.round(h / 24);
   return d === 1 ? "yesterday" : `${d} days ago`;
 }
-var KEYS = { snap: "snapshot", budget: "budget", auto: "auto", running: "running" };
+var KEYS = { snap: "snapshot", budget: "budget", auto: "auto", running: "running", told: "told" };
 var STALE_AFTER = 15 * 6e4;
 var RUNNING_FOR = 3 * 6e4;
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -173,6 +173,35 @@ async function refresh() {
     await lobby().state.remove(KEYS.running).catch(() => void 0);
   }
 }
+var budgetLevel = (spent, budget2) => !budget2 ? 0 : spent > budget2 ? 2 : spent >= budget2 * 0.8 ? 1 : 0;
+function budgetMessage(level, spent, budget2) {
+  if (level === 0) return null;
+  return {
+    title: level === 2 ? `Over today's ${money(budget2)} budget` : `${Math.round(spent / budget2 * 100)}% of today's ${money(budget2)} budget`,
+    body: `${money(spent)} of Claude Code use today, estimated at API list prices.`
+  };
+}
+async function tellBudget(snap2, tell, now = /* @__PURE__ */ new Date()) {
+  const budget2 = await readBudget();
+  const today = dayOf(now), spent = sum(between(snap2.rows, today, today)).cost;
+  const level = budgetLevel(spent, budget2);
+  const told = await lobby().state.get(KEYS.told).catch(() => void 0);
+  const before = isObj(told) && told.day === today && typeof told.level === "number" ? told.level : 0;
+  if (level <= before) return;
+  await lobby().state.set(KEYS.told, { day: today, level }).catch(() => void 0);
+  const m = budgetMessage(level, spent, budget2);
+  if (tell && m) await lobby().notify?.(m).catch(() => void 0);
+}
+async function autoRefresh() {
+  if (!await readAuto()) return null;
+  const last = await readSnapshot();
+  if (last && Date.now() - last.at < STALE_AFTER - 6e4) return null;
+  const r = await refresh();
+  if (r.ok) await tellBudget(r.snap, true);
+  else if (r.declined) await writeAuto(false).catch(() => void 0);
+  return r;
+}
+var onWake = (cb) => lobby().onWake?.(cb);
 var NOTE = "Estimated at Anthropic's API list prices from Claude Code's local logs. On a Claude plan this is not what the person pays; read it as how much work the agents did.";
 var round = (n) => Math.round(n * 100) / 100;
 var brief = (s) => ({ costUsd: round(s.cost), tokens: s.tokens, inputTokens: s.input, outputTokens: s.output, cacheWriteTokens: s.cacheWrite, cacheReadTokens: s.cacheRead, messages: s.messages });
@@ -337,14 +366,20 @@ async function doRefresh() {
   draw();
   const r = await refresh();
   busy = false;
-  if (r.ok) snap = r.snap;
-  else if (r.off) problem.textContent = "Running programs is switched off for Spend meter. Turn on Run programs in Lobby's settings for it, then try again.";
+  if (r.ok) {
+    snap = r.snap;
+    await tellBudget(r.snap, false);
+  } else if (r.off) problem.textContent = "Running programs is switched off for Spend meter. Turn on Run programs in Lobby's settings for it, then try again.";
   else if (!r.declined) problem.textContent = r.reason;
   draw();
 }
 refreshBtn.addEventListener("click", () => void doRefresh());
 readBtn.addEventListener("click", () => void doRefresh());
-autoBox.addEventListener("change", () => void writeAuto(autoBox.checked));
+autoBox.addEventListener("change", async () => {
+  const asked = autoBox.checked ? window.lobby.permissions.request(["background", "notifications"]).catch(() => false) : Promise.resolve(true);
+  await writeAuto(autoBox.checked).catch(() => void 0);
+  problem.textContent = await asked ? "" : "The widget keeps it current while it is on show. To read on its own and notify you, switch on Run on its own and Show notifications in Lobby's settings.";
+});
 budgetInput.addEventListener("change", async () => {
   const n = Number(budgetInput.value);
   budget = budgetInput.value.trim() === "" || !Number.isFinite(n) || n <= 0 ? null : Math.round(n * 100) / 100;
@@ -359,6 +394,14 @@ for (const b of document.querySelectorAll(".range-btn")) {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void load();
+});
+onWake(async () => {
+  if (busy) return;
+  busy = true;
+  draw();
+  await autoRefresh().catch(() => void 0);
+  busy = false;
+  await load();
 });
 setInterval(() => {
   if (document.visibilityState === "visible" && !busy) void load();

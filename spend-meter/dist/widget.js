@@ -128,7 +128,7 @@ function ago(at, now = Date.now()) {
   const d = Math.round(h / 24);
   return d === 1 ? "yesterday" : `${d} days ago`;
 }
-var KEYS = { snap: "snapshot", budget: "budget", auto: "auto", running: "running" };
+var KEYS = { snap: "snapshot", budget: "budget", auto: "auto", running: "running", told: "told" };
 var STALE_AFTER = 15 * 6e4;
 var RUNNING_FOR = 3 * 6e4;
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -171,6 +171,35 @@ async function refresh() {
     await lobby().state.remove(KEYS.running).catch(() => void 0);
   }
 }
+var budgetLevel = (spent, budget) => !budget ? 0 : spent > budget ? 2 : spent >= budget * 0.8 ? 1 : 0;
+function budgetMessage(level, spent, budget) {
+  if (level === 0) return null;
+  return {
+    title: level === 2 ? `Over today's ${money(budget)} budget` : `${Math.round(spent / budget * 100)}% of today's ${money(budget)} budget`,
+    body: `${money(spent)} of Claude Code use today, estimated at API list prices.`
+  };
+}
+async function tellBudget(snap, tell, now = /* @__PURE__ */ new Date()) {
+  const budget = await readBudget();
+  const today = dayOf(now), spent = sum(between(snap.rows, today, today)).cost;
+  const level = budgetLevel(spent, budget);
+  const told = await lobby().state.get(KEYS.told).catch(() => void 0);
+  const before = isObj(told) && told.day === today && typeof told.level === "number" ? told.level : 0;
+  if (level <= before) return;
+  await lobby().state.set(KEYS.told, { day: today, level }).catch(() => void 0);
+  const m = budgetMessage(level, spent, budget);
+  if (tell && m) await lobby().notify?.(m).catch(() => void 0);
+}
+async function autoRefresh() {
+  if (!await readAuto()) return null;
+  const last = await readSnapshot();
+  if (last && Date.now() - last.at < STALE_AFTER - 6e4) return null;
+  const r = await refresh();
+  if (r.ok) await tellBudget(r.snap, true);
+  else if (r.declined) await writeAuto(false).catch(() => void 0);
+  return r;
+}
+var onWake = (cb) => lobby().onWake?.(cb);
 var NOTE = "Estimated at Anthropic's API list prices from Claude Code's local logs. On a Claude plan this is not what the person pays; read it as how much work the agents did.";
 var round = (n) => Math.round(n * 100) / 100;
 var brief = (s) => ({ costUsd: round(s.cost), tokens: s.tokens, inputTokens: s.input, outputTokens: s.output, cacheWriteTokens: s.cacheWrite, cacheReadTokens: s.cacheRead, messages: s.messages });
@@ -256,9 +285,8 @@ async function tick() {
   if (snap && Date.now() - snap.at < STALE_AFTER) return;
   busy = true;
   await draw().catch(() => void 0);
-  const r = await refresh().catch(() => void 0);
+  await autoRefresh().catch(() => void 0);
   busy = false;
-  if (r && !r.ok && r.declined) await writeAuto(false).catch(() => void 0);
   await draw().catch(() => void 0);
 }
 widget.addEventListener("click", () => void window.lobby.openPage());
@@ -271,4 +299,5 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (document.visibilityState === "visible") void tick();
 }, 6e4);
+onWake(() => void tick());
 void tick();
