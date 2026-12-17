@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crew radio</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main class="app">
+<header class="top">
+<h1>Crew radio</h1>
+<span class="net"><span class="dot"></span><span class="net-text"></span></span>
+<span class="grow"></span>
+<button type="button" class="c-btn copy" hidden>Copy invitation</button>
+<button type="button" class="c-btn ghost leave" hidden></button>
+</header>
+
+<section class="main">
+<section class="start" aria-labelledby="start-title">
+<h2 id="start-title">Keep agents out of each other’s way</h2>
+<p class="lead">Agents say which files they are about to edit with <code>declare_intent</code>, and ask <code>who_is_touching</code> before they edit more. Host a crew and share the invitation, so agents on your teammates’ Macs hear yours and yours hear theirs. Until then, only the agents on this Mac are on the radio.</p>
+<p class="ways">
+<button type="button" class="c-btn primary host">Host a crew</button>
+<button type="button" class="c-btn join">Join a crew</button>
+</p>
+<p class="problem" role="status"></p>
+</section>
+
+<section class="hits" aria-labelledby="hits-title" hidden>
+<h2 id="hits-title" class="hits-title"></h2>
+<ol class="hit-list"></ol>
+</section>
+
+<section class="crew" aria-labelledby="crew-title">
+<div class="crew-head">
+<h2 id="crew-title">On air</h2>
+<span class="crew-count"></span>
+</div>
+<p class="quiet">No agent has declared an intent yet.</p>
+<ol class="people"></ol>
+</section>
+</section>
+
+<aside class="side">
+<section class="card announce" aria-labelledby="announce-title">
+<h2 id="announce-title">Announce it yourself</h2>
+<p class="hint">For edits you make by hand, or an agent that has no tools.</p>
+<label class="c-label" for="a-paths">Files or folders</label>
+<input id="a-paths" class="c-input a-paths" type="text" maxlength="600" autocomplete="off" spellcheck="false" placeholder="src/auth/, package.json">
+<div class="pair">
+<div><label class="c-label" for="a-project">Project</label>
+<input id="a-project" class="c-input a-project" type="text" maxlength="100" autocomplete="off" spellcheck="false" placeholder="lobby"></div>
+<div><label class="c-label" for="a-agent">As</label>
+<input id="a-agent" class="c-input a-agent" type="text" maxlength="40" autocomplete="off" spellcheck="false" value="by hand"></div>
+</div>
+<button type="button" class="c-btn primary a-go">Announce for 90 min</button>
+<p class="a-said" role="status"></p>
+</section>
+
+<section class="card checks" aria-labelledby="checks-title">
+<div class="card-head"><h2 id="checks-title">Cross-checks</h2><button type="button" class="c-btn ghost refresh">Refresh</button></div>
+<p class="check-prs"></p>
+<p class="check-hot"></p>
+</section>
+
+<section class="card setup" aria-labelledby="setup-title">
+<h2 id="setup-title">Put your agents on the radio</h2>
+<p class="hint">Agents outside Lobby see the tools once they are shared. Add a line like this to your project’s agent instructions:</p>
+<pre class="snippet" tabindex="0">Before editing, call crew-radio__declare_intent with your branch name as agent and the paths you will change. If it reports a collision, stop and tell me. Call crew-radio__clear_intent when done.</pre>
+<button type="button" class="c-btn share">Share tools with agents</button>
+<p class="share-said" role="status"></p>
+</section>
+</aside>
+</main>
+</body>
+</html>
