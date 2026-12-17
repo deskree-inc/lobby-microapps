@@ -1,0 +1,34 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+
+/* "Today" at the top; today's cost, its tokens and the budget bar at the bottom. On a medium widget, the last 7 days beside. */
+.widget { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; padding: var(--lobby-space-12); cursor: pointer; outline: none; }
+.name { flex: 1; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.cost { font-size: var(--lobby-text-24); line-height: var(--lobby-leading-24); font-weight: var(--lobby-weight-550); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost.over { color: var(--lobby-color-danger); }
+.sub { overflow: hidden; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); white-space: nowrap; text-overflow: ellipsis; }
+.budget { display: none; height: 4px; margin-top: var(--lobby-space-6); border-radius: 2px; background: var(--lobby-color-border); overflow: hidden; }
+.budget.on { display: block; }
+.budget-fill { display: block; height: 100%; width: 0; background: var(--lobby-color-primary); }
+.budget-fill.near { background: var(--lobby-color-warning); }
+.budget-fill.over { background: var(--lobby-color-danger); }
+.week { display: none; }
+
+@media (min-width: 250px) {
+  .widget { display: grid; grid-template-columns: 120px 1fr; grid-template-rows: 1fr auto auto auto; column-gap: var(--lobby-space-12); }
+  .name { grid-column: 1; grid-row: 1; }
+  .cost { grid-column: 1; grid-row: 2; }
+  .sub { grid-column: 1; grid-row: 3; }
+  .budget { grid-column: 1; grid-row: 4; }
+  .week { grid-column: 2; grid-row: 1 / 5; display: flex; flex-direction: column; gap: var(--lobby-space-6); min-width: 0; padding-left: var(--lobby-space-12); border-left: var(--lobby-border-1) solid var(--lobby-color-border); }
+  .week-title { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bars { flex: 1; display: flex; align-items: flex-end; gap: 4px; }
+  .wbar { flex: 1; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--lobby-color-text-faint); }
+  .wbar.today { background: var(--lobby-color-primary); }
+}
