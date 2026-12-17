@@ -62,6 +62,15 @@ button { font: inherit; }
 .summary-body .points { margin: 0 0 var(--lobby-space-6); padding-left: var(--lobby-space-20); }
 .summary-body .points li + li { margin-top: 2px; }
 .summary-body .check { color: var(--lobby-color-warning); margin-bottom: 0; }
+.asks:empty { display: none; }
+.asks { margin-top: var(--lobby-space-12); border-top: var(--lobby-border-1) solid var(--lobby-color-border); padding-top: var(--lobby-space-8); }
+.ask-q { margin: var(--lobby-space-8) 0 2px; font-weight: var(--lobby-weight-550); }
+.ask-a { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.follow { margin-top: var(--lobby-space-12); display: flex; flex-direction: column; gap: var(--lobby-space-6); }
+.follow[hidden] { display: none; }
+.ask { height: auto; min-height: 52px; padding-top: var(--lobby-space-6); padding-bottom: var(--lobby-space-6); resize: vertical; }
+.follow-row { display: flex; align-items: center; gap: var(--lobby-space-8); }
+.follow-help { color: var(--lobby-color-text-faint); font-size: var(--lobby-text-12); }
 
 /* The timeline: time on the left, a dot on the line, what happened on the right. */
 .timeline { list-style: none; margin: 0; padding: 0; position: relative; }

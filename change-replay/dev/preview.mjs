@@ -4,7 +4,8 @@
 // is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
 // The query string sets how the stand-ins behave: ?nosessions (the sessions permission is off until allowed),
 // ?nocommands (commands are switched off until allowed), ?decline (the person says Don't run), ?noagent (agent tasks
-// are switched off until allowed), ?read (every folder is already read), ?here (the person never left: nothing is new).
+// are switched off until allowed), ?read (every folder is already read), ?here (the person never left: nothing is new),
+// ?closed (every follow-up finds the session closed).
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -95,9 +96,20 @@ window.lobby = {
       setTimeout(() => onEvent({ type: "done", outcome: "completed" }), 150 + words.length * 8);
       return { ok: true, taskId: "t1" };
     },
+    // A follow-up on the kept task answers in one line; ?closed: Lobby closed the session.
+    followUp: async (id, req, onEvent) => {
+      if (q.has("closed") || window.ended.includes(id)) return { ok: false, reason: "The agent's session has closed." };
+      window.tasks.push({ ...req, followUpOf: id });
+      const taskId = "t" + window.tasks.length;
+      setTimeout(() => onEvent({ type: "text", text: "Quiet hours stop texts at night.", message: 0 }), 50);
+      setTimeout(() => onEvent({ type: "done", outcome: "completed" }), 100);
+      return { ok: true, taskId };
+    },
+    end: async (id) => { window.ended.push(id); },
     cancel: async () => {},
   },
 };
+window.ended = [];
 `;
 
 http.createServer((req, res) => {

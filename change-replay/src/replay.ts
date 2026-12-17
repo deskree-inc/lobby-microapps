@@ -21,7 +21,13 @@ export type Seen = Record<string, { at: number; fresh: boolean }>;
 // The last read of a folder: when, its branch, its commits of the last days, what is not committed yet, or why not.
 export type FolderRead = { at: number; branch: string | null; commits: Commit[]; pending: Pending[]; problem?: string };
 export type Reads = Record<string, FolderRead>;
-export type Summary = { at: number; text: string };
+// A summary, and the questions the person asked about it afterwards on the same session, with their answers.
+export type Ask = { q: string; a: string };
+export type Summary = { at: number; text: string; asks?: Ask[] };
+export const MAX_ASKS = 10;
+// The asks kept with a summary, as saved; anything else is left out.
+export const asksOf = (s: Summary | undefined): Ask[] =>
+  Array.isArray(s?.asks) ? s!.asks.filter((x): x is Ask => isObj(x) && typeof x.q === "string" && typeof x.a === "string") : [];
 
 async function get<T>(key: string, ok: (v: unknown) => boolean, fallback: T): Promise<T> {
   const v = await lobby.state.get(key).catch(() => undefined);
@@ -143,6 +149,15 @@ async function saveRead(folder: string, read: FolderRead) {
   const oldest = Object.keys(reads).filter((f) => f !== folder).sort((a, b) => reads[a].at - reads[b].at);
   while (JSON.stringify(reads).length > ALL_MAX && oldest.length) delete reads[oldest.shift()!];
   await lobby.state.set(KEYS.reads, reads as unknown as JsonValue);
+}
+
+// Adds a question and its answer to a kept summary; the oldest go past MAX_ASKS.
+export async function saveAsk(key: string, q: string, a: string) {
+  const all = await readSummaries();
+  const sum = all[key];
+  if (!sum) return;
+  all[key] = { ...sum, asks: [...asksOf(sum), { q: q.slice(0, 2000), a: a.slice(0, 4000) }].slice(-MAX_ASKS) };
+  await lobby.state.set(KEYS.summaries, all as unknown as JsonValue);
 }
 
 export async function saveSummary(key: string, text: string) {

@@ -1,7 +1,7 @@
 {
   "id": "change-replay",
   "name": "Change replay",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "What each agent session changed while you were away: its commits, the files it touched, and a plain summary.",
   "icon": "icon.svg",
   "page": "page.html",

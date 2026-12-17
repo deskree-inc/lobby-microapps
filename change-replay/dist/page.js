@@ -71,6 +71,8 @@ var KEEP = (DAYS - 1) * 24 * HOUR;
 var GRACE = 5 * 6e4;
 var REACH = 12 * HOUR;
 var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var MAX_ASKS = 10;
+var asksOf = (s) => Array.isArray(s?.asks) ? s.asks.filter((x) => isObj(x) && typeof x.q === "string" && typeof x.a === "string") : [];
 async function get(key, ok, fallback) {
   const v = await lobby.state.get(key).catch(() => void 0);
   return ok(v) ? v : fallback;
@@ -170,6 +172,13 @@ async function saveRead(folder, read2) {
   while (JSON.stringify(reads2).length > ALL_MAX && oldest.length) delete reads2[oldest.shift()];
   await lobby.state.set(KEYS.reads, reads2);
 }
+async function saveAsk(key, q, a) {
+  const all2 = await readSummaries();
+  const sum = all2[key];
+  if (!sum) return;
+  all2[key] = { ...sum, asks: [...asksOf(sum), { q: q.slice(0, 2e3), a: a.slice(0, 4e3) }].slice(-MAX_ASKS) };
+  await lobby.state.set(KEYS.summaries, all2);
+}
 async function saveSummary(key, text) {
   const all2 = await readSummaries();
   all2[key] = { at: Date.now(), text: text.slice(0, 4e3) };
@@ -261,6 +270,11 @@ var summaryBody = $(".summary-body");
 var summaryWhen = $(".summary-when");
 var timeline = $(".timeline");
 var unread = $(".unread");
+var asksBox = $(".asks");
+var follow = $(".follow");
+var askField = $(".ask");
+var askGo = $(".ask-go");
+var askEnd = $(".ask-end");
 var records = [];
 var projects = [];
 var sessionsOn = true;
@@ -271,6 +285,8 @@ var since = 0;
 var picked;
 var reading = /* @__PURE__ */ new Set();
 var summarizing;
+var talk;
+var KEPT_FOR = 10 * 6e4;
 var watching = false;
 function el(tag, cls = "", text = "") {
   const e = document.createElement(tag);
@@ -368,7 +384,7 @@ function drawDetail() {
   readBtn.disabled = busy;
   readBtn.textContent = busy ? "Reading\u2026" : c.read ? "Read again" : "Read changes";
   sumBtn.disabled = busy || !!summarizing || !c.read || !c.commits.length && !c.pending.length;
-  sumBtn.textContent = summarizing?.key === s.rec.key ? "Summarizing\u2026" : sums[s.rec.key] ? "Summarize again" : "Summarize";
+  sumBtn.textContent = summarizing?.key === s.rec.key && summarizing.ask === void 0 ? "Summarizing\u2026" : sums[s.rec.key] ? "Summarize again" : "Summarize";
   const set = (cls, v) => {
     $(`.tile.t-${cls} .n`).textContent = c.read ? v : "\u2013";
   };
@@ -441,7 +457,8 @@ function files(rows, fold) {
   return wrap;
 }
 function drawSummary(s) {
-  const live2 = summarizing?.key === s.rec.key ? summarizing.text : void 0;
+  drawAsks(s);
+  const live2 = summarizing?.key === s.rec.key && summarizing.ask === void 0 ? summarizing.text : void 0;
   const saved = sums[s.rec.key];
   const text = live2 ?? saved?.text;
   summaryBox.hidden = text === void 0;
@@ -468,6 +485,13 @@ function drawSummary(s) {
     }
   }
   summaryBody.replaceChildren(...out);
+}
+function drawAsks(s) {
+  const asking = summarizing?.key === s.rec.key && summarizing.ask !== void 0 ? summarizing : void 0;
+  const asks = [...asksOf(sums[s.rec.key]), ...asking ? [{ q: asking.ask, a: asking.text || "\u2026" }] : []];
+  asksBox.replaceChildren(...asks.flatMap((x) => [el("p", "ask-q", x.q), el("p", "ask-a", x.a)]));
+  if (talk && Date.now() > talk.until) talk = void 0;
+  follow.hidden = talk?.key !== s.rec.key || !talk.taskId || !!summarizing;
 }
 function draw() {
   drawList();
@@ -514,6 +538,7 @@ async function summarize() {
     return;
   }
   const key = s.rec.key;
+  endTalk();
   summarizing = { key, text: "" };
   unsay();
   draw();
@@ -531,7 +556,7 @@ async function summarize() {
     }
   }
   let message = 0;
-  const started = await lobby2.agent.run({ prompt: prompt(s.rec.cwd, place.folder), data: data(s, c.commits, c.pending, diff), project: place.folder }, (e) => {
+  const started = await lobby2.agent.run({ prompt: prompt(s.rec.cwd, place.folder), data: data(s, c.commits, c.pending, diff), project: place.folder, keep: true }, (e) => {
     if (!summarizing || summarizing.key !== key) return;
     if (e.type === "text") {
       const n = e.message ?? 0;
@@ -542,9 +567,10 @@ async function summarize() {
       if (n === message) summarizing.text += e.text;
       draw();
     } else {
-      const text = summarizing.text.trim();
+      const text = summarizing.text.trim(), taskId = summarizing.taskId;
       summarizing = void 0;
       if (e.outcome === "completed" && text) void saveSummary(key, text).then(async () => {
+        talk = { key, taskId: taskId ?? "", until: Date.now() + KEPT_FOR };
         sums = await readSummaries();
         draw();
       }, () => say("Change replay couldn't keep the summary: its saved state is full or unreadable.", "danger"));
@@ -558,7 +584,72 @@ async function summarize() {
     else say(started.reason, "danger");
     draw();
   } else if (summarizing) summarizing.taskId = started.taskId;
+  else if (talk?.key === key && !talk.taskId) talk.taskId = started.taskId;
 }
+function endTalk() {
+  if (talk?.taskId) void lobby2.agent.end(talk.taskId);
+  talk = void 0;
+}
+function ask() {
+  const q = askField.value.trim(), t = talk;
+  if (!q || !t?.taskId || summarizing) return;
+  const key = t.key, job = { key, text: "", ask: q };
+  summarizing = job;
+  unsay();
+  let message = 0;
+  const closed = (why) => {
+    talk = void 0;
+    say(why, "danger");
+  };
+  void lobby2.agent.followUp(t.taskId, { prompt: q }, (e) => {
+    if (summarizing !== job) return;
+    if (e.type === "text") {
+      const n = e.message ?? 0;
+      if (n > message) {
+        message = n;
+        job.text = "";
+      }
+      if (n === message) job.text += e.text;
+      draw();
+      return;
+    }
+    summarizing = void 0;
+    const a = job.text.trim();
+    if (e.outcome === "completed") {
+      if (job.taskId) talk = { key, taskId: job.taskId, until: Date.now() + KEPT_FOR };
+      if (a) {
+        askField.value = "";
+        void saveAsk(key, q, a).then(async () => {
+          sums = await readSummaries();
+          draw();
+        }, () => say("Change replay couldn't keep the answer: its saved state is full or unreadable.", "danger"));
+      }
+    } else if (e.outcome === "failed") closed(e.reason ?? "Your agent stopped before it answered. Summarize again to ask more.");
+    else talk = void 0;
+    draw();
+  }).then((r) => {
+    if (r.ok) {
+      job.taskId = r.taskId;
+      return;
+    }
+    if (summarizing === job) summarizing = void 0;
+    closed(`${r.reason} Summarize again to ask about it.`);
+    draw();
+  });
+  draw();
+}
+askGo.addEventListener("click", ask);
+askField.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    ask();
+  }
+});
+askEnd.addEventListener("click", () => {
+  endTalk();
+  draw();
+});
+window.addEventListener("pagehide", endTalk);
 function prompt(cwd, project) {
   return [
     `Summarize what one agent session changed in the project at ${project}${cwd !== project ? ` (the session worked in ${cwd})` : ""}, for the person who was away while it ran.`,
