@@ -28,6 +28,14 @@
         "obysphere/screens/2.jpg",
         "obysphere/screens/3.jpg"
       ]
+    },
+    {
+      "path": "agent-standup/dist",
+      "about": "What your agents worked on today, project by project. The page lists today's sessions with their status, and Summarize has your agent read a project's git history for today and write a few lines on it. Copy summary gives you the whole standup as text, ready to paste.\n\nOn Home, its widget shows how many sessions ran today and how many are waiting, running, idle or finished.",
+      "screens": [
+        "agent-standup/screens/1.jpg",
+        "agent-standup/screens/2.jpg"
+      ]
     }
   ]
 }
