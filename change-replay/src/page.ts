@@ -300,7 +300,7 @@ async function summarize() {
     } else {
       const text = summarizing.text.trim();
       summarizing = undefined;
-      if (e.outcome === "completed" && text) void saveSummary(key, text).then(async () => { sums = await readSummaries(); draw(); });
+      if (e.outcome === "completed" && text) void saveSummary(key, text).then(async () => { sums = await readSummaries(); draw(); }, () => say("Change replay couldn't keep the summary: its saved state is full or unreadable.", "danger"));
       else if (e.outcome === "failed") say(e.reason ?? "Your agent couldn't finish the summary. Try again.", "danger");
       draw();
     }

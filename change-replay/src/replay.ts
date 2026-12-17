@@ -121,18 +121,27 @@ export async function readFolder(folder: string, name = folderName(folder)): Pro
     read = { at: Date.now(), branch: st.branch, commits: log.code === 0 ? readLog(log.stdout) : [], pending: st.files };
     if (status.code !== 0) read.problem = gitProblem(status.code, status.stderr);
   }
-  await saveRead(folder, read);
+  const saved = await saveRead(folder, read).then(() => true, () => false);
+  if (!saved) return { ok: false, reason: "Change replay couldn't keep what it read: its saved state is full or unreadable." };
   return { ok: true, read };
 }
 
-// Keeps a read, and drops folders no session has used for longer than the log reaches; trims what is kept so
-// state stays small.
+// Keeps a read, and drops folders no session has used for longer than the log reaches. State holds at most 5 MB, so
+// a folder's read is trimmed to fit its share (fewer files per commit, then none), and the folders read longest ago
+// give way when all of them together would not fit.
+const FOLDER_MAX = 600_000, ALL_MAX = 3_500_000;
 async function saveRead(folder: string, read: FolderRead) {
   const reads = await readReads();
-  read.commits = read.commits.slice(0, 200).map((c) => ({ ...c, files: c.files.slice(0, 120) }));
   read.pending = read.pending.slice(0, 300);
+  read.commits = read.commits.slice(0, 200);
+  for (const per of [120, 40, 10, 0]) {
+    read.commits = read.commits.map((c) => ({ ...c, files: c.files.slice(0, per) }));
+    if (JSON.stringify(read).length <= FOLDER_MAX) break;
+  }
   reads[folder] = read;
   for (const f of Object.keys(reads)) if (Date.now() - reads[f].at > KEEP + 2 * 24 * HOUR) delete reads[f];
+  const oldest = Object.keys(reads).filter((f) => f !== folder).sort((a, b) => reads[a].at - reads[b].at);
+  while (JSON.stringify(reads).length > ALL_MAX && oldest.length) delete reads[oldest.shift()!];
   await lobby.state.set(KEYS.reads, reads as unknown as JsonValue);
 }
 

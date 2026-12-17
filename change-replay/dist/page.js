@@ -150,15 +150,24 @@ async function readFolder(folder, name = folderName(folder)) {
     read2 = { at: Date.now(), branch: st.branch, commits: log.code === 0 ? readLog(log.stdout) : [], pending: st.files };
     if (status.code !== 0) read2.problem = gitProblem(status.code, status.stderr);
   }
-  await saveRead(folder, read2);
+  const saved = await saveRead(folder, read2).then(() => true, () => false);
+  if (!saved) return { ok: false, reason: "Change replay couldn't keep what it read: its saved state is full or unreadable." };
   return { ok: true, read: read2 };
 }
+var FOLDER_MAX = 6e5;
+var ALL_MAX = 35e5;
 async function saveRead(folder, read2) {
   const reads2 = await readReads();
-  read2.commits = read2.commits.slice(0, 200).map((c) => ({ ...c, files: c.files.slice(0, 120) }));
   read2.pending = read2.pending.slice(0, 300);
+  read2.commits = read2.commits.slice(0, 200);
+  for (const per of [120, 40, 10, 0]) {
+    read2.commits = read2.commits.map((c) => ({ ...c, files: c.files.slice(0, per) }));
+    if (JSON.stringify(read2).length <= FOLDER_MAX) break;
+  }
   reads2[folder] = read2;
   for (const f of Object.keys(reads2)) if (Date.now() - reads2[f].at > KEEP + 2 * 24 * HOUR) delete reads2[f];
+  const oldest = Object.keys(reads2).filter((f) => f !== folder).sort((a, b) => reads2[a].at - reads2[b].at);
+  while (JSON.stringify(reads2).length > ALL_MAX && oldest.length) delete reads2[oldest.shift()];
   await lobby.state.set(KEYS.reads, reads2);
 }
 async function saveSummary(key, text) {
@@ -538,7 +547,7 @@ async function summarize() {
       if (e.outcome === "completed" && text) void saveSummary(key, text).then(async () => {
         sums = await readSummaries();
         draw();
-      });
+      }, () => say("Change replay couldn't keep the summary: its saved state is full or unreadable.", "danger"));
       else if (e.outcome === "failed") say(e.reason ?? "Your agent couldn't finish the summary. Try again.", "danger");
       draw();
     }
