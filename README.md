@@ -21,6 +21,7 @@ Microapps for Lobby.
 | [Office hours](office-hours/) | Teammates ask about your code in a shared session, and your agent answers from your Mac, read-only. They never get the repository. |
 | [Standup room](standup-room/) | A standup with your team, by voice: everyone brings what their agents did, each person gets a turn on a timer, and blockers and questions land in Handoff notes and Ask-me desk. |
 | [Pit crew](pit-crew/) | Your agent sessions race as cars on their real commits; a session that waits on you pits, and your unblock time is the score. Bet on each run's time, files and cost. |
+| [Review roulette](review-roulette/) | A quick review game: call your agents' real hunks ship it or needs work in 30 seconds, then see your agent's verdict. Disagreements become Handoff notes. |
 | [Day bingo](day-bingo/) | A bingo card for your workday that ticks itself from real work: agents answered fast, notes closed, checks green, a day under budget. Race a crew on the same card. |
 
 ## Install

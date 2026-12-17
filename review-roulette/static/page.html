@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review roulette</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<header class="top">
+<h1 class="title">Review roulette</h1>
+<div class="scores">
+<div class="score s-score"><span class="score-n">0</span><span class="score-l">Today</span></div>
+<div class="score s-streak"><span class="score-n">0</span><span class="score-l">Streak</span></div>
+<div class="score s-best"><span class="score-n">0</span><span class="score-l">Best streak</span></div>
+<div class="score s-agree"><span class="score-n">–</span><span class="score-l">You agree</span></div>
+</div>
+<div class="deck-side">
+<span class="deck-info" role="status"></span>
+<button type="button" class="c-btn shuffle">Shuffle the deck</button>
+</div>
+</header>
+<div class="notice c-callout" hidden></div>
+<div class="body">
+<main class="table">
+<section class="intro">
+<h2 class="intro-title">One real hunk. Thirty seconds. Ship it or needs work?</h2>
+<p class="intro-text">Review roulette deals hunks your agents changed in the last three days. Make your call before the clock runs out, then see what your agent reviewer says. When you two disagree, it becomes a note for the project's next session.</p>
+<button type="button" class="c-btn primary deal">Deal a hunk</button>
+<p class="intro-keys"><kbd class="c-kbd">Space</kbd> deals, <kbd class="c-kbd">S</kbd> ships, <kbd class="c-kbd">N</kbd> needs work.</p>
+</section>
+<section class="card" hidden>
+<div class="timer" aria-hidden="true"><div class="timer-fill"></div></div>
+<div class="card-head">
+<div class="card-where"><span class="c-file"></span><span class="c-clock" aria-live="off"></span></div>
+<p class="c-meta"></p>
+<p class="c-subject"></p>
+</div>
+<div class="hunk" role="region" aria-label="The hunk"></div>
+<div class="actions-row calls">
+<button type="button" class="call ship">Ship it <kbd class="c-kbd">S</kbd></button>
+<button type="button" class="call work">Needs work <kbd class="c-kbd">N</kbd></button>
+</div>
+<div class="reveal" hidden aria-live="polite">
+<div class="verdicts">
+<div class="verdict v-you"><span class="v-who">You</span><span class="v-call"></span></div>
+<div class="verdict v-agent"><span class="v-who">Your agent</span><span class="v-call"></span></div>
+</div>
+<p class="why"></p>
+<p class="outcome"></p>
+<p class="noted"></p>
+<div class="actions-row">
+<button type="button" class="c-btn ghost to-city" hidden>Show in Code city</button>
+<span class="grow"></span>
+<button type="button" class="c-btn primary next">Next hunk <kbd class="c-kbd">Space</kbd></button>
+</div>
+</div>
+</section>
+</main>
+<aside class="history">
+<h2 class="side-title">Recent calls</h2>
+<ul class="played"></ul>
+<p class="side-empty">Your calls show here.</p>
+</aside>
+</div>
+</div>
+</body>
+</html>

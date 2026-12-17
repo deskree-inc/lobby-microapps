@@ -151,6 +151,15 @@
       ]
     },
     {
+      "path": "review-roulette/dist",
+      "about": "A quick review game on your agents' real work. It deals one hunk your agents changed in the last three days, and you call it ship it or needs work before 30 seconds run out. Then your agent reviewer gives its own verdict and why. Agree to build a streak; when you two disagree, it becomes a note for the project's next session in Handoff notes, and Code city can fly to the file.\n\nIt reads git with your own git command, and Change replay, when you have it, tells it which commits your agents made. On Home, its widget shows today's score and your last call. Agents read your calls with the list_calls tool.",
+      "screens": [
+        "review-roulette/screens/1.jpg",
+        "review-roulette/screens/2.jpg",
+        "review-roulette/screens/3.jpg"
+      ]
+    },
+    {
       "path": "day-bingo/dist",
       "about": "A bingo card for your workday that ticks itself from real work: an agent you answered within a minute, a blocker note closed, every pull request of yours green, still under budget after 5 PM. There is nothing to click to tick a square, so the only way to win is to do the work.\n\nA new card each day, dealt from the squares it can see: your agent sessions and Handoff notes, Ask-me desk, PR radar, Spend meter, Crew radio, Code city, Planning poker and Standup room. Race a crew on the same card in a shared session, keep a streak of days with a bingo, and glance at the card on Home. Agents can read it with the get_card tool.",
       "screens": [
