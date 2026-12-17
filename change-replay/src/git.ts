@@ -72,11 +72,14 @@ export function readStatus(text: string): Status {
   return { branch, files: files.slice(0, 500) };
 }
 
+// A session in a folder that is no git repository (a parent of your projects, say) has no commits to read.
+export const NOT_REPO = "This session ran in a folder that isn't in a git repository, so there are no commits to replay. Sessions started inside a project's own folder can be replayed.";
+
 // git's own error, said for the person.
 export function gitProblem(code: number, stderr: string): string {
   const line = stderr.trim().split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
   if (code === 127 || /command not found|xcrun: error/i.test(line)) return "git isn't installed. Install Apple's command line tools (xcode-select --install), then read again.";
-  if (/not a git repository/i.test(stderr)) return "This folder isn't in a git repository, so there are no commits to replay.";
+  if (/not a git repository/i.test(stderr)) return NOT_REPO;
   if (/cannot change to|No such file or directory/i.test(stderr)) return "This folder isn't there any more.";
   if (/does not have any commits yet/i.test(stderr)) return "";
   if (/dubious ownership/i.test(stderr)) return "git won't read this folder: it belongs to another user (safe.directory).";

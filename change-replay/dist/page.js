@@ -50,10 +50,11 @@ function readStatus(text) {
   }
   return { branch, files: files2.slice(0, 500) };
 }
+var NOT_REPO = "This session ran in a folder that isn't in a git repository, so there are no commits to replay. Sessions started inside a project's own folder can be replayed.";
 function gitProblem(code, stderr) {
   const line = stderr.trim().split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
   if (code === 127 || /command not found|xcrun: error/i.test(line)) return "git isn't installed. Install Apple's command line tools (xcode-select --install), then read again.";
-  if (/not a git repository/i.test(stderr)) return "This folder isn't in a git repository, so there are no commits to replay.";
+  if (/not a git repository/i.test(stderr)) return NOT_REPO;
   if (/cannot change to|No such file or directory/i.test(stderr)) return "This folder isn't there any more.";
   if (/does not have any commits yet/i.test(stderr)) return "";
   if (/dubious ownership/i.test(stderr)) return "git won't read this folder: it belongs to another user (safe.directory).";
@@ -360,7 +361,7 @@ function drawList() {
     top.append(el("span", "session-name", title(s.rec)));
     if (since && s.rec.lastEventAt > since && !live(s.rec)) top.append(el("span", "c-tag accent", "New"));
     text.append(top, el("span", "session-sub", `${projectName(s.rec.cwd)} \xB7 ${hm(s.rec.lastEventAt)}`));
-    const changed = reading.has(s.rec.cwd) ? "Reading\u2026" : c.read?.problem && !c.commits.length ? "Couldn't read its changes" : c.read ? c.commits.length || c.pending.length ? `${plural(c.commits.length, "commit")} \xB7 ${plural(c.files, "file")}` : "No changes" : "";
+    const changed = reading.has(s.rec.cwd) ? "Reading\u2026" : c.read?.problem === NOT_REPO ? "Not in a git repository" : c.read?.problem && !c.commits.length ? "Couldn't read its changes" : c.read ? c.commits.length || c.pending.length ? `${plural(c.commits.length, "commit")} \xB7 ${plural(c.files, "file")}` : "No changes" : "";
     if (changed) text.append(el("span", "session-changes", changed));
     row.append(dot, text);
     row.addEventListener("click", () => void pick(s.rec.key, true));
