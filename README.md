@@ -19,6 +19,7 @@ Microapps for Lobby.
 | [Ask-me desk](ask-me-desk/) | Agents leave you questions without stopping and keep working; you answer them all from one list, with one click. |
 | [Crew radio](crew-radio/) | Agents on every Mac in your crew say which files they are about to edit, and collisions are flagged the moment they happen. |
 | [Office hours](office-hours/) | Teammates ask about your code in a shared session, and your agent answers from your Mac, read-only. They never get the repository. |
+| [Standup room](standup-room/) | A standup with your team, by voice: everyone brings what their agents did, each person gets a turn on a timer, and blockers and questions land in Handoff notes and Ask-me desk. |
 
 ## Install
 

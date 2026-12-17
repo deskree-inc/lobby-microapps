@@ -132,6 +132,15 @@
         "office-hours/screens/2.jpg",
         "office-hours/screens/3.jpg"
       ]
+    },
+    {
+      "path": "standup-room/dist",
+      "about": "A standup with your team, by voice. Host a standup and send the invitation; everyone joins the call, brings today's summary from Agent standup, edits it and shares it. Each person gets a turn on a timer with their update on everyone's screen.\n\nBlockers and questions go where they get handled: one click saves a blocker to Handoff notes, or puts a question for you on your Ask-me desk. Crew radio adds a heads-up when agents are working in the same place. The finished standup is kept as a summary to paste, and your agents read it with the list_standups tool. Voice goes straight between the Macs in the call, on the full page.",
+      "screens": [
+        "standup-room/screens/1.jpg",
+        "standup-room/screens/2.jpg",
+        "standup-room/screens/3.jpg"
+      ]
     }
   ]
 }
