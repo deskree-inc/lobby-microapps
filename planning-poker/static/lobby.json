@@ -1,0 +1,30 @@
+{
+  "id": "planning-poker",
+  "name": "Planning poker",
+  "version": "1.0.0",
+  "description": "Estimate stories together: everyone picks a card in secret, then the host reveals them all at once.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": [
+      "small"
+    ]
+  },
+  "permissions": [],
+  "tools": [
+    {
+      "name": "list_estimates",
+      "description": "Gives back the stories estimated in planning poker sessions this person hosted, newest first: each story's title as the host typed it, the estimate settled on, how many people voted each card, and when. Use it to copy estimates into a tracker.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "How many estimates to give back, newest first. Defaults to 20." }
+        },
+        "additionalProperties": false
+      }
+    }
+  ],
+  "sharedSessions": true,
+  "sessionControls": "page"
+}
