@@ -1,0 +1,26 @@
+{
+  "id": "pit-crew",
+  "name": "Pit crew",
+  "version": "1.0.0",
+  "description": "Your agent sessions race as cars, moved by their real commits and changed lines. A session that waits on you pits, and your unblock time is the score.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["sessions", "commands", "outside-tools"],
+  "tools": [{
+    "name": "pit_board",
+    "description": "Gives the person's agent race from the Pit crew microapp: each session at work as a car, with its laps (changed lines and commits), whether it is in the pit waiting on the person and for how long, today's pit stops (count, fastest, average, points), the runs that finished, and the person's bets. Read-only; never runs git.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": { "type": "string", "maxLength": 1000, "description": "Only this project: its folder (your working directory) or its name." }
+      },
+      "additionalProperties": false
+    }
+  }],
+  "events": ["pit-in", "pit-out", "race-finished"],
+  "uses": [{ "microapp": "spend-meter", "tools": ["get_spend"] }]
+}
