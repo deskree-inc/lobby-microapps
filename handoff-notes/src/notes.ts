@@ -86,6 +86,31 @@ function change<T>(fn: (notes: Note[]) => { notes: Note[]; result: T }): Promise
   return run;
 }
 
+// --- Events ---
+
+/** What the events carry. note-added: the note as written. note-changed: which notes, and what happened to them. */
+export type Change = "closed" | "reopened" | "removed";
+export const EVENTS = { added: "note-added", changed: "note-changed" } as const;
+
+/** Tells every frame of this microapp, and each microapp that hears these events, that the notes changed. Nothing is
+ *  kept: a frame that is not running misses it and reads the notes when it starts. An older Lobby has no events. */
+function publish(event: string, data: Parameters<NonNullable<typeof window.lobby.events>["publish"]>[1]): void {
+  void window.lobby.events?.publish(event, data).catch(() => undefined);
+}
+const announceAdded = (n: Note) =>
+  publish(EVENTS.added, { id: n.id, project: n.project, projectName: projectName(n.project), kind: n.kind, text: n.text, by: n.by, at: n.at });
+const announceChanged = (ids: string[], change: Change) => { if (ids.length > 0) publish(EVENTS.changed, { ids, change }); };
+
+/** Calls back on every change any frame of this microapp makes, so a widget and a page stay current. Returns
+ *  false when this Lobby has no events, so the caller keeps reading now and then instead. */
+export function onNotesChanged(cb: () => void): boolean {
+  const events = window.lobby.events;
+  if (!events) return false;
+  events.on("handoff-notes", EVENTS.added, cb);
+  events.on("handoff-notes", EVENTS.changed, cb);
+  return true;
+}
+
 function newId(): string {
   return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
@@ -108,7 +133,7 @@ export function addNote(input: AddInput): Promise<Note> {
       if (kept.length >= MAX_NOTES) throw new Error(`There are ${MAX_NOTES} open notes. Close some before adding more.`);
     }
     return { notes: [...kept, note], result: note };
-  });
+  }).then((n) => (announceAdded(n), n));
 }
 
 /** Closes a note, or opens it again. Resolves to the note, or null when there is no note with that id. */
@@ -122,7 +147,7 @@ export function setDone(id: string, done: boolean): Promise<Note | null> {
       return found;
     });
     return { notes: next, result: found as Note | null };
-  });
+  }).then((n) => (n && announceChanged([n.id], done ? "closed" : "reopened"), n));
 }
 
 /** Removes a note for good. Resolves to whether there was one. */
@@ -130,15 +155,16 @@ export function removeNote(id: string): Promise<boolean> {
   return change((notes) => {
     const next = notes.filter((n) => n.id !== id);
     return { notes: next, result: next.length !== notes.length };
-  });
+  }).then((gone) => (gone && announceChanged([id], "removed"), gone));
 }
 
 /** Removes every closed note of the notes that pass `mine`. Resolves to how many went. */
 export function clearDone(mine: (n: Note) => boolean): Promise<number> {
   return change((notes) => {
     const next = notes.filter((n) => n.done === undefined || !mine(n));
-    return { notes: next, result: notes.length - next.length };
-  });
+    const kept = new Set(next.map((n) => n.id));
+    return { notes: next, result: notes.filter((n) => !kept.has(n.id)).map((n) => n.id) };
+  }).then((ids) => (announceChanged(ids, "removed"), ids.length));
 }
 
 // --- Tools ---

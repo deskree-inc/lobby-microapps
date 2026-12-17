@@ -39,7 +39,7 @@
     },
     {
       "path": "handoff-notes/dist",
-      "about": "Notes per project that one agent session leaves for the next, and for you: what was done, what is still to do, and what blocks the work. Your agent leaves them with add_note before it stops, and the next session reads them with list_notes, from Lobby or from outside it once you share the tools.\n\nOn Home, its widget shows how many notes are open and how many are blockers.",
+      "about": "Notes per project that one agent session leaves for the next, and for you: what was done, what is still to do, and what blocks the work. Your agent leaves them with add_note before it stops, and the next session reads them with list_notes, from Lobby or from outside it once you share the tools.\n\nOn Home, its widget shows how many notes are open and how many are blockers. Other microapps can hear when notes are added or closed, and stay current.",
       "screens": [
         "handoff-notes/screens/1.jpg",
         "handoff-notes/screens/2.jpg"

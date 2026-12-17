@@ -1,7 +1,7 @@
 // The page: the projects on the left, with how many notes each has open, and one project's notes on the right, with a
 // field to add one. Lobby's own list of projects joins in once the person lets the page see their sessions. Every piece
 // of text goes on the page as text, never as markup.
-import { addNote, ago, clearDone, cleanProject, KIND_LABEL, Kind, KINDS, newestFirst, Note, plural, projectName, readNotes, removeNote, sameProject, serveTools, setDone } from "./notes";
+import { addNote, ago, clearDone, cleanProject, KIND_LABEL, Kind, KINDS, newestFirst, Note, onNotesChanged, plural, projectName, readNotes, removeNote, sameProject, serveTools, setDone } from "./notes";
 
 // The tools come first, so they are registered before anything waits (as `lobby check --tools` needs).
 serveTools(() => void refresh());
@@ -175,10 +175,13 @@ window.lobby.sessions.onChange((feed) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") { void refresh(); void readProjects(); }
 });
-// (a tool call served by the widget changes the notes too; read again now and then while on show)
-setInterval(() => {
-  if (document.visibilityState === "visible") void refresh();
-}, 5_000);
+// A tool call served by the widget, or a note added in another window, reaches the page as an event at once. An
+// older Lobby has no events, so there the page reads again now and then while on show.
+if (!onNotesChanged(() => void refresh())) {
+  setInterval(() => {
+    if (document.visibilityState === "visible") void refresh();
+  }, 5_000);
+}
 
 void refresh();
 void readProjects();
