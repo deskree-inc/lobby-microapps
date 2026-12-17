@@ -44,6 +44,21 @@ function change(fn) {
   queue = run.catch(() => void 0);
   return run;
 }
+var EVENTS = { added: "note-added", changed: "note-changed" };
+function publish(event, data) {
+  void window.lobby.events?.publish(event, data).catch(() => void 0);
+}
+var announceAdded = (n) => publish(EVENTS.added, { id: n.id, project: n.project, projectName: projectName(n.project), kind: n.kind, text: n.text, by: n.by, at: n.at });
+var announceChanged = (ids, change2) => {
+  if (ids.length > 0) publish(EVENTS.changed, { ids, change: change2 });
+};
+function onNotesChanged(cb) {
+  const events = window.lobby.events;
+  if (!events) return false;
+  events.on("handoff-notes", EVENTS.added, cb);
+  events.on("handoff-notes", EVENTS.changed, cb);
+  return true;
+}
 function newId() {
   return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
@@ -62,7 +77,7 @@ function addNote(input) {
       if (kept.length >= MAX_NOTES) throw new Error(`There are ${MAX_NOTES} open notes. Close some before adding more.`);
     }
     return { notes: [...kept, note], result: note };
-  });
+  }).then((n) => (announceAdded(n), n));
 }
 function setDone(id, done) {
   return change((notes) => {
@@ -74,7 +89,7 @@ function setDone(id, done) {
       return found;
     });
     return { notes: next, result: found };
-  });
+  }).then((n) => (n && announceChanged([n.id], done ? "closed" : "reopened"), n));
 }
 function forAgent(n) {
   return { id: n.id, project: n.project, kind: n.kind, text: n.text, written: new Date(n.at).toISOString(), ...n.by ? { by: n.by } : {}, ...n.done !== void 0 ? { closed: new Date(n.done).toISOString() } : {} };
@@ -144,7 +159,9 @@ widget.addEventListener("keydown", (e) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void refresh();
 });
-setInterval(() => {
-  if (document.visibilityState === "visible") void refresh();
-}, 15e3);
+if (!onNotesChanged(() => void refresh())) {
+  setInterval(() => {
+    if (document.visibilityState === "visible") void refresh();
+  }, 15e3);
+}
 void refresh();

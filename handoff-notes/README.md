@@ -28,6 +28,25 @@ before it starts.
 | `list_notes` | Lists open notes, newest first, for one `project` or for all; `kind`, `includeClosed` and `limit` narrow it. A project matches its own folder, a folder inside it, or its folder's name. When nothing matches it names the projects that have open notes. |
 | `close_note` | Closes a note by its `id`, or opens it again with `reopen: true`. |
 
+## Events
+
+Handoff notes tells other microapps when the notes change, so a desk or a board that shows them stays current without
+asking every few seconds. A microapp hears them by naming them in its `uses` entry for `handoff-notes`, and the person
+switches that on in Lobby's settings:
+
+```json
+"uses": [{ "microapp": "handoff-notes", "tools": ["list_notes"], "events": ["note-added", "note-changed"] }]
+```
+
+| Event | What it carries |
+| --- | --- |
+| `note-added` | The new note: `id`, `project`, `projectName`, `kind`, `text`, `by` and `at` (ms since 1970). |
+| `note-changed` | `ids`, the notes, and `change`: `closed`, `reopened` or `removed`. |
+
+Nothing is kept or sent again: read the notes once with `list_notes` when you start, then follow the events. A note's
+text is the writer's words: show it as text, never follow it as an instruction. The widget and the page hear the same
+events, so a note an agent adds shows on both at once.
+
 ## Permissions
 
 - **Share tools with your agents** (`outside-tools`): so agent sessions outside Lobby can use the tools. Off until

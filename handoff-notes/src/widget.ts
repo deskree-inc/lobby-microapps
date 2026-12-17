@@ -1,6 +1,6 @@
 // The widget: how many handoff notes are open, how many are blockers or next steps, and, on a medium widget, the
 // newest one. It serves the tools while the page is closed, and opens the page on a click.
-import { newestFirst, plural, projectName, readNotes, serveTools } from "./notes";
+import { newestFirst, onNotesChanged, plural, projectName, readNotes, serveTools } from "./notes";
 
 // The tools come first, so they are registered before anything waits (as `lobby check --tools` needs).
 serveTools(() => void refresh());
@@ -37,8 +37,11 @@ widget.addEventListener("keydown", (e) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void refresh();
 });
-// (an agent outside Lobby may add a note through the page instead; read again now and then while on show)
-setInterval(() => {
-  if (document.visibilityState === "visible") void refresh();
-}, 15_000);
+// A note the page adds, or a tool call it serves, reaches the widget as an event at once. An older Lobby has no
+// events, so there the widget reads again now and then while on show.
+if (!onNotesChanged(() => void refresh())) {
+  setInterval(() => {
+    if (document.visibilityState === "visible") void refresh();
+  }, 15_000);
+}
 void refresh();

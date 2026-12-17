@@ -2,8 +2,9 @@
 // design files under /_lobby/, and a stand-in for window.lobby and document.modelContext. Nothing here is built into
 // dist/. Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run check` (default
 // ../../lobby/apps/lobby). /page.html is the page and /widget.html the widget (?size=medium draws it at that size).
-// The stand-in keeps the notes in sessionStorage, so the page and the widget in two tabs share them, and serves the
-// tools as window.tools[name](input), for the end-to-end tests. ?projects lets the page see two made-up projects;
+// The stand-in keeps the notes in localStorage, so the page and the widget in two tabs share them (each test has a
+// fresh one), and serves the tools as window.tools[name](input), for the end-to-end tests. Events go to every tab
+// through a BroadcastChannel and are logged in window.published. ?projects lets the page see two made-up projects;
 // ?seed starts with a few notes.
 import fs from "node:fs";
 import http from "node:http";
@@ -24,7 +25,7 @@ const SEED = [
   { id: "s3", project: "/Users/you/Projects/clipdeck", kind: "note", text: "Moved the poll timer into watch/poll.ts. Nothing else changed in main.", at: now - 26 * HOUR, by: "Codex", done: now - 20 * HOUR },
   { id: "s4", project: "/Users/you/Projects/storefront", kind: "note", text: "Prices come from the cache for 10 minutes; clear it with the admin page.", at: now - 50 * HOUR, by: "you" },
 ];
-const read = () => JSON.parse(sessionStorage.getItem("state") ?? (q.has("seed") ? JSON.stringify({ notes: SEED }) : "{}"));
+const read = () => JSON.parse(localStorage.getItem("state") ?? (q.has("seed") ? JSON.stringify({ notes: SEED }) : "{}"));
 const PROJECTS = [
   { id: "/Users/you/Projects/clipdeck", name: "clipdeck", harnesses: ["claude-code"], places: [{ folder: "/Users/you/Projects/clipdeck", branch: "main", worktree: false }] },
   { id: "/Users/you/Projects/relay", name: "relay", harnesses: ["codex"], places: [{ folder: "/Users/you/Projects/relay", branch: "main", worktree: false }] },
@@ -34,8 +35,8 @@ window.asked = [];
 window.lobby = {
   state: {
     get: async (key) => structuredClone(read()[key]),
-    set: async (key, value) => { const s = read(); s[key] = structuredClone(value); sessionStorage.setItem("state", JSON.stringify(s)); },
-    remove: async (key) => { const s = read(); delete s[key]; sessionStorage.setItem("state", JSON.stringify(s)); },
+    set: async (key, value) => { const s = read(); s[key] = structuredClone(value); localStorage.setItem("state", JSON.stringify(s)); },
+    remove: async (key) => { const s = read(); delete s[key]; localStorage.setItem("state", JSON.stringify(s)); },
     keys: async () => Object.keys(read()),
   },
   sessions: {
@@ -45,7 +46,16 @@ window.lobby = {
   },
   permissions: { request: async (names) => { window.asked.push(...names); if (names.includes("sessions")) granted = true; return true; } },
   openPage: async () => { window.opened = true; return true; },
+  // Events reach this tab and the other tabs of the preview, as they reach every frame of the microapp in Lobby.
+  events: {
+    publish: async (event, data) => { window.published.push({ event, data }); deliver(event, data); bus.postMessage({ event, data }); return { ok: true }; },
+    on: (microapp, event, cb) => { const l = { microapp, event, cb }; listeners.push(l); return () => listeners.splice(listeners.indexOf(l), 1); },
+  },
 };
+window.published = [];
+const listeners = [], bus = new BroadcastChannel("events");
+const deliver = (event, data) => { for (const l of [...listeners]) if (l.microapp === "handoff-notes" && l.event === event) l.cb(structuredClone(data)); };
+bus.onmessage = (m) => deliver(m.data.event, m.data.data);
 window.tools = {};
 document.modelContext = { registerTool: ({ name, execute }) => { window.tools[name] = execute; }, unregisterTool: (name) => { delete window.tools[name]; } };
 `;

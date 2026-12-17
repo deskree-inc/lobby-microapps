@@ -105,3 +105,33 @@ test("the widget counts open notes, names blockers first, and opens the page", a
   await call(page, "add_note", { project: "relay", text: "x", kind: "next" });
   await expect(page.locator(".count")).toHaveText("4");
 });
+
+test("a change on the page reaches the widget at once as an event, and other microapps hear it too", async ({ context }) => {
+  const page = await context.newPage(), widget = await context.newPage();
+  await page.goto("/page.html");
+  await widget.setViewportSize({ width: 314, height: 150 });
+  await widget.goto("/widget.html");
+  await expect(widget.locator(".count")).toHaveText("0");
+
+  await page.locator("#project").fill("/Users/you/Projects/blog");
+  await page.locator("#text").fill("The feed is built at deploy time.");
+  await page.locator(".add").click();
+  // The widget no longer reads every 15 s once events are there: this comes from the event.
+  await expect(widget.locator(".count")).toHaveText("1", { timeout: 3_000 });
+  await expect(widget.locator(".latest-text")).toHaveText("The feed is built at deploy time.");
+
+  await page.locator(".open-notes .note").first().getByRole("button", { name: "Close" }).click();
+  await expect(widget.locator(".count")).toHaveText("0", { timeout: 3_000 });
+
+  // An agent's note through the widget's tool reaches the page the same way.
+  await call(widget, "add_note", { project: "/Users/you/Projects/blog", text: "Next: cache the feed.", kind: "next", by: "Codex" });
+  await expect(page.locator(".open-notes .note-text")).toHaveText(["Next: cache the feed."], { timeout: 3_000 });
+
+  const published = await page.evaluate(() => (window as unknown as { published: { event: string; data: any }[] }).published);
+  expect(published.map((p) => p.event)).toEqual(["note-added", "note-changed"]);
+  expect(published[0].data).toMatchObject({ project: "/Users/you/Projects/blog", projectName: "blog", kind: "note", text: "The feed is built at deploy time.", by: "you" });
+  expect(published[1].data).toMatchObject({ change: "closed" });
+  expect(published[1].data.ids).toEqual([published[0].data.id]);
+  const fromWidget = await widget.evaluate(() => (window as unknown as { published: { event: string; data: any }[] }).published);
+  expect(fromWidget).toEqual([expect.objectContaining({ event: "note-added", data: expect.objectContaining({ by: "Codex", kind: "next" }) })]);
+});
