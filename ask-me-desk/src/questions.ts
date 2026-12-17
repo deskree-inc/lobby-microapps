@@ -27,6 +27,8 @@ export interface Question {
   withdrawnAt?: number;
   /** When an agent first picked up the answer. */
   pickedAt?: number;
+  /** When a wake reminded the person of it, while it was still open. */
+  remindedAt?: number;
 }
 
 export type Status = "open" | "answered" | "withdrawn";
@@ -112,6 +114,69 @@ export async function saveSettings(s: Settings): Promise<void> {
   await window.lobby.state.set(SETTINGS, s as unknown as Parameters<typeof window.lobby.state.set>[1]);
 }
 
+// --- Telling others: events, and notifications ---
+
+export type DeskEvent = "question-asked" | "question-answered" | "question-withdrawn";
+export const DESK_EVENTS: readonly DeskEvent[] = ["question-asked", "question-answered", "question-withdrawn"];
+const ID = "ask-me-desk";
+
+/** Publishes a change to every frame of this microapp (so a waiting call and the page hear it at once) and to the
+ *  microapps the person let hear it. Never throws: on an older Lobby, or when refused, the frames read state instead. */
+function publish(event: DeskEvent, q: Question): void {
+  const events = window.lobby.events;
+  if (typeof events?.publish !== "function") return;
+  const data: JsonValue = event === "question-asked"
+    ? { id: q.id, project: q.project, question: q.text, urgent: q.urgent, by: q.by, options: q.options }
+    : event === "question-answered"
+      ? { id: q.id, project: q.project, question: q.text, answer: q.answer ?? "", yourCall: q.yourCall === true }
+      : { id: q.id, project: q.project, question: q.text, reason: q.withdrawn ?? "" };
+  events.publish(event, data).catch(() => undefined);
+}
+
+/** Calls cb whenever this microapp publishes a change; the function it returns stops it. Nothing on an older Lobby. */
+export function onDeskChange(cb: () => void): () => void {
+  const events = window.lobby.events;
+  if (typeof events?.on !== "function") return () => {};
+  const stops = DESK_EVENTS.map((e) => events.on(ID, e, () => cb()));
+  return () => stops.forEach((stop) => stop());
+}
+
+/** Shows a macOS notification when the person let the microapp do that. Resolves to whether it was shown. */
+async function notify(title: string, body: string): Promise<boolean> {
+  if (typeof window.lobby.notify !== "function") return false;
+  const one = (t: string, n: number) => { const x = t.replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; };
+  try {
+    return (await window.lobby.notify({ title: one(title, 80), body: one(body, 240) })).ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Tells the person a new question came in. */
+function notifyAsked(q: Question): void {
+  // (not while the person is working in this very frame: they see it come in)
+  if (document.hasFocus()) return;
+  const who = q.by || "An agent";
+  void notify(`${q.urgent ? "Urgent: " : ""}${who} asks about ${projectName(q.project)}`, q.text);
+}
+
+export const REMIND_AFTER = 30 * 60_000;
+
+/** On a wake: one notification for the open questions that have waited half an hour and were not yet reminded of.
+ *  Each question is reminded of once. Resolves to how many it named. */
+export async function remind(now = Date.now()): Promise<number> {
+  // (claim the questions first, so a second frame woken at the same time finds nothing left to remind of)
+  const due = await change((qs) => {
+    const picked = qs.filter((q) => isOpen(q) && q.remindedAt === undefined && now - q.at >= REMIND_AFTER);
+    const ids = new Set(picked.map((q) => q.id));
+    return { questions: qs.map((q) => (ids.has(q.id) ? { ...q, remindedAt: now } : q)), result: picked };
+  });
+  if (due.length === 0) return 0;
+  const first = inDeskOrder(due)[0];
+  await notify(due.length === 1 ? "A question still waits for you" : `${due.length} questions still wait for you`, `${projectName(first.project)}: ${first.text}`);
+  return due.length;
+}
+
 // --- Changing ---
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -172,7 +237,7 @@ export function answer(id: string, text: string, yourCall = false): Promise<Ques
       return found;
     });
     return { questions: next, result: found as Question | null };
-  });
+  }).then((q) => { if (q) publish("question-answered", q); return q; });
 }
 
 /** An agent takes a question back. Resolves to the question, or null when there is none. An answered one stays answered. */
@@ -185,7 +250,7 @@ export function withdraw(id: string, reason: string): Promise<Question | null> {
       return found;
     });
     return { questions: next, result: found as Question | null };
-  });
+  }).then((q) => { if (q && statusOf(q) === "withdrawn") publish("question-withdrawn", q); return q; });
 }
 
 /** Marks answers as picked up by an agent. */
@@ -268,8 +333,17 @@ export function forAgent(q: Question) {
   };
 }
 
-export async function toolAsk(input: AskInput) {
+export async function toolAsk(input: AskInput & { wait?: number }) {
   const { question, again } = await ask(input);
+  if (!again) {
+    publish("question-asked", question);
+    notifyAsked(question);
+  }
+  if ((input.wait ?? 0) > 0) {
+    // (the agent cannot go on without it: hold the call until the answer comes, as get_answer does)
+    const got = await toolGet({ id: question.id, wait: input.wait });
+    return { ...got, askedBefore: again };
+  }
   const open = (await readQuestions()).filter((q) => isOpen(q) && sameProject(q.project, question.project)).length;
   return {
     id: question.id, status: statusOf(question), askedBefore: again, openQuestionsForProject: open,
@@ -277,11 +351,22 @@ export async function toolAsk(input: AskInput) {
   };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const MAX_WAIT = 3600;
+/** How often a waiting call reads the questions again, in case it missed an event (or Lobby has none). */
+export const RECHECK_MS = 2000;
+
+/** Waits until this microapp publishes a change or `ms` pass, whichever comes first. */
+function nap(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    let stop = () => {};
+    const timer = setTimeout(() => { stop(); resolve(); }, ms);
+    stop = onDeskChange(() => { clearTimeout(timer); stop(); resolve(); });
+  });
+}
 
 export async function toolGet(input: { id?: string; project?: string; wait?: number }) {
   if (input.id === undefined && input.project === undefined) throw new Error("Give the id from ask_person, or your project.");
-  const until = Date.now() + Math.max(0, Math.min(25, Math.floor(input.wait ?? 0))) * 1000;
+  const until = Date.now() + Math.max(0, Math.min(MAX_WAIT, Math.floor(input.wait ?? 0))) * 1000;
   for (;;) {
     const all = await readQuestions();
     if (input.id !== undefined) {
@@ -304,7 +389,7 @@ export async function toolGet(input: { id?: string; project?: string; wait?: num
         return { answers: fresh.sort((a, b) => a.answeredAt! - b.answeredAt!).map(forAgent), stillOpen: open };
       }
     }
-    await sleep(1000);
+    await nap(Math.min(RECHECK_MS, Math.max(0, until - Date.now())));
   }
 }
 
@@ -327,7 +412,7 @@ export async function toolWithdraw(input: { id: string; reason?: string }) {
 /** Serves the microapp's tools from this frame. Called first thing, before anything waits. */
 export function serveTools(after: () => void): void {
   const then = <T>(p: Promise<T>) => p.then((v) => (after(), v));
-  document.modelContext.registerTool({ name: "ask_person", execute: (input) => then(toolAsk(input as unknown as AskInput)) });
+  document.modelContext.registerTool({ name: "ask_person", execute: (input) => then(toolAsk(input as unknown as AskInput & { wait?: number })) });
   document.modelContext.registerTool({ name: "get_answer", execute: (input) => then(toolGet(input as Parameters<typeof toolGet>[0])) });
   document.modelContext.registerTool({ name: "list_questions", execute: (input) => toolList(input as Parameters<typeof toolList>[0]) });
   document.modelContext.registerTool({ name: "withdraw_question", execute: (input) => then(toolWithdraw(input as Parameters<typeof toolWithdraw>[0])) });

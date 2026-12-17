@@ -50,6 +50,50 @@ async function readSettings() {
 async function saveSettings(s) {
   await window.lobby.state.set(SETTINGS, s);
 }
+var DESK_EVENTS = ["question-asked", "question-answered", "question-withdrawn"];
+var ID = "ask-me-desk";
+function publish(event, q) {
+  const events = window.lobby.events;
+  if (typeof events?.publish !== "function") return;
+  const data = event === "question-asked" ? { id: q.id, project: q.project, question: q.text, urgent: q.urgent, by: q.by, options: q.options } : event === "question-answered" ? { id: q.id, project: q.project, question: q.text, answer: q.answer ?? "", yourCall: q.yourCall === true } : { id: q.id, project: q.project, question: q.text, reason: q.withdrawn ?? "" };
+  events.publish(event, data).catch(() => void 0);
+}
+function onDeskChange(cb) {
+  const events = window.lobby.events;
+  if (typeof events?.on !== "function") return () => {
+  };
+  const stops = DESK_EVENTS.map((e) => events.on(ID, e, () => cb()));
+  return () => stops.forEach((stop) => stop());
+}
+async function notify(title, body) {
+  if (typeof window.lobby.notify !== "function") return false;
+  const one = (t, n) => {
+    const x = t.replace(/\s+/g, " ").trim();
+    return x.length > n ? x.slice(0, n - 1) + "\u2026" : x;
+  };
+  try {
+    return (await window.lobby.notify({ title: one(title, 80), body: one(body, 240) })).ok;
+  } catch {
+    return false;
+  }
+}
+function notifyAsked(q) {
+  if (document.hasFocus()) return;
+  const who = q.by || "An agent";
+  void notify(`${q.urgent ? "Urgent: " : ""}${who} asks about ${projectName(q.project)}`, q.text);
+}
+var REMIND_AFTER = 30 * 6e4;
+async function remind(now = Date.now()) {
+  const due = await change((qs) => {
+    const picked = qs.filter((q) => isOpen(q) && q.remindedAt === void 0 && now - q.at >= REMIND_AFTER);
+    const ids = new Set(picked.map((q) => q.id));
+    return { questions: qs.map((q) => ids.has(q.id) ? { ...q, remindedAt: now } : q), result: picked };
+  });
+  if (due.length === 0) return 0;
+  const first = inDeskOrder(due)[0];
+  await notify(due.length === 1 ? "A question still waits for you" : `${due.length} questions still wait for you`, `${projectName(first.project)}: ${first.text}`);
+  return due.length;
+}
 var queue = Promise.resolve();
 function change(fn) {
   const run = queue.then(async () => {
@@ -105,6 +149,9 @@ function answer(id, text, yourCall = false) {
       return found;
     });
     return { questions: next, result: found };
+  }).then((q) => {
+    if (q) publish("question-answered", q);
+    return q;
   });
 }
 function withdraw(id, reason) {
@@ -116,6 +163,9 @@ function withdraw(id, reason) {
       return found;
     });
     return { questions: next, result: found };
+  }).then((q) => {
+    if (q && statusOf(q) === "withdrawn") publish("question-withdrawn", q);
+    return q;
   });
 }
 function markPicked(ids) {
@@ -184,6 +234,14 @@ function forAgent(q) {
 }
 async function toolAsk(input) {
   const { question, again } = await ask(input);
+  if (!again) {
+    publish("question-asked", question);
+    notifyAsked(question);
+  }
+  if ((input.wait ?? 0) > 0) {
+    const got = await toolGet({ id: question.id, wait: input.wait });
+    return { ...got, askedBefore: again };
+  }
   const open = (await readQuestions()).filter((q) => isOpen(q) && sameProject(q.project, question.project)).length;
   return {
     id: question.id,
@@ -193,10 +251,26 @@ async function toolAsk(input) {
     next: "Keep working on your assumption. Call get_answer with this id at a natural break, or before you finish."
   };
 }
-var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+var MAX_WAIT = 3600;
+var RECHECK_MS = 2e3;
+function nap(ms) {
+  return new Promise((resolve) => {
+    let stop = () => {
+    };
+    const timer = setTimeout(() => {
+      stop();
+      resolve();
+    }, ms);
+    stop = onDeskChange(() => {
+      clearTimeout(timer);
+      stop();
+      resolve();
+    });
+  });
+}
 async function toolGet(input) {
   if (input.id === void 0 && input.project === void 0) throw new Error("Give the id from ask_person, or your project.");
-  const until = Date.now() + Math.max(0, Math.min(25, Math.floor(input.wait ?? 0))) * 1e3;
+  const until = Date.now() + Math.max(0, Math.min(MAX_WAIT, Math.floor(input.wait ?? 0))) * 1e3;
   for (; ; ) {
     const all = await readQuestions();
     if (input.id !== void 0) {
@@ -219,7 +293,7 @@ async function toolGet(input) {
         return { answers: fresh.sort((a, b) => a.answeredAt - b.answeredAt).map(forAgent), stillOpen: open };
       }
     }
-    await sleep(1e3);
+    await nap(Math.min(RECHECK_MS, Math.max(0, until - Date.now())));
   }
 }
 async function toolList(input) {
@@ -279,7 +353,7 @@ var logBox = $(".log-decisions");
 var logStatus = $(".log-status");
 var showSessions = $(".show-sessions");
 var sessionsText = $(".sessions-text");
-var TIP = "When a choice is mine to make but need not stop you, ask it with ask-me-desk__ask_person and keep working on your assumption. Call ask-me-desk__get_answer with the id at natural breaks and before you finish. When you start, call get_answer with your working directory to pick up answers left for you.";
+var TIP = "When a choice is mine to make but need not stop you, ask it with ask-me-desk__ask_person and keep working on your assumption. Call ask-me-desk__get_answer with the id at natural breaks and before you finish. When you start, call get_answer with your working directory to pick up answers left for you. Only when you cannot go on without the answer, give ask_person a wait in seconds.";
 $(".tip").textContent = TIP;
 var questions = [];
 var filter = "";
@@ -505,6 +579,14 @@ $(".copy-tip").addEventListener("click", () => {
   t.remove();
   setupStatus.textContent = ok ? "Copied." : "Select the text above and copy it.";
 });
+$(".notify-me").addEventListener("click", async () => {
+  const yes = await window.lobby.permissions.request(["notifications", "background"]);
+  setupStatus.textContent = yes ? "You'll get a notification when an agent asks, and a reminder for questions left waiting." : "No notifications. You can switch them on in Lobby's settings.";
+});
+onDeskChange(() => void refresh());
+if (typeof window.lobby.onWake === "function") window.lobby.onWake(() => {
+  void remind().then(refresh);
+});
 window.lobby.sessions.onChange((feed) => {
   sessions = feed.granted ? feed.records.map((r) => ({ cwd: r.cwd, status: r.status })) : null;
   showSessions.classList.toggle("hidden", sessions !== null);
@@ -515,6 +597,6 @@ document.addEventListener("visibilitychange", () => {
 });
 setInterval(() => {
   if (document.visibilityState === "visible") void refresh();
-}, 3e3);
+}, 1e4);
 void refresh();
 void readSessions();
