@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ask-me desk</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app">
+<main class="main">
+<header class="head">
+<h1 class="title">Ask-me desk</h1>
+<p class="summary" role="status"></p>
+</header>
+<nav class="filters" aria-label="Projects"></nav>
+<p class="problem" role="alert"></p>
+<ul class="questions open-questions"></ul>
+<div class="empty">
+<p class="empty-title"></p>
+<p class="empty-text"></p>
+</div>
+<details class="closed">
+<summary class="closed-title"></summary>
+<ul class="questions closed-questions"></ul>
+<button type="button" class="c-btn ghost clear">Clear answered and withdrawn</button>
+</details>
+</main>
+<aside class="side">
+<section class="box">
+<h2 class="box-title">Agents</h2>
+<p class="box-text">Agents ask with <code>ask_person</code> and keep working on their assumption, then pick up your answer with <code>get_answer</code>.</p>
+<button type="button" class="c-btn share">Share with my agents</button>
+<p class="box-text tip-intro">Then add this to your agent's instructions:</p>
+<p class="tip"></p>
+<button type="button" class="c-btn ghost copy-tip">Copy</button>
+</section>
+<section class="box">
+<h2 class="box-title">Sessions</h2>
+<p class="box-text sessions-text">See whether a session is still running in each question's project, so you know whether the answer lands now or with the next one.</p>
+<button type="button" class="c-btn ghost show-sessions">Show sessions</button>
+</section>
+<section class="box">
+<h2 class="box-title">Decisions</h2>
+<label class="log-line"><input type="checkbox" class="log-decisions"> Log each answer to Handoff notes</label>
+<p class="box-text log-status"></p>
+</section>
+<p class="setup-status" role="status"></p>
+</aside>
+</div>
+</body>
+</html>

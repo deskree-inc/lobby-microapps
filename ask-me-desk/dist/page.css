@@ -1,0 +1,70 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: var(--lobby-color-bg); color: var(--lobby-color-text); font-family: var(--lobby-font-ui); font-size: var(--lobby-text-14); line-height: var(--lobby-leading-14); -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; }
+code { font-family: var(--lobby-font-mono); font-size: 0.92em; }
+.hidden { display: none !important; }
+
+.app { display: grid; grid-template-columns: 1fr 280px; height: 100%; }
+
+/* The desk: open questions first, each answered in place; the answered and withdrawn ones fold up under them. */
+.main { min-height: 0; overflow-y: auto; padding: var(--lobby-space-24) var(--lobby-space-32); }
+.head { max-width: 760px; margin-bottom: var(--lobby-space-12); }
+.title { margin: 0; font-size: var(--lobby-text-24); line-height: var(--lobby-leading-24); font-weight: var(--lobby-weight-550); }
+.summary { margin: var(--lobby-space-4) 0 0; color: var(--lobby-color-text-muted); }
+.filters { display: flex; flex-wrap: wrap; gap: var(--lobby-space-6); max-width: 760px; margin-bottom: var(--lobby-space-16); }
+.filters:empty { display: none; }
+.filter { display: inline-flex; align-items: center; gap: var(--lobby-space-6); height: 28px; padding: 0 var(--lobby-space-10, 10px); border: var(--lobby-border-1) solid var(--lobby-color-border); border-radius: 14px; background: transparent; color: var(--lobby-color-text); cursor: pointer; }
+.filter:hover { background: var(--lobby-color-hover); }
+.filter.on { background: var(--lobby-color-selected); border-color: var(--lobby-color-border-strong); }
+.filter-count { font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+.problem { max-width: 760px; margin: 0 0 var(--lobby-space-12); color: var(--lobby-color-danger); }
+.problem:empty { display: none; }
+
+.questions { max-width: 760px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--lobby-space-12); }
+.question { display: flex; flex-direction: column; gap: var(--lobby-space-8); padding: var(--lobby-space-16); border: var(--lobby-border-1) solid var(--lobby-color-border); border-left-width: 3px; border-left-color: var(--lobby-color-info); border-radius: var(--lobby-radius-8); background: var(--lobby-color-surface); }
+.question.urgent { border-left-color: var(--lobby-color-warning); }
+.question.is-closed { border-left-color: var(--lobby-color-border-strong); }
+.q-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lobby-space-8); font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.q-project { font-weight: var(--lobby-weight-550); color: var(--lobby-color-text); }
+.q-urgent { font-weight: var(--lobby-weight-550); color: var(--lobby-color-warning); }
+.q-live { --c: var(--lobby-color-text-faint); }
+.q-live.live { --c: var(--lobby-color-success); }
+.q-live.waiting { --c: var(--lobby-color-warning); }
+.q-text { margin: 0; font-size: var(--lobby-text-16, 16px); line-height: 140%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.q-context { font-size: var(--lobby-text-13); color: var(--lobby-color-text-muted); }
+.q-context summary { cursor: pointer; }
+.q-context p { margin: var(--lobby-space-6) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.q-assume { margin: 0; font-size: var(--lobby-text-13); color: var(--lobby-color-text-muted); overflow-wrap: anywhere; }
+.q-assume b { font-weight: var(--lobby-weight-550); color: var(--lobby-color-text); }
+.q-options { display: flex; flex-wrap: wrap; gap: var(--lobby-space-6); }
+.q-option { max-width: 100%; height: auto; min-height: 30px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.q-option.assumed { border-color: var(--lobby-color-link); }
+.q-reply { display: flex; gap: var(--lobby-space-8); align-items: flex-start; }
+.q-reply textarea { flex: 1; min-height: 34px; height: 34px; box-sizing: border-box; resize: vertical; }
+.q-answer { margin: 0; padding: var(--lobby-space-8) var(--lobby-space-12); border-radius: var(--lobby-radius-6); background: var(--lobby-color-hover); white-space: pre-wrap; overflow-wrap: anywhere; }
+.q-foot { display: flex; align-items: center; gap: var(--lobby-space-8); font-size: var(--lobby-text-12); color: var(--lobby-color-text-muted); }
+.q-foot .spacer { flex: 1; }
+.q-foot .c-btn { height: 24px; padding: 0 var(--lobby-space-8); font-size: var(--lobby-text-12); }
+
+.empty { max-width: 760px; padding: var(--lobby-space-32) 0; color: var(--lobby-color-text-muted); }
+.empty-title { margin: 0 0 var(--lobby-space-6); font-size: var(--lobby-text-16, 16px); color: var(--lobby-color-text); }
+.empty-text { margin: 0; }
+.closed { max-width: 760px; margin-top: var(--lobby-space-24); }
+.closed-title { cursor: pointer; color: var(--lobby-color-text-muted); margin-bottom: var(--lobby-space-12); }
+.closed .clear { margin-top: var(--lobby-space-12); }
+
+/* The side: sharing the tools, the line for an agent's instructions, sessions and the decision log. */
+.side { display: flex; flex-direction: column; gap: var(--lobby-space-16); min-height: 0; overflow-y: auto; padding: var(--lobby-space-24) var(--lobby-space-16); border-left: var(--lobby-border-1) solid var(--lobby-color-border); }
+.box { display: flex; flex-direction: column; align-items: flex-start; gap: var(--lobby-space-8); }
+.box-title { margin: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); font-weight: var(--lobby-weight-550); color: var(--lobby-color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.box-text, .setup-status { margin: 0; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.box-text:empty, .setup-status:empty { display: none; }
+.box-text.bad { color: var(--lobby-color-warning); }
+.tip { margin: 0; padding: var(--lobby-space-8) var(--lobby-space-10); border-radius: var(--lobby-radius-6); background: var(--lobby-color-hover); font-size: var(--lobby-text-12); line-height: 150%; user-select: text; overflow-wrap: anywhere; }
+.log-line { display: flex; align-items: center; gap: var(--lobby-space-8); font-size: var(--lobby-text-13); cursor: pointer; }
