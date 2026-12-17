@@ -166,6 +166,15 @@
         "city-siege/screens/1.jpg",
         "city-siege/screens/2.jpg"
       ]
+    },
+    {
+      "path": "lost-in-the-city/dist",
+      "about": "A guessing game on your own code. The camera flies over your project, seen from above as a city, and stops on one building with no name. Your agent reads that file and writes a one-line clue, and you pick the file from four. Files your agents changed lately come up most, so you learn the code you never read.\n\nRight guesses in a row score more, the hint shows the folder for half the points, and the files you miss stay on a list to learn. Agents can put a file they just wrote in your next game with quiz_me_on, and Code city flies to each answer too. It reads your project with your own git command.",
+      "screens": [
+        "lost-in-the-city/screens/1.jpg",
+        "lost-in-the-city/screens/2.jpg",
+        "lost-in-the-city/screens/3.jpg"
+      ]
     }
   ]
 }
