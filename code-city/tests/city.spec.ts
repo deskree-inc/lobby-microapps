@@ -11,7 +11,7 @@ test("the person allows it, builds a city from git, looks around, and the tool a
   await expect(page.locator(".empty-text")).toContainText("Allow it to see your projects");
   await page.locator(".allow").click();
   await expect(page.locator(".project option")).toHaveText(["code-city-e2e"]);
-  await expect(page.locator(".empty-text")).toContainText("Build city reads this project with git");
+  await expect(page.locator(".empty-text")).toContainText("Press Build city to read this project with git");
 
   await page.locator(".build").click();
   await expect(status(page)).toHaveText("6 buildings.");
@@ -108,4 +108,24 @@ test("go to file: an agent points at a file, the open page flies there and the w
   await page.goto("/page.html");
   await expect(page.locator(".picked-path")).toHaveText("src/ui/button.tsx");
   await expect(status(page)).toHaveText("An agent pointed at src/ui/button.tsx.");
+});
+
+test("a crowded list: git projects first, one project's worktrees under it, a folder outside git is never the start", async ({ page }) => {
+  await page.goto("/page.html?crowded");
+  // The page opens on a repository, not on the folder outside git, which is listed apart and cannot be chosen.
+  await expect(page.locator(".project")).not.toHaveValue("/Users/you/Projects");
+  await expect(page.locator(".project optgroup")).toHaveAttribute("label", "Not git repositories");
+  await expect(page.locator(".project optgroup option")).toBeDisabled();
+  // Two projects of one name say which folder they are in; the one with worktrees counts them.
+  const names = await page.locator(".project > option").allTextContents();
+  expect(names).toHaveLength(2);
+  expect(names[0]).toMatch(/ \(3\)$/);
+  expect(names.every((n) => n.includes(" · "))).toBe(true);
+  // Its places are a second list, the main folder first.
+  await expect(page.locator(".folder")).toBeVisible();
+  await expect(page.locator(".folder option")).toHaveText([/\(main folder\)$/, /^fix\/a · fix-a$/, /^detached · spike$/]);
+  // The empty stage offers the build itself.
+  await expect(page.locator(".empty-build")).toBeVisible();
+  await page.locator(".project").selectOption({ index: 1 });
+  await expect(page.locator(".folder")).toBeHidden();
 });

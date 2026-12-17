@@ -1,12 +1,15 @@
 # Code city
 
 Each project your agents work in, as a 3D city. Folders are districts, raised a little more at each level; files are
-buildings. A building is taller the bigger its file is, and glows brighter the more it changed in the last three
+buildings. A building is taller the bigger its file is (by the logarithm, so one huge file doesn't flatten the rest), and glows brighter the more it changed in the last three
 weeks. Press **Live** while an agent works, and every file it edits turns amber under a beam of light.
 
 ## How to use it
 
-- **Pick a project** at the top left, from the projects your agent sessions worked in, and press **Build city**.
+- **Pick a project** at the top left, from the projects your agent sessions worked in, and press **Build city**. A
+  project with worktrees has a second list beside it: its main folder first, then each worktree by branch. Folders
+  outside git are listed apart and can't be chosen, since there is no history to draw. The page opens on the last
+  project you looked at, or on the first git repository.
   Code city reads the project with git, in two commands Lobby asks you about first: one lists the files and their
   sizes, the other which files the last 30 days of commits touched (their times and file names, never their messages
   or authors). The city is kept, so it is drawn again at once next time; press **Build city** to read it afresh.
