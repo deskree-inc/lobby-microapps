@@ -1,0 +1,34 @@
+{
+  "id": "day-bingo",
+  "name": "Day bingo",
+  "version": "1.0.0",
+  "description": "A bingo card for your workday that ticks itself from real work: agents answered fast, notes closed, checks green, a day under budget. Race a crew on the same card.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium", "large"]
+  },
+  "permissions": ["sessions", "notifications", "background"],
+  "tools": [
+    {
+      "name": "get_card",
+      "description": "Gives back the person's Day bingo card for today: each square, what it takes, which are done and how, the squares that would finish a line, and the race standings when a crew plays together. Squares tick themselves from real work in Lobby and its microapps; nothing an agent calls ticks one. Takes no input.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    }
+  ],
+  "uses": [
+    { "microapp": "handoff-notes", "tools": ["list_notes"], "events": ["note-added", "note-changed"] },
+    { "microapp": "ask-me-desk", "tools": ["list_questions"], "events": ["question-asked", "question-answered"] },
+    { "microapp": "pr-radar", "tools": ["list_prs"] },
+    { "microapp": "spend-meter", "tools": ["get_spend"] },
+    { "microapp": "crew-radio", "tools": ["who_is_touching"], "events": ["collision"] },
+    { "microapp": "code-city", "tools": ["list_hotspots"], "events": ["file-focused"] },
+    { "microapp": "planning-poker", "tools": ["list_estimates"] },
+    { "microapp": "standup-room", "tools": ["list_standups"] }
+  ],
+  "events": ["square-ticked", "bingo"],
+  "wake": { "every": 15 },
+  "sharedSessions": true,
+  "sessionControls": "page"
+}
