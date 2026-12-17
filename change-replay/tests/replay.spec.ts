@@ -50,7 +50,8 @@ test("the newest session from while you were away is picked, and a click reads i
 test("a click on a session never read reads it; a folder outside git says so", async ({ page }) => {
   await page.goto("/");
   await session(page, "canvas grain").click();
-  await expect(page.locator(".ev.problem")).toHaveText("This folder isn't in a git repository, so there are no commits to replay.");
+  await expect(page.locator(".ev.problem")).toHaveText(/^This session ran in a folder that isn't in a git repository, so there are no commits to replay\./);
+  await expect(page.locator(".session", { hasText: "sketches" }).locator(".session-changes")).toHaveText("Not in a git repository");
   await expect(n(page, "commits")).toHaveText("0");
   await expect(page.locator(".summarize")).toBeDisabled();
   await session(page, "Rate-limit").click();
