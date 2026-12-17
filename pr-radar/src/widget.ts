@@ -1,6 +1,7 @@
 // The radar's widget: how many pull requests wait for the person's review and how many have failing checks, as last
-// read. With auto refresh on it reads again when the last read is old. A click opens the page.
-import { ago, counts, due, listPrs, prsOf, readSnap, readWatch, refresh, reposOf } from "./radar";
+// read. With auto refresh on it reads again when the last read is old, and says what is new in a notification. A
+// click opens the page.
+import { ago, autoRefresh, counts, due, listPrs, onWake, prsOf, readSnap, readWatch, reposOf } from "./radar";
 
 // The tool first, before anything waits, so an agent's call reaches the widget while the page is closed.
 document.modelContext.registerTool({ name: "list_prs", execute: (input) => listPrs(input as { filter?: string; repo?: string }) });
@@ -31,7 +32,7 @@ async function tick() {
   if (busy || !(await due().catch(() => false))) return;
   busy = true;
   await draw();
-  await refresh(() => void draw()).catch(() => undefined);
+  await autoRefresh(() => void draw()).catch(() => undefined);
   busy = false;
   await draw().catch(() => undefined);
 }
@@ -39,4 +40,5 @@ async function tick() {
 document.body.addEventListener("click", () => void window.lobby.openPage());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void tick(); });
 setInterval(() => void tick(), 60_000);
+onWake(() => void tick());
 void tick();

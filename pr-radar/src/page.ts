@@ -2,7 +2,7 @@
 // and the projects panel, where the person picks which projects to watch. Every piece of text from GitHub, git or
 // Lobby goes on the page with textContent.
 import type { Pr } from "./github";
-import { ago, counts, due, failing, findRepo, listPrs, needsReview, prsOf, readAuto, readSnap, readWatch, refresh, reposOf, writeAuto, writeWatch, type Snapshot, type Watched } from "./radar";
+import { ago, autoRefresh, counts, due, failing, findRepo, listPrs, needsReview, onWake, prsOf, readAuto, readSnap, readWatch, refresh, reposOf, writeAuto, writeWatch, type Snapshot, type Watched } from "./radar";
 
 // The tool first, before anything waits, so it is registered even when the page is loaded unseen for a call.
 document.modelContext.registerTool({ name: "list_prs", execute: (input) => listPrs(input as { filter?: string; repo?: string }) });
@@ -216,19 +216,22 @@ async function toggleWatch(p: Project, thenRefresh = true): Promise<boolean> {
   return true;
 }
 
-async function doRefresh() {
+// auto: auto refresh's own, which runs only when one is due, notifies what is new, and says nothing when the widget's
+// refresh is already under way.
+async function doRefresh(auto = false) {
   if (busy) return;
   if (!reposOf(await readWatch()).length) { drawList(); return; }
   busy = true;
   refreshBtn.disabled = true;
-  unsay();
-  const out = await refresh((p) => drawWhen(`Reading ${p.repo} (${p.done + 1} of ${p.of})…`));
+  if (!auto) unsay();
+  const progress = (p: { repo: string; done: number; of: number }) => drawWhen(`Reading ${p.repo} (${p.done + 1} of ${p.of})…`);
+  const out = auto ? await autoRefresh(progress) : await refresh(progress);
   busy = false;
   refreshBtn.disabled = false;
   snap = await readSnap();
   watch = await readWatch();
-  if (!out.ok && out.off) commandsOff(() => void doRefresh());
-  else if (!out.ok && !out.declined) say(out.reason, out.busy ? "info" : "danger");
+  if (out && !out.ok && out.off) commandsOff(() => void doRefresh());
+  else if (out && !out.ok && !out.declined && !(auto && out.busy)) say(out.reason, out.busy ? "info" : "danger");
   drawWhen();
   drawList();
 }
@@ -260,8 +263,14 @@ autoSwitch.addEventListener("click", async () => {
   const on = !autoSwitch.classList.contains("on");
   autoSwitch.classList.toggle("on", on);
   autoSwitch.setAttribute("aria-checked", String(on));
+  // Asked straight from the click, as Lobby needs: to read on its own while the page and the widget are closed, and
+  // to say what is new in a notification. Either can be refused; auto refresh still runs while one is open.
+  const asked = on ? lobby.permissions.request(["background", "notifications"]).catch(() => false) : Promise.resolve(true);
   await writeAuto(on).catch(() => undefined);
-  if (on && await due()) void doRefresh();
+  if (!(await asked)) say("Auto refresh runs while the page or the widget is open. To read on its own and notify you, switch on Run on its own and Show notifications in settings.", "info", [
+    { text: "Open settings", go: () => void lobby.openSettings() },
+  ]);
+  if (on && await due()) void doRefresh(true);
 });
 // Watch all: each project not yet watched, one after another (Lobby asks for each remote), then one refresh.
 watchAll.addEventListener("click", async () => {
@@ -288,8 +297,10 @@ document.addEventListener("visibilitychange", async () => {
 // Auto refresh while the page is open; the widget does the same on the board.
 setInterval(async () => {
   drawWhen(busy ? when.textContent ?? "" : undefined);
-  if (!busy && await due()) void doRefresh();
+  if (!busy && await due()) void doRefresh(true);
 }, 60_000);
+// Lobby's wake: here when the page is open, or when Lobby loaded it unseen because neither it nor the widget is.
+onWake(() => void doRefresh(true));
 
 await load();
-if (await due()) void doRefresh();
+if (await due()) void doRefresh(true);

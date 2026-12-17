@@ -4,7 +4,8 @@
 // Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
 // The query string sets how the stand-ins behave: ?nosessions (the sessions permission is off until allowed),
 // ?nocommands (commands are switched off until allowed), ?decline (the person says Don't run), ?nogh (gh is not
-// installed), ?noauth (gh is not signed in), ?watched (every GitHub project is already watched and read).
+// installed), ?noauth (gh is not signed in), ?watched (every GitHub project is already watched and read), ?noperm
+// (the person refuses what the page asks for). window.wake() wakes it as Lobby would; window.notified logs notifications.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -50,6 +51,10 @@ let sessions = !q.has("nosessions"), commands = !q.has("nocommands");
 const listeners = [];
 const tools = new Map();
 window.ran = [];
+window.asked = [];
+window.notified = [];
+const wakers = [];
+window.wake = () => wakers.forEach((cb) => cb());
 document.modelContext = { registerTool: ({ name, execute }) => tools.set(name, execute), unregisterTool: (name) => tools.delete(name) };
 window.callTool = (name, input) => tools.get(name)(input);   // (for the end-to-end test)
 window.lobby = {
@@ -64,7 +69,10 @@ window.lobby = {
     remove: async (key) => { const all = kept(); delete all[key]; keep(all); },
     keys: async () => Object.keys(kept()),
   },
-  permissions: { request: async (names) => { if (names.includes("sessions")) sessions = true; if (names.includes("commands")) commands = true; return true; } },
+  permissions: { request: async (names) => { window.asked.push(...names); if (names.includes("sessions")) sessions = true; if (names.includes("commands")) commands = true; return !q.has("noperm"); } },
+  // Wakes come when a test calls window.wake(); notifications are logged in window.notified.
+  onWake: (cb) => { wakers.push(cb); return () => wakers.splice(wakers.indexOf(cb), 1); },
+  notify: async (n) => { window.notified.push(n); return { ok: true }; },
   openSettings: async () => { console.log("openSettings"); },
   openPage: async () => true,
   openLink: async (url) => { (window.opened ??= []).push(url); return true; },
