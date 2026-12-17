@@ -1,20 +1,61 @@
 {
   "id": "code-city",
   "name": "Code city",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Each project as a 3D city: folders are districts, files are buildings. Tall means big, bright means changed lately, and beams rise over the files your agents are editing now.",
   "icon": "icon.svg",
   "page": "page.html",
   "widget": {
     "file": "widget.html",
-    "sizes": ["small", "medium"]
+    "sizes": [
+      "small",
+      "medium"
+    ]
   },
-  "permissions": ["sessions", "commands"],
+  "permissions": [
+    "sessions",
+    "commands"
+  ],
   "tools": [
+    {
+      "name": "go_to_file",
+      "description": "Flies Code city's 3D view to one file of a project and highlights it, so the person sees where you are working or what you mean. path is the file's path in the project (or absolute, or just its end, like page.ts, when only one file ends that way); project is the project's folder or name, and defaults to the city drawn last. why is a short note shown beside it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "The file: a path in the project, an absolute path, or the end of one."
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "The project's folder or name. Optional."
+          },
+          "why": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "A short note on why, shown to the person. Optional."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
     {
       "name": "list_hotspots",
       "description": "Lists the files that changed most often in the last 30 days, and the largest files, of the project last drawn in Code city. Use it to find the busy or oversized parts of a codebase before refactoring.",
-      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     }
+  ],
+  "events": [
+    "file-focused"
   ]
 }

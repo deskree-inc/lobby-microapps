@@ -100,7 +100,7 @@
     },
     {
       "path": "code-city/dist",
-      "about": "Each project as a 3D city: folders are districts and files are buildings. Taller means bigger, and brighter means changed more in the last few weeks. Turn, zoom and hover to read any file; the busiest files are one click away.\n\nPress Live while an agent works and the files it edits turn amber under a beam of light. Code city reads the project with git, which Lobby asks you about first, and agents can ask for its hotspots with the list_hotspots tool.",
+      "about": "Each project as a 3D city: folders are districts and files are buildings. Taller means bigger, and brighter means changed more in the last few weeks. Turn, zoom and hover to read any file; the busiest files are one click away.\n\nPress Live while an agent works and the files it edits turn amber under a beam of light. Code city reads the project with git, which Lobby asks you about first, and agents can fly your view to the file they mean with go_to_file, or ask for the hotspots with list_hotspots.",
       "screens": [
         "code-city/screens/1.jpg",
         "code-city/screens/2.jpg",

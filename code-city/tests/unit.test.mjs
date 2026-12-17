@@ -58,3 +58,29 @@ test("kinds, glow and words", () => {
   assert.equal(m.bytes(2048), "2.0 KB");
   assert.equal(m.ago(now - 3 * 3600000, now), "3 hours ago");
 });
+
+const g = await build({ stdin: { contents: 'export * from "./src/goto.ts";', resolveDir: new URL("..", import.meta.url).pathname, loader: "ts" }, bundle: true, format: "esm", write: false, platform: "node" });
+const goto = await import(`data:text/javascript;base64,${Buffer.from(g.outputFiles[0].text).toString("base64")}`);
+
+test("go to file finds the city and the file an agent means", () => {
+  const shop = { folder: "/w/shop", name: "shop", files: ["src/app.ts", "src/ui/page.ts", "src/api/page.ts", "README.md"] };
+  const blog = { folder: "/w/blog", name: "blog", files: ["posts/a.md"] };
+  const cities = [shop, blog];
+  assert.equal(goto.cityFor(cities, "src/app.ts"), shop);                       // the last drawn
+  assert.equal(goto.cityFor(cities, "/w/blog/posts/a.md"), blog);               // by an absolute path
+  assert.equal(goto.cityFor(cities, "x", "Blog"), blog);                        // by name
+  assert.equal(goto.cityFor(cities, "x", "/w/shop/src"), shop);                 // by a folder inside it
+  assert.equal(goto.cityFor(cities, "x", "nope"), undefined);
+  assert.deepEqual(goto.findFile(shop, "./src/app.ts"), { ok: true, city: shop, path: "src/app.ts" });
+  assert.equal(goto.findFile(shop, "/w/shop/src/ui/page.ts").path, "src/ui/page.ts");
+  assert.equal(goto.findFile(shop, "app.ts").path, "src/app.ts");
+  assert.equal(goto.findFile(shop, "readme.md").path, "README.md");
+  const two = goto.findFile(shop, "page.ts");
+  assert.equal(two.ok, false);
+  assert.deepEqual(two.candidates, ["src/ui/page.ts", "src/api/page.ts"]);
+  assert.equal(goto.findFile(shop, "ui/page.ts").path, "src/ui/page.ts");
+  assert.match(goto.findFile(shop, "src/ui").reason, /is a folder/);
+  assert.match(goto.findFile(shop, "/w/blog/posts/a.md").reason, /not inside shop/);
+  assert.match(goto.findFile(shop, "gone.ts").reason, /No file gone.ts/);
+  assert.equal(goto.findFile(shop, "pp.ts").ok, false);                         // only whole names match
+});

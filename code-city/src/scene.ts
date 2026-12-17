@@ -113,6 +113,7 @@ export class City {
     this.plan = plan;
     for (const m of [this.districts, this.buildings]) if (m) { this.scene.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); }
     for (const b of this.beams.values()) this.scene.remove(b);
+    if (this.pointer) { this.scene.remove(this.pointer.beam); this.pointer = undefined; }
     this.beams.clear();
     this.live.clear();
     this.hovered = this.picked = -1;
@@ -219,6 +220,20 @@ export class City {
 
   get liveCount() { return this.live.size; }
 
+  // A file someone points at: a cyan beam over it for a while, apart from the amber of edits.
+  private pointer?: { beam: THREE.Mesh; at: number };
+  point(i: number) {
+    const b = this.plan?.buildings[i];
+    if (!b) return;
+    if (this.pointer) { this.scene.remove(this.pointer.beam); this.pointer.beam.geometry.dispose(); }
+    const r = Math.max(0.15, Math.min(b.w, b.d) * 0.35), tall = 80;
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 2.2, tall, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#5fe3ff', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.set(b.x + b.w / 2, b.base + b.height + tall / 2, b.z + b.d / 2);
+    this.scene.add(beam);
+    this.pointer = { beam, at: performance.now() };
+    this.dirty = true;
+  }
+
   pick(i: number) {
     this.picked = i;
     this.paint();
@@ -273,6 +288,12 @@ export class City {
         if (beam) (beam.material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.3 * left * (0.7 + 0.3 * Math.sin(now / 200));
       }
       this.paint();
+    }
+    if (this.pointer) {
+      const left = 1 - (performance.now() - this.pointer.at) / 20_000;
+      if (left <= 0) { this.scene.remove(this.pointer.beam); this.pointer.beam.geometry.dispose(); this.pointer = undefined; }
+      else (this.pointer.beam.material as THREE.MeshBasicMaterial).opacity = 0.15 + 0.35 * left * (0.75 + 0.25 * Math.sin(performance.now() / 180));
+      this.dirty = true;
     }
     if (!this.dirty) return;
     this.dirty = false;

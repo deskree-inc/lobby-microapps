@@ -75,3 +75,37 @@ test("live: an agent's edit lights its building and shows in the feed", async ({
   await page.locator(".live").click();
   await expect(status(page)).toHaveText("Live is off.");
 });
+
+test("go to file: an agent points at a file, the open page flies there and the widget says so", async ({ page, context }) => {
+  await page.goto("/page.html");
+  const call = (input: unknown) => page.evaluate((i) => (window as any).tools.go_to_file(i), input);
+  expect(await call({ path: "app.tsx" })).toMatchObject({ ok: false, reason: expect.stringContaining("has not drawn a project yet") });
+
+  await page.locator(".build").click();
+  await expect(status(page)).toHaveText("6 buildings.");
+
+  const widget = await context.newPage();
+  await widget.setViewportSize({ width: 150, height: 150 });
+  await widget.goto("/widget.html");
+
+  // the person's own click is announced too, as "person"
+  await page.locator(".hot .hot-item").first().click();
+  expect(await page.evaluate(() => (window as any).published.length)).toBe(0);   // a list click flies, it is not a pick in 3D
+
+  const done = await call({ path: "routes.ts", why: "the handler that fails" });
+  expect(done).toMatchObject({ ok: true, project: "code-city-e2e", path: "src/api/routes.ts" });
+  await expect(page.locator(".picked-path")).toHaveText("src/api/routes.ts");
+  await expect(status(page)).toHaveText("An agent pointed at src/api/routes.ts: the handler that fails");
+  expect(await page.evaluate(() => (window as any).published)).toEqual([{ app: "code-city", event: "file-focused", data: { project: "code-city-e2e", path: "src/api/routes.ts", by: "agent", why: "the handler that fails" } }]);
+  await expect(widget.locator(".sub")).toHaveText("Look at routes.ts");
+
+  expect(await call({ path: `${REPO}/src/ui/button.tsx` })).toMatchObject({ ok: true, path: "src/ui/button.tsx" });
+  await expect(page.locator(".picked-path")).toHaveText("src/ui/button.tsx");
+  expect(await call({ path: "src" })).toMatchObject({ ok: false, reason: expect.stringContaining("is a folder") });
+  expect(await call({ path: "x.ts", project: "elsewhere" })).toMatchObject({ ok: false, reason: expect.stringContaining("has drawn: code-city-e2e") });
+
+  // a page opened again later still flies to a fresh pointer (the preview keeps state per tab)
+  await page.goto("/page.html");
+  await expect(page.locator(".picked-path")).toHaveText("src/ui/button.tsx");
+  await expect(status(page)).toHaveText("An agent pointed at src/ui/button.tsx.");
+});
