@@ -88,6 +88,15 @@
         "change-replay/screens/2.jpg",
         "change-replay/screens/3.jpg"
       ]
+    },
+    {
+      "path": "control-room/dist",
+      "about": "Your agent sessions as robots in a 3D room. Each one sits at a desk: typing while it works, a hand up and waving when it needs you, asleep when it is idle. Turn and zoom the room, and click a robot to see its project and folder, copy the command that resumes it, or show its folder.\n\nOn Home, its widget shows a square for each session at work and how many need you.",
+      "screens": [
+        "control-room/screens/1.jpg",
+        "control-room/screens/2.jpg",
+        "control-room/screens/3.jpg"
+      ]
     }
   ]
 }

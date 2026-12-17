@@ -1,0 +1,35 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+
+/* Name at the top, a seat for each session, then how many need the person. On a medium widget, who is waiting. */
+.widget { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; padding: var(--lobby-space-12); cursor: pointer; outline: none; }
+.name { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+.seats { flex: 1; display: flex; flex-wrap: wrap; align-content: center; gap: 4px; padding: var(--lobby-space-6) 0; overflow: hidden; }
+.seat { width: 12px; height: 12px; border-radius: 3px; background: var(--lobby-color-idle); opacity: 0.55; }
+.seat[data-status="running"] { background: var(--lobby-color-running); opacity: 1; }
+.seat[data-status="waiting"] { background: var(--lobby-color-waiting); opacity: 1; animation: wave 1.2s ease-in-out infinite; }
+@keyframes wave { 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .seat[data-status="waiting"] { animation: none; } }
+.count { font-size: var(--lobby-text-24); line-height: var(--lobby-leading-24); font-weight: var(--lobby-weight-550); }
+.count.need { color: var(--lobby-color-waiting); }
+.sub { overflow: hidden; font-size: var(--lobby-text-13); line-height: 120%; color: var(--lobby-color-text-muted); white-space: nowrap; text-overflow: ellipsis; }
+.waiting { display: none; }
+
+@media (min-width: 250px) {
+  .widget { display: grid; grid-template-columns: 124px 1fr; grid-template-rows: auto 1fr auto auto; column-gap: var(--lobby-space-12); }
+  .name { grid-column: 1; grid-row: 1; }
+  .seats { grid-column: 1; grid-row: 2; }
+  .count { grid-column: 1; grid-row: 3; }
+  .sub { grid-column: 1; grid-row: 4; }
+  .waiting { grid-column: 2; grid-row: 1 / 5; display: flex; flex-direction: column; gap: var(--lobby-space-6); min-width: 0; margin: 0; padding: 0 0 0 var(--lobby-space-12); overflow: hidden; list-style: none; border-left: var(--lobby-border-1) solid var(--lobby-color-border); }
+  .waiting li { display: flex; flex-direction: column; min-width: 0; }
+  .w-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); }
+  .w-tool { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-waiting); }
+  .w-none { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
+}
