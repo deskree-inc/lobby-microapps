@@ -7,6 +7,7 @@ Microapps for Lobby.
 | [Rocket](rocket/) | Lunar-landing game. Play solo or host a game with friends. |
 | [Architecture map](architecture-map/) | How a project fits together, as maps your agent reads: what runs, its code, data, dependencies, changes and screens. |
 | [Obysphere](obysphere/) | Your Obysphere Sphere inside Lobby: what waits for you, conversations, who asked whom. |
+| [Agent standup](agent-standup/) | What your agents worked on today, project by project, as a standup to paste. |
 | [Handoff notes](handoff-notes/) | Notes per project that one agent session leaves for the next, and for you. |
 
 ## Install

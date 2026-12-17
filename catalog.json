@@ -30,6 +30,14 @@
       ]
     },
     {
+      "path": "agent-standup/dist",
+      "about": "What your agents worked on today, project by project. The page lists today's sessions with their status, and Summarize has your agent read a project's git history for today and write a few lines on it. Copy summary gives you the whole standup as text, ready to paste.\n\nOn Home, its widget shows how many sessions ran today and how many are waiting, running, idle or finished.",
+      "screens": [
+        "agent-standup/screens/1.jpg",
+        "agent-standup/screens/2.jpg"
+      ]
+    },
+    {
       "path": "handoff-notes/dist",
       "about": "Notes per project that one agent session leaves for the next, and for you: what was done, what is still to do, and what blocks the work. Your agent leaves them with add_note before it stops, and the next session reads them with list_notes, from Lobby or from outside it once you share the tools.\n\nOn Home, its widget shows how many notes are open and how many are blockers.",
       "screens": [

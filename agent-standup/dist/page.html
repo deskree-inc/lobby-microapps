@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent standup</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main>
+<header class="top">
+<div>
+<h1>Agent standup</h1>
+<p class="day"></p>
+</div>
+</header>
+
+<div class="off-note">
+<p>Agent standup lists what your agents worked on today. It needs to see your agent sessions: their folders, titles and statuses.</p>
+<button type="button" class="c-btn primary allow-sessions">Allow</button>
+</div>
+
+<div class="totals"></div>
+<p class="empty-note">No agent sessions yet today. Sessions show up here as your agents work.</p>
+<div class="projects"></div>
+
+<section class="paste">
+<header class="paste-head">
+<h2>Summary to paste</h2>
+<span class="copied" aria-live="polite"></span>
+<button type="button" class="c-btn primary copy">Copy summary</button>
+</header>
+<textarea class="c-textarea text" readonly spellcheck="false" aria-label="Today's standup as text"></textarea>
+</section>
+</main>
+</body>
+</html>
