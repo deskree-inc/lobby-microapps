@@ -1,6 +1,6 @@
 // The widget: the last city drawn, as a skyline, with its file count, how many files changed in 30 days, and
 // whether an agent works there now. It serves the tool while the page is closed, and opens the page on a click.
-import { readSummary, serveTools } from './store';
+import { EVENT, readSummary, serveTools } from './store';
 
 // The tool comes first, so it is registered before anything waits (as `lobby check --tools` needs).
 serveTools();
@@ -30,6 +30,7 @@ function paint(busy: boolean) {
 }
 
 async function refresh(): Promise<void> {
+  if (Date.now() < pointedUntil) return;
   const s = await readSummary().catch(() => undefined);
   if (!s) {
     name.textContent = 'Code city';
@@ -53,5 +54,17 @@ widget.addEventListener('click', () => void window.lobby.openPage());
 widget.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') void window.lobby.openPage(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh(); });
 window.lobby.sessions.onChange(() => void refresh());
+// An agent pointed at a file: say which for a while.
+let pointedUntil = 0;
+if (typeof window.lobby.events?.on === 'function') {
+  window.lobby.events.on('code-city', EVENT, (d) => {
+    const e = d as { by?: string; path?: unknown } | null;
+    if (e?.by !== 'agent' || typeof e.path !== 'string') return;
+    pointedUntil = Date.now() + 60_000;
+    sub.classList.add('busy');
+    sub.textContent = `Look at ${e.path.split('/').pop()}`;
+    window.setTimeout(() => { if (Date.now() >= pointedUntil) void refresh(); }, 60_500);
+  });
+}
 new ResizeObserver(() => paint(sub.classList.contains('busy'))).observe(canvas);
 void refresh();

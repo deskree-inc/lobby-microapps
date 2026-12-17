@@ -53,6 +53,17 @@ window.lobby = {
   permissions: { request: async (names) => { granted = true; return true; } },
   openPage: async () => { window.opened = true; return true; },
   showFolder: async (p) => { window.shownFolder = p; return true; },
+  // events reach every frame of the preview, across tabs, as Lobby sends them to every frame that hears them
+  events: (() => {
+    const ch = new BroadcastChannel("events"), subs = [];
+    window.published = [];
+    const deliver = (m) => { for (const s of subs) if (s.app === m.app && s.event === m.event) s.cb(structuredClone(m.data)); };
+    ch.onmessage = (e) => deliver(e.data);
+    return {
+      publish: async (event, data) => { const m = { app: "code-city", event, data }; window.published.push(m); ch.postMessage(m); deliver(m); return { ok: true }; },
+      on: (app, event, cb) => { const s = { app, event, cb }; subs.push(s); return () => subs.splice(subs.indexOf(s), 1); },
+    };
+  })(),
 };
 window.tools = {};
 document.modelContext = { registerTool: ({ name, execute }) => { window.tools[name] = execute; }, unregisterTool: (name) => { delete window.tools[name]; } };

@@ -2,10 +2,10 @@
 import { DAYS, NOT_GIT, diffArgs, editedBetween, logArgs, parseList, parseLog, parseNumstat, parseTree, treeArgs, untrackedArgs, type Churn, type FileEntry } from './git';
 import { KIND_COLORS, KIND_NAMES, ago, bytes, kindOf, plan as planOf, recency, type Plan } from './layout';
 import { City, webglWorks, type Look } from './scene';
-import { keep, keyOf, save, serveTools, summarize, unkeep } from './store';
+import { EVENT, GOTO_FRESH, announce, keep, keyOf, readGoto, save, serveTools, summarize, unkeep, type Goto } from './store';
 
 // The tool comes first, so it is registered before anything waits (as `lobby check --tools` needs).
-serveTools();
+serveTools((g) => void applyGoto(g));
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const select = $<HTMLSelectElement>('.project'), buildBtn = $<HTMLButtonElement>('.build'), liveBtn = $<HTMLButtonElement>('.live');
@@ -71,7 +71,11 @@ function draw(s: Shown, keepView = false) {
       const r = $('.stage').getBoundingClientRect();
       tip.style.transform = `translate(${Math.min(x - r.left + 14, r.width - 300)}px, ${y - r.top + 14}px)`;
     };
-    city.onPick = (i) => showPicked(i);
+    city.onPick = (i) => {
+      showPicked(i);
+      const b = shown?.plan.buildings[i];
+      if (b && shown) void announce(shown.name, b.path, 'person');
+    };
   }
   empty.hidden = true;
   panel.hidden = false;
@@ -280,7 +284,39 @@ select.addEventListener('change', async () => {
 allow.addEventListener('click', async () => {
   if (await window.lobby.permissions.request(['sessions', 'commands'])) { await start(); }
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && shown) countAgents(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (shown) countAgents();
+  void freshGoto();
+});
+
+// Go to file: an agent (through the go_to_file tool) or another microapp asked to look at one file. Fly there,
+// drawing that project's kept city first when another one is shown.
+let seenGoto = 0;
+async function applyGoto(g: Goto): Promise<void> {
+  if (g.at <= seenGoto) return;
+  seenGoto = g.at;
+  if (!shown || shown.folder !== g.folder) {
+    if (live) setLive(false);
+    if (places.some((p) => p.folder === g.folder)) select.value = g.folder;
+    if (!(await restore(g.folder))) return;
+  }
+  const i = shown?.byPath.get(g.path);
+  if (i === undefined || !city) return say(`An agent pointed at ${g.path}, which is not in this city. Build it again to see new files.`, true);
+  city.focus(i);
+  city.point(i);
+  showPicked(i);
+  say(`An agent pointed at ${g.path}${g.why ? `: ${g.why}` : '.'}`);
+}
+async function freshGoto(): Promise<void> {
+  const g = await readGoto().catch(() => undefined);
+  if (g && Date.now() - g.at < GOTO_FRESH) await applyGoto(g);
+}
+if (typeof window.lobby.events?.on === 'function') {
+  window.lobby.events.on('code-city', EVENT, (d) => {
+    if ((d as { by?: string } | null)?.by === 'agent') void freshGoto();
+  });
+}
 
 async function start() {
   await loadProjects();
@@ -292,6 +328,7 @@ async function start() {
   const feedNow = await window.lobby.sessions.read();
   for (const r of feedNow.records) lastSeen.set(r.key, r.lastEventAt);
   countAgents(feedNow.records);
+  await freshGoto();
 }
 
 void start();

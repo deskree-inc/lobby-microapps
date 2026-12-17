@@ -1,6 +1,7 @@
 // What Code city keeps in Lobby's state: the last city read for each project (so it is drawn again at once), which
 // project was shown last, and a short summary the widget and the list_hotspots tool read.
 import type { Churn, FileEntry } from './git';
+import { cityFor, findFile, type CityRef } from './goto';
 
 export interface Kept { v: 1; folder: string; name: string; at: number; files: [string, number][]; churn: [string, number, number][]; cut?: true }
 export interface Hot { path: string; commits: number; last: number }
@@ -55,8 +56,67 @@ export async function readSummary(): Promise<Summary | undefined> {
   return s && s.v === 1 ? s : undefined;
 }
 
-// The tool agents call: what changes most in the project last drawn, and its largest files.
-export function serveTools() {
+// Where an agent or another microapp last asked Code city to look. The page flies there when it is open, and when
+// it is next opened within GOTO_FRESH.
+export interface Goto { v: 1; folder: string; name: string; path: string; at: number; why?: string }
+export const GOTO_FRESH = 10 * 60_000;
+export const EVENT = 'file-focused';
+
+export async function readGoto(): Promise<Goto | undefined> {
+  const g = (await window.lobby.state.get('goto')) as Goto | undefined;
+  return g && g.v === 1 && typeof g.folder === 'string' && typeof g.path === 'string' ? g : undefined;
+}
+
+export async function keptCities(): Promise<CityRef[]> {
+  const keys = ((await window.lobby.state.get('cities')) as string[] | undefined) ?? [];
+  const out: CityRef[] = [];
+  for (const k of keys) {
+    const got = unkeep(await window.lobby.state.get(k));
+    if (got) out.push({ folder: got.kept.folder, name: got.kept.name, files: got.files.map((f) => f.path) });
+  }
+  return out;
+}
+
+// Tells every open frame of Code city (and any microapp that hears it) which file to look at. An older Lobby has no
+// events: the frame that ran the tool is told directly, through onGoto.
+export async function announce(name: string, path: string, by: 'agent' | 'person', why?: string): Promise<void> {
+  const ev = window.lobby.events;
+  if (typeof ev?.publish !== 'function') return;
+  await ev.publish(EVENT, { project: name, path, by, ...(why ? { why } : {}) }).catch(() => undefined);
+}
+
+// The tools agents call: what changes most in the project last drawn, and its largest files; and go_to_file.
+export function serveTools(onGoto: (g: Goto) => void = () => {}) {
+  document.modelContext.registerTool({
+    name: 'go_to_file',
+    description: 'Flies Code city\'s 3D view to one file of a project and highlights it, so the person sees where you are working or what you mean. path is the file\'s path in the project (or absolute, or just its end, like page.ts, when only one file ends that way); project is the project\'s folder or name, and defaults to the city drawn last. why is a short note shown beside it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', maxLength: 1000, description: 'The file: a path in the project, an absolute path, or the end of one.' },
+        project: { type: 'string', maxLength: 400, description: 'The project\'s folder or name. Optional.' },
+        why: { type: 'string', maxLength: 140, description: 'A short note on why, shown to the person. Optional.' },
+      },
+      required: ['path'],
+      additionalProperties: false,
+    },
+    execute: async (input: unknown) => {
+      const { path, project, why } = (input ?? {}) as { path?: unknown; project?: unknown; why?: unknown };
+      if (typeof path !== 'string') return { ok: false, reason: 'Give the path of a file.' };
+      const cities = await keptCities();
+      if (!cities.length) return { ok: false, reason: 'Code city has not drawn a project yet. Ask the person to open Code city and build one.' };
+      const city = cityFor(cities, path, typeof project === 'string' ? project : undefined);
+      if (!city) return { ok: false, reason: 'Code city has not drawn that project. It has drawn: ' + cities.map((c) => c.name).join(', ') + '.' };
+      const found = findFile(city, path);
+      if (!found.ok) return found;
+      const note = typeof why === 'string' && why.trim() ? why.trim().slice(0, 140) : undefined;
+      const g: Goto = { v: 1, folder: city.folder, name: city.name, path: found.path, at: Date.now(), ...(note ? { why: note } : {}) };
+      await window.lobby.state.set('goto', g as unknown as JsonValue);
+      onGoto(g);
+      await announce(city.name, found.path, 'agent', note);
+      return { ok: true, project: city.name, path: found.path, note: 'Code city flies to it now if its page is open, or when the person opens it in the next 10 minutes.' };
+    },
+  });
   document.modelContext.registerTool({
     name: 'list_hotspots',
     description: 'Lists the files that changed most often in the last 30 days, and the largest files, of the project last drawn in Code city. Use it to find the busy or oversized parts of a codebase before refactoring.',
