@@ -9,6 +9,15 @@ export const HEADS_MAX = 5;         // heads-ups one person's Crew radio may add
 export const SIGNAL_MAX = 20000;    // one voice set-up message, as JSON
 export const SECONDS = [60, 90, 120, 180, 300] as const;
 export const PAST_MAX = 30;         // standups each Lobby keeps
+export const LINE_MAX = 600;        // one thing someone said, in characters
+export const LINES_MAX = 2000;      // what one standup's transcript holds, in lines
+export const QUESTION_MAX = 500;    // a question for the note taker
+export const ANSWER_MAX = 6000;     // its answer
+export const NOTES_MAX = 60;        // questions in one standup
+export const NAME_MAX = 20;         // the name the note taker answers to
+export const NAME = 'Lobby';        // that name, until the host picks another
+export const KEPT_NOTES = 12;       // answers kept with a finished standup
+export const KEPT_ANSWER = 2500;    // each of them, in characters
 
 export type Phase = 'gathering' | 'running' | 'done';
 export type Kind = 'blocker' | 'question' | 'heads-up';
@@ -34,6 +43,48 @@ export type Item = {
   at: number;
 };
 
+// One thing a person said in the call, as the host's note taker heard it. live: still being said, and replaced by the
+// next line with the same id.
+// aside: said to the note taker while its button was held and the notes were off. Only the person who said it is
+// sent it, and it is not kept.
+export type Line = { id: string; p: number; name: string; text: string; at: number; live: boolean; aside?: boolean };
+
+// A question for the note taker and its answer. spoken: asked aloud, by saying its name.
+export type Note = {
+  id: string;
+  from: number;
+  fromName: string;
+  text: string;
+  spoken: boolean;
+  answer: string;
+  status: 'waiting' | 'answering' | 'answered' | 'failed' | 'stopped';
+  reason: string | null;
+  at: number;
+  hush?: boolean;          // someone told it to stop: whatever it is saying aloud ends here
+  react?: string;          // asked aloud: the few words the agent says first, about this question, before the answer
+};
+
+export const REACT_WORDS = 10;
+export const REACT_MAX = 80;
+
+/**
+ * A reply to a question asked aloud opens with a reaction on a line of its own ("The staging database, let me look."),
+ * said at once while the answer is still being written. Gives the reaction and the rest of what was written so far.
+ * Both are '' while the first line is still short enough to be one and has not ended; a first line that runs long, or
+ * a reply of one line, is all answer.
+ */
+export function opening(written: string, ended: boolean): { react: string; rest: string } {
+  const text = written.replace(/^\s+/, '');
+  const short = (line: string) => line.length <= REACT_MAX && line.split(/\s+/).filter(Boolean).length <= REACT_WORDS;
+  const cut = text.indexOf('\n');
+  if (cut < 0) return ended || !short(text) ? { react: '', rest: text } : { react: '', rest: '' };
+  const head = text.slice(0, cut).trim();
+  const rest = text.slice(cut + 1).replace(/^\s+/, '');
+  if (!short(head)) return { react: '', rest: text };
+  // Nothing after it and nothing more to come: that line was the whole reply.
+  return ended && !rest ? { react: '', rest: head } : { react: head, rest };
+}
+
 export type Room = {
   t: 'room';
   id: string;              // this standup's id, new on every "New standup"
@@ -47,16 +98,30 @@ export type Room = {
   ended: number | null;
   now: number;             // the host's clock when this was sent, so a page can show the time left on its own clock
   items: Item[];
+  // The host's note taker: writing the call down or not, whether a question can be asked aloud (the host's Mac
+  // then writes down whoever holds the button, for as long as they hold it), the name it answers to, and the
+  // project it may read ('' for none).
+  scribe: { on: boolean; asks: boolean; name: string; project: string };
 };
+
+// host.js -> the host's page: with the notes off, write down this person's voice (they hold the button), or stop.
+export type Ear = { t: 'ear'; p: number; on: boolean };
 
 // host.js -> one page: a voice set-up message from another person in the call.
 export type Signal = { t: 'rtc'; from: number; d: Record<string, unknown> };
+// host.js -> pages: one line of what was said; a question and where its answer stands; and, for someone who just
+// arrived, what was said before, a batch at a time.
+export type Said = { t: 'said'; line: Line };
+export type Noted = { t: 'note'; note: Note };
+export type Heard = { t: 'heard'; lines: Line[] };
 
-// Page -> host.js. Only the host's own page (participant 0) may start, move on for someone else, end and reset.
+// Page -> host.js. Only the host's own page (participant 0) may start, move on for someone else, change who is next,
+// end and reset.
 export type Ask =
   | { t: 'ask' }
   | { t: 'update'; text: string }
   | { t: 'voice'; on: boolean; quiet: boolean }
+  | { t: 'talk'; on: boolean; cancel?: boolean }     // holding the button that speaks to the note taker; cancel: let go at once, nothing said
   | { t: 'rtc'; to: number; d: Record<string, unknown> }
   | { t: 'item'; kind: 'blocker' | 'question'; text: string; to: number | null }
   | { t: 'heads'; lines: string[] }
@@ -64,8 +129,16 @@ export type Ask =
   | { t: 'done' }
   | { t: 'start'; seconds: number; shuffle: boolean }
   | { t: 'next' }
+  | { t: 'order'; order: number[] }                 // who speaks after the one speaking now, in the host's new order
   | { t: 'end' }
-  | { t: 'again' };
+  | { t: 'again' }
+  // The note taker. Only the host's own page turns it on and says what each person said: the call's sound reaches
+  // the note taker through the host's Mac. Anyone asks it something; whoever asked, or the host, stops an answer.
+  | { t: 'scribe'; on: boolean; name: string }
+  | { t: 'asks'; on: boolean }                      // the host's page can write down one voice when asked to, notes on or not
+  | { t: 'line'; id: string; p: number; text: string; live: boolean }
+  | { t: 'q'; text: string }
+  | { t: 'stopq'; id: string };
 
 export const cut = (v: unknown, max: number) => (typeof v === 'string' ? v : '').replace(/\r/g, '').trim().slice(0, max);
 
@@ -75,16 +148,83 @@ export type Past = {
   took: number;            // the whole standup, ms
   people: { name: string; update: string; took: number | null }[];
   items: { kind: Kind; from: string; to: string; text: string }[];
+  notes?: { by: string; asked: string; answer: string }[];   // what the note taker was asked and answered
 };
 
-export function pastOf(room: Room): Past {
+export function pastOf(room: Room, notes: Note[] = []): Past {
+  const answered = notes.filter((n) => n.status === 'answered' && n.answer).slice(-KEPT_NOTES);
   return {
     id: room.id,
     at: room.ended ?? room.now,
     took: room.began !== null && room.ended !== null ? room.ended - room.began : 0,
     people: room.seats.filter((s) => s.spoke || s.update).map((s) => ({ name: s.name, update: s.update, took: s.took })),
     items: room.items.map((i) => ({ kind: i.kind, from: i.fromName, to: i.toName, text: i.text })),
+    ...(answered.length > 0 ? { notes: answered.map((n) => ({ by: n.fromName, asked: n.text, answer: n.answer.slice(0, KEPT_ANSWER) })) } : {}),
   };
+}
+
+/**
+ * Whether a line was said to the note taker: "Hey Lobby, what is left?", "OK Lobby what is left", or the name first
+ * with a pause after it, "Lobby, what is left?". Gives back what follows the name, '' when only the name was said, or
+ * null when the line is not for it. The name alone in a sentence ("Lobby crashed again") is not a call.
+ */
+const OPENERS = 'who|whose|what|what\'s|when|where|why|how|which|can you|could you|would you|will you|do you|did you|are you|tell|show|give|list|summari[sz]e|remind|read|find|check|explain|go on|say more|stop|never ?mind|cancel|quiet|thanks|thank you|please';
+export function calledBy(text: string, name: string): string | null {
+  // It answers to what it is, too: "note taker, what is left?".
+  const own = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const mine = own ? calledAs(text, own) : null;
+  return mine !== null ? mine : calledAs(text, 'note[\\s-]*taker');
+}
+
+// n is the name as a pattern.
+function calledAs(text: string, n: string): string | null {
+  // Speech is often written down with no comma after the name, so the name followed by a word that opens a question
+  // or a request counts too ("Lobby who is blocked today"); "Lobby is down" and "Lobby crashed" still do not.
+  const m = new RegExp(`(?:^|[.!?]\\s+)(?:(?:hey|hi|ok|okay)[,\\s]+${n}(?![\\w'])[\\s,.!?:]*|${n}\\s*[,:]\\s*|${n}\\s+(?=(?:${OPENERS})\\b))([^]*)$`, 'i').exec(text.trim());
+  return m ? m[1]!.trim() : null;
+}
+
+const plain = (text: string) => text.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * A few words said to the note taker that need no thinking: what it says back at once, and whether it should stop
+ * what it is answering. Null for anything that is a question.
+ */
+export function smallTalk(text: string): { say: string; stop: boolean } | null {
+  const t = plain(text);
+  if (/^(stop|never ?mind|cancel( that)?|that's enough|that is enough|be quiet|quiet|shush|not now)( please)?$/.test(t)) return { say: 'Okay.', stop: true };
+  if (/^((ok|okay|great|perfect|got it|nice) )?(thanks|thank you|thanks a lot|thank you very much|cheers|appreciate it)$/.test(t)) return { say: 'Anytime.', stop: false };
+  if (/^(hi|hello|good (morning|afternoon|evening)|are you there|you there|can you hear (me|us))$/.test(t)) return { say: 'I’m here.', stop: false };
+  return null;
+}
+
+/** "Thanks, Lobby": its name after the thanks, which calledBy does not take as calling it. */
+export function thanked(text: string, name: string): boolean {
+  const n = plain(name);
+  return n !== '' && new RegExp(`^((ok|okay|great|perfect|got it|nice) )?(thanks|thank you|cheers) (${n}|note ?taker)$`).test(plain(text));
+}
+
+/** Whether a few words, said right after an answer, ask for more of it: "yes", "go on", "say more". */
+export function wantsMore(text: string): boolean {
+  const t = plain(text);
+  return /^(yes|yeah|yep|sure|please)( please)?$/.test(t)
+    || /^((yes|yeah|yep|sure|ok|okay) )?(go on|go ahead|say more|tell (me|us) more|more detail|the detail|give (me|us) the detail|expand( on that)?|elaborate|keep going|continue)( please)?$/.test(t);
+}
+
+/** About how long a voice takes to say a text, in milliseconds: people hear about 160 words a minute. */
+export const speakMs = (text: string) => Math.round((text.split(/\s+/).filter(Boolean).length / 160) * 60_000);
+
+/** What was said, as text to paste: one paragraph for each stretch one person spoke. */
+export function transcriptText(lines: Line[]): string {
+  const out: string[] = [];
+  let last = -1;
+  for (const l of lines) {
+    if (l.live) continue;
+    if (l.p === last) out[out.length - 1] += ` ${l.text}`;
+    else out.push(`${l.name}: ${l.text}`);
+    last = l.p;
+  }
+  return out.join('\n\n');
 }
 
 export const clock = (ms: number) => {
@@ -107,5 +247,6 @@ export function summaryText(p: Past): string {
     lines.push('', 'Raised');
     for (const i of p.items) lines.push(`- ${kindName(i.kind)}, ${i.from}${i.kind === 'question' && i.to ? ` to ${i.to}` : ''}: ${i.text}`);
   }
+  for (const n of p.notes ?? []) lines.push('', `Note taker, asked by ${n.by}: ${n.asked}`, ...n.answer.split('\n').map((l) => l.trimEnd()));
   return lines.join('\n');
 }

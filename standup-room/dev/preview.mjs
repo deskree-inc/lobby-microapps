@@ -6,6 +6,16 @@
 //   /page.html?as=none             not in a session, with one standup kept
 //   /page.html?room=x              you host room x with nobody made up; other tabs of the same browser join it with
 //   /page.html?room=x&you=1&name=Theo    as a real second person: messages cross tabs, so the voice call is a real one
+//   &heard=no                      the made-up people say nothing, so the note taker has no transcript
+//   &agent=off                     the stand-in agent refuses, as Lobby does with its switch off
+//   &speech=missing | off | none   speech to text with no model yet, with its switch off, or in a Lobby without it
+//   &voice=missing | none          its voice not on this Mac yet, or a Lobby that cannot speak
+// Its voice is a stand-in too: a tone as long as the words would take. With SPEECH_VOICE (the voice's folder) set
+// beside SPEECH_PROGRAM, the real program speaks.
+// Speech to text is a stand-in too: each voice the host's page gives it "says" a made-up line for every second of
+// sound. With SPEECH_PROGRAM (Lobby's lobby-speech) and SPEECH_MODEL (the model's folder) set, the real program
+// writes down the audio instead, so the page's whole path can be tried with a real voice.
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -15,6 +25,83 @@ const dist = path.join(here, "../dist");
 const design = path.join(process.env.LOBBY_DIR ?? path.join(here, "../../../lobby/apps/lobby"), "../../design");
 const port = Number(process.env.PORT ?? process.argv[2] ?? 4397);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+
+// --- the real speech program, when this server was given one ---------------------------------------------------
+const speechProgram = process.env.SPEECH_PROGRAM, speechModel = process.env.SPEECH_MODEL;
+const speechReal = Boolean(speechProgram && speechModel);
+let helper, nextStream = 0;
+const listeners = new Map();   // tab -> the response its lines are written to
+const streamTab = new Map();   // stream -> the tab that opened it
+const frame = (kind, body) => { const head = Buffer.alloc(5); head.write(kind, 0, "latin1"); head.writeUInt32LE(body.length, 1); return Buffer.concat([head, body]); };
+const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+function program() {
+  if (helper) return helper;
+  helper = spawn(speechProgram, [speechModel, "5"], { stdio: ["pipe", "pipe", "inherit"], env: {} });
+  let rest = "";
+  helper.stdout.on("data", (chunk) => {
+    const parts = (rest + chunk).split("\n");
+    rest = parts.pop();
+    for (const text of parts) {
+      let m;
+      try { m = JSON.parse(text); } catch { continue; }
+      const to = listeners.get(streamTab.get(m.s));
+      if (m.t === "line" && to) to.write("data: " + JSON.stringify({ line: { stream: m.s, line: m.n, text: m.text.trim(), final: m.final, startMs: Math.round(m.start * 1000), durationMs: Math.round(m.duration * 1000) } }) + "\n\n");
+    }
+  });
+  helper.on("exit", () => { helper = undefined; });
+  return helper;
+}
+// The same program in its speaking mode, when a voice was given.
+const speechVoice = process.env.SPEECH_VOICE;
+const voiceReal = Boolean(speechProgram && speechVoice);
+let talker, nextSay = 0;
+const sayOf = new Map();       // the program's say number -> { tab, say }
+function voiceProgram() {
+  if (talker) return talker;
+  talker = spawn(speechProgram, ["speak", speechVoice, "0.6"], { stdio: ["pipe", "pipe", "inherit"], env: {} });
+  let rest = "";
+  talker.stdout.on("data", (chunk) => {
+    const parts = (rest + chunk).split("\n");
+    rest = parts.pop();
+    for (const text of parts) {
+      let m;
+      try { m = JSON.parse(text); } catch { continue; }
+      const who = sayOf.get(m.id);
+      const to = who && listeners.get(who.tab);
+      if (!to) continue;
+      if (m.t === "sound") to.write("data: " + JSON.stringify({ sound: { say: who.say, rate: m.rate, pcm: m.pcm } }) + "\n\n");
+      else if (m.t === "said" || m.t === "unsaid") { sayOf.delete(m.id); to.write("data: " + JSON.stringify({ said: { say: who.say, ok: m.t === "said", ...(m.reason ? { reason: m.reason } : {}) } }) + "\n\n"); }
+    }
+  });
+  talker.on("exit", () => { talker = undefined; });
+  return talker;
+}
+process.on("exit", () => { helper?.kill(); talker?.kill(); });
+const bodyOf = (req) => new Promise((resolve) => { const all = []; req.on("data", (c) => all.push(c)); req.on("end", () => resolve(Buffer.concat(all))); });
+async function speechCall(url, req, res) {
+  const tab = url.searchParams.get("tab"), stream = Number(url.searchParams.get("stream"));
+  const json = (v) => { res.writeHead(200, { "content-type": TYPES[".json"] }); res.end(JSON.stringify(v)); };
+  switch (url.pathname) {
+    case "/_speech/events":
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+      listeners.set(tab, res);
+      req.on("close", () => { if (listeners.get(tab) === res) listeners.delete(tab); for (const [s, t] of streamTab) if (t === tab) { helper?.stdin.write(frame("C", u32(s))); streamTab.delete(s); } });
+      return res.write(": open\n\n");
+    case "/_speech/open": { const s = ++nextStream; streamTab.set(s, tab); program().stdin.write(frame("O", u32(s))); return json({ ok: true, stream: s }); }
+    case "/_speech/audio": { const audio = await bodyOf(req); if (streamTab.get(stream) === tab) program().stdin.write(frame("A", Buffer.concat([u32(stream), audio]))); return json({}); }
+    case "/_speech/terms": { const terms = await bodyOf(req); program().stdin.write(frame("T", terms)); return json({ ok: true }); }
+    case "/_speech/say": {
+      const text = (await bodyOf(req)).toString("utf8").replace(/\s+/g, " ").trim();
+      const id = ++nextSay;
+      sayOf.set(id, { tab, say: Number(url.searchParams.get("say")) });
+      voiceProgram().stdin.write(frame("S", Buffer.concat([u32(id), Buffer.from("harper\n" + text, "utf8")])));
+      return json({ ok: true });
+    }
+    case "/_speech/hush": { if ([...sayOf.values()].some((s) => s.tab === tab)) talker?.stdin.write(frame("H", Buffer.alloc(0))); return json({}); }
+    case "/_speech/close": { if (streamTab.get(stream) === tab) helper?.stdin.write(frame("C", u32(stream))); return json({}); }
+    default: res.writeHead(404); return res.end();
+  }
+}
 
 const stub = `
 const q = new URLSearchParams(location.search);
@@ -50,6 +137,85 @@ if (wire) wire.onmessage = (e) => {
 };
 if (wire && !isHost) { later(() => wire.postMessage({ k: "hello", p: you, name: people[0].name }), 50); addEventListener("pagehide", () => wire.postMessage({ k: "bye", p: you })); }
 
+// Speech to text, as Lobby's window.lobby.speech answers.
+const speechReal = ${speechReal};
+const voiceReal = ${voiceReal};
+const speechTab = Math.random().toString(36).slice(2);
+let speechState = ["off", "missing"].includes(q.get("speech")) ? q.get("speech") : "ready";
+const onLine = [], onClosed = [], heardBy = new Map(), onSound = [], onSaid = [];
+let streamCount = 0, sayCount = 0, voiceState = q.get("voice") === "missing" ? "missing" : "ready";
+const talking = new Set();
+window.previewSpeech = { opened: [], closed: [], terms: [], samples: {}, said: [], hushes: 0 };
+const floats = (base64) => { const b = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)); const v = new DataView(b.buffer); const out = new Float32Array(b.length >> 1); for (let i = 0; i < out.length; i++) out[i] = v.getInt16(i * 2, true) / 32768; return out; };
+if (speechReal) new EventSource("/_speech/events?tab=" + speechTab).onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.line) onLine.forEach((cb) => cb(m.line));
+  if (m.sound) onSound.forEach((cb) => cb({ say: m.sound.say, rate: m.sound.rate, samples: floats(m.sound.pcm) }));
+  if (m.said) onSaid.forEach((cb) => cb(m.said));
+};
+// Made up: a tone a quarter of a second long for each word, given half a second at a time and far faster than it plays.
+const tone = async (say, text) => {
+  talking.add(say);
+  const total = Math.round(text.split(" ").filter(Boolean).length * 0.25 * 24000);
+  for (let at = 0; at < total && talking.has(say); at += 12000) {
+    const piece = new Float32Array(Math.min(12000, total - at));
+    for (let i = 0; i < piece.length; i++) piece[i] = 0.2 * Math.sin((2 * Math.PI * 300 * (at + i)) / 24000);
+    onSound.forEach((cb) => cb({ say, rate: 24000, samples: piece }));
+    await new Promise((r) => later(r, 20));
+  }
+  const ok = talking.delete(say);
+  onSaid.forEach((cb) => cb(ok ? { say, ok } : { say, ok, reason: "It was stopped." }));
+};
+const post = (path, body) => fetch("/_speech/" + path + (path.includes("?") ? "&" : "?") + "tab=" + speechTab, { method: "POST", body }).then((r) => r.json());
+const speech = {
+  status: async () => ({ state: speechState }),
+  prepare: async () => { if (speechState === "off") return { ok: false, reason: "Speech to text is switched off for this microapp." }; await new Promise((r) => later(r, 300)); speechState = "ready"; return { ok: true }; },
+  open: async (opts) => {
+    if (speechState !== "ready") return { ok: false, reason: speechState === "off" ? "Speech to text is switched off for this microapp." : "The speech model is not on this Mac yet." };
+    const r = speechReal ? await post("open") : { ok: true, stream: ++streamCount };
+    window.previewSpeech.opened.push(r.stream);
+    if (opts?.terms) { window.previewSpeech.terms = opts.terms; if (speechReal) void post("terms", opts.terms.join(",")); }
+    heardBy.set(r.stream, { loud: 0, line: 0 });
+    return r;
+  },
+  send: async (stream, samples) => {
+    const h = heardBy.get(stream);
+    if (!h) return;
+    window.previewSpeech.samples[stream] = (window.previewSpeech.samples[stream] ?? 0) + samples.length;
+    if (speechReal) return void post("audio?stream=" + stream, samples.buffer.slice(samples.byteOffset, samples.byteOffset + samples.byteLength));
+    // Made up: a line for every second of sound, shown half-said first.
+    let sum = 0;
+    for (const v of samples) sum += v * v;
+    if (Math.sqrt(sum / samples.length) < 0.01) return;
+    h.loud += samples.length;
+    const line = { stream, line: h.line, startMs: h.line * 1000, durationMs: 1000 };
+    if (h.loud >= 16000) { h.loud = 0; h.line++; onLine.forEach((cb) => cb({ ...line, text: "I heard a whole second of sound.", final: true })); }
+    else if (h.loud === samples.length) onLine.forEach((cb) => cb({ ...line, text: "I heard", final: false }));
+  },
+  terms: async (list) => { window.previewSpeech.terms = list; if (speechReal) void post("terms", list.join(",")); return { ok: true }; },
+  close: async (stream) => { if (heardBy.delete(stream)) { window.previewSpeech.closed.push(stream); if (speechReal) void post("close?stream=" + stream); } },
+  onLine: (cb) => { onLine.push(cb); return () => { onLine.splice(onLine.indexOf(cb), 1); }; },
+  onClosed: (cb) => { onClosed.push(cb); return () => { onClosed.splice(onClosed.indexOf(cb), 1); }; },
+  ...(q.get("voice") === "none" ? {} : {
+    voiceStatus: async () => ({ state: speechState === "off" ? "off" : voiceState }),
+    prepareVoice: async () => { await new Promise((r) => later(r, 300)); voiceState = "ready"; return { ok: true }; },
+    say: async (text) => {
+      if (voiceState !== "ready" || speechState === "off") return { ok: false, reason: "The voice is not on this Mac yet." };
+      const say = ++sayCount;
+      window.previewSpeech.said.push(text);
+      if (speechReal && voiceReal) void post("say?say=" + say, text); else later(() => tone(say, text));
+      return { ok: true, say };
+    },
+    hush: async () => { window.previewSpeech.hushes++; talking.clear(); if (speechReal && voiceReal) void post("hush"); },
+    onSound: (cb) => { onSound.push(cb); return () => { onSound.splice(onSound.indexOf(cb), 1); }; },
+    onSaid: (cb) => { onSaid.push(cb); return () => { onSaid.splice(onSaid.indexOf(cb), 1); }; },
+  }),
+};
+// What Lobby does when the person turns the switch off, for a test to call.
+// For tests: a stream is heard to say this, as one finished line.
+window.previewSpeech.hear = (stream, text) => { const h = heardBy.get(stream); if (!h) return false; const n = 1000 + h.line++; onLine.forEach((cb) => cb({ stream, line: n, startMs: n * 1000, durationMs: 1000, text, final: true })); return true; };
+window.previewSpeech.off = () => { speechState = "off"; for (const s of [...heardBy.keys()]) { heardBy.delete(s); onClosed.forEach((cb) => cb({ stream: s, reason: "Speech to text was switched off." })); } };
+
 const called = async (app, tool, input) => {
   window.previewCalls.push({ app, tool, input });
   if (q.get("apps") === "none") throw new Error("That microapp is not installed.");
@@ -58,11 +224,38 @@ const called = async (app, tool, input) => {
   return { ok: true };
 };
 
+// The stand-in agent: it answers from the data it was given, a piece at a time, and remembers each task for the tests.
+window.previewTasks = [];
+let taskNo = 0;
+const answer = (kind, req, onEvent) => {
+  if (q.get("agent") === "off") return { ok: false, reason: "Turn on “Read files with your agent” for Standup room in settings." };
+  const taskId = "task-" + (++taskNo);
+  window.previewTasks.push({ kind, taskId, ...req });
+  const asks = String(req.data ?? "").split("Question from ").pop() ?? "";
+  const pieces = /notes for this standup/.test(asks)
+    ? ["Theo: passkey sign-in is in review; the recovery flow is next.\\n", "Priya: the flaky invoice test is fixed; blocked on the staging database.\\n", "Next: Theo asks Maya about the email code screen."]
+    : ["Priya is blocked on the staging database: ", "it is down, so the invoice test cannot run. ", "Theo is waiting on an answer about the email code screen."];
+  // Asked to open with a reaction (a question asked aloud), it writes one first, a piece at a time.
+  const reacts = /Open with a reaction/.test(String(req.prompt));
+  if (reacts) later(() => onEvent({ type: "text", text: "Blockers, let me ", message: 0 }), 60);
+  later(() => onEvent({ type: "text", text: reacts ? "round them up.\\n\\nReading the standup." : "Reading the standup.", message: 0 }), 150);
+  pieces.forEach((text, i) => later(() => onEvent({ type: "text", text, message: 1 }), 400 + i * 350));
+  later(() => onEvent({ type: "done", outcome: "completed" }), 400 + pieces.length * 350);
+  return { ok: true, taskId };
+};
+
 window.lobby = {
   surface: async () => "page",
+  sessions: { projects: async () => [{ id: "/Users/alex/code/billing-api", name: "billing-api", places: [{ folder: "/Users/alex/code/billing-api", branch: "main", worktree: false }], harnesses: ["claude-code"] }] },
+  agent: {
+    run: async (req, onEvent) => answer("run", req, onEvent),
+    followUp: async (taskId, req, onEvent) => answer("followUp", { ...req, after: taskId }, onEvent),
+    cancel: async () => {}, end: async () => {},
+  },
   state: { get: async (k) => kept.get(k), set: async (k, v) => { kept.set(k, JSON.parse(JSON.stringify(v))); }, remove: async (k) => { kept.delete(k); }, keys: async () => [...kept.keys()] },
   openPage: async () => true,
-  permissions: { request: async () => true },
+  permissions: { request: async (names) => { if (names.includes("speech") && speechState === "off") speechState = "ready"; return true; } },
+  ...(q.get("speech") === "none" ? {} : { speech }),
   tools: { call: called },
   shared: {
     open: async () => ({ ok: false, reason: "Set a relay in settings first." }),
@@ -76,16 +269,19 @@ window.lobby = {
     },
     onMessage: (cb) => { toPage.push(cb); return () => {}; },
     onChange: (cb) => { onChange.push(cb); return () => {}; },
-    leave: async () => { now = undefined; onChange.forEach((cb) => cb(undefined)); },
+    leave: async () => { now = undefined; if (wire && !isHost) wire.postMessage({ k: "bye", p: you }); onChange.forEach((cb) => cb(undefined)); },
     copyInvitation: async () => ({ ok: true }),
   },
   host: {
     people: async () => people,
+    project: async () => q.get("reads"),
     onJoin: (cb) => { onJoin.push(cb); return () => {}; }, onLeave: (cb) => { onLeave.push(cb); return () => {}; },
     onMessage: (cb) => { toHost.push(cb); return () => {}; },
     send: async (to, data) => {
       const d = JSON.parse(JSON.stringify(data));
+      (window.previewSent ??= []).push({ to, d });
       if (to === "all" || to === you) later(() => toPage.forEach((cb) => cb(d)));
+      else if (!wire && d.t === "rtc") fakeSignal(to, d.d);
       if (wire) wire.postMessage({ k: "down", to, d });
       return { ok: true };
     },
@@ -93,7 +289,39 @@ window.lobby = {
 };
 document.modelContext = { registerTool: (t) => { (window.previewTools ??= {})[t.name] = t; }, unregisterTool: () => {} };
 
-// The made-up people (no room name): each shares an update soon after arriving, two join the call, one raises a
+// The made-up people who are in the call take it, with nothing to hear from them, so the page shows a call that
+// connected. Of each pair the lower number calls, as in the page.
+const fakes = new Map();
+let fakeTurn = Promise.resolve();
+const fakeSay = (p, d) => toHost.forEach((cb) => cb(p, { t: "rtc", to: you, d }));
+const fakePeer = (p) => {
+  fakes.get(p)?.close();
+  const pc = new RTCPeerConnection();
+  fakes.set(p, pc);
+  pc.onicecandidate = (e) => { if (e.candidate) fakeSay(p, { ice: e.candidate.toJSON() }); };
+  return pc;
+};
+const fakeSignal = (p, d) => {
+  fakeTurn = fakeTurn.then(async () => {
+    if (d.sdp?.type === "offer") {
+      const pc = fakePeer(p);
+      await pc.setRemoteDescription(d.sdp);
+      await pc.setLocalDescription(await pc.createAnswer());
+      fakeSay(p, { sdp: { type: "answer", sdp: pc.localDescription.sdp } });
+    } else if (d.sdp?.type === "answer") await fakes.get(p)?.setRemoteDescription(d.sdp);
+    else if (d.ice) await fakes.get(p)?.addIceCandidate(d.ice);
+  }).catch((e) => { (window.previewFakeErrors ??= []).push(String(e)); });
+};
+const fakeCall = (p) => {
+  fakeTurn = fakeTurn.then(async () => {
+    const pc = fakePeer(p);
+    pc.addTransceiver("audio", { direction: "recvonly" });
+    await pc.setLocalDescription(await pc.createOffer());
+    fakeSay(p, { sdp: { type: "offer", sdp: pc.localDescription.sdp } });
+  }).catch((e) => { (window.previewFakeErrors ??= []).push(String(e)); });
+};
+
+// The made-up people (no room name): each shares an update soon after arriving, all are in the call, one of them muted, one raises a
 // blocker and one asks you something; in a running standup each hands over a few seconds into their turn. The
 // made-up host (when you joined) starts once you have shared.
 if (!roomName && as !== "none") {
@@ -101,12 +329,26 @@ if (!roomName && as !== "none") {
   const updates = { 0: "Reviewed the relay change with my agent.\\nNext: release notes.", 1: "Passkey sign-in is in review.\\nNext: the recovery flow.", 2: "Agents fixed the flaky invoice test.\\nBlocked on the staging database.", 3: "Session bar moved into the page.", 4: "Read through the billing rounding bug.\\nNext: a fix with tests." };
   let step = -1, begun = false;
   for (const p of people) if (p.participant !== you) say(p.participant, { t: "update", text: updates[p.participant] }, 300 + p.participant * 200);
-  say(1, { t: "voice", on: true, quiet: false }, 500);
-  say(2, { t: "voice", on: true, quiet: true }, 600);
+  for (const p of people) if (p.participant !== you) say(p.participant, { t: "voice", on: true, quiet: p.participant === 2 }, 500 + p.participant * 50);
   say(2, { t: "item", kind: "blocker", text: "The staging database is down, so the invoice test cannot run.", to: null }, 900);
   say(1, { t: "item", kind: "question", text: "Can the recovery flow reuse the email code screen?", to: you }, 1100);
+  // The host's page says what it heard in the call: here, made-up lines, one of them said to the note taker by name.
+  if (q.get("heard") !== "no") {
+    let n = 0;
+    const line = (p, text, ms, live = false) => say(0, { t: "line", id: "l" + (live ? n + 1 : ++n), p, text, live }, ms);
+    say(0, { t: "scribe", on: true, name: "Lobby" }, 1200);
+    line(1, "Passkey sign-in is in review.", 1500);
+    line(1, "The recovery flow is next, I started it this morning.", 1900);
+    line(2, "The flaky invoice test is fixed, but I can't run it.", 2300);
+    line(2, "Staging has been down since yesterday.", 2600);
+    line(1, "Hey Lobby, what is", 2900, true);
+    line(1, "Hey Lobby, what is blocking us right now?", 3200);
+  }
+  const fakeCalled = new Set();
   toPage.push((m) => {
     if (m.t !== "room") return;
+    // Once you are in the call, the made-up people with a lower number call you.
+    if (m.seats.find((s) => s.p === you)?.voice) for (const s of m.seats) if (s.voice && s.p < you && !fakeCalled.has(s.p)) { fakeCalled.add(s.p); fakeCall(s.p); }
     if (as === "guest" && m.phase === "gathering" && !begun && m.seats.find((s) => s.p === you)?.update) { begun = true; say(0, { t: "start", seconds: 90, shuffle: false }, 600); }
     if (m.phase !== "running" || m.turn === step) return;
     step = m.turn;
@@ -119,6 +361,7 @@ if (!roomName && as !== "none") {
 
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
+  if (url.pathname.startsWith("/_speech/")) return void (speechReal ? speechCall(url, req, res) : (res.writeHead(404), res.end()));
   if (url.pathname === "/_preview.js") { res.writeHead(200, { "content-type": TYPES[".js"] }); return res.end(stub); }
   const file = url.pathname.startsWith("/_lobby/") ? path.join(design, url.pathname.slice(8)) : path.join(dist, url.pathname === "/" ? "page.html" : url.pathname);
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }

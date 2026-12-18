@@ -16,6 +16,9 @@ export class Voice {
   private mic: MediaStream | undefined;
   private ctx: AudioContext | undefined;
   private own: (() => number) | undefined;
+  private plain: MediaStream | undefined;                     // this microphone again, as speech to text wants it
+  private mix: MediaStreamAudioDestinationNode | undefined;   // the microphone and anything else the others should hear
+  private micIn: MediaStreamAudioSourceNode | undefined;      // the microphone's way into that mix
   private links = new Map<number, Link>();
   private want = new Set<number>();
   private timer = 0;
@@ -24,7 +27,7 @@ export class Voice {
   constructor(private me: () => number, private send: (to: number, d: Sig) => void, private changed: () => void) {}
 
   /** Asks for the microphone and joins. Call it right after a click. */
-  async join(): Promise<boolean> {
+  async join(opts: { writeDown?: boolean } = {}): Promise<boolean> {
     if (this.mic) return true;
     this.state.problem = '';
     try {
@@ -34,6 +37,16 @@ export class Voice {
       this.state.problem = whyNot(e);
       this.changed();
       return false;
+    }
+    // The Mac that writes the call down takes its own voice a second time, without the noise suppression a call
+    // wants: it costs speech to text words. Echo cancelling stays, so it does not write down
+    // what comes out of the speakers. Without it, the call's own microphone is written down.
+    // "exact" on all three: asked for less firmly, Chromium hands back the call's own stream, suppression and all,
+    // or a raw one with no echo cancelling and no gain.
+    if (opts.writeDown) {
+      try {
+        this.plain = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: { exact: true }, noiseSuppression: { exact: false }, autoGainControl: { exact: true } }, video: false });
+      } catch { this.plain = undefined; }
     }
     try { this.ctx = new AudioContext(); this.own = meterOf(this.ctx, this.mic); } catch { /* no level meter: the call still works */ }
     this.state.on = true;
@@ -48,16 +61,92 @@ export class Voice {
     for (const p of [...this.links.keys()]) this.drop(p);
     this.want.clear();
     this.mic?.getTracks().forEach((t) => t.stop());
-    this.mic = undefined;
+    this.plain?.getTracks().forEach((t) => t.stop());
+    this.mic = this.plain = undefined;
     void this.ctx?.close().catch(() => undefined);
-    this.ctx = this.own = undefined;
+    this.ctx = this.own = this.mix = this.micIn = undefined;
     this.state = { on: false, quiet: false, problem: this.state.problem, links: new Map(), talking: new Set() };
     this.changed();
+  }
+
+  /** The microphones this Mac has, with the one in use marked. Their names show only once the page may use one. */
+  async mics(): Promise<{ id: string; name: string; on: boolean }[]> {
+    const all = await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [];
+    const used = this.mic?.getAudioTracks()[0]?.getSettings().deviceId ?? '';
+    return all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.label && d.deviceId !== 'communications').map((d) => ({ id: d.deviceId, name: d.label, on: d.deviceId === used }));
+  }
+
+  /** Changes the microphone during the call: the others hear the new one at once, and so does speech to text. */
+  async setMic(id: string): Promise<boolean> {
+    if (!this.mic) return false;
+    const from = { deviceId: { exact: id } };
+    let next: MediaStream;
+    try {
+      next = await navigator.mediaDevices.getUserMedia({ audio: { ...from, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    } catch (e) {
+      this.state.problem = whyNot(e);
+      this.changed();
+      return false;
+    }
+    if (!this.mic) { next.getTracks().forEach((t) => t.stop()); return false; }
+    let plain: MediaStream | undefined;
+    if (this.plain) {
+      try {
+        plain = await navigator.mediaDevices.getUserMedia({ audio: { ...from, echoCancellation: { exact: true }, noiseSuppression: { exact: false }, autoGainControl: { exact: true } }, video: false });
+      } catch { plain = undefined; }
+    }
+    const was = [this.mic, this.plain];
+    this.mic = next;
+    this.plain = plain;
+    this.state.problem = '';
+    if (this.ctx) {
+      try { this.own = meterOf(this.ctx, next); } catch { this.own = undefined; }
+      if (this.mix) {
+        try { this.micIn?.disconnect(); this.micIn = this.ctx.createMediaStreamSource(next); this.micIn.connect(this.mix); } catch { /* the mix keeps what it had */ }
+      }
+    }
+    const track = next.getAudioTracks()[0];
+    if (!this.mix && track) for (const link of this.links.values()) for (const s of link.pc.getSenders()) if (s.track?.kind === 'audio') void s.replaceTrack(track).catch(() => undefined);
+    for (const old of was) old?.getTracks().forEach((t) => t.stop());
+    this.setQuiet(this.state.quiet);
+    return true;
+  }
+
+  /** Each voice this Mac has now: its own microphone under its own number, and every other person's as it arrives. */
+  voices(): Map<number, MediaStream> {
+    const out = new Map<number, MediaStream>();
+    if (this.mic) out.set(this.me(), this.plain ?? this.mic);
+    for (const [p, link] of this.links) if (link.stream) out.set(p, link.stream);
+    return out;
+  }
+
+  /**
+   * Where another sound can be played into the call: the call's audio clock, and a node whose sound everyone else
+   * hears along with this microphone. Made on first use: from then on the others are sent the mix in place of the
+   * microphone alone. `out` is undefined where the mix could not be made, and the sound then plays here only.
+   */
+  outlet(): { ctx: AudioContext; out: AudioNode | undefined } | undefined {
+    if (!this.mic || !this.ctx) return undefined;
+    if (!this.mix) {
+      try {
+        const mix = this.ctx.createMediaStreamDestination();
+        this.micIn = this.ctx.createMediaStreamSource(this.mic);
+        this.micIn.connect(mix);
+        const track = mix.stream.getAudioTracks()[0];
+        if (track) {
+          this.mix = mix;
+          for (const link of this.links.values()) for (const s of link.pc.getSenders()) if (s.track?.kind === 'audio') void s.replaceTrack(track).catch(() => undefined);
+        }
+      } catch { /* the call goes on with the microphone alone */ }
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+    return { ctx: this.ctx, out: this.mix };
   }
 
   setQuiet(quiet: boolean) {
     if (!this.mic) return;
     this.mic.getAudioTracks().forEach((t) => { t.enabled = !quiet; });
+    this.plain?.getAudioTracks().forEach((t) => { t.enabled = !quiet; });
     this.state.quiet = quiet;
     this.changed();
   }
@@ -115,7 +204,9 @@ export class Voice {
     audio.autoplay = true;
     const link: Link = { pc, audio, early: [] };
     this.links.set(p, link);
-    for (const t of this.mic!.getAudioTracks()) pc.addTrack(t, this.mic!);
+    // What the others hear: the microphone, or once something else is to be heard with it, the two mixed.
+    if (this.mix) for (const t of this.mix.stream.getAudioTracks()) pc.addTrack(t, this.mix.stream);
+    else for (const t of this.mic!.getAudioTracks()) pc.addTrack(t, this.mic!);
     pc.onicecandidate = (e) => { if (e.candidate) this.send(p, { ice: e.candidate.toJSON() as Sig }); };
     pc.ontrack = (e) => {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
@@ -123,6 +214,7 @@ export class Voice {
       audio.srcObject = stream;
       void audio.play().catch(() => undefined);
       if (this.ctx) try { link.meter = meterOf(this.ctx, stream); } catch { /* no meter for them */ }
+      this.changed();
     };
     pc.onconnectionstatechange = () => {
       if (this.links.get(p) !== link) return;
