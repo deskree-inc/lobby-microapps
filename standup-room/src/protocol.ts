@@ -3,7 +3,7 @@
 // questions): pages show them as text only, and hand them to other microapps only on the person's click.
 
 export const UPDATE_MAX = 4000;     // a person's update, in characters
-export const ITEM_MAX = 500;        // a blocker or question
+export const ITEM_MAX = 500;        // a task, blocker or question
 export const ITEMS_MAX = 100;       // blockers, questions and heads-ups in one standup
 export const HEADS_MAX = 5;         // heads-ups one person's Crew radio may add
 export const SIGNAL_MAX = 20000;    // one voice set-up message, as JSON
@@ -20,7 +20,7 @@ export const KEPT_NOTES = 12;       // answers kept with a finished standup
 export const KEPT_ANSWER = 2500;    // each of them, in characters
 
 export type Phase = 'gathering' | 'running' | 'done';
-export type Kind = 'blocker' | 'question' | 'heads-up';
+export type Kind = 'task' | 'blocker' | 'question' | 'heads-up';
 
 export type Seat = {
   p: number;               // participant number; 0 is the host
@@ -121,12 +121,13 @@ export type Heard = { t: 'heard'; lines: Line[] };
 // end and reset.
 export type Ask =
   | { t: 'ask' }
+  | { t: 'bye' }                                   // this person's page is closing: unless it comes back, they leave (the host ends it)
   | { t: 'update'; text: string }
   | { t: 'voice'; on: boolean; quiet: boolean }
   | { t: 'talk'; on: boolean; cancel?: boolean }     // holding the button that speaks to the note taker; cancel: let go at once, nothing said
   | { t: 'share'; on: boolean }                       // showing their screen in the call, or no longer
   | { t: 'rtc'; to: number; d: Record<string, unknown> }
-  | { t: 'item'; kind: 'blocker' | 'question'; text: string; to: number | null }
+  | { t: 'item'; kind: 'task' | 'blocker' | 'question'; text: string; to: number | null }
   | { t: 'heads'; lines: string[] }
   | { t: 'drop'; id: string }
   | { t: 'done' }
@@ -235,7 +236,7 @@ export const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-const KIND: Record<Kind, string> = { blocker: 'Blocker', question: 'Question', 'heads-up': 'Heads-up' };
+const KIND: Record<Kind, string> = { task: 'Task', blocker: 'Blocker', question: 'Question', 'heads-up': 'Heads-up' };
 export const kindName = (k: Kind) => KIND[k] ?? 'Note';
 
 /** The standup as plain text, to paste into a channel. */

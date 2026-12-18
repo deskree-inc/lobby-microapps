@@ -8,37 +8,42 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 - **Host a standup** on the page, then the link button top left, beside "Daily meeting" and the time, copies the invitation to send to the others.
   They press **Join with an invitation** and paste it into Lobby's own box.
 - **The page.** The middle shows everyone as grey squares with their colour in the face, a short last row
-  centred; click a person and they fill the middle with the update they shared, and the four-squares button top left
-  brings everyone back. A dock under it holds the microphone, showing your screen, the button that asks the note taker and the standup;
+  centred. Click a person and their square moves to the left as a block of the grid, two squares wide and up to
+  two tall, with the others in rows on its right; the squares slide to their places. The face moves to the top left
+  beside the name, and their update fills the rest. Click it again, or press Escape, to close it. A dock under it holds the microphone, showing your screen, the button that asks the note taker and the standup;
   a second dock beside it holds the red hang-up. Nothing is on the right until someone opens the notes.
 - **Showing a screen.** The screen button in the dock shows yours to everyone in the call; press it again, or macOS's
   own Stop sharing, to stop. A screen takes its person's place on the left, as big as it fits, with the others'
   squares beside it no taller than it. Two or more screens share the left, side by side or one above the other,
-  whichever shows each bigger. It goes over the same direct connections as the voice, a few people at once at most.
-  **Lobby refuses a screen to a microapp today**, so inside Lobby the button says so; it works in the preview
+  whichever shows each bigger. Click a screen and it fills the middle alone, the squares hidden; click it again (or
+  Escape) to put it back. It goes over the same direct connections as the voice, a few people at once at most.
+  **Lobby refuses a screen to a microapp today**, so inside Lobby the button does nothing; it works in the preview
   (`?screens=1,2` has Theo and Priya show made-up screens) and between two browser tabs.
-- **Your update.** Click yourself. **Bring from Agent standup** fills it with today's summary from Agent standup on
-  your own Mac. It is yours alone until you flip **Only you see this** to **Everyone sees this**; nothing leaves your
-  Mac before that. A small page mark beside a name shows who shared one.
+- **Your update** comes from Agent standup: on your turn, **Fetch updates** brings today's summary from your own Mac
+  and everyone sees it (**Fetch again** to bring it anew). There is nothing to write here.
 - **You are in the call from the moment you come in**, unmuted; there is nothing to join. Each Mac sends its
   microphone straight to the others, one connection each; the session only carries the short messages that let two
   Macs find each other. The mute button turns white while you are muted, and the chevron beside it picks another
   microphone. If the microphone could not come on, the same button tries again. A small crossed microphone
   beside a name shows who is muted, and a ring around a face who is talking.
 - The host presses **Start standup** in the dock; its arrow sets the time for each person and **Shuffle the order**.
-  The squares become the queue, in order: **Now** with the time left, **Next**, the rest, then **Done**. The
-  middle follows whoever speaks. **Finish my standup** hands over, and the host can move on with **Pass to**
+  The squares become the queue, in order: **Now** with the time left, **Next**, the rest, then **Done**. While it
+  runs, whoever speaks fills the left of the stage, small face and name over their update, and everyone sits in a
+  column on the right; each new turn brings the next person to the left. A screen being shown takes the left instead. **Finish my standup** hands over, and the host can move on with **Pass to**
   and the next person's name. The host drags a waiting square to change who is next (or Option and the arrow keys),
-  and **End standup** takes Start standup's place in the dock. The ring turns red when time is up and never cuts anyone off.
+  and **End standup** takes Start standup's place in the dock. Nobody is cut off when their time is up: **Now** counts on past it.
 - **Notes**, top right, opens three tabs for whoever opens them: **Transcript**, **Summary** and **Tasks**.
-- **Tasks** are the blockers and questions people add, for one person or for everyone, at any moment.
-  - **Save to Handoff notes** keeps a blocker as a note on the project you name, for your next agent session.
-  - **Send to my Ask-me desk** puts a question for you on your own desk, beside your agents' questions.
+- **Tasks** are what people add with **Add a task**, at any moment; "No tasks yet." until then.
+  - **Save to Handoff notes** keeps one as a note for your next agent session, filed under the project the note taker
+    reads (or "Standup").
+  - A question for you, from before, goes to your own desk with **Send to my Ask-me desk**.
   - When the standup starts, each person's Crew radio is asked whether agents are working in the same place, and a
     collision shows up as a task for everyone.
-- **Summary** is the standup as it stands, and **Copy summary** gives it as text to paste. Every Lobby that was in
+- **Summary** is the standup as it stands ("Nothing yet." until someone shares). Every Lobby that was in
   it keeps a finished one (up to 30), and agents read it with the `list_standups` tool.
-- The red button asks once more before anything happens: **Leave standup** or, for the host, **End for everyone**.
+- The red button leaves at once; the host's ends the meeting for everyone. Closing the page is meant to do the same, 4 seconds
+  later unless the page is back by then (a reload is); Lobby closes a tab without telling its page yet, so inside Lobby
+  the session keeps running after its tab closes.
 - Space holds the ask button, M mutes, Esc goes back to everyone.
 - The widget on Home shows who is speaking and their time left.
 
@@ -47,8 +52,11 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 - **Hold to ask agent** in the dock asks it, out loud, and the host's agent answers for everyone. It answers from the standup: who is here, what each person wrote, the tasks and what was
   said. It only reads.
 - While someone holds the button, everyone sees a fade up from the bottom with "Alex is asking" and their words as
-  they are written down (with the notes off, only the asker sees the words). Let go, and the answer is said aloud into the call;
-  nothing opens on the page. Four bars on the button ripple while it answers, and a tap on the button (or Escape) stops
+  they are written down (with the notes off, only the asker sees the words). Let go, and "Alex is asking" becomes
+  a small bubble with the question, and where the words were the agent's typing dots show until its answer comes; the
+  answer is said aloud into the call and shows there, cut at five lines, with **Read full** for the rest. It stays as long as it takes to
+  read, longer while the pointer is on it, and once read in full until Escape. Let go having said nothing, and the fade
+  goes at once. It shows with the notes open too; the question and answer also go into **Transcript**. Four bars on the button ripple while it answers, and a tap on the button (or Escape) stops
   it. Questions and answers stay in the transcript; if one can't be answered, whoever asked it and the host see why
   in a line.
 - On the start screen the host can pick a **project the note taker can read**, so it also answers from that code.
@@ -56,12 +64,14 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 - One answer is written at a time. Whoever asked, or the host, can **Stop** it. The agent keeps the conversation
   between questions, so the next one is sent only what was said since.
 - When the standup is done, the host's **Write the notes**, under **Summary**, asks it for each person's report,
-  what was decided and what comes next. Answers are kept with the standup, in **Copy summary** and in
+  what was decided and what comes next. Answers are kept with the standup, and in
   `list_standups`.
 - **Notes are off until the host turns them on**, with **Lobby takes notes** before hosting or **Turn on notes**
   under **Notes**. Screen readers announce "Lobby is taking notes", and **Turn off notes** stops it.
 - **What was said.** With notes on and the host in the call, the host's Mac writes down what each person says,
-  shows it under **Transcript** as it is said, and takes "Hey Lobby, …" as a question asked aloud. **Copy
+  shows it under **Transcript** as it is said, each line with the person's face and name, and takes "Hey Lobby, …"
+  as a question asked aloud. A question shows as "You asked" (or the name) and the question, then "Agent" and its
+  answer, typing dots until it writes. **Ask agent** at the foot of the transcript asks by typing. **Copy
   transcript** gives it as text.
 - **Only the host's Mac does this.** It already hears every voice in the call, each on its own connection, so the
   host's page gives each one to Lobby's speech to text (`window.lobby.speech`) as a stream of its own, and each line

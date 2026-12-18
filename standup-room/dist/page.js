@@ -32,7 +32,7 @@ var clock = (ms) => {
   const s = Math.max(0, Math.round(ms / 1e3));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
-var KIND = { blocker: "Blocker", question: "Question", "heads-up": "Heads-up" };
+var KIND = { task: "Task", blocker: "Blocker", question: "Question", "heads-up": "Heads-up" };
 var kindName = (k) => KIND[k] ?? "Note";
 function summaryText(p) {
   const day = new Date(p.at).toLocaleDateString(void 0, { weekday: "long", month: "long", day: "numeric" });
@@ -418,8 +418,11 @@ var Voice = class {
   /** The microphones this Mac has, with the one in use marked. Their names show only once the page may use one. */
   async mics() {
     const all = await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [];
-    const used = this.mic?.getAudioTracks()[0]?.getSettings().deviceId ?? "";
-    return all.filter((d) => d.kind === "audioinput" && d.deviceId && d.label && d.deviceId !== "communications").map((d) => ({ id: d.deviceId, name: d.label, on: d.deviceId === used }));
+    const track = this.mic?.getAudioTracks()[0];
+    const used = track?.getSettings().deviceId ?? "";
+    const mics = all.filter((d) => d.kind === "audioinput" && d.deviceId && d.label && d.deviceId !== "communications").map((d) => ({ id: d.deviceId, name: d.label, on: d.deviceId === used }));
+    if (!mics.length && track) return [{ id: used, name: track.label.replace(/^Default - /, "") || "Microphone", on: true }];
+    return mics;
   }
   /** Changes the microphone during the call: the others hear the new one at once, and so does speech to text. */
   async setMic(id) {
@@ -518,8 +521,8 @@ var Voice = class {
   bands(n) {
     return this.spread && !this.state.quiet ? this.spread(n) : new Array(n).fill(0);
   }
-  /** Asks to show this Mac's screen to everyone in the call. Call it right after a click. '' when it is shown, else why
-   *  not; also '' when the person closed the picker, which needs no word. */
+  /** Asks to show this Mac's screen to everyone in the call. Call it right after a click. '' when it is shown, closed or
+   *  refused, which need no word; else why not. */
   async share() {
     if (!this.mic) return "Join the call to show your screen.";
     if (this.shown) return "";
@@ -527,10 +530,8 @@ var Voice = class {
     try {
       if (!navigator.mediaDevices?.getDisplayMedia) throw new DOMException("", "NotSupportedError");
       screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
-    } catch (e) {
-      const name = e instanceof DOMException ? e.name : "";
-      if (name === "AbortError" || name === "NotAllowedError" && /by user|cancel|dismiss/i.test(e.message)) return "";
-      return "Lobby doesn\u2019t let Standup room show your screen yet.";
+    } catch {
+      return "";
     }
     if (!this.mic) {
       screen.getTracks().forEach((t) => t.stop());
@@ -763,7 +764,6 @@ var ui = {
   pastNone: $(".past-none"),
   forget: $(".forget"),
   app: $(".app"),
-  all: $(".all"),
   su: $(".su"),
   suSplit: $(".su-split"),
   suPick: $(".su-pick"),
@@ -774,21 +774,12 @@ var ui = {
   stage: $(".stage"),
   screens: $(".screens"),
   grid: $(".grid"),
-  one: $(".one"),
-  who: $(".who"),
-  ring: $(".who .ring"),
-  face: $(".who .face"),
-  whoName: $(".who-name"),
-  whoSub: $(".who-sub"),
-  theirs: $(".theirs"),
-  from: $(".theirs .from"),
-  said: $(".theirs .said"),
-  mine: $(".mine"),
-  share: $(".share"),
-  shareSay: $(".share-say"),
-  update: $(".update"),
-  bring: $(".bring"),
-  reshare: $(".reshare"),
+  spk: $(".spk"),
+  spkFace: $(".spk-face"),
+  spkName: $(".spk-name"),
+  spkTime: $(".spk-time"),
+  spkBody: $(".spk-body"),
+  fetch: $(".fetch"),
   mineNote: $(".mine-note"),
   banner: $(".banner"),
   bannerText: $(".banner-text"),
@@ -799,9 +790,13 @@ var ui = {
   asking: $(".asking"),
   askingWho: $(".asking-who"),
   askingSaid: $(".asking-said"),
+  askingQ: $(".asking-q"),
+  askingDots: $(".asking .typing"),
+  askingMore: $(".asking-more"),
+  askForm: $(".ask-form"),
+  askText: $(".ask-form:not(.raise) .ask-text"),
+  askSend: $(".ask-send"),
   micMenu: $(".mic-menu"),
-  leaveMenu: $(".leave-menu"),
-  leave: $(".leave"),
   callNote: $(".call-note"),
   split: $(".split"),
   mute: $(".mute"),
@@ -821,9 +816,10 @@ var ui = {
   model: $(".model"),
   feed: $(".feed"),
   blank: $(".blank"),
-  blankTitle: $(".blank-title"),
   blankText: $(".blank-text"),
   notesOn: $(".notes-on"),
+  nudge: $(".nudge"),
+  nudgeOn: $(".nudge-on"),
   notesNote: $(".notes-note"),
   transcript: $(".transcript"),
   notesSwitch: $(".notes-switch"),
@@ -834,9 +830,7 @@ var ui = {
   things: $(".things"),
   none: $(".none"),
   raise: $(".raise"),
-  raiseText: $(".raise-text"),
-  whom: $(".whom"),
-  project: $(".project")
+  raiseText: $(".raise-text")
 };
 var now;
 var room = null;
@@ -851,14 +845,12 @@ var surfaced = (lobby.surface?.() ?? Promise.resolve(void 0)).then((s) => {
 var radioed = "";
 var handed = /* @__PURE__ */ new Map();
 var kept = /* @__PURE__ */ new Set();
-var sharedText = null;
 var joining = false;
 var said = /* @__PURE__ */ new Map();
 var asked = /* @__PURE__ */ new Map();
 var rows = /* @__PURE__ */ new Map();
 var fading = /* @__PURE__ */ new Map();
 var feedOf = "";
-var pick = null;
 var turnOf = "";
 var notesOpen = false;
 var tab = "transcript";
@@ -1010,13 +1002,11 @@ function onSession(next) {
   now = next;
   if (!now) {
     room = null;
-    sharedText = null;
     handed.clear();
     clearFeed();
     feedOf = "";
     if (voice.state.on) voice.leave();
     voice.state.problem = "";
-    pick = null;
     turnOf = "";
     notesOpen = false;
     wantNotes = false;
@@ -1027,7 +1017,6 @@ function onSession(next) {
     earEnds.clear();
     closePop();
     closeMenus();
-    ui.update.value = "";
     ui.takes.setAttribute("aria-checked", "false");
     void drawPast();
   }
@@ -1083,10 +1072,7 @@ function onRoom(r) {
     closePop();
   }
   feedOf = r.id;
-  const at = `${r.id}:${r.phase}:${r.turn}`;
-  if (turnOf && at !== turnOf && !(pick === now?.you && document.activeElement === ui.update)) pick = pick === "all" && r.phase === "running" ? "all" : null;
-  turnOf = at;
-  if (typeof pick === "number" && !r.seats.some((s) => s.p === pick)) pick = null;
+  turnOf = `${r.id}:${r.phase}:${r.turn}`;
   const me = r.seats.find((s) => s.p === now?.you);
   if (voice.state.on) {
     if (me && (!me.voice || me.quiet !== voice.state.quiet)) void send({ t: "voice", on: true, quiet: voice.state.quiet });
@@ -1094,6 +1080,8 @@ function onRoom(r) {
   } else if (front && me?.voice && !joining) {
     void send({ t: "voice", on: false, quiet: false });
   }
+  if (runs() && toldAsks === true && !r.scribe.asks) void send({ t: "asks", on: true });
+  if (runs() && told && !r.scribe.on) void send({ t: "scribe", on: true, name: r.scribe.name || NAME });
   if (r.phase === "done") keepDone(r);
   if (r.phase === "running" && radioed !== r.id) {
     radioed = r.id;
@@ -1142,13 +1130,25 @@ var scribeName = () => room?.scribe.name || NAME;
 var seatOf = (p) => p === void 0 ? void 0 : room?.seats.find((s) => s.p === p);
 var speakerNow = () => room && room.phase === "running" ? room.order[room.turn] : void 0;
 var leftMs = (r) => r.startedAt === null ? 0 : r.seconds * 1e3 - (Date.now() + skew - r.startedAt);
-function shown() {
-  if (pick === "all") return null;
-  if (typeof pick === "number") return seatOf(pick) ? pick : null;
-  if (showing().length) return null;
-  return speakerNow() ?? null;
-}
+var speaking = () => showing().length ? void 0 : seatOf(speakerNow());
 var showing = () => (room?.seats ?? []).filter((s) => s.screen && s.voice);
+var zoomed = null;
+var clicked = /* @__PURE__ */ new WeakSet();
+function tip(b, text) {
+  b.dataset.tip = text;
+  if (!clicked.has(b)) b.title = text;
+}
+document.addEventListener("pointerdown", (e) => {
+  const b = e.target.closest("button[title], button[data-tip]");
+  if (!b || clicked.has(b)) return;
+  b.dataset.tip ??= b.title;
+  b.removeAttribute("title");
+  clicked.add(b);
+  b.addEventListener("pointerleave", () => {
+    clicked.delete(b);
+    b.title = b.dataset.tip ?? "";
+  }, { once: true });
+});
 var toasting = 0;
 function toast(text, ms = 4500) {
   clearTimeout(toasting);
@@ -1166,7 +1166,6 @@ function draw() {
   ui.net.hidden = now.state !== "reconnecting";
   drawList();
   drawStage();
-  drawMine();
   drawDock();
   drawCall();
   drawNotes();
@@ -1188,6 +1187,8 @@ function marks(s) {
   return m;
 }
 function seatTile(s, kind) {
+  const cell = el("div", "cell");
+  cell.dataset.p = String(s.p);
   const b = el("button", `sq seat${kind === "now" ? " is-now" : ""}${kind === "done" ? " is-done" : ""}`);
   b.type = "button";
   b.dataset.p = String(s.p);
@@ -1208,16 +1209,13 @@ function seatTile(s, kind) {
     if (kind === "done") tag.title = s.took !== null ? `Spoke for ${clock(s.took)}` : "Had their turn";
     b.append(tag);
   }
-  b.addEventListener("click", () => {
-    pick = s.p;
-    draw();
-  });
   if ((kind === "next" || kind === "wait") && runs()) {
     b.title = "Drag to change who is next";
     b.draggable = true;
     drags(b, s.p);
   }
-  return b;
+  cell.append(b);
+  return cell;
 }
 function drags(tile, p) {
   tile.addEventListener("dragstart", (e) => {
@@ -1284,12 +1282,11 @@ function drawList() {
   if (!now) return;
   const host = runs();
   const phase = r?.phase ?? "gathering";
-  ui.all.hidden = shown() === null;
   ui.suSplit.hidden = !(host && r);
   const su = phase === "gathering" ? "Start standup" : phase === "running" ? "End standup" : "New standup";
   ui.su.setAttribute("aria-label", su);
-  ui.su.title = su;
-  ui.su.querySelector("use").setAttribute("href", phase === "gathering" ? "#i-play" : phase === "running" ? "#i-stop" : "#i-again");
+  tip(ui.su, su);
+  ui.su.querySelector("use").setAttribute("href", phase === "running" ? "#i-stop" : "#i-play");
   ui.suPick.hidden = phase !== "gathering";
   if (phase !== "gathering") ui.suMenu.hidden = true;
 }
@@ -1316,7 +1313,7 @@ function fit() {
   if (n === 0) return;
   const cs = getComputedStyle(ui.stage), px = (v) => parseFloat(v) || 0;
   const w = ui.stage.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h = ui.stage.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
-  const k = onScreens.length, m = n - k;
+  const k = onScreens.length, m = zoomed !== null ? 0 : n - k;
   let tiles = squares(n, w, h);
   if (k > 0) {
     const v = ui.screens.querySelector("video");
@@ -1336,6 +1333,15 @@ function fit() {
     ui.screens.style.setProperty("--sh", `${lay.sh}px`);
     ui.screens.classList.toggle("is-col", lay.col);
   }
+  if (k === 0 && speaking()) {
+    let cols = 1, sq = 0;
+    for (; cols <= 3; cols++) {
+      const rows2 = Math.ceil(n / cols);
+      sq = Math.floor(Math.min(160, (h - GAP * (rows2 - 1)) / rows2));
+      if (sq >= 88) break;
+    }
+    tiles = { sq: Math.max(64, sq), cols: Math.min(cols, 3) };
+  }
   ui.grid.style.setProperty("--cols", String(tiles.cols));
   ui.grid.style.setProperty("--sq", `${tiles.sq}px`);
 }
@@ -1348,9 +1354,14 @@ function drawScreens(shows) {
   shows.forEach((s, i) => {
     let box = shots.get(s.p);
     if (!box) {
-      box = el("div", "shot");
+      box = el("button", "shot");
+      box.type = "button";
       box.dataset.p = String(s.p);
-      box.setAttribute("role", "img");
+      const p = s.p;
+      box.addEventListener("click", () => {
+        zoomed = zoomed === p ? null : p;
+        draw();
+      });
       const v2 = el("video");
       v2.autoplay = v2.muted = v2.playsInline = true;
       v2.addEventListener("resize", fit);
@@ -1361,6 +1372,7 @@ function drawScreens(shows) {
     }
     const whose = s.p === now?.you ? "Your screen" : `${s.name}\u2019s screen`;
     box.setAttribute("aria-label", whose);
+    box.setAttribute("aria-pressed", String(zoomed === s.p));
     box.querySelector(".nm-t").textContent = s.p === now?.you ? "You" : s.name;
     const stream = voice.screen(s.p) ?? null;
     const v = box.querySelector("video");
@@ -1375,23 +1387,27 @@ function drawScreens(shows) {
 new ResizeObserver(fit).observe(ui.stage);
 function drawStage() {
   const r = room;
-  const one = seatOf(shown() ?? void 0);
-  const shows = one ? [] : showing();
-  const others = r ? seated(r).filter(({ s }) => !shows.some((x) => x.p === s.p)) : [];
+  const all = showing();
+  if (zoomed !== null && !all.some((x) => x.p === zoomed)) zoomed = null;
+  const shows = zoomed !== null ? all.filter((x) => x.p === zoomed) : all;
+  const others = r && zoomed === null ? seated(r).filter(({ s }) => !all.some((x) => x.p === s.p)) : [];
   ui.stage.classList.toggle("is-presenting", shows.length > 0);
   ui.screens.hidden = shows.length === 0;
   drawScreens(shows);
   const was = onScreens.join();
   onScreens = shows.map((s) => s.p);
-  if (onScreens.join() !== was) fit();
-  ui.grid.hidden = !r || one !== void 0 || shows.length > 0 && others.length === 0;
-  ui.one.hidden = !one;
+  ui.grid.hidden = !r || others.length === 0;
   const took = r && r.began !== null && r.ended !== null ? r.ended - r.began : 0;
   ui.banner.hidden = !!r && r.phase !== "done";
   ui.bannerText.textContent = !r ? "Getting the room\u2026" : `Standup done in ${clock(took)}`;
   ui.seeSummary.hidden = !r;
   if (!r) return;
-  const is = JSON.stringify([now?.you, runs(), voice.state.on, r.phase, r.turn, r.order, onScreens, r.seats.map((s) => [s.p, s.name, s.voice, s.quiet, !!s.update, s.spoke, s.took])]);
+  const spk = speaking();
+  const running = ui.stage.classList.contains("is-running");
+  ui.stage.classList.toggle("is-running", !!spk);
+  drawSpeaker(spk);
+  const is = JSON.stringify([now?.you, runs(), voice.state.on, r.phase, r.turn, r.order, onScreens, zoomed, r.seats.map((s) => [s.p, s.name, s.voice, s.quiet, s.spoke, s.took])]);
+  let fitted = false;
   if (is !== gridIs && dragged === null) {
     gridIs = is;
     ui.grid.replaceChildren(...others.map(({ s, kind }) => seatTile(s, kind)));
@@ -1399,27 +1415,34 @@ function drawStage() {
       ui.grid.querySelector(`.seat[data-p="${refocus}"]`)?.focus();
       refocus = null;
     }
-    fit();
-    talking();
-    tick();
+    fitted = true;
   }
-  if (!one) return;
-  const mine2 = one.p === now?.you;
-  const on = one.p === speakerNow();
-  ui.who.style.setProperty("--h", String(hue(one.p)));
-  ui.who.dataset.p = String(one.p);
-  ui.face.textContent = initial(one.name);
-  ui.whoName.textContent = called(one);
-  ui.ring.classList.toggle("is-on", on);
-  if (!on) {
-    ui.ring.classList.remove("is-over");
-    ui.whoSub.textContent = one.took !== null ? `Spoke for ${clock(one.took)}` : one.voice && one.quiet ? "Muted" : voice.state.on && !one.voice ? "Not in the call" : "";
-  }
-  ui.mine.hidden = !mine2;
-  ui.theirs.hidden = mine2 || !one.update;
-  ui.from.textContent = `${one.name}\u2019s update`;
-  ui.said.textContent = one.update;
+  for (const sq of ui.grid.querySelectorAll(".sq")) sq.dataset.update = seatOf(Number(sq.dataset.p))?.update ? "shared" : "";
+  if (fitted || onScreens.join() !== was || running !== !!spk) fit();
   talking();
+  tick();
+}
+var spkOf;
+function drawSpeaker(s) {
+  ui.spk.hidden = !s;
+  if (!s) {
+    spkOf = void 0;
+    return;
+  }
+  if (spkOf !== void 0 && spkOf !== s.p) {
+    ui.spk.classList.remove("is-new");
+    void ui.spk.offsetWidth;
+    ui.spk.classList.add("is-new");
+  }
+  spkOf = s.p;
+  const mine2 = s.p === now?.you;
+  ui.spk.style.setProperty("--h", String(hue(s.p)));
+  ui.spkFace.textContent = initial(s.name);
+  ui.spkName.textContent = mine2 ? "You" : s.name;
+  ui.spkBody.textContent = s.update || (mine2 ? "Your update from Agent standup shows here." : "No update yet.");
+  ui.spkBody.classList.toggle("is-empty", !s.update);
+  ui.fetch.hidden = !mine2;
+  ui.fetch.textContent = s.update ? "Fetch again" : "Fetch updates";
 }
 function tick() {
   if (!now) return;
@@ -1429,30 +1452,11 @@ function tick() {
   if (!r || at === void 0 || r.startedAt === null) return;
   const left = leftMs(r);
   const text = left >= 0 ? clock(left) : `+${clock(-left)}`;
-  const gone = Math.max(0, Math.min(100, (1 - left / (r.seconds * 1e3)) * 100));
-  for (const ring of document.querySelectorAll(".ring.is-on")) {
-    ring.style.setProperty("--p", gone.toFixed(1));
-    ring.classList.toggle("is-over", left < 0);
-  }
   const sub = ui.grid.querySelector(".is-now .sub");
   if (sub) sub.textContent = text;
-  if (shown() === at) ui.whoSub.textContent = left >= 0 ? `${text} left` : `${clock(-left)} over`;
+  ui.spkTime.textContent = text;
 }
 setInterval(tick, 250);
-function drawMine() {
-  const me = seatOf(now?.you);
-  if (me) {
-    if (sharedText === null && me.update && !ui.update.value) ui.update.value = me.update;
-    sharedText = me.update;
-  }
-  const typed = ui.update.value.replace(/\r/g, "").trim().slice(0, UPDATE_MAX);
-  const on = !!sharedText;
-  ui.share.setAttribute("aria-checked", String(on));
-  ui.share.disabled = !room;
-  ui.shareSay.textContent = on ? "Everyone sees this" : "Only you see this";
-  ui.reshare.hidden = !(on && typed !== "" && typed !== sharedText);
-  if (!ui.mineNote.dataset.kept) ui.mineNote.textContent = ui.reshare.hidden ? "" : "Edited, not shared yet.";
-}
 var canHold = () => voice.state.on && room?.scribe.asks === true;
 function drawDock() {
   if (!now) return;
@@ -1464,7 +1468,7 @@ function drawDock() {
   ui.mute.disabled = !v.on && joining;
   ui.mute.setAttribute("aria-pressed", String(v.on && v.quiet));
   ui.mute.setAttribute("aria-label", !v.on ? "Turn on microphone" : v.quiet ? "Unmute" : "Mute");
-  ui.mute.title = !v.on ? v.problem || "Turn on microphone" : v.quiet ? "Unmute (M)" : "Mute (M)";
+  tip(ui.mute, !v.on ? v.problem || "Turn on microphone" : v.quiet ? "Unmute (M)" : "Mute (M)");
   ui.mute.querySelector("use").setAttribute("href", !v.on || v.quiet ? "#i-mic-off" : "#i-mic");
   ui.screenBtn.hidden = unseen;
   ui.screenBtn.disabled = !v.on;
@@ -1472,7 +1476,7 @@ function drawDock() {
   ui.screenBtn.setAttribute("aria-pressed", String(v.sharing));
   const shareSay = !v.on ? "Turn on the microphone to show your screen" : v.sharing ? "Stop showing your screen" : "Show your screen";
   ui.screenBtn.setAttribute("aria-label", v.sharing ? "Stop showing your screen" : "Show your screen");
-  ui.screenBtn.title = shareSay;
+  tip(ui.screenBtn, shareSay);
   const hold = canHold();
   if (!hold && holding) holdTalk(false);
   const name = scribeName();
@@ -1489,13 +1493,12 @@ function drawDock() {
   ui.turn.textContent = label;
   ui.turn.dataset.does = at === now.you ? "done" : "next";
   ui.copy.hidden = !runs();
-  ui.leave.textContent = runs() ? "End for everyone" : "Leave standup";
   ui.wayOut.setAttribute("aria-label", runs() ? "End meeting" : "Leave");
-  ui.wayOut.title = runs() ? "End meeting" : "Leave";
+  tip(ui.wayOut, runs() ? "End meeting" : "Leave");
 }
 function talking() {
   const t = voice.state.talking;
-  for (const x of document.querySelectorAll(".seat, .sq, .who")) x.classList.toggle("is-talking", t.has(Number(x.dataset.p)));
+  for (const x of document.querySelectorAll(".seat")) x.classList.toggle("is-talking", t.has(Number(x.dataset.p)));
   for (const x of ui.grid.querySelectorAll(".seat")) x.dataset.link = voice.state.links.get(Number(x.dataset.p)) ?? "";
 }
 function drawCall() {
@@ -1514,11 +1517,35 @@ function drawCall() {
   talking();
 }
 var WRITEUP = "Write the notes for this standup: for each person, one to three lines on what they reported; then what was decided; then what each person does next. Use only what the standup holds.";
-var STATUS = { waiting: "Waiting for its turn\u2026", answering: "Reading\u2026", stopped: "Stopped." };
+var STATUS = { stopped: "Stopped." };
 var pop = null;
 var mine = null;
 var mineEnds = 0;
 var theirs = /* @__PURE__ */ new Map();
+var shownQ = null;
+var shownEnds = 0;
+function showAnswer(id, ms = 0) {
+  clearTimeout(shownEnds);
+  if (id !== shownQ) ui.asking.classList.remove("is-full");
+  shownQ = id;
+  if (id && ms) shownEnds = window.setTimeout(() => showAnswer(null), ms);
+  drawAsking();
+}
+var saidQ = "";
+var saidEnds = 0;
+function showSaid(text) {
+  clearTimeout(saidEnds);
+  saidQ = text;
+  if (text) saidEnds = window.setTimeout(() => showSaid(""), 8e3);
+  drawAsking();
+}
+ui.askingMore.addEventListener("click", () => {
+  ui.asking.classList.add("is-full");
+  clearTimeout(shownEnds);
+  drawAsking();
+});
+ui.askingMore.addEventListener("pointerenter", () => clearTimeout(shownEnds));
+var readMs = (text) => Math.min(4e4, 3e3 + text.split(/\s+/).length * 400);
 function drawAsking() {
   const r = room;
   if (r) {
@@ -1526,7 +1553,23 @@ function drawAsking() {
   }
   const other = mine ? void 0 : r?.asking?.find((p) => p !== now?.you);
   const who = mine ? now?.you : other;
-  ui.asking.hidden = who === void 0;
+  const q = who !== void 0 ? void 0 : shownQ ? asked.get(shownQ) : saidQ ? { from: now?.you, fromName: "", text: saidQ, answer: "" } : void 0;
+  ui.asking.hidden = who === void 0 && !q;
+  ui.asking.classList.toggle("is-answer", !!q);
+  if (q) {
+    ui.askingWho.textContent = "";
+    const line = el("span");
+    line.append(el("b", "", `${q.from === now?.you ? "You" : q.fromName}: `), q.text);
+    ui.askingQ.replaceChildren(line);
+    ui.asking.style.setProperty("--dock-w", `${$(".dock").offsetWidth}px`);
+    ui.askingSaid.textContent = q.answer;
+    ui.askingDots.hidden = !!q.answer;
+    ui.askingMore.hidden = ui.asking.classList.contains("is-full") || ui.askingSaid.scrollHeight <= ui.askingSaid.clientHeight + 1;
+    return;
+  }
+  ui.askingQ.textContent = "";
+  ui.askingDots.hidden = true;
+  ui.askingMore.hidden = true;
   if (who === void 0) return;
   const w = mine ?? theirs.get(who) ?? { said: "", live: "" };
   ui.askingWho.textContent = mine?.why ?? (who === now?.you ? "You\u2019re asking" : `${seatOf(who)?.name ?? "Someone"} is asking`);
@@ -1559,8 +1602,17 @@ function popNote(n, fresh) {
     if (n.from === now?.you && mine && !mine.why) {
       mine = null;
       clearTimeout(mineEnds);
-      drawAsking();
     }
+    if (n.from === now?.you && n.spoken) {
+      clearTimeout(saidEnds);
+      saidQ = "";
+    }
+    if (n.spoken) showAnswer(n.id);
+  }
+  if (shownQ === n.id) {
+    if (n.status === "answered" && !ui.asking.classList.contains("is-full")) showAnswer(n.id, readMs(n.answer));
+    else if (!answering(n) && n.status !== "answered") showAnswer(null);
+    else drawAsking();
   }
   if (!answering(n)) {
     pop = null;
@@ -1609,15 +1661,18 @@ function lineRow(l, key) {
   if (!row) {
     row = el("li", "line");
     row.dataset.p = String(l.p);
-    row.append(el("span", "line-who"), el("span", "line-text"));
+    const face = el("span", "face", initial(l.name));
+    face.style.setProperty("--h", String(hue(l.p)));
+    face.setAttribute("aria-hidden", "true");
+    row.append(face, el("span", "line-who"), el("span", "line-text"));
     rows.set(key, row);
     place(row, l.at);
     group(row);
     group(row.nextElementSibling);
   }
   row.classList.toggle("is-live", l.live);
-  row.children[0].textContent = l.p === now?.you ? "You" : l.name;
-  row.children[1].textContent = l.text;
+  row.children[1].textContent = l.p === now?.you ? "You" : l.name;
+  row.children[2].textContent = l.text;
 }
 function dropLive(p) {
   clearTimeout(fading.get(p));
@@ -1660,18 +1715,22 @@ function putNote(n) {
     let row = rows.get(n.id);
     if (!row) {
       row = el("li", "answer");
-      row.append(el("span", "answer-head"), el("p", "answer-q"), el("p", "answer-text"), el("div", "answer-foot"));
+      const dots = el("span", "typing");
+      dots.setAttribute("aria-label", "Agent is writing");
+      dots.append(el("i"), el("i"), el("i"));
+      row.append(el("span", "answer-head"), el("p", "answer-q"), el("span", "answer-by", "Agent"), dots, el("p", "answer-text"), el("div", "answer-foot"));
       rows.set(n.id, row);
       place(row, n.at);
       group(row.nextElementSibling);
     }
     const open = n.status === "waiting" || n.status === "answering";
     const who = n.from === now?.you ? "You" : n.fromName;
-    row.children[0].textContent = `${who} asked ${scribeName()}${n.spoken ? " aloud" : ""}`;
+    row.children[0].textContent = `${who} asked`;
     row.children[1].textContent = n.text === WRITEUP ? "Write the notes for this standup." : n.text;
-    row.children[2].textContent = n.answer;
-    const foot = row.children[3];
-    const status = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "answering" && n.answer ? "Writing\u2026" : STATUS[n.status] ?? "";
+    row.children[3].hidden = !(open && !n.answer);
+    row.children[4].textContent = n.answer;
+    const foot = row.children[5];
+    const status = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "stopped" ? STATUS.stopped : "";
     foot.replaceChildren(el("span", "answer-status", status));
     if (open && (n.from === now?.you || runs())) foot.append(button("Stop", "", () => void send({ t: "stopq", id: n.id })));
   });
@@ -1705,12 +1764,12 @@ function drawNotes() {
   ui.feed.hidden = empty;
   ui.blank.hidden = !empty;
   ui.blank.classList.toggle("is-off", !s?.on);
-  ui.blankTitle.textContent = s?.on ? `${name} is listening` : "Notes are off";
-  ui.blankText.textContent = s?.on ? "What is said in the call shows here, and what it is asked." : runs() ? `${name} can write down what is said, and keep a summary and the tasks. Everyone sees when it is on.` : `${host?.name ?? "The host"} can turn them on. Everyone sees when they are on.`;
+  ui.blankText.textContent = s?.on ? `${name} is listening. What everyone says shows here.` : runs() ? "Notes are off. Turn them on to see what everyone says, transcribed." : `Notes are off. ${host?.name ?? "The host"} can turn them on.`;
   const noting = wantNotes || s?.on === true;
   ui.notesOn.hidden = !(runs() && !noting);
-  ui.notesSwitch.hidden = !(runs() && (noting || !empty));
-  ui.notesSwitch.textContent = noting ? "Turn off notes" : "Turn on notes";
+  ui.nudge.hidden = !(runs() && !noting && !empty);
+  ui.notesSwitch.hidden = !(runs() && noting);
+  ui.notesSwitch.textContent = "Turn off notes";
   ui.transcript.hidden = said.size === 0;
 }
 function drawSummary() {
@@ -1725,24 +1784,17 @@ function drawSummary() {
     const past = r ? pastOf(r, [...asked.values()]) : void 0;
     const any = !!past && (past.people.length > 0 || past.items.length > 0 || (past.notes?.length ?? 0) > 0);
     ui.sum.textContent = past && any ? summaryText(past) : "";
-    state2 = written?.status === "failed" ? written.reason || "The agent could not write the notes." : any ? "" : "Nothing yet. What each person shares, and the tasks, show here.";
+    state2 = written?.status === "failed" ? written.reason || "The agent could not write the notes." : any ? "" : "Nothing yet.";
   }
   ui.sumState.hidden = !state2;
   ui.sumState.textContent = state2;
-  ui.summary.disabled = !ui.sum.textContent;
+  ui.sumState.classList.toggle("is-empty", !ui.sum.textContent && !open);
   ui.writeup.hidden = !(runs() && r?.phase === "done");
   ui.writeup.disabled = !!open;
   ui.writeup.textContent = written ? "Write them again" : "Write the notes";
 }
 function drawRaised() {
   const r = room;
-  const others = (r?.seats ?? []).filter((s) => s.p !== now?.you);
-  const want = [["blocker", "Blocker"], ["all", "Question for everyone"], ...others.map((s) => [String(s.p), `Question for ${s.name}`])];
-  if (want.length !== ui.whom.options.length || want.some(([v, t], i) => ui.whom.options[i]?.value !== v || ui.whom.options[i]?.textContent !== t)) {
-    const picked = ui.whom.value;
-    ui.whom.replaceChildren(...want.map(([v, t]) => new Option(t, v)));
-    ui.whom.value = want.some(([v]) => v === picked) ? picked : "blocker";
-  }
   const items = r?.items ?? [];
   ui.none.hidden = items.length > 0;
   ui.things.replaceChildren(...items.map(drawItem));
@@ -1752,7 +1804,7 @@ function drawRaised() {
 function drawItem(i) {
   const li = el("li", `thing is-${i.kind}`);
   const from = i.from === now?.you ? "you" : i.fromName;
-  const who = i.kind === "question" ? `Question from ${from} to ${i.to === null ? "everyone" : i.to === now?.you ? "you" : i.toName}` : i.kind === "heads-up" ? `Crew radio, from ${from}` : `Blocker from ${from}`;
+  const who = i.kind === "question" ? `Question from ${from} to ${i.to === null ? "everyone" : i.to === now?.you ? "you" : i.toName}` : i.kind === "heads-up" ? `Crew radio, from ${from}` : i.kind === "task" ? `Added by ${from}` : `Blocker from ${from}`;
   li.append(el("p", "thing-text", i.text), el("span", "thing-who", who));
   const acts = el("div", "thing-acts");
   if (i.kind === "question") {
@@ -1810,7 +1862,7 @@ var copied = (b, ok) => {
     b.textContent = was;
   }, 1500);
 };
-var project = () => ui.project.value.trim() || "Standup";
+var project = () => room?.scribe.project?.split("/").filter(Boolean).pop() || "Standup";
 var missing = (name, e) => `Couldn\u2019t reach ${name}: ${e instanceof Error && e.message ? e.message : `add ${name} and turn on its tools for Standup room in settings`}`;
 async function toNotes(i) {
   handed.set(i.id, "Saving\u2026");
@@ -1871,46 +1923,28 @@ ui.join.addEventListener("click", async () => {
   if (!r.ok && r.reason !== "The person did not join.") ui.problem.textContent = r.reason;
 });
 ui.forget.addEventListener("click", () => void forgetPast().then(drawPast));
-ui.all.addEventListener("click", () => {
-  pick = speakerNow() === void 0 ? null : "all";
-  draw();
-});
 ui.su.addEventListener("click", () => {
   const phase = room?.phase;
   void send(phase === "gathering" ? { t: "start", seconds: eachSeconds, shuffle: shuffled } : phase === "running" ? { t: "end" } : { t: "again" });
 });
 ui.turn.addEventListener("click", () => void send({ t: ui.turn.dataset.does === "done" ? "done" : "next" }));
 var mineSay = (text) => {
-  ui.mineNote.dataset.kept = "1";
   ui.mineNote.textContent = text;
   window.setTimeout(() => {
-    delete ui.mineNote.dataset.kept;
-    drawMine();
+    ui.mineNote.textContent = "";
   }, 4e3);
 };
-ui.update.addEventListener("input", drawMine);
-ui.share.addEventListener("click", () => {
-  if (sharedText) return void send({ t: "update", text: "" });
-  const text = ui.update.value.slice(0, UPDATE_MAX);
-  if (!text.trim()) return mineSay("Write your update first, or bring it from Agent standup.");
-  void send({ t: "update", text });
-});
-ui.reshare.addEventListener("click", () => void send({ t: "update", text: ui.update.value.slice(0, UPDATE_MAX) }));
-ui.bring.addEventListener("click", async () => {
-  ui.bring.disabled = true;
+ui.fetch.addEventListener("click", async () => {
+  ui.fetch.disabled = true;
   try {
     const got = await lobby.tools.call("agent-standup", "today", {});
     const text = typeof got?.text === "string" ? got.text.trim() : "";
     if (!text) mineSay("Agent standup had nothing for today.");
-    else {
-      ui.update.value = text.slice(0, UPDATE_MAX);
-      mineSay(sharedText ? "Brought from Agent standup." : "Brought from Agent standup. Only you see it until you share.");
-    }
+    else if (room) void send({ t: "update", text: text.slice(0, UPDATE_MAX) });
   } catch (e) {
     mineSay(missing("Agent standup", e));
   }
-  ui.bring.disabled = false;
-  drawMine();
+  ui.fetch.disabled = false;
 });
 async function joinVoice() {
   if (voice.state.on) return true;
@@ -1946,8 +1980,8 @@ ui.screenBtn.addEventListener("click", async () => {
   if (why) toast(why);
 });
 function closeMenus() {
-  const was = !ui.micMenu.hidden || !ui.leaveMenu.hidden || !ui.suMenu.hidden;
-  ui.micMenu.hidden = ui.leaveMenu.hidden = ui.suMenu.hidden = true;
+  const was = !ui.micMenu.hidden || !ui.suMenu.hidden;
+  ui.micMenu.hidden = ui.suMenu.hidden = true;
   return was;
 }
 function openMenu(menu, by, side) {
@@ -1975,7 +2009,7 @@ ui.micPick.addEventListener("click", async () => {
     b.type = "button";
     b.setAttribute("role", "menuitemradio");
     b.setAttribute("aria-checked", String(m.on));
-    b.append(m.on ? icon("check") : el("span"), el("span", "", m.name));
+    b.append(el("span", "", m.name), m.on ? icon("check") : el("span"));
     b.addEventListener("click", async () => {
       closeMenus();
       if (m.on) return;
@@ -1992,7 +2026,7 @@ function drawSuMenu() {
     b.type = "button";
     b.setAttribute("role", "menuitemradio");
     b.setAttribute("aria-checked", String(sec === eachSeconds));
-    b.append(sec === eachSeconds ? icon("check") : el("span"), el("span", "", sec < 120 ? `${sec} seconds` : `${sec / 60} minutes`));
+    b.append(el("span", "", sec < 120 ? `${sec} seconds` : `${sec / 60} minutes`), sec === eachSeconds ? icon("check") : el("span"));
     b.addEventListener("click", () => {
       eachSeconds = sec;
       drawSuMenu();
@@ -2004,7 +2038,7 @@ function drawSuMenu() {
   sh.type = "button";
   sh.setAttribute("role", "menuitemcheckbox");
   sh.setAttribute("aria-checked", String(shuffled));
-  sh.append(shuffled ? icon("check") : el("span"), el("span", "", "Shuffle the order"));
+  sh.append(el("span", "", "Shuffle the order"), shuffled ? icon("check") : el("span"));
   sh.addEventListener("click", () => {
     shuffled = !shuffled;
     drawSuMenu();
@@ -2015,9 +2049,6 @@ ui.suPick.addEventListener("click", () => {
   if (openMenu(ui.suMenu, ui.su, "left")) drawSuMenu();
 });
 ui.wayOut.addEventListener("click", () => {
-  openMenu(ui.leaveMenu, ui.wayOut, "right");
-});
-ui.leave.addEventListener("click", () => {
   closeMenus();
   void shared.leave().catch(() => void 0);
 });
@@ -2025,16 +2056,18 @@ var copiedEnds = 0;
 ui.copy.addEventListener("click", async () => {
   const r = await shared.copyInvitation().catch(() => ({ ok: false, reason: "" }));
   if (!r.ok) return toast(r.reason || "Couldn\u2019t copy the invitation.");
-  const use = ui.copy.querySelector("use");
+  const use = ui.copy.querySelector("use"), say2 = ui.copy.querySelector(".link-say");
   clearTimeout(copiedEnds);
   use.setAttribute("href", "#i-check");
-  ui.copy.setAttribute("aria-label", "Invitation copied");
+  say2.textContent = "Copied";
+  ui.copy.setAttribute("aria-label", "Meeting link copied");
   ui.copy.classList.remove("is-done");
   void ui.copy.offsetWidth;
   ui.copy.classList.add("is-done");
   copiedEnds = window.setTimeout(() => {
     use.setAttribute("href", "#i-copy");
-    ui.copy.setAttribute("aria-label", "Copy invitation");
+    say2.textContent = "Copy meeting link";
+    ui.copy.setAttribute("aria-label", "Copy meeting link");
     ui.copy.classList.remove("is-done");
   }, 1600);
 });
@@ -2061,6 +2094,8 @@ function holdTalk(on, cancel = false) {
     speaker.hush();
     clearTimeout(mineEnds);
     mine = { said: "", live: "" };
+    showSaid("");
+    showAnswer(null);
     clearTimeout(unmuting);
     unmuting = window.setTimeout(() => {
       if (holding && voice.state.quiet) {
@@ -2076,7 +2111,11 @@ function holdTalk(on, cancel = false) {
         if (!holding) setQuiet(true);
       }, cancel ? 0 : EAR_TAIL_MS);
     }
-    if (mine) endMine(cancel ? 0 : 8e3);
+    if (mine) {
+      const words = `${mine.said} ${mine.live}`.trim();
+      if (words && !cancel && !mine.why) showSaid(words);
+      endMine(0);
+    }
   }
   void send(cancel ? { t: "talk", on, cancel } : { t: "talk", on });
   eq();
@@ -2102,7 +2141,7 @@ function release() {
   pressed = 0;
   holdTalk(false, quick);
   if (quick) stopAnswer();
-  if (!could && mine) endMine(2500);
+  if (!could && mine) endMine(0);
 }
 ui.hold.addEventListener("pointerdown", (e) => {
   try {
@@ -2120,8 +2159,15 @@ addEventListener("keydown", (e) => {
     if (closeMenus()) return;
     if (!holding && stopAnswer()) return;
     if (typing(e.target)) return e.target.blur();
-    pick = speakerNow() === void 0 ? null : "all";
-    return draw();
+    if ((shownQ || saidQ) && !ui.asking.hidden && !mine) {
+      showSaid("");
+      return showAnswer(null);
+    }
+    if (zoomed !== null) {
+      zoomed = null;
+      return draw();
+    }
+    return;
   }
   if (typing(e.target)) return;
   if (e.key === " " && (!(e.target instanceof HTMLButtonElement) || e.target === ui.hold)) {
@@ -2132,10 +2178,33 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   if (e.key === " ") release();
 });
+var drawAsk = () => {
+  ui.askSend.disabled = !ui.askText.value.trim() || !room;
+};
+ui.askText.addEventListener("input", drawAsk);
+for (const f of [ui.askForm, ui.raise]) f.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches("textarea")) {
+    e.preventDefault();
+    f.requestSubmit();
+  }
+});
+ui.askForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = ui.askText.value.trim();
+  if (!text) return;
+  void send({ t: "q", text }).then((ok) => {
+    if (ok) {
+      ui.askText.value = "";
+      drawAsk();
+    }
+  });
+});
+drawAsk();
 function showNotes(open, to = tab) {
   notesOpen = open;
   tab = to;
   drawNotes();
+  drawAsking();
   fit();
   if (open && tab === "transcript") ui.feed.scrollTop = ui.feed.scrollHeight;
 }
@@ -2158,7 +2227,8 @@ async function setNotes(on) {
   if (!on && runs() && room?.scribe.on && !told) void send({ t: "scribe", on: false, name: scribeName() });
 }
 ui.notesOn.addEventListener("click", () => void setNotes(true));
-ui.notesSwitch.addEventListener("click", () => void setNotes(!(wantNotes || room?.scribe.on === true)));
+ui.notesSwitch.addEventListener("click", () => void setNotes(false));
+ui.nudgeOn.addEventListener("click", () => void setNotes(true));
 ui.model.addEventListener("click", async () => {
   if (!speech) return;
   if (speechIs === "off") {
@@ -2183,31 +2253,28 @@ ui.transcript.addEventListener("click", async () => {
   const lines = [...said.values()].sort((a, b) => a.at - b.at);
   copied(ui.transcript, await copy(transcriptText(lines)));
 });
-ui.summary.addEventListener("click", async () => copied(ui.summary, await copy(ui.sum.textContent ?? "")));
 ui.writeup.addEventListener("click", () => void send({ t: "q", text: WRITEUP }));
 ui.raise.addEventListener("submit", (e) => {
   e.preventDefault();
   const text = ui.raiseText.value.trim();
   if (!text) return;
-  const whom = ui.whom.value;
-  const kind = whom === "blocker" ? "blocker" : "question";
-  void send({ t: "item", kind, text, to: kind === "question" && whom !== "all" ? Number(whom) : null }).then((ok) => {
-    if (ok) ui.raiseText.value = "";
+  void send({ t: "item", kind: "task", text, to: null }).then((ok) => {
+    if (ok) {
+      ui.raiseText.value = "";
+      drawAdd();
+    }
   });
 });
-ui.project.addEventListener("change", () => {
-  void lobby.state.set("project", ui.project.value.trim().slice(0, 200)).catch(() => void 0);
-});
+var drawAdd = () => {
+  ui.raise.querySelector(".add").disabled = !ui.raiseText.value.trim();
+};
+ui.raiseText.addEventListener("input", drawAdd);
+drawAdd();
 void surfaced.then(draw);
 void shared.current().then(onSession, () => draw());
 addEventListener("pagehide", () => {
-  if (told) void shared.send({ t: "scribe", on: false, name: room?.scribe.name || NAME }).catch(() => void 0);
-  if (toldAsks) void shared.send({ t: "asks", on: false }).catch(() => void 0);
-  if (voice.state.on) void shared.send({ t: "voice", on: false, quiet: false }).catch(() => void 0);
+  if (now) void shared.send({ t: "bye" }).catch(() => void 0);
 });
-void lobby.state.get("project").then((v) => {
-  if (typeof v === "string") ui.project.value = v;
-}, () => void 0);
 void drawPast();
 void drawReads();
 draw();

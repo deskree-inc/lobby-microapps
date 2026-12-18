@@ -43,7 +43,7 @@ const openNotes = async (p: Page, tab?: "Summary" | "Tasks") => {
 };
 // The host turns the notes on, which also takes them into the call.
 const notesOn = async (p: Page) => { await openNotes(p); await p.locator(".notes-on").click(); };
-const leaveStandup = async (p: Page) => { await p.getByRole("button", { name: "Leave", exact: true }).click(); await p.getByRole("menuitem", { name: "Leave standup" }).click(); };
+const leaveStandup = async (p: Page) => { await p.getByRole("button", { name: "Leave", exact: true }).click(); };
 // Holds the ask button, says the words into its own stream, and lets go.
 const askAloud = async (p: Page, text: string) => {
   type H = { previewSpeech: { opened: number[]; hear(stream: number, text: string): boolean } };
@@ -62,16 +62,8 @@ test("the host brings their agents' standup, shares it, runs the turns, and the 
   await page.goto(base);
   await expect(page.locator(".seat")).toHaveCount(5);
   await expect(page.locator(".sq")).toHaveCount(5);
-  // Their own update is theirs alone until the switch says everyone sees it.
-  await page.locator(".seat.is-me").click();
-  await page.getByRole("button", { name: "Bring from Agent standup" }).click();
-  await expect(page.getByLabel("Your update")).toHaveValue(/Moved the session bar into the page/);
-  await expect(page.locator(".share-say")).toHaveText("Only you see this");
-  await page.getByLabel("Your update").fill("Moved the session bar into the page.\nNext: the reconnect notice.");
-  await page.locator(".share").click();
-  await expect(page.locator(".share")).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator(".share-say")).toHaveText("Everyone sees this");
-  await expect(page.locator('.seat[data-update="shared"]')).toHaveCount(5, { timeout: 6000 });
+  // Before the standup there is nothing to write: the squares only.
+  await expect(page.locator(".spk")).toBeHidden();
 
   // Started, the squares are the queue: who is on, with their time, and who is next.
   await page.getByRole("button", { name: "Time and order" }).click();
@@ -82,8 +74,14 @@ test("the host brings their agents' standup, shares it, runs the turns, and the 
   await expect(page.locator(".seat.is-now .nm")).toHaveText("You");
   await expect(page.locator(".seat.is-now .sub")).toHaveText(/^0:5\d$/);
   await expect(page.locator(".seat:not(.is-now) .nm")).toHaveText(["Theo", "Priya", "Sam", "Jun"]);
-  await expect(page.locator(".who-name")).toHaveText("You");
-  await expect(page.locator(".who-sub")).toHaveText(/^0:5\d left$/);
+  // Whoever speaks fills the left, everyone in a column on the right. Your update comes from Agent standup.
+  await expect(page.locator(".stage")).toHaveClass(/is-running/);
+  await expect(page.locator(".spk-name")).toHaveText("You");
+  await expect(page.locator(".spk-body")).toHaveText("Your update from Agent standup shows here.");
+  await page.getByRole("button", { name: "Fetch updates" }).click();
+  await expect(page.locator(".spk-body")).toContainText("Moved the session bar into the page");
+  await expect(page.getByRole("button", { name: "Fetch again" })).toBeVisible();
+  await expect(page.locator('.seat[data-update="shared"]')).toHaveCount(5);
   // Crew radio's collision arrives as a task once the standup starts.
   await openNotes(page, "Tasks");
   await expect(page.locator(".thing.is-heads-up .thing-text")).toHaveText("Theo · passkeys and Priya · billing-fix are both working in src/auth/.");
@@ -91,9 +89,10 @@ test("the host brings their agents' standup, shares it, runs the turns, and the 
   await page.getByRole("button", { name: "Finish my standup" }).click();
   await expect(page.locator(".seat.is-now .nm")).toHaveText("Theo");
   await expect(page.locator(".sq .tag-l")).toHaveText(["Now", "Next", "Done"]);
-  // The middle follows whoever speaks, with what they shared.
-  await expect(page.locator(".who-name")).toHaveText("Theo");
-  await expect(page.locator(".theirs .said")).toContainText("Passkey sign-in is in review.");
+  // The left follows whoever speaks, with what they shared; only your own turn can fetch.
+  await expect(page.locator(".spk-name")).toHaveText("Theo");
+  await expect(page.locator(".spk-body")).toContainText("Passkey sign-in is in review.");
+  await expect(page.locator(".fetch")).toBeHidden();
   // The made-up people hand over by themselves; the host can also move on for one of them.
   await page.getByRole("button", { name: "Pass to Priya" }).click();
   await expect(page.locator(".banner-text")).toHaveText(/Standup done in 0:\d\d/, { timeout: 15_000 });
@@ -113,10 +112,9 @@ test("the host brings their agents' standup, shares it, runs the turns, and the 
 test("the host changes who is next by dragging a square or from the keyboard; ending the standup is beside starting it", async () => {
   await page.goto(`${base}?hold=60000`);
   await page.getByRole("button", { name: "Start standup" }).click();
-  // Whoever speaks fills the middle; Everyone shows the squares, where the order is changed.
-  await expect(page.locator(".grid")).toBeHidden();
-  await page.getByRole("button", { name: "Everyone" }).click();
-  await expect(page.getByRole("button", { name: "Everyone" })).toBeHidden();
+  // Whoever speaks on the left; the order is changed in the column on the right.
+  await expect(page.locator(".grid")).toBeVisible();
+  await expect(page.locator(".spk-name")).toHaveText("You");
   const next = page.locator(".seat:not(.is-now) .nm");
   await expect(next).toHaveText(["Theo", "Priya", "Sam", "Jun"]);
   await expect(page.locator(".seat.is-now")).not.toHaveAttribute("draggable", "true");
@@ -130,13 +128,9 @@ test("the host changes who is next by dragging a square or from the keyboard; en
   await expect(page.locator(".seat.is-now .nm")).toHaveText("Sam");
   await expect(page.getByRole("button", { name: "Pass to Theo" })).toBeVisible();
 
-  // Still everyone, with whoever speaks marked and first; a click on a person shows them.
+  // Whoever speaks is marked and first in the column, and on the left.
   await expect(page.locator(".sq .nm").first()).toHaveText("Sam");
-  await page.locator('.sq[data-p="2"]').click();
-  await expect(page.locator(".who-name")).toHaveText("Priya");
-  await expect(page.locator(".who-sub")).toHaveText("Muted");
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".grid")).toBeVisible();
+  await expect(page.locator(".spk-name")).toHaveText("Sam");
 
   await page.getByRole("button", { name: "End standup" }).click();
   await expect(page.locator(".banner-text")).toHaveText(/Standup done in/);
@@ -149,37 +143,34 @@ test("a blocker goes to Handoff notes and a question for you to your Ask-me desk
   await openNotes(page, "Tasks");
   await expect(page.locator(".thing")).toHaveCount(2);
   await expect(page.locator('.seg [data-tab="tasks"]')).toHaveText("Tasks 2");
-  await page.getByLabel("Project", { exact: true }).fill("billing-api");
   await page.locator(".thing.is-blocker").getByRole("button", { name: "Save to Handoff notes" }).click();
-  await expect(page.locator(".thing.is-blocker .thing-note")).toHaveText("Saved to Handoff notes, on billing-api.");
+  await expect(page.locator(".thing.is-blocker .thing-note")).toHaveText("Saved to Handoff notes, on Standup.");
   await page.locator(".thing.is-question").getByRole("button", { name: "Send to my Ask-me desk" }).click();
   await expect(page.locator(".thing.is-question .thing-note")).toHaveText("On your Ask-me desk.");
   expect((await calls(page)).filter((c) => c.app !== "crew-radio")).toEqual([
-    { app: "handoff-notes", tool: "add_note", input: { project: "billing-api", text: "The staging database is down, so the invoice test cannot run.", kind: "blocker", by: "Priya, in standup" } },
-    { app: "ask-me-desk", tool: "ask_person", input: { project: "billing-api", question: "Can the recovery flow reuse the email code screen?", by: "Theo, in standup", context: "Asked in Standup room." } },
+    { app: "handoff-notes", tool: "add_note", input: { project: "Standup", text: "The staging database is down, so the invoice test cannot run.", kind: "blocker", by: "Priya, in standup" } },
+    { app: "ask-me-desk", tool: "ask_person", input: { project: "Standup", question: "Can the recovery flow reuse the email code screen?", by: "Theo, in standup", context: "Asked in Standup room." } },
   ]);
 
-  // Adding one, and taking it back.
-  await page.getByLabel("What it is and who it is for").selectOption({ label: "Question for Priya" });
-  await page.locator(".raise-text").fill("<b>When is staging back?</b>");
+  // Adding a task, and taking it back.
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+  await page.getByRole("textbox", { name: "Add a task" }).fill("<b>Bring staging back</b>");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const mine = page.locator(".thing").nth(2);
-  await expect(mine.locator(".thing-text")).toHaveText("<b>When is staging back?</b>");
-  await expect(mine.locator(".thing-who")).toHaveText("Question from you to Priya");
-  await expect(mine.getByRole("button", { name: "Send to my Ask-me desk" })).toHaveCount(0);
+  await expect(mine.locator(".thing-text")).toHaveText("<b>Bring staging back</b>");
+  await expect(mine.locator(".thing-who")).toHaveText("Added by you");
   await mine.getByRole("button", { name: "Remove" }).click();
   await expect(page.locator(".thing")).toHaveCount(2);
 });
 
 test("without the other microapps, each button says what is missing and the standup still runs", async () => {
-  await page.goto(`${base}?apps=none`);
-  await page.locator(".seat.is-me").click();
-  await page.getByRole("button", { name: "Bring from Agent standup" }).click();
+  await page.goto(`${base}?apps=none&hold=60000`);
+  await page.getByRole("button", { name: "Start standup" }).click();
+  await page.getByRole("button", { name: "Fetch updates" }).click();
   await expect(page.locator(".mine-note")).toHaveText("Couldn’t reach Agent standup: That microapp is not installed.");
   await openNotes(page, "Tasks");
   await page.locator(".thing.is-blocker").getByRole("button", { name: "Save to Handoff notes" }).click();
   await expect(page.locator(".thing.is-blocker .thing-note")).toHaveText("Couldn’t reach Handoff notes: That microapp is not installed.");
-  await page.getByRole("button", { name: "Start standup" }).click();
   await expect(page.locator(".seat.is-now .nm")).toHaveText("You");
   await expect(page.locator(".thing.is-heads-up")).toHaveCount(0);
 });
@@ -189,13 +180,11 @@ test("a guest sees the host's standup, speaks on their turn, and cannot run it",
   await expect(page.locator(".seat")).toHaveCount(5);
   await expect(page.locator(".su")).toBeHidden();
   await expect(page.locator(".su-split")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Copy invitation" })).toBeHidden();
-  await page.locator(".seat.is-me").click();
-  await page.getByLabel("Your update").fill("Session bar moved.");
-  await page.locator(".share").click();
-  // The made-up host starts once this person has shared; their turn comes third.
+  await expect(page.getByRole("button", { name: "Copy meeting link" })).toBeHidden();
+  // The made-up host starts once this person is in; their turn comes third.
   await expect(page.locator(".seat.is-now.is-me")).toHaveCount(1, { timeout: 15_000 });
-  await expect(page.locator(".who-name")).toHaveText("You");
+  await expect(page.locator(".spk-name")).toHaveText("You");
+  await expect(page.getByRole("button", { name: "Fetch updates" })).toBeVisible();
   await expect(page.locator(".seat[draggable=true]")).toHaveCount(0);
   await expect(page.locator(".turn")).toHaveText("Finish my standup");
   await expect(page.locator(".su")).toBeHidden();
@@ -204,13 +193,12 @@ test("a guest sees the host's standup, speaks on their turn, and cannot run it",
   await expect(page.locator(".banner-text")).toHaveText(/Standup done/, { timeout: 15_000 });
   await expect(page.locator(".su")).toBeHidden();
   await page.getByRole("button", { name: "Summary", exact: true }).first().click();
-  await expect(page.getByRole("button", { name: "Copy summary" })).toBeVisible();
   await expect(page.locator(".sum")).toContainText("Session bar moved.");
   await expect(page.getByRole("button", { name: "Write the notes" })).toBeHidden();
-  // The way out asks once more, so a slip of the hand does not leave.
+  // The way out leaves at once, with nothing to confirm.
   await page.getByRole("button", { name: "Leave", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Leave standup" })).toBeVisible();
-  await expect(page.getByRole("menuitem")).toHaveCount(1);
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+  await expect(page.locator("main.start")).toBeVisible();
 });
 
 test("two people in a standup are in its call and hear each other, with nothing to join; mute stops the sound; leaving ends the link", async () => {
@@ -284,8 +272,13 @@ test("someone showing their screen takes the left, as big as it fits, with every
   expect(shots.x + shots.width).toBeLessThanOrEqual(grid.x);
   // The squares are no taller than the screens.
   expect(grid.height).toBeLessThanOrEqual(shots.height + 1);
-  // Nobody is picked while a screen is shown: no way back to everyone is needed.
-  await expect(page.getByRole("button", { name: "Everyone" })).toBeHidden();
+  // A click on a screen fills the middle with it alone; another puts it back.
+  await page.locator('.shot[data-p="1"]').click();
+  await expect(page.locator(".shot")).toHaveCount(1);
+  await expect(page.locator(".grid")).toBeHidden();
+  await page.locator('.shot[data-p="1"]').click();
+  await expect(page.locator(".shot")).toHaveCount(2);
+  await expect(page.locator(".grid .seat")).toHaveCount(3);
   await page.screenshot({ path: "test-results/screens.png" });
 
   // Your own screen joins them; showing it again stops it.
@@ -295,12 +288,12 @@ test("someone showing their screen takes the left, as big as it fits, with every
   await page.getByRole("button", { name: "Stop showing your screen" }).click();
   await expect(page.locator(".shot")).toHaveCount(2);
 
-  // Lobby refuses a screen to a microapp today: it says so, and nothing changes.
+  // Lobby refuses a screen to a microapp today: nothing is said, and nothing changes.
   await page.goto(`${base}?display=blocked&heard=no`);
   await expect(page.locator('.seat[data-p="0"]')).toHaveAttribute("data-voice", "on");
   await page.getByRole("button", { name: "Show your screen" }).click();
-  await expect(page.locator(".toast")).toHaveText("Lobby doesn’t let Standup room show your screen yet.");
   await expect(page.locator(".shot")).toHaveCount(0);
+  await expect(page.locator(".toast")).toBeHidden();
 });
 
 test("notes are off until the host turns them on; then the host's page writes down each voice, a stream a person", async () => {
@@ -320,8 +313,8 @@ test("notes are off until the host turns them on; then the host's page writes do
   await expect(page.locator(".noting")).toBeHidden();
   await openNotes(page);
   await openNotes(guest);
-  await expect(page.locator(".blank-title")).toHaveText("Notes are off");
-  await expect(guest.locator(".blank-text")).toHaveText("Alex can turn them on. Everyone sees when they are on.");
+  await expect(page.locator(".blank-text")).toHaveText("Notes are off. Turn them on to see what everyone says, transcribed.");
+  await expect(guest.locator(".blank-text")).toHaveText("Notes are off. Alex can turn them on.");
   await expect(guest.locator(".notes-on")).toBeHidden();
 
   // The host turns them on: each voice in the call is written down on the host's Mac, a stream a person, with the
@@ -421,7 +414,10 @@ test("holding the button asks aloud with no name, and only once it is let go", a
   await page.waitForTimeout(400);
   await hold.dispatchEvent("pointerup", { pointerId: 1 });
   await expect.poll(streams, { timeout: 5_000 }).toEqual({ opened: 1, closed: 1 });
-  await expect(page.locator(".asking")).toBeHidden();
+  // Let go, the question becomes a small bubble, and the agent's answer takes the words' place.
+  await expect(page.locator(".asking-who")).toBeHidden();
+  await expect(page.locator(".asking-q")).toHaveText("You: is staging back");
+  await expect(page.locator(".asking-said")).toHaveText(/^Priya is blocked on the staging database/, { timeout: 10_000 });
   // It is answered aloud, and nothing was kept as said: the question and its answer are all the transcript holds.
   await expect.poll(said, { timeout: 10_000 }).toHaveLength(2);
   await expect(page.locator(".noting")).toBeHidden();
@@ -542,19 +538,32 @@ test("the note taker shows what was said, answers a question someone said and on
   type T = { previewTasks: { kind: string; keep?: boolean; project?: string; after?: string; prompt: string; data: string }[] };
   await page.goto(`${base}?reads=/Users/alex/code/billing-api`);
   await expect(page.locator(".noting")).toHaveText("Lobby is taking notes");
-  // Nothing is on the right until someone opens it; a question asked just now opens over the dock by itself.
+  // Nothing is on the right until someone opens it; a question asked just now is answered over the stage.
   await expect(page.locator(".insp")).toBeHidden();
+  await expect(page.locator(".asking-q")).toHaveText("Theo: what is blocking us right now?", { timeout: 10_000 });
+  await expect(page.locator(".asking-said")).toHaveText(/^Priya is blocked/, { timeout: 10_000 });
+  // Opening the notes leaves it over the stage; the question and answer are in the transcript too.
   await openNotes(page);
+  await expect(page.locator(".asking-q")).toBeVisible();
   // Five lines were said; a person's name shows once for the lines they said in a row, and no half-said line stays.
   await expect(page.locator(".feed .line")).toHaveCount(5);
   await expect(page.locator(".feed .line.is-more")).toHaveCount(2);
   await expect(page.locator(".feed .line.is-live")).toHaveCount(0);
   await expect(page.locator(".feed .line").last()).toHaveText(/Theo\s*Hey Lobby, what is blocking us right now\?/);
   const first = page.locator(".feed .answer").first();
-  await expect(first.locator(".answer-head")).toHaveText("Theo asked Lobby aloud");
+  await expect(first.locator(".answer-head")).toHaveText("Theo asked");
+  await expect(first.locator(".answer-by")).toHaveText("Agent");
   await expect(first.locator(".answer-q")).toHaveText("what is blocking us right now?");
   await expect(first.locator(".answer-text")).toHaveText(/^Priya is blocked on the staging database: it is down.*email code screen\.$/, { timeout: 10_000 });
   await expect(first.getByRole("button", { name: "Stop" })).toBeHidden();
+  // Asking by typing, at the foot of the transcript.
+  await page.getByRole("textbox", { name: "Ask agent" }).fill("who is blocked?");
+  await page.getByRole("button", { name: "Send" }).click();
+  const typed = page.locator(".feed .answer").last();
+  await expect(typed.locator(".answer-head")).toHaveText("You asked");
+  await expect(typed.locator(".answer-q")).toHaveText("who is blocked?");
+  await expect(typed.locator(".answer-text")).toHaveText(/^Priya is blocked/, { timeout: 10_000 });
+  await expect(typed.locator(".typing")).toBeHidden();
 
   const tasks = await page.evaluate(() => (window as unknown as T).previewTasks);
   expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, "/Users/alex/code/billing-api", null]]);
@@ -583,8 +592,7 @@ test("a guest with the notes off sees why; with the agent's switch off, a questi
   await expect(page.locator(".seat")).toHaveCount(5);
   await expect(page.locator(".noting")).toBeHidden();
   await openNotes(page);
-  await expect(page.locator(".blank-title")).toHaveText("Notes are off");
-  await expect(page.locator(".blank-text")).toHaveText("Maya can turn them on. Everyone sees when they are on.");
+  await expect(page.locator(".blank-text")).toHaveText("Notes are off. Maya can turn them on.");
   await expect(page.locator(".feed")).toBeHidden();
   await expect(page.getByRole("button", { name: "Copy transcript" })).toBeHidden();
   await page.goto(`${base}?heard=no&agent=off`);

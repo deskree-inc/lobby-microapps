@@ -4,7 +4,7 @@ var clock = (ms) => {
   const s = Math.max(0, Math.round(ms / 1e3));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
-var KIND = { blocker: "Blocker", question: "Question", "heads-up": "Heads-up" };
+var KIND = { task: "Task", blocker: "Blocker", question: "Question", "heads-up": "Heads-up" };
 var kindName = (k) => KIND[k] ?? "Note";
 
 // src/past.ts

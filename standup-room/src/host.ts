@@ -491,6 +491,8 @@ function forget() {
 
 host.onJoin((person) => join(person.participant, person.name));
 host.onLeave((p) => {
+  clearTimeout(going.get(p));
+  going.delete(p);
   if (!people.has(p)) return;
   const theirs = speaker() === p;
   people.delete(p);
@@ -511,12 +513,28 @@ function lookUp(p: number) {
   }, () => undefined).finally(() => looking.delete(p));
 }
 
+// A page that closed: closing its tab leaves the session, and the host's ends it for everyone. A page that reloads
+// is back within a second or two, asking for the room, so it is given BACK_MS before anything happens.
+const BACK_MS: number = (globalThis as { STANDUP_BACK_MS?: number }).STANDUP_BACK_MS ?? 4000;
+const going = new Map<number, ReturnType<typeof setTimeout>>();
+function gone(p: number) {
+  clearTimeout(going.get(p));
+  going.set(p, setTimeout(() => {
+    going.delete(p);
+    if (p === 0) void host.end().catch(() => undefined);
+    else void host.remove(p).catch(() => undefined);
+  }, BACK_MS));
+}
+
 host.onMessage((from, data) => {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return;
   const x = people.get(from);
   if (!x) return lookUp(from);
   const d = data as Record<string, unknown>;
   const runs = from === 0;   // only the host's own page runs the standup
+  if (d.t === 'bye') return gone(from);
+  // Anything else from them: their page is open.
+  if (going.has(from)) { clearTimeout(going.get(from)); going.delete(from); }
   switch (d.t) {
     case 'ask':
       void host.send(from, view() as never).catch(() => { owed = true; });
@@ -588,7 +606,7 @@ host.onMessage((from, data) => {
       return;
     }
     case 'item': {
-      if (d.kind !== 'blocker' && d.kind !== 'question') return;
+      if (d.kind !== 'task' && d.kind !== 'blocker' && d.kind !== 'question') return;
       const to = d.kind === 'question' && typeof d.to === 'number' && people.has(d.to) && d.to !== from ? d.to : null;
       if (add(d.kind, from, to, cut(d.text, ITEM_MAX))) tell();
       return;

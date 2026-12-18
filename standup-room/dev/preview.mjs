@@ -396,7 +396,7 @@ if (!roomName && as !== "none") {
     if (m.t !== "room") return;
     // Once you are in the call, the made-up people with a lower number call you.
     if (m.seats.find((s) => s.p === you)?.voice) for (const s of m.seats) if (s.voice && s.p < you && !fakeCalled.has(s.p)) { fakeCalled.add(s.p); fakeCall(s.p); }
-    if (as === "guest" && m.phase === "gathering" && !begun && m.seats.find((s) => s.p === you)?.update) { begun = true; say(0, { t: "start", seconds: 90, shuffle: false }, 600); }
+    if (as === "guest" && m.phase === "gathering" && !begun && m.seats.some((s) => s.p === you)) { begun = true; say(0, { t: "start", seconds: 90, shuffle: false }, 1500); }
     if (m.phase !== "running" || m.turn === step) return;
     step = m.turn;
     const at = m.order[m.turn];

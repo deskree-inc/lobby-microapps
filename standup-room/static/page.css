@@ -94,23 +94,31 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 
 /* Top left: the way back to everyone, and whether notes are being taken. */
-.top-left { position: absolute; left: 16px; top: 14px; z-index: 2; height: 44px; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; }
+.top-left { position: absolute; left: 16px; top: 14px; z-index: 2; display: grid; justify-items: start; gap: 2px; font-size: 13px; line-height: 18px; }
+/* The room's name and the round copy button on one 44px row, lined up with the notes' head; the time under the name.
+   Pointing at the button shows what it does, dimmed, to its right. */
+.top-row { height: 44px; display: flex; align-items: center; gap: 12px; }
+.top-left > .time { padding-left: 4px; margin-top: -6px; }
+.copy { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.copy-c { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--icon-bg); }
+.copy:hover .copy-c { background: var(--icon-hover); }
+.copy:hover, .copy:focus-visible { color: var(--text); }
+.copy .i { width: 20px; height: 20px; stroke-width: 1.35; }
+.link-say { color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .15s; pointer-events: none; }
+.copy:hover .link-say, .copy:focus-visible .link-say, .copy.is-done .link-say { opacity: 1; transform: none; }
+.copy.is-done .i { animation: pop-in .28s cubic-bezier(.3, 1.6, .5, 1); }
 .room-name { padding-left: 4px; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
 /* Notes being taken: said to screen readers only. */
 .noting { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.corner-l { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--icon-bg); color: var(--text); }
+.corner-l { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--icon-bg); color: var(--text); }
 .corner-l:hover { background: var(--icon-hover); }
-.corner-l.copy { margin-right: 8px; color: var(--muted); }
-.corner-l.copy:hover { color: var(--text); }
-.corner-l .i, .corner .i { width: 24px; height: 24px; stroke-width: 1.25; }
+.corner-l .i, .corner .i { width: 20px; height: 20px; stroke-width: 1.35; }   /* as big as the mute mark on a square */
 .lbl { padding: 14px 8px 4px; color: var(--faint); font-size: 12px; line-height: 16px; }
-.ring { display: grid; place-items: center; border-radius: 50%; background: conic-gradient(var(--text) calc(var(--p, 0) * 1%), var(--border-strong) 0); }
-.ring.is-over { background: var(--danger); }
 .net, .noting { display: flex; align-items: center; gap: 8px; padding: 0 4px; color: var(--muted); font-size: 12px; line-height: 16px; }
 .noting .orb { width: 12px; height: 12px; }
 
 /* The stage. Everyone as squares, or one person. */
-.stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 72px 80px 112px; overflow: hidden; }
+.stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 92px 80px 112px; overflow: hidden; }
 /* A short last row sits in the middle. */
 /* Someone shows their screen: the screens on the left, as tall as they can be, the others' squares beside them. */
 .stage.is-presenting { display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -122,18 +130,26 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .shot .nm .i { width: 18px; height: 18px; stroke-width: 1.35; color: var(--muted); }
 .shot.is-waiting::after { content: "Connecting…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .grid { flex: none; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: calc(var(--cols) * var(--sq) + (var(--cols) - 1) * 8px); max-width: 100%; }
-.sq { position: relative; width: var(--sq); height: var(--sq); border-radius: 24px; overflow: hidden; display: grid; place-items: center; background: var(--tile); transition: transform .15s; }
-.sq:hover { transform: scale(1.015); }
+/* A square in its cell. An open one grows in place (two squares wide, a quarter taller): its face goes to the top
+   left beside the name, and the update fills the rest. */
+.grid { align-items: center; }
+.cell { position: relative; width: var(--sq); height: var(--sq); flex: none; }
+/* One open: it on the left, a two-by-two block of the grid, and the others in the grid on its right. */
+/* Two squares wide and up to two tall, in the middle of the rows beside it when there are more. */
+.sq { position: relative; width: 100%; height: 100%; border-radius: 24px; overflow: hidden; display: block; background: var(--tile); text-align: left; transition: transform .15s; }
 /* Grey squares; only the face carries the person's colour. */
-.sq .face { width: 38%; aspect-ratio: 1; font-size: calc(var(--sq) * .15); background: light-dark(oklch(.9 .06 var(--h)), oklch(.38 .08 var(--h))); color: light-dark(oklch(.38 .13 var(--h)), oklch(.9 .11 var(--h))); }
-.sq .nm { position: absolute; left: 16px; right: 16px; bottom: 13px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: var(--lobby-weight-550); color: var(--text); white-space: nowrap; overflow: hidden; }
+.sq .face { position: absolute; left: 50%; top: 50%; width: 38%; transform: translate(-50%, -50%); aspect-ratio: 1; font-size: calc(var(--sq) * .15); background: light-dark(oklch(.9 .06 var(--h)), oklch(.38 .08 var(--h))); color: light-dark(oklch(.38 .13 var(--h)), oklch(.9 .11 var(--h))); }
+.sq .nm { position: absolute; left: 16px; right: 16px; top: calc(100% - 29px); height: 16px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: var(--lobby-weight-550); color: var(--text); white-space: nowrap; overflow: hidden; }
 .sq .nm { line-height: 16px; }
+/* Opening or closing, the face and name do not travel: they go at once and fade in where they land, once the
+   square has. */
 .sq .nm .m { flex: 1; display: flex; align-items: center; gap: 6px; color: var(--muted); }
 /* Icons sit on the name's line; muted goes to the far right. */
 .sq .mk { display: grid; margin-left: auto; }
 .sq .nm .i { width: 20px; height: 20px; stroke-width: 1.35; }   /* the drawing itself about 16px */
 /* In a standup: who speaks, who is next, who is done. */
 .sq .tag { position: absolute; left: 12px; top: 12px; height: 24px; padding: 0 9px; display: flex; align-items: center; gap: 6px; border-radius: 12px; background: var(--hover); color: var(--text); font-size: 12px; font-weight: var(--lobby-weight-550); }
+.sq:hover { transform: scale(1.015); }
 .sq .sub { font-variant-numeric: tabular-nums; font-weight: var(--lobby-weight-475); opacity: .75; }
 .sq.is-done .face, .sq.is-done .nm { opacity: .5; }
 .sq[draggable="true"] { cursor: grab; }
@@ -144,32 +160,47 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .sq.is-now { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
 .sq.is-talking .face { box-shadow: 0 0 0 3px var(--tile), 0 0 0 5px currentColor; }
 .sq.is-away .face { opacity: .55; }
+/* What is inside an open square comes once it has grown (.22s) and the face has moved, 100ms after. */
+@media (prefers-reduced-motion: reduce) { .cell, .sq .face, .sq .nm { transition: none; } }
 
-.one { display: flex; align-items: center; justify-content: center; gap: clamp(32px, 6vw, 88px); width: 100%; max-width: 860px; max-height: 100%; }
-.who { display: grid; justify-items: center; gap: 14px; text-align: center; flex: none; }
-.who .ring { width: 164px; height: 164px; background: none; }
-.who .ring.is-on { background: conic-gradient(var(--text) calc(var(--p, 0) * 1%), var(--border-strong) 0); }
-.who .ring.is-on.is-over { background: var(--danger); }
-.who .face { width: 152px; height: 152px; font-size: 56px; box-shadow: 0 0 0 4px var(--bg); }
-.who.is-talking .ring:not(.is-on) { background: var(--border-strong); }
-.who h2 { font-size: 24px; line-height: 32px; letter-spacing: -.008em; font-weight: var(--lobby-weight-550); }
-.who-sub { min-height: 20px; margin-top: -8px; color: var(--muted); }
-.day { flex: 0 1 440px; min-width: 0; max-height: 100%; display: grid; gap: 14px; align-content: start; }
-.day .from { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; line-height: 18px; }
-.day .said { max-height: min(52vh, 420px); overflow: auto; font-size: 18px; line-height: 26px; letter-spacing: -.006em; white-space: pre-wrap; overflow-wrap: anywhere; }
-.update { width: 100%; field-sizing: content; min-height: 132px; max-height: min(52vh, 420px); padding: 14px 16px; border: 0; border-radius: 14px; background: var(--side); font-size: 16px; line-height: 24px; resize: none; outline: none; }
-.update:focus-visible { box-shadow: 0 0 0 2px var(--border-strong); }
-.update::placeholder { color: var(--faint); }
-.mine-foot { display: flex; align-items: baseline; gap: 12px; min-height: 18px; }
-.mine-foot .textbtn { flex: none; white-space: nowrap; }
-.mine-note { min-width: 0; color: var(--muted); font-size: 13px; line-height: 18px; text-align: right; }
-@media (max-width: 900px) { .one { flex-direction: column; gap: 24px; } .who .ring { width: 108px; height: 108px; } .who .face { width: 98px; height: 98px; font-size: 38px; } .day { flex: 0 1 auto; width: min(440px, 100%); } }
+/* Your update, inside your open square: everyone sees it as you write. */
+.mine-foot { display: flex; align-items: center; gap: 12px; }
+.mine-foot:has(.fetch[hidden]):has(.mine-note:empty) { display: none; }
+
+/* The standup running: whoever speaks on the left, everyone in a column on the right. */
+.stage.is-running { display: flex; align-items: stretch; justify-content: center; gap: 24px; }
+.stage.is-running .grid { display: grid; grid-template-columns: repeat(var(--cols), var(--sq)); grid-auto-rows: var(--sq); align-content: center; width: auto; }
+.spk { order: -1; flex: 1; min-width: 0; max-width: 720px; display: flex; flex-direction: column; gap: 16px; padding: 24px 28px; border-radius: 24px; background: var(--tile); }
+.spk-top { height: 28px; display: flex; align-items: center; gap: 10px; }
+.spk-face { width: 28px; height: 28px; font-size: 12px; background: light-dark(oklch(.9 .06 var(--h)), oklch(.38 .08 var(--h))); color: light-dark(oklch(.38 .13 var(--h)), oklch(.9 .11 var(--h))); }
+.spk-name { min-width: 0; font-size: 14px; font-weight: var(--lobby-weight-550); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spk-time { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.spk-body { flex: 1; min-height: 0; overflow: auto; font-size: 15px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Nothing yet: the line and Fetch updates together in the middle. */
+.spk-body.is-empty { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; color: var(--muted); font-size: 14px; line-height: 20px; text-align: center; }
+.spk .mine-foot { justify-content: flex-start; }
+.spk-body.is-empty + .mine-foot { flex: 1; flex-direction: column; justify-content: flex-start; padding-bottom: 44px; }
+.spk-body.is-empty + .mine-foot:has(.fetch[hidden]) { display: flex; }
+@media (prefers-reduced-motion: no-preference) { .spk.is-new .spk-top, .spk.is-new .spk-body { animation: name-in .2s ease-out both; } }
+@keyframes name-in { from { opacity: 0; } }
+.fetch { height: 32px; padding: 0 14px; border-radius: 10px; background: var(--icon-hover); color: var(--text); font-size: 13px; font-weight: var(--lobby-weight-550); white-space: nowrap; }
+.fetch:hover:not(:disabled) { background: var(--selected); }
+.mine-note { min-width: 0; color: var(--muted); font-size: 12px; line-height: 16px; }
+
+
+/* A screen fills the middle when clicked, and goes back beside the squares when clicked again. */
+.shot { cursor: zoom-in; }
+.shot[aria-pressed="true"] { cursor: zoom-out; }
 
 .banner, .toast { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); max-width: calc(100% - 120px); min-height: 34px; padding: 7px 14px; display: flex; align-items: center; gap: 12px; border-radius: 17px; background: var(--float); backdrop-filter: blur(24px); box-shadow: var(--shadow); font-size: 13px; line-height: 18px; }
 .toast { z-index: 3; }
-.corner { position: absolute; right: 16px; top: 14px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--icon-bg); color: var(--text); z-index: 2; }
-.corner:hover { background: var(--icon-hover); }
-.corner .dot { position: absolute; right: 9px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--info); box-shadow: 0 0 0 2px var(--bg); }
+/* "AI notes", dimmed, left of the round button; the whole of it opens the notes. */
+.corner { position: absolute; right: 20px; top: 18px; height: 36px; display: flex; align-items: center; gap: 10px; color: var(--muted); z-index: 2; }
+.corner-label { font-size: 13px; line-height: 18px; font-weight: var(--lobby-weight-550); }
+.corner-c { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--icon-bg); }   /* colored like Copy */
+.corner:hover { color: var(--text); }
+.corner:hover .corner-c { background: var(--icon-hover); }
+.corner .dot { position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg); }
 
 /* The dock: you, Lobby, the standup, the way out. */
 /* Two docks side by side: the call, and the way out. */
@@ -182,12 +213,14 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .dock .pad.way-out { background: var(--red); color: #fff; }
 .dock .pad.way-out:hover { background: color-mix(in srgb, var(--red) 88%, #000); }
 .dock .pad.screen.is-on { background: var(--text); color: var(--bg); }
+/* Muted or showing: the white circle stays on hover, a little dimmer, so the dark icon never sits on grey. */
+.dock .pad[aria-pressed="true"]:hover, .dock .pad.screen.is-on:hover { background: color-mix(in srgb, var(--text) 86%, var(--bg)); }
 .dock .pad.screen:disabled { opacity: .45; }
 .split { display: flex; align-items: center; }
 .split .more { width: 24px; height: 44px; margin-left: -2px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
 .split .more:hover { background: var(--hover); color: var(--text); }
 .split .more .i { width: 20px; height: 20px; }
-.dock .pad .i { width: 24px; height: 24px; stroke-width: 1.25; }
+.dock .pad .i { width: 20px; height: 20px; stroke-width: 1.35; }
 .turn { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--primary); color: var(--on-primary); font-weight: var(--lobby-weight-550); }
 .turn:hover { opacity: .92; }
 .pad.mute:disabled { opacity: .5; }
@@ -196,7 +229,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .hold kbd { font: inherit; font-size: 11px; font-weight: var(--lobby-weight-475); padding: 1px 7px; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--muted); }
 .hold:not([data-s="idle"]) kbd { visibility: hidden; }
 /* Both labels take the same space, so the dock keeps its width while listening. */
-.hold-say { display: grid; }
+.hold-say { display: grid; justify-items: start; }
 .hold-say > span { grid-area: 1 / 1; }
 .hold .say-on, .hold.is-on .say-idle { visibility: hidden; }
 .hold.is-on .say-on { visibility: visible; }
@@ -224,41 +257,75 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .menu .is-end { color: var(--danger); }
 .menu .lbl { padding: 6px 10px 2px; }
 .menu .rule { height: 1px; margin: 6px 4px; background: var(--border); }
-.menu button.is-pick { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 6px; }
+.menu button.is-pick { display: grid; grid-template-columns: minmax(0, 1fr) 18px; align-items: center; gap: 6px; }   /* the check on the right */
 .menu button.is-pick .i { width: 14px; height: 14px; }
 
 /* Notes: there when someone wants them, for themselves. */
 .insp { width: 340px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
-.insp-top { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 16px; }
-.seg { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); padding: 2px; border-radius: 9px; background: var(--hover); }
-.seg button { height: 26px; border-radius: 7px; font-size: 12px; font-weight: var(--lobby-weight-550); color: var(--muted); }
-.seg button[aria-pressed="true"] { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+/* The notes' head lines up with the room's: the same 14px from the top, a 44px row, the title as big as the room's name. */
+.insp-top { display: flex; align-items: center; gap: 8px; height: 44px; margin-top: 14px; padding: 0 20px; }
+.insp-title { flex: 1; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
+/* Three words for tabs, the one open underlined. */
+.seg { display: flex; gap: 20px; margin-top: 6px; padding: 0 20px; border-bottom: 1px solid var(--border); }
+.seg button { position: relative; height: 36px; font-size: 14px; font-weight: var(--lobby-weight-550); color: var(--muted); }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { color: var(--text); }
+.seg button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--text); }
 .tab { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tab-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
-.foot { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 16px 12px; }
+.tab-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 20px 16px; display: flex; flex-direction: column; gap: 14px; }
+.foot { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 20px 12px; }
+/* Under the Ask agent field: only when it has something in it, close under the field. */
+.ask-form + .foot { min-height: 0; margin-top: -8px; padding: 0 20px 12px; }
+.ask-form + .foot:not(:has(> button:not([hidden]))) { display: none; }
 .notes-line, .notes-note, .sum-state { color: var(--muted); font-size: 13px; line-height: 19px; }
+/* Nothing yet in a tab: one line, in the middle of it. */
+.sum-state.is-empty, .none { margin: auto 0; padding-bottom: 44px; text-align: center; color: var(--muted); font-size: 14px; line-height: 20px; }
+.foot:not(:has(> :not(.grow):not([hidden]))) { display: none; }
 .notes-note:empty { display: none; }
 .model { align-self: start; }
-.feed { flex: 1; min-height: 80px; overflow: auto; margin: 0 -16px; padding: 0 16px; display: block; outline-offset: -2px; }
-.line { display: grid; padding-top: 12px; }
+.feed { flex: 1; min-height: 80px; overflow: auto; margin: 0 -20px; padding: 0 20px; display: block; outline-offset: -2px; }
+/* A line said: the face, the name dimmed, then the words. Lines said in a row by one person keep only the words. */
+.line { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; padding-top: 14px; }
+.line .face { grid-row: 1 / span 2; width: 28px; height: 28px; font-size: 12px; }
 .line.is-more { padding-top: 2px; }
+.line.is-more .face { visibility: hidden; height: 0; }
 .line.is-more .line-who { display: none; }
-.line-who { font-size: 12px; line-height: 16px; font-weight: var(--lobby-weight-550); }
-.line-text { font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
+.line-who { color: var(--muted); font-size: 12px; line-height: 16px; font-weight: var(--lobby-weight-550); }
+.line-text { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
 .line.is-live .line-text { color: var(--muted); }
-.answer { margin-top: 12px; padding: 10px 12px; display: grid; gap: 2px; border-radius: 12px; background: var(--hover); }
-.answer-head { color: var(--muted); font-size: 12px; line-height: 16px; }
-.answer-q { font-size: 13px; line-height: 19px; font-weight: var(--lobby-weight-550); overflow-wrap: anywhere; }
-.answer-text { font-size: 13px; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A question to the agent: who asked and the question, then the agent and its answer (typing dots until it writes). */
+.answer { margin-top: 14px; padding: 12px 14px; display: grid; gap: 2px; border-radius: 14px; background: var(--hover); }
+.answer-head, .answer-by { color: var(--muted); font-size: 12px; line-height: 16px; font-weight: var(--lobby-weight-550); }
+.answer-by { margin-top: 8px; }
+.answer-q, .answer-text { font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer-text:empty { display: none; }
-.answer-foot { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.answer .typing { margin-top: 4px; }
+.answer-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 16px; }
 .answer-foot:has(.answer-status:empty):not(:has(button)) { display: none; }
-.blank { padding: 40px 12px; display: grid; justify-items: center; gap: 10px; text-align: center; }
-.blank .orb { width: 40px; height: 40px; }
-.blank.is-off .orb { filter: grayscale(1); opacity: .5; }
-.blank h3 { font-size: 15px; line-height: 20px; font-weight: var(--lobby-weight-550); }
-.blank p { max-width: 28ch; color: var(--muted); font-size: 13px; line-height: 19px; }
-.blank .go { margin-top: 6px; }
+/* Three dots that rise in turn, as a chat shows someone typing. */
+.typing { display: inline-flex; align-items: center; gap: 4px; height: 20px; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: typing 1.2s ease-in-out infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; }
+.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes typing { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-3px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .typing i { animation: none; } }
+/* With notes off and something in the transcript: the way to turn them on, just above Ask agent. */
+.nudge { display: flex; align-items: center; gap: 12px; margin: 0 20px 10px; }
+.nudge[hidden] { display: none; }
+.nudge-text { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; line-height: 18px; }
+.nudge .go.is-small { height: 30px; padding: 0 12px; font-size: 12px; border-radius: 8px; flex: none; }
+/* Ask the agent by typing, at the foot of the transcript. */
+.ask-form { display: flex; align-items: flex-end; gap: 8px; margin: 0 20px 16px; padding: 4px 4px 4px 14px; border-radius: 12px; background: var(--hover); }
+.ask-form:focus-within { box-shadow: 0 0 0 2px var(--border-strong); }
+/* Grows with what is written, up to five lines, then scrolls. */
+.ask-text { flex: 1; min-width: 0; field-sizing: content; min-height: 32px; max-height: 112px; padding: 6px 0; border: 0; background: none; font: inherit; font-size: 14px; line-height: 20px; resize: none; outline: none; overflow-y: auto; }
+.ask-text::placeholder { color: var(--faint); }
+.ask-send { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--text); color: var(--bg); }
+.ask-send:disabled { background: var(--icon-hover); color: var(--faint); }
+.ask-send .i { width: 16px; height: 16px; stroke-width: 1.75; }
+.blank { margin: auto 0; padding: 0 12px 44px; display: grid; justify-items: center; gap: 12px; text-align: center; }   /* in the middle, like Summary's and Tasks' */
+.blank p { max-width: 30ch; color: var(--muted); font-size: 14px; line-height: 20px; }
+.blank .go { margin-top: 4px; }
 .sum { font-size: 13px; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .things { display: grid; gap: 14px; }
 .things:empty { display: none; }
@@ -267,14 +334,6 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .thing-who, .thing-note { color: var(--muted); font-size: 12px; line-height: 16px; }
 .thing-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 2px; }
 .thing-acts .textbtn { font-size: 12px; line-height: 16px; }
-.none { color: var(--faint); font-size: 13px; line-height: 19px; }
-.raise { display: grid; gap: 6px; margin-top: auto; padding: 4px 12px 8px; border-radius: 12px; background: var(--hover); }
-.raise-text, .project { width: 100%; height: 34px; padding: 0; border: 0; background: none; font-size: 13px; outline: none; }
-.raise-text::placeholder, .project::placeholder { color: var(--faint); }
-.raise-row { display: flex; align-items: center; gap: 12px; }
-.raise-row select { appearance: none; max-width: 70%; border: 0; background: none; color: var(--muted); font-size: 12px; padding: 0; cursor: pointer; text-overflow: ellipsis; }
-.proj { color: var(--muted); font-size: 13px; }
-.foot .project { flex: 1; }
 
 @media (max-width: 1000px) { .insp { position: absolute; right: 0; top: 0; bottom: 0; z-index: 6; background: var(--bg); box-shadow: var(--shadow); } .app { position: relative; } }
 /* Narrow windows: the dock keeps to the width it has. */
@@ -288,10 +347,22 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .asking-who { color: var(--muted); font-size: 13px; line-height: 18px; font-weight: var(--lobby-weight-550); }
 .asking-said { font-size: 24px; line-height: 32px; letter-spacing: -.01em; font-weight: var(--lobby-weight-550); overflow-wrap: anywhere; }
 .asking-said:empty { display: none; }
+/* Let go: the question in a small bubble where "You're asking" was, and the agent's answer where the words were,
+   smaller, cut at five lines (Read full shows the rest). */
+/* "Name: question", the name dimmed; no wider than the dock, at most three lines. */
+.asking-q { justify-self: center; max-width: min(100%, var(--dock-w, 640px)); padding: 6px 14px; border-radius: 16px; background: var(--icon-hover); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.asking-q > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.asking-q b { font-weight: inherit; color: var(--muted); }
+.asking-q:empty, .asking-who:empty { display: none; }
+.asking.is-answer .asking-said { font-size: 20px; line-height: 28px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; text-wrap: pretty; }
+.asking.is-answer.is-full .asking-said { display: block; max-height: min(50vh, 420px); overflow: auto; pointer-events: auto; }
+.asking .typing { justify-self: center; height: 28px; gap: 6px; }
+.asking .typing i { width: 8px; height: 8px; }
+.asking-more { justify-self: center; pointer-events: auto; color: var(--muted); font-size: 13px; }
+.asking-more:hover { color: var(--text); }
 @keyframes rise { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .asking { animation: none; } }
 
 /* Copied: the check pops in, then the copy icon comes back. */
-.corner-l.copy.is-done .i { animation: pop-in .28s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes pop-in { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .corner-l.copy.is-done .i { animation: none; } }

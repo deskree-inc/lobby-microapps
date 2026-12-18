@@ -26,21 +26,22 @@ const ui = {
   start: $('.start'), takes: $<Btn>('.takes'), host: $<Btn>('.host'), join: $<Btn>('.join'), problem: $('.problem'),
   reads: $<HTMLSelectElement>('.reads'), allowProjects: $<Btn>('.allow-projects'),
   past: $('.past-list'), pastNone: $('.past-none'), forget: $<Btn>('.forget'),
-  app: $('.app'), all: $<Btn>('.all'), su: $<Btn>('.su'), suSplit: $('.su-split'), suPick: $<Btn>('.su-pick'), suMenu: $('.su-menu'),
+  app: $('.app'), su: $<Btn>('.su'), suSplit: $('.su-split'), suPick: $<Btn>('.su-pick'), suMenu: $('.su-menu'),
   net: $('.net'), noting: $('.noting'), notingText: $('.noting-text'),
-  stage: $('.stage'), screens: $('.screens'), grid: $('.grid'), one: $('.one'), who: $('.who'), ring: $('.who .ring'), face: $('.who .face'), whoName: $('.who-name'), whoSub: $('.who-sub'),
-  theirs: $('.theirs'), from: $('.theirs .from'), said: $('.theirs .said'),
-  mine: $('.mine'), share: $<Btn>('.share'), shareSay: $('.share-say'), update: $<HTMLTextAreaElement>('.update'), bring: $<Btn>('.bring'), reshare: $<Btn>('.reshare'), mineNote: $('.mine-note'),
+  stage: $('.stage'), screens: $('.screens'), grid: $('.grid'),
+  spk: $('.spk'), spkFace: $('.spk-face'), spkName: $('.spk-name'), spkTime: $('.spk-time'), spkBody: $('.spk-body'), fetch: $<Btn>('.fetch'), mineNote: $('.mine-note'),
   banner: $('.banner'), bannerText: $('.banner-text'), seeSummary: $<Btn>('.see-summary'), openNotes: $<Btn>('.open-notes'), dot: $('.open-notes .dot'), toast: $('.toast'),
   asking: $('.asking'), askingWho: $('.asking-who'), askingSaid: $('.asking-said'),
-  micMenu: $('.mic-menu'), leaveMenu: $('.leave-menu'), leave: $<Btn>('.leave'),
+  askingQ: $('.asking-q'), askingDots: $('.asking .typing'), askingMore: $<Btn>('.asking-more'),
+  askForm: $<HTMLFormElement>('.ask-form'), askText: $<HTMLTextAreaElement>('.ask-form:not(.raise) .ask-text'), askSend: $<Btn>('.ask-send'),
+  micMenu: $('.mic-menu'),
   callNote: $('.call-note'), split: $('.split'), mute: $<Btn>('.mute'), screenBtn: $<Btn>('.pad.screen'), micPick: $<Btn>('.mic-pick'),
   hold: $<Btn>('.hold'), holdSay: $('.hold-say'), kbd: $('.hold kbd'), turn: $<Btn>('.turn'), copy: $<Btn>('.copy'), time: $('.time'), wayOut: $<Btn>('.way-out'),
   insp: $('.insp'), seg: $('.seg'), closeNotes: $<Btn>('.close-notes'),
-  notesLine: $('.notes-line'), model: $<Btn>('.model'), feed: $('.feed'), blank: $('.blank'), blankTitle: $('.blank-title'), blankText: $('.blank-text'), notesOn: $<Btn>('.notes-on'),
+  notesLine: $('.notes-line'), model: $<Btn>('.model'), feed: $('.feed'), blank: $('.blank'), blankText: $('.blank-text'), notesOn: $<Btn>('.notes-on'), nudge: $('.nudge'), nudgeOn: $<Btn>('.nudge-on'),
   notesNote: $('.notes-note'), transcript: $<Btn>('.transcript'), notesSwitch: $<Btn>('.notes-switch'),
   sumState: $('.sum-state'), sum: $('.sum'), summary: $<Btn>('.summary'), writeup: $<Btn>('.writeup'),
-  things: $('.things'), none: $('.none'), raise: $<HTMLFormElement>('.raise'), raiseText: $<HTMLInputElement>('.raise-text'), whom: $<HTMLSelectElement>('.whom'), project: $<HTMLInputElement>('.project'),
+  things: $('.things'), none: $('.none'), raise: $<HTMLFormElement>('.raise'), raiseText: $<HTMLTextAreaElement>('.raise-text'),
 };
 
 let now: SharedNow | undefined;
@@ -54,7 +55,6 @@ const surfaced: Promise<void> = (lobby.surface?.() ?? Promise.resolve(undefined)
 let radioed = '';             // the standup Crew radio was already asked about
 const handed = new Map<string, string>();  // what happened to a task this person handed on
 const kept = new Set<string>();
-let sharedText: string | null = null;   // what host.js holds as this person's update
 let joining = false;
 // What the note taker heard and answered in this standup, as host.js sent it.
 const said = new Map<string, Line>();
@@ -62,9 +62,6 @@ const asked = new Map<string, Note>();
 const rows = new Map<string, HTMLElement>();
 const fading = new Map<number, number>();   // the timer that takes away a person's half-said line
 let feedOf = '';                            // the standup the feed belongs to
-// What this person looks at. pick: one person, 'all' for everyone, or null to follow the standup (whoever speaks, and
-// everyone when nobody does). The notes on the right are closed until they open them, and so for them alone.
-let pick: number | 'all' | null = null;
 let turnOf = '';                            // the turn the stage last followed
 let notesOpen = false;
 let tab: 'transcript' | 'summary' | 'tasks' = 'transcript';
@@ -209,12 +206,12 @@ function onSession(next: SharedNow | undefined) {
   const joined = next !== undefined && now === undefined;
   now = next;
   if (!now) {
-    room = null; sharedText = null; handed.clear(); clearFeed(); feedOf = '';
+    room = null; handed.clear(); clearFeed(); feedOf = '';
     if (voice.state.on) voice.leave();
     voice.state.problem = '';
-    pick = null; turnOf = ''; notesOpen = false; wantNotes = false; told = false; toldAsks = null;
+    turnOf = ''; notesOpen = false; wantNotes = false; told = false; toldAsks = null;
     ears.clear(); for (const t of earEnds.values()) clearTimeout(t); earEnds.clear();
-    closePop(); closeMenus(); ui.update.value = '';
+    closePop(); closeMenus();
     ui.takes.setAttribute('aria-checked', 'false');
     void drawPast();
   }
@@ -261,12 +258,7 @@ function onRoom(r: Room) {
   // A new standup starts with an empty feed.
   if (feedOf && feedOf !== r.id) { clearFeed(); closePop(); }
   feedOf = r.id;
-  // The stage follows the standup: a new turn, a start or an end takes it back from whoever was picked, unless this
-  // person is in the middle of writing their own update.
-  const at = `${r.id}:${r.phase}:${r.turn}`;
-  if (turnOf && at !== turnOf && !(pick === now?.you && document.activeElement === ui.update)) pick = pick === 'all' && r.phase === 'running' ? 'all' : null;
-  turnOf = at;
-  if (typeof pick === 'number' && !r.seats.some((s) => s.p === pick)) pick = null;
+  turnOf = `${r.id}:${r.phase}:${r.turn}`;
   const me = r.seats.find((s) => s.p === now?.you);
   // The call follows who host.js says is in it. If host.js lost this person's place in it, say it again.
   if (voice.state.on) {
@@ -276,6 +268,10 @@ function onRoom(r: Room) {
     // host.js still counts this person in a call that ended with an earlier page: take them out.
     void send({ t: 'voice', on: false, quiet: false });
   }
+  // The first page after a session opens can tell host.js these before it counts the host in, and host.js drops
+  // them: say them again until the room shows them.
+  if (runs() && toldAsks === true && !r.scribe.asks) void send({ t: 'asks', on: true });
+  if (runs() && told && !r.scribe.on) void send({ t: 'scribe', on: true, name: r.scribe.name || NAME });
   // A finished standup is kept on every Mac that was in it.
   if (r.phase === 'done') keepDone(r);
   if (r.phase === 'running' && radioed !== r.id) { radioed = r.id; void askCrewRadio(); }
@@ -325,16 +321,27 @@ const scribeName = () => room?.scribe.name || NAME;
 const seatOf = (p: number | undefined) => (p === undefined ? undefined : room?.seats.find((s) => s.p === p));
 const speakerNow = () => (room && room.phase === 'running' ? room.order[room.turn] : undefined);
 const leftMs = (r: Room) => (r.startedAt === null ? 0 : r.seconds * 1000 - (Date.now() + skew - r.startedAt));
-// Who the middle shows: one person, or null for everyone.
-function shown(): number | null {
-  if (pick === 'all') return null;
-  if (typeof pick === 'number') return seatOf(pick) ? pick : null;
-  // A screen being shown keeps everyone in view, the screen beside them.
-  if (showing().length) return null;
-  return speakerNow() ?? null;
-}
+// Who is speaking in the running standup, when no screen is being shown: their update fills the left of the stage.
+const speaking = () => (showing().length ? undefined : seatOf(speakerNow()));
 // Who shows their screen just now, in the order they sit.
 const showing = () => (room?.seats ?? []).filter((s) => s.screen && s.voice);
+// The screen clicked to fill the middle, or null.
+let zoomed: number | null = null;
+
+// A button's tooltip hides from a click until the pointer leaves it, even when the click changes what it says.
+const clicked = new WeakSet<HTMLElement>();
+function tip(b: HTMLElement, text: string) {
+  b.dataset.tip = text;
+  if (!clicked.has(b)) b.title = text;
+}
+document.addEventListener('pointerdown', (e) => {
+  const b = (e.target as Element).closest<HTMLElement>('button[title], button[data-tip]');
+  if (!b || clicked.has(b)) return;
+  b.dataset.tip ??= b.title;
+  b.removeAttribute('title');
+  clicked.add(b);
+  b.addEventListener('pointerleave', () => { clicked.delete(b); b.title = b.dataset.tip ?? ''; }, { once: true });
+});
 
 let toasting = 0;
 function toast(text: string, ms = 4500) {
@@ -352,7 +359,6 @@ function draw() {
   ui.net.hidden = now.state !== 'reconnecting';
   drawList();
   drawStage();
-  drawMine();
   drawDock();
   drawCall();
   drawNotes();
@@ -376,6 +382,8 @@ function marks(s: Seat) {
 
 type Kind = 'now' | 'next' | 'wait' | 'done' | '';
 function seatTile(s: Seat, kind: Kind) {
+  const cell = el('div', 'cell');
+  cell.dataset.p = String(s.p);
   const b = el('button', `sq seat${kind === 'now' ? ' is-now' : ''}${kind === 'done' ? ' is-done' : ''}`);
   b.type = 'button';
   b.dataset.p = String(s.p);
@@ -397,13 +405,13 @@ function seatTile(s: Seat, kind: Kind) {
     if (kind === 'done') tag.title = s.took !== null ? `Spoke for ${clock(s.took)}` : 'Had their turn';
     b.append(tag);
   }
-  b.addEventListener('click', () => { pick = s.p; draw(); });
   if ((kind === 'next' || kind === 'wait') && runs()) {
     b.title = 'Drag to change who is next';
     b.draggable = true;
     drags(b, s.p);
   }
-  return b;
+  cell.append(b);
+  return cell;
 }
 
 // The host drags someone who is waiting, or moves them with Option and the arrow keys.
@@ -459,23 +467,22 @@ function seated(r: Room): { s: Seat; kind: Kind }[] {
   return [...r.seats].sort((a, b) => rank(a.p) - rank(b.p)).map((s) => ({ s, kind: (r.phase === 'done' && s.spoke ? 'done' : '') as Kind }));
 }
 
-// The dock's standup button, and the way back to everyone.
+// The dock's standup button.
 function drawList() {
   const r = room;
   if (!now) return;
   const host = runs();
   const phase = r?.phase ?? 'gathering';
-  ui.all.hidden = shown() === null;
   ui.suSplit.hidden = !(host && r);
   const su = phase === 'gathering' ? 'Start standup' : phase === 'running' ? 'End standup' : 'New standup';
   ui.su.setAttribute('aria-label', su);
-  ui.su.title = su;
-  ui.su.querySelector('use')!.setAttribute('href', phase === 'gathering' ? '#i-play' : phase === 'running' ? '#i-stop' : '#i-again');
+  tip(ui.su, su);
+  ui.su.querySelector('use')!.setAttribute('href', phase === 'running' ? '#i-stop' : '#i-play');
   ui.suPick.hidden = phase !== 'gathering';
   if (phase !== 'gathering') ui.suMenu.hidden = true;
 }
 
-// --- the middle: everyone as squares, or one person ---------------------------------------------------------------
+// --- the middle: everyone as squares, one open ------------------------------------------------------------------
 
 let gridIs = '';
 let onScreens: number[] = [];   // whose screens the middle shows just now
@@ -505,7 +512,7 @@ function fit() {
   // Inside the stage's padding: room under the header row, beside the squares and above the dock.
   const cs = getComputedStyle(ui.stage), px = (v: string) => parseFloat(v) || 0;
   const w = ui.stage.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h = ui.stage.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
-  const k = onScreens.length, m = n - k;
+  const k = onScreens.length, m = zoomed !== null ? 0 : n - k;
   let tiles = squares(n, w, h);
   if (k > 0) {
     // The screens on the left, as wide as they can be while the others' squares beside them stay readable: the
@@ -528,6 +535,17 @@ function fit() {
     ui.screens.style.setProperty('--sh', `${lay.sh}px`);
     ui.screens.classList.toggle('is-col', lay.col);
   }
+  // The standup running: everyone in a column on the right, as big as fits, a second column only when one would be
+  // too small.
+  if (k === 0 && speaking()) {
+    let cols = 1, sq = 0;
+    for (; cols <= 3; cols++) {
+      const rows = Math.ceil(n / cols);
+      sq = Math.floor(Math.min(160, (h - GAP * (rows - 1)) / rows));
+      if (sq >= 88) break;
+    }
+    tiles = { sq: Math.max(64, sq), cols: Math.min(cols, 3) };
+  }
   ui.grid.style.setProperty('--cols', String(tiles.cols));
   ui.grid.style.setProperty('--sq', `${tiles.sq}px`);
 }
@@ -539,9 +557,12 @@ function drawScreens(shows: Seat[]) {
   shows.forEach((s, i) => {
     let box = shots.get(s.p);
     if (!box) {
-      box = el('div', 'shot');
+      box = el('button', 'shot');
+      (box as HTMLButtonElement).type = 'button';
       box.dataset.p = String(s.p);
-      box.setAttribute('role', 'img');
+      // A click fills the middle with this screen alone; another puts it back beside the squares.
+      const p = s.p;
+      box.addEventListener('click', () => { zoomed = zoomed === p ? null : p; draw(); });
       const v = el('video');
       v.autoplay = v.muted = v.playsInline = true;
       v.addEventListener('resize', fit);
@@ -552,6 +573,7 @@ function drawScreens(shows: Seat[]) {
     }
     const whose = s.p === now?.you ? 'Your screen' : `${s.name}’s screen`;
     box.setAttribute('aria-label', whose);
+    box.setAttribute('aria-pressed', String(zoomed === s.p));
     box.querySelector('.nm-t')!.textContent = s.p === now?.you ? 'You' : s.name;
     const stream = voice.screen(s.p) ?? null;
     const v = box.querySelector('video')!;
@@ -564,53 +586,61 @@ new ResizeObserver(fit).observe(ui.stage);
 
 function drawStage() {
   const r = room;
-  const one = seatOf(shown() ?? undefined);
-  // Someone's screen: it sits on the left, in the place of their square, and the others' squares beside it.
-  const shows = one ? [] : showing();
-  const others = r ? seated(r).filter(({ s }) => !shows.some((x) => x.p === s.p)) : [];
+  // Someone's screen: it sits on the left, in the place of their square, and the others' squares beside it; a screen
+  // clicked fills the middle alone.
+  const all = showing();
+  if (zoomed !== null && !all.some((x) => x.p === zoomed)) zoomed = null;
+  const shows = zoomed !== null ? all.filter((x) => x.p === zoomed) : all;
+  const others = r && zoomed === null ? seated(r).filter(({ s }) => !all.some((x) => x.p === s.p)) : [];
   ui.stage.classList.toggle('is-presenting', shows.length > 0);
   ui.screens.hidden = shows.length === 0;
   drawScreens(shows);
   const was = onScreens.join();
   onScreens = shows.map((s) => s.p);
-  if (onScreens.join() !== was) fit();
-  ui.grid.hidden = !r || one !== undefined || (shows.length > 0 && others.length === 0);
-  ui.one.hidden = !one;
+  ui.grid.hidden = !r || others.length === 0;
   const took = r && r.began !== null && r.ended !== null ? r.ended - r.began : 0;
   ui.banner.hidden = !!r && r.phase !== 'done';
   ui.bannerText.textContent = !r ? 'Getting the room…' : `Standup done in ${clock(took)}`;
   ui.seeSummary.hidden = !r;
   if (!r) return;
-  // The squares are kept up to date even while one person fills the middle: they say who is in the call.
-  const is = JSON.stringify([now?.you, runs(), voice.state.on, r.phase, r.turn, r.order, onScreens, r.seats.map((s) => [s.p, s.name, s.voice, s.quiet, !!s.update, s.spoke, s.took])]);
+  const spk = speaking();
+  const running = ui.stage.classList.contains('is-running');
+  ui.stage.classList.toggle('is-running', !!spk);
+  drawSpeaker(spk);
+  // The squares are made again only when who they show or what they say changes.
+  const is = JSON.stringify([now?.you, runs(), voice.state.on, r.phase, r.turn, r.order, onScreens, zoomed, r.seats.map((s) => [s.p, s.name, s.voice, s.quiet, s.spoke, s.took])]);
+  let fitted = false;
   if (is !== gridIs && dragged === null) {
     gridIs = is;
     ui.grid.replaceChildren(...others.map(({ s, kind }) => seatTile(s, kind)));
     if (refocus !== null) { ui.grid.querySelector<HTMLElement>(`.seat[data-p="${refocus}"]`)?.focus(); refocus = null; }
-    fit();
-    talking();
-    tick();
+    fitted = true;
   }
-  if (!one) return;
-  const mine = one.p === now?.you;
-  const on = one.p === speakerNow();
-  ui.who.style.setProperty('--h', String(hue(one.p)));
-  ui.who.dataset.p = String(one.p);
-  ui.face.textContent = initial(one.name);
-  ui.whoName.textContent = called(one);
-  ui.ring.classList.toggle('is-on', on);
-  if (!on) {
-    ui.ring.classList.remove('is-over');
-    ui.whoSub.textContent = one.took !== null ? `Spoke for ${clock(one.took)}` : one.voice && one.quiet ? 'Muted' : voice.state.on && !one.voice ? 'Not in the call' : '';
-  }
-  ui.mine.hidden = !mine;
-  ui.theirs.hidden = mine || !one.update;
-  ui.from.textContent = `${one.name}’s update`;
-  ui.said.textContent = one.update;
+  for (const sq of ui.grid.querySelectorAll<HTMLElement>('.sq')) sq.dataset.update = seatOf(Number(sq.dataset.p))?.update ? 'shared' : '';
+  if (fitted || onScreens.join() !== was || running !== !!spk) fit();
   talking();
+  tick();
 }
 
-// The time left of a turn runs on whoever is speaking, on their square and in the middle.
+// Whoever is speaking: their face and name, small, and their update. On your own turn, Fetch updates brings yours
+// from Agent standup.
+let spkOf: number | undefined;
+function drawSpeaker(s: Seat | undefined) {
+  ui.spk.hidden = !s;
+  if (!s) { spkOf = undefined; return; }
+  if (spkOf !== undefined && spkOf !== s.p) { ui.spk.classList.remove('is-new'); void ui.spk.offsetWidth; ui.spk.classList.add('is-new'); }
+  spkOf = s.p;
+  const mine = s.p === now?.you;
+  ui.spk.style.setProperty('--h', String(hue(s.p)));
+  ui.spkFace.textContent = initial(s.name);
+  ui.spkName.textContent = mine ? 'You' : s.name;
+  ui.spkBody.textContent = s.update || (mine ? 'Your update from Agent standup shows here.' : 'No update yet.');
+  ui.spkBody.classList.toggle('is-empty', !s.update);
+  ui.fetch.hidden = !mine;
+  ui.fetch.textContent = s.update ? 'Fetch again' : 'Fetch updates';
+}
+
+// The time left of a turn runs on whoever is speaking, on their square.
 function tick() {
   if (!now) return;
   ui.time.textContent = clock(Date.now() - since);
@@ -619,29 +649,11 @@ function tick() {
   if (!r || at === undefined || r.startedAt === null) return;
   const left = leftMs(r);
   const text = left >= 0 ? clock(left) : `+${clock(-left)}`;
-  const gone = Math.max(0, Math.min(100, (1 - left / (r.seconds * 1000)) * 100));
-  for (const ring of document.querySelectorAll<HTMLElement>('.ring.is-on')) { ring.style.setProperty('--p', gone.toFixed(1)); ring.classList.toggle('is-over', left < 0); }
   const sub = ui.grid.querySelector('.is-now .sub');
   if (sub) sub.textContent = text;
-  if (shown() === at) ui.whoSub.textContent = left >= 0 ? `${text} left` : `${clock(-left)} over`;
+  ui.spkTime.textContent = text;
 }
 setInterval(tick, 250);
-
-// This person's own update: theirs alone until the switch says everyone sees it.
-function drawMine() {
-  const me = seatOf(now?.you);
-  if (me) {
-    if (sharedText === null && me.update && !ui.update.value) ui.update.value = me.update;
-    sharedText = me.update;
-  }
-  const typed = ui.update.value.replace(/\r/g, '').trim().slice(0, UPDATE_MAX);
-  const on = !!sharedText;
-  ui.share.setAttribute('aria-checked', String(on));
-  ui.share.disabled = !room;
-  ui.shareSay.textContent = on ? 'Everyone sees this' : 'Only you see this';
-  ui.reshare.hidden = !(on && typed !== '' && typed !== sharedText);
-  if (!ui.mineNote.dataset.kept) ui.mineNote.textContent = ui.reshare.hidden ? '' : 'Edited, not shared yet.';
-}
 
 // --- the dock ---------------------------------------------------------------------------------------------------
 
@@ -658,7 +670,7 @@ function drawDock() {
   ui.mute.disabled = !v.on && joining;
   ui.mute.setAttribute('aria-pressed', String(v.on && v.quiet));
   ui.mute.setAttribute('aria-label', !v.on ? 'Turn on microphone' : v.quiet ? 'Unmute' : 'Mute');
-  ui.mute.title = !v.on ? (v.problem || 'Turn on microphone') : v.quiet ? 'Unmute (M)' : 'Mute (M)';
+  tip(ui.mute, !v.on ? (v.problem || 'Turn on microphone') : v.quiet ? 'Unmute (M)' : 'Mute (M)');
   ui.mute.querySelector('use')!.setAttribute('href', !v.on || v.quiet ? '#i-mic-off' : '#i-mic');
   // Showing a screen goes over the call, so it needs the call.
   ui.screenBtn.hidden = unseen;
@@ -667,7 +679,7 @@ function drawDock() {
   ui.screenBtn.setAttribute('aria-pressed', String(v.sharing));
   const shareSay = !v.on ? 'Turn on the microphone to show your screen' : v.sharing ? 'Stop showing your screen' : 'Show your screen';
   ui.screenBtn.setAttribute('aria-label', v.sharing ? 'Stop showing your screen' : 'Show your screen');
-  ui.screenBtn.title = shareSay;
+  tip(ui.screenBtn, shareSay);
 
   const hold = canHold();
   if (!hold && holding) holdTalk(false);
@@ -688,15 +700,14 @@ function drawDock() {
   ui.turn.textContent = label;
   ui.turn.dataset.does = at === now.you ? 'done' : 'next';
   ui.copy.hidden = !runs();
-  ui.leave.textContent = runs() ? 'End for everyone' : 'Leave standup';
   ui.wayOut.setAttribute('aria-label', runs() ? 'End meeting' : 'Leave');
-  ui.wayOut.title = runs() ? 'End meeting' : 'Leave';
+  tip(ui.wayOut, runs() ? 'End meeting' : 'Leave');
 }
 
 // Who is talking, and what the call needs said about it, without redrawing anyone.
 function talking() {
   const t = voice.state.talking;
-  for (const x of document.querySelectorAll<HTMLElement>('.seat, .sq, .who')) x.classList.toggle('is-talking', t.has(Number(x.dataset.p)));
+  for (const x of document.querySelectorAll<HTMLElement>('.seat')) x.classList.toggle('is-talking', t.has(Number(x.dataset.p)));
   for (const x of ui.grid.querySelectorAll<HTMLElement>('.seat')) x.dataset.link = voice.state.links.get(Number(x.dataset.p)) ?? '';
 }
 function drawCall() {
@@ -718,7 +729,7 @@ function drawCall() {
 // --- asking the note taker: held aloud, answered aloud -----------------------------------------------------------
 
 const WRITEUP = 'Write the notes for this standup: for each person, one to three lines on what they reported; then what was decided; then what each person does next. Use only what the standup holds.';
-const STATUS: Record<string, string> = { waiting: 'Waiting for its turn…', answering: 'Reading…', stopped: 'Stopped.' };
+const STATUS: Record<string, string> = { stopped: 'Stopped.' };
 // The question being answered just now, whoever asked it. Nothing opens for it: the answer is said aloud and kept in
 // the transcript. It turns the ask button's orb while it lasts, and a tap on the button (or Escape) stops it.
 let pop: { id: string } | null = null;
@@ -727,12 +738,55 @@ let pop: { id: string } | null = null;
 let mine: { said: string; live: string; why?: string } | null = null;
 let mineEnds = 0;
 const theirs = new Map<number, { said: string; live: string }>();
+// Once let go, the question becomes a small bubble where "You're asking" was, and the words' place shows the agent's
+// typing dots, then its answer, cut at five lines with Read full. It stays while the answer is given and long enough
+// to read after (longer while the pointer is on Read full, and until Escape or the next question once read in full),
+// unless someone holds again. It shows whether or not the notes are open.
+let shownQ: string | null = null;
+let shownEnds = 0;
+function showAnswer(id: string | null, ms = 0) {
+  clearTimeout(shownEnds);
+  if (id !== shownQ) ui.asking.classList.remove('is-full');
+  shownQ = id;
+  if (id && ms) shownEnds = window.setTimeout(() => showAnswer(null), ms);
+  drawAsking();
+}
+// Let go having said something, and the words become the question's bubble at once, the agent's dots under it, until
+// the question itself comes back (or 8s pass without one).
+let saidQ = '';
+let saidEnds = 0;
+function showSaid(text: string) {
+  clearTimeout(saidEnds);
+  saidQ = text;
+  if (text) saidEnds = window.setTimeout(() => showSaid(''), 8000);
+  drawAsking();
+}
+ui.askingMore.addEventListener('click', () => { ui.asking.classList.add('is-full'); clearTimeout(shownEnds); drawAsking(); });
+ui.askingMore.addEventListener('pointerenter', () => clearTimeout(shownEnds));
+const readMs = (text: string) => Math.min(40_000, 3000 + text.split(/\s+/).length * 400);
 function drawAsking() {
   const r = room;
   if (r) for (const p of [...theirs.keys()]) if (!r.asking?.includes(p)) theirs.delete(p);
   const other = mine ? undefined : r?.asking?.find((p) => p !== now?.you);
   const who = mine ? now?.you : other;
-  ui.asking.hidden = who === undefined;
+  const q = who !== undefined ? undefined
+    : shownQ ? asked.get(shownQ) : saidQ ? { from: now?.you, fromName: '', text: saidQ, answer: '' } : undefined;
+  ui.asking.hidden = who === undefined && !q;
+  ui.asking.classList.toggle('is-answer', !!q);
+  if (q) {
+    ui.askingWho.textContent = '';
+    const line = el('span');
+    line.append(el('b', '', `${q.from === now?.you ? 'You' : q.fromName}: `), q.text);
+    ui.askingQ.replaceChildren(line);
+    ui.asking.style.setProperty('--dock-w', `${$('.dock').offsetWidth}px`);
+    ui.askingSaid.textContent = q.answer;
+    ui.askingDots.hidden = !!q.answer;
+    ui.askingMore.hidden = ui.asking.classList.contains('is-full') || ui.askingSaid.scrollHeight <= ui.askingSaid.clientHeight + 1;
+    return;
+  }
+  ui.askingQ.textContent = '';
+  ui.askingDots.hidden = true;
+  ui.askingMore.hidden = true;
   if (who === undefined) return;
   const w = mine ?? theirs.get(who) ?? { said: '', live: '' };
   ui.askingWho.textContent = mine?.why ?? (who === now?.you ? 'You’re asking' : `${seatOf(who)?.name ?? 'Someone'} is asking`);
@@ -761,7 +815,14 @@ function popNote(n: Note, fresh: boolean) {
     if (!fresh || n.text === WRITEUP || Date.now() + skew - n.at > FRESH_MS) return void drawSummary();
     pop = { id: n.id };
     // The question takes the place of the words it was made of.
-    if (n.from === now?.you && mine && !mine.why) { mine = null; clearTimeout(mineEnds); drawAsking(); }
+    if (n.from === now?.you && mine && !mine.why) { mine = null; clearTimeout(mineEnds); }
+    if (n.from === now?.you && n.spoken) { clearTimeout(saidEnds); saidQ = ''; }
+    if (n.spoken) showAnswer(n.id);
+  }
+  if (shownQ === n.id) {
+    if (n.status === 'answered' && !ui.asking.classList.contains('is-full')) showAnswer(n.id, readMs(n.answer));
+    else if (!answering(n) && n.status !== 'answered') showAnswer(null);
+    else drawAsking();
   }
   if (!answering(n)) {
     pop = null;
@@ -819,15 +880,18 @@ function lineRow(l: Line, key: string) {
   if (!row) {
     row = el('li', 'line');
     row.dataset.p = String(l.p);
-    row.append(el('span', 'line-who'), el('span', 'line-text'));
+    const face = el('span', 'face', initial(l.name));
+    face.style.setProperty('--h', String(hue(l.p)));
+    face.setAttribute('aria-hidden', 'true');
+    row.append(face, el('span', 'line-who'), el('span', 'line-text'));
     rows.set(key, row);
     place(row, l.at);
     group(row);
     group(row.nextElementSibling);
   }
   row.classList.toggle('is-live', l.live);
-  row.children[0]!.textContent = l.p === now?.you ? 'You' : l.name;
-  row.children[1]!.textContent = l.text;
+  row.children[1]!.textContent = l.p === now?.you ? 'You' : l.name;
+  row.children[2]!.textContent = l.text;
 }
 function dropLive(p: number) {
   clearTimeout(fading.get(p));
@@ -871,18 +935,23 @@ function putNote(n: Note) {
     let row = rows.get(n.id);
     if (!row) {
       row = el('li', 'answer');
-      row.append(el('span', 'answer-head'), el('p', 'answer-q'), el('p', 'answer-text'), el('div', 'answer-foot'));
+      const dots = el('span', 'typing');
+      dots.setAttribute('aria-label', 'Agent is writing');
+      dots.append(el('i'), el('i'), el('i'));
+      row.append(el('span', 'answer-head'), el('p', 'answer-q'), el('span', 'answer-by', 'Agent'), dots, el('p', 'answer-text'), el('div', 'answer-foot'));
       rows.set(n.id, row);
       place(row, n.at);
       group(row.nextElementSibling);
     }
     const open = n.status === 'waiting' || n.status === 'answering';
     const who = n.from === now?.you ? 'You' : n.fromName;
-    row.children[0]!.textContent = `${who} asked ${scribeName()}${n.spoken ? ' aloud' : ''}`;
+    row.children[0]!.textContent = `${who} asked`;
     row.children[1]!.textContent = n.text === WRITEUP ? 'Write the notes for this standup.' : n.text;
-    row.children[2]!.textContent = n.answer;
-    const foot = row.children[3]!;
-    const status = n.status === 'failed' ? n.reason || 'The agent could not answer.' : n.status === 'answering' && n.answer ? 'Writing…' : STATUS[n.status] ?? '';
+    // Typing dots until the agent writes; then its words.
+    (row.children[3] as HTMLElement).hidden = !(open && !n.answer);
+    row.children[4]!.textContent = n.answer;
+    const foot = row.children[5]!;
+    const status = n.status === 'failed' ? n.reason || 'The agent could not answer.' : n.status === 'stopped' ? STATUS.stopped! : '';
     foot.replaceChildren(el('span', 'answer-status', status));
     if (open && (n.from === now?.you || runs())) foot.append(button('Stop', '', () => void send({ t: 'stopq', id: n.id })));
   });
@@ -927,14 +996,15 @@ function drawNotes() {
   ui.feed.hidden = empty;
   ui.blank.hidden = !empty;
   ui.blank.classList.toggle('is-off', !s?.on);
-  ui.blankTitle.textContent = s?.on ? `${name} is listening` : 'Notes are off';
-  ui.blankText.textContent = s?.on ? 'What is said in the call shows here, and what it is asked.'
-    : runs() ? `${name} can write down what is said, and keep a summary and the tasks. Everyone sees when it is on.`
-    : `${host?.name ?? 'The host'} can turn them on. Everyone sees when they are on.`;
+  ui.blankText.textContent = s?.on ? `${name} is listening. What everyone says shows here.`
+    : runs() ? 'Notes are off. Turn them on to see what everyone says, transcribed.'
+    : `Notes are off. ${host?.name ?? 'The host'} can turn them on.`;
   const noting = wantNotes || s?.on === true;
   ui.notesOn.hidden = !(runs() && !noting);
-  ui.notesSwitch.hidden = !(runs() && (noting || !empty));
-  ui.notesSwitch.textContent = noting ? 'Turn off notes' : 'Turn on notes';
+  // Off with something in the transcript: turning them on is offered above Ask agent; on, Turn off notes is below it.
+  ui.nudge.hidden = !(runs() && !noting && !empty);
+  ui.notesSwitch.hidden = !(runs() && noting);
+  ui.notesSwitch.textContent = 'Turn off notes';
   ui.transcript.hidden = said.size === 0;
 }
 
@@ -951,27 +1021,20 @@ function drawSummary() {
     const past = r ? pastOf(r, [...asked.values()]) : undefined;
     const any = !!past && (past.people.length > 0 || past.items.length > 0 || (past.notes?.length ?? 0) > 0);
     ui.sum.textContent = past && any ? summaryText(past) : '';
-    state = written?.status === 'failed' ? written.reason || 'The agent could not write the notes.' : any ? '' : 'Nothing yet. What each person shares, and the tasks, show here.';
+    state = written?.status === 'failed' ? written.reason || 'The agent could not write the notes.' : any ? '' : 'Nothing yet.';
   }
   ui.sumState.hidden = !state;
   ui.sumState.textContent = state;
-  ui.summary.disabled = !ui.sum.textContent;
+  ui.sumState.classList.toggle('is-empty', !ui.sum.textContent && !open);
   ui.writeup.hidden = !(runs() && r?.phase === 'done');
   ui.writeup.disabled = !!open;
   ui.writeup.textContent = written ? 'Write them again' : 'Write the notes';
 }
 
-// Tasks: the blockers and questions people raised, and what Crew radio found. Each goes on from here on a click.
+// Tasks: the ones people add, and what Crew radio found (and blockers and questions kept from before). Each goes on
+// from here on a click.
 function drawRaised() {
   const r = room;
-  // What a new one is, and who a question is for: kept in step with who is here, without losing the pick.
-  const others = (r?.seats ?? []).filter((s) => s.p !== now?.you);
-  const want = [['blocker', 'Blocker'], ['all', 'Question for everyone'], ...others.map((s) => [String(s.p), `Question for ${s.name}`])];
-  if (want.length !== ui.whom.options.length || want.some(([v, t], i) => ui.whom.options[i]?.value !== v || ui.whom.options[i]?.textContent !== t)) {
-    const picked = ui.whom.value;
-    ui.whom.replaceChildren(...want.map(([v, t]) => new Option(t, v)));
-    ui.whom.value = want.some(([v]) => v === picked) ? picked : 'blocker';
-  }
   const items = r?.items ?? [];
   ui.none.hidden = items.length > 0;
   ui.things.replaceChildren(...items.map(drawItem));
@@ -982,7 +1045,7 @@ function drawRaised() {
 function drawItem(i: Item) {
   const li = el('li', `thing is-${i.kind}`);
   const from = i.from === now?.you ? 'you' : i.fromName;
-  const who = i.kind === 'question' ? `Question from ${from} to ${i.to === null ? 'everyone' : i.to === now?.you ? 'you' : i.toName}` : i.kind === 'heads-up' ? `Crew radio, from ${from}` : `Blocker from ${from}`;
+  const who = i.kind === 'question' ? `Question from ${from} to ${i.to === null ? 'everyone' : i.to === now?.you ? 'you' : i.toName}` : i.kind === 'heads-up' ? `Crew radio, from ${from}` : i.kind === 'task' ? `Added by ${from}` : `Blocker from ${from}`;
   li.append(el('p', 'thing-text', i.text), el('span', 'thing-who', who));
   const acts = el('div', 'thing-acts');
   if (i.kind === 'question') {
@@ -1028,7 +1091,8 @@ async function copy(text: string): Promise<boolean> {
 // A button that copies says so in its own place for a moment.
 const copied = (b: HTMLElement, ok: boolean) => { const was = b.textContent; b.textContent = ok ? 'Copied' : 'Couldn’t copy'; window.setTimeout(() => { b.textContent = was; }, 1500); };
 
-const project = () => ui.project.value.trim() || 'Standup';
+// The project Handoff notes and the Ask-me desk file things under: the one the note taker reads, else "Standup".
+const project = () => room?.scribe.project?.split('/').filter(Boolean).pop() || 'Standup';
 const missing = (name: string, e: unknown) => `Couldn’t reach ${name}: ${e instanceof Error && e.message ? e.message : `add ${name} and turn on its tools for Standup room in settings`}`;
 
 async function toNotes(i: Item) {
@@ -1092,7 +1156,6 @@ ui.join.addEventListener('click', async () => {
 ui.forget.addEventListener('click', () => void forgetPast().then(drawPast));
 
 // The list: everyone, the standup's start and end, and who is next.
-ui.all.addEventListener('click', () => { pick = speakerNow() === undefined ? null : 'all'; draw(); });
 ui.su.addEventListener('click', () => {
   const phase = room?.phase;
   void send(phase === 'gathering' ? { t: 'start', seconds: eachSeconds, shuffle: shuffled } : phase === 'running' ? { t: 'end' } : { t: 'again' });
@@ -1101,31 +1164,18 @@ ui.turn.addEventListener('click', () => void send({ t: ui.turn.dataset.does === 
 
 // This person's update.
 const mineSay = (text: string) => {
-  ui.mineNote.dataset.kept = '1';
   ui.mineNote.textContent = text;
-  window.setTimeout(() => { delete ui.mineNote.dataset.kept; drawMine(); }, 4000);
+  window.setTimeout(() => { ui.mineNote.textContent = ''; }, 4000);
 };
-ui.update.addEventListener('input', drawMine);
-ui.share.addEventListener('click', () => {
-  if (sharedText) return void send({ t: 'update', text: '' });
-  const text = ui.update.value.slice(0, UPDATE_MAX);
-  if (!text.trim()) return mineSay('Write your update first, or bring it from Agent standup.');
-  void send({ t: 'update', text });
-});
-ui.reshare.addEventListener('click', () => void send({ t: 'update', text: ui.update.value.slice(0, UPDATE_MAX) }));
-ui.bring.addEventListener('click', async () => {
-  ui.bring.disabled = true;
+ui.fetch.addEventListener('click', async () => {
+  ui.fetch.disabled = true;
   try {
     const got = await lobby.tools.call('agent-standup', 'today', {}) as { text?: unknown } | null;
     const text = typeof got?.text === 'string' ? got.text.trim() : '';
     if (!text) mineSay('Agent standup had nothing for today.');
-    else {
-      ui.update.value = text.slice(0, UPDATE_MAX);
-      mineSay(sharedText ? 'Brought from Agent standup.' : 'Brought from Agent standup. Only you see it until you share.');
-    }
+    else if (room) void send({ t: 'update', text: text.slice(0, UPDATE_MAX) });
   } catch (e) { mineSay(missing('Agent standup', e)); }
-  ui.bring.disabled = false;
-  drawMine();
+  ui.fetch.disabled = false;
 });
 
 // The call.
@@ -1162,8 +1212,8 @@ ui.screenBtn.addEventListener('click', async () => {
 
 // Menus open above the button that opened them, and close on a click anywhere else.
 function closeMenus(): boolean {
-  const was = !ui.micMenu.hidden || !ui.leaveMenu.hidden || !ui.suMenu.hidden;
-  ui.micMenu.hidden = ui.leaveMenu.hidden = ui.suMenu.hidden = true;
+  const was = !ui.micMenu.hidden || !ui.suMenu.hidden;
+  ui.micMenu.hidden = ui.suMenu.hidden = true;
   return was;
 }
 function openMenu(menu: HTMLElement, by: HTMLElement, side: 'left' | 'right') {
@@ -1191,7 +1241,7 @@ ui.micPick.addEventListener('click', async () => {
     b.type = 'button';
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', String(m.on));
-    b.append(m.on ? icon('check') : el('span'), el('span', '', m.name));
+    b.append(el('span', '', m.name), m.on ? icon('check') : el('span'));
     b.addEventListener('click', async () => {
       closeMenus();
       if (m.on) return;
@@ -1209,7 +1259,7 @@ function drawSuMenu() {
     b.type = 'button';
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', String(sec === eachSeconds));
-    b.append(sec === eachSeconds ? icon('check') : el('span'), el('span', '', sec < 120 ? `${sec} seconds` : `${sec / 60} minutes`));
+    b.append(el('span', '', sec < 120 ? `${sec} seconds` : `${sec / 60} minutes`), sec === eachSeconds ? icon('check') : el('span'));
     b.addEventListener('click', () => { eachSeconds = sec; drawSuMenu(); });
     ui.suMenu.append(b);
   }
@@ -1218,24 +1268,25 @@ function drawSuMenu() {
   sh.type = 'button';
   sh.setAttribute('role', 'menuitemcheckbox');
   sh.setAttribute('aria-checked', String(shuffled));
-  sh.append(shuffled ? icon('check') : el('span'), el('span', '', 'Shuffle the order'));
+  sh.append(el('span', '', 'Shuffle the order'), shuffled ? icon('check') : el('span'));
   sh.addEventListener('click', () => { shuffled = !shuffled; drawSuMenu(); });
   ui.suMenu.append(sh);
 }
 ui.suPick.addEventListener('click', () => { if (openMenu(ui.suMenu, ui.su, 'left')) drawSuMenu(); });
-ui.wayOut.addEventListener('click', () => { openMenu(ui.leaveMenu, ui.wayOut, 'right'); });
-ui.leave.addEventListener('click', () => { closeMenus(); void shared.leave().catch(() => undefined); });
+// The red button leaves at once; the host's ends the meeting for everyone.
+ui.wayOut.addEventListener('click', () => { closeMenus(); void shared.leave().catch(() => undefined); });
 let copiedEnds = 0;
 ui.copy.addEventListener('click', async () => {
   const r = await shared.copyInvitation().catch(() => ({ ok: false as const, reason: '' }));
   if (!r.ok) return toast(r.reason || 'Couldn’t copy the invitation.');
-  // Copied: the icon turns into a check for a moment, then back.
-  const use = ui.copy.querySelector('use')!;
+  // Copied: a check and "Copied" for a moment, then back.
+  const use = ui.copy.querySelector('use')!, say = ui.copy.querySelector('.link-say')!;
   clearTimeout(copiedEnds);
   use.setAttribute('href', '#i-check');
-  ui.copy.setAttribute('aria-label', 'Invitation copied');
+  say.textContent = 'Copied';
+  ui.copy.setAttribute('aria-label', 'Meeting link copied');
   ui.copy.classList.remove('is-done'); void ui.copy.offsetWidth; ui.copy.classList.add('is-done');
-  copiedEnds = window.setTimeout(() => { use.setAttribute('href', '#i-copy'); ui.copy.setAttribute('aria-label', 'Copy invitation'); ui.copy.classList.remove('is-done'); }, 1600);
+  copiedEnds = window.setTimeout(() => { use.setAttribute('href', '#i-copy'); say.textContent = 'Copy meeting link'; ui.copy.setAttribute('aria-label', 'Copy meeting link'); ui.copy.classList.remove('is-done'); }, 1600);
 });
 
 // Hold to speak to the note taker: everything said while the button is down is for it, with no name needed, and it
@@ -1259,15 +1310,20 @@ function holdTalk(on: boolean, cancel = false) {
   if (on === holding || (on && !canHold())) return;
   holding = on;
   if (on) {
-    speaker.hush(); clearTimeout(mineEnds); mine = { said: '', live: '' };
+    speaker.hush(); clearTimeout(mineEnds); mine = { said: '', live: '' }; showSaid(''); showAnswer(null);
     // Someone muted is heard for their question: unmuted once the press is plainly a hold, muted again after it.
     clearTimeout(unmuting);
     unmuting = window.setTimeout(() => { if (holding && voice.state.quiet) { unmuted = true; setQuiet(false); } }, QUICK_MS);
   } else {
     clearTimeout(unmuting);
     if (unmuted) { unmuted = false; window.setTimeout(() => { if (!holding) setQuiet(true); }, cancel ? 0 : EAR_TAIL_MS); }
-    // Let go: the words still being written down get a moment to arrive, then the question takes the popover's place.
-    if (mine) endMine(cancel ? 0 : 8000);
+    // Let go: the fade goes at once. Words already written become the question's bubble straight away; the question
+    // the host makes of them takes its place when it comes (a question still being written down shows then).
+    if (mine) {
+      const words = `${mine.said} ${mine.live}`.trim();
+      if (words && !cancel && !mine.why) showSaid(words);
+      endMine(0);
+    }
   }
   void send(cancel ? { t: 'talk', on, cancel } : { t: 'talk', on });
   eq();
@@ -1292,7 +1348,7 @@ function release() {
   holdTalk(false, quick);
   // A tap while it answers stops the answer.
   if (quick) stopAnswer();
-  if (!could && mine) endMine(2500);
+  if (!could && mine) endMine(0);
 }
 ui.hold.addEventListener('pointerdown', (e) => { try { ui.hold.setPointerCapture(e.pointerId); } catch { /* not a pointer that can be held */ } press(); });
 for (const end of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur'] as const) ui.hold.addEventListener(end, release);
@@ -1305,8 +1361,9 @@ addEventListener('keydown', (e) => {
     if (closeMenus()) return;
     if (!holding && stopAnswer()) return;
     if (typing(e.target)) return (e.target as HTMLElement).blur();
-    pick = speakerNow() === undefined ? null : 'all';
-    return draw();
+    if ((shownQ || saidQ) && !ui.asking.hidden && !mine) { showSaid(''); return showAnswer(null); }
+    if (zoomed !== null) { zoomed = null; return draw(); }
+    return;
   }
   if (typing(e.target)) return;
   if (e.key === ' ' && (!(e.target instanceof HTMLButtonElement) || e.target === ui.hold)) {
@@ -1317,11 +1374,27 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { if (e.key === ' ') release(); });
 
 
+// Asking the agent by typing, at the foot of the transcript: the question and its answer join the transcript.
+const drawAsk = () => { ui.askSend.disabled = !ui.askText.value.trim() || !room; };
+ui.askText.addEventListener('input', drawAsk);
+// Return sends, Shift-Return starts a new line (for both this field and Add a task).
+for (const f of [ui.askForm, ui.raise]) f.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.target as Element).matches('textarea')) { e.preventDefault(); f.requestSubmit(); }
+});
+ui.askForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = ui.askText.value.trim();
+  if (!text) return;
+  void send({ t: 'q', text }).then((ok) => { if (ok) { ui.askText.value = ''; drawAsk(); } });
+});
+drawAsk();
+
 // The notes on the right: opened by whoever wants them, for themselves.
 function showNotes(open: boolean, to = tab) {
   notesOpen = open;
   tab = to;
   drawNotes();
+  drawAsking();
   fit();
   if (open && tab === 'transcript') ui.feed.scrollTop = ui.feed.scrollHeight;
 }
@@ -1347,7 +1420,8 @@ async function setNotes(on: boolean) {
   if (!on && runs() && room?.scribe.on && !told) void send({ t: 'scribe', on: false, name: scribeName() });
 }
 ui.notesOn.addEventListener('click', () => void setNotes(true));
-ui.notesSwitch.addEventListener('click', () => void setNotes(!(wantNotes || room?.scribe.on === true)));
+ui.notesSwitch.addEventListener('click', () => void setNotes(false));
+ui.nudgeOn.addEventListener('click', () => void setNotes(true));
 ui.model.addEventListener('click', async () => {
   if (!speech) return;
   if (speechIs === 'off') {
@@ -1373,30 +1447,28 @@ ui.transcript.addEventListener('click', async () => {
   const lines = [...said.values()].sort((a, b) => a.at - b.at);
   copied(ui.transcript, await copy(transcriptText(lines)));
 });
-ui.summary.addEventListener('click', async () => copied(ui.summary, await copy(ui.sum.textContent ?? '')));
 ui.writeup.addEventListener('click', () => void send({ t: 'q', text: WRITEUP }));
 
 ui.raise.addEventListener('submit', (e) => {
   e.preventDefault();
   const text = ui.raiseText.value.trim();
   if (!text) return;
-  const whom = ui.whom.value;
-  const kind = whom === 'blocker' ? 'blocker' : 'question';
-  void send({ t: 'item', kind, text, to: kind === 'question' && whom !== 'all' ? Number(whom) : null }).then((ok) => { if (ok) ui.raiseText.value = ''; });
+  void send({ t: 'item', kind: 'task', text, to: null }).then((ok) => { if (ok) { ui.raiseText.value = ''; drawAdd(); } });
 });
-ui.project.addEventListener('change', () => { void lobby.state.set('project', ui.project.value.trim().slice(0, 200)).catch(() => undefined); });
+const drawAdd = () => { ui.raise.querySelector<HTMLButtonElement>('.add')!.disabled = !ui.raiseText.value.trim(); };
+ui.raiseText.addEventListener('input', drawAdd);
+drawAdd();
 
 // --- start ----------------------------------------------------------------------------------------------------
 
 void surfaced.then(draw);
 void shared.current().then(onSession, () => draw());
-// Closing the page ends the call: tell the room, so nobody waits on a link that is gone.
+// Closing the page (its tab) leaves the session, as the red button does, and the host's ends it for everyone. A reload
+// fires this too, so host.js waits a few seconds for the page to ask for the room again before it lets anyone go.
+// Lobby closes a tab's page without running this today, so there closing the tab leaves the session running.
 addEventListener('pagehide', () => {
-  if (told) void shared.send({ t: 'scribe', on: false, name: room?.scribe.name || NAME } as never).catch(() => undefined);
-  if (toldAsks) void shared.send({ t: 'asks', on: false } as never).catch(() => undefined);
-  if (voice.state.on) void shared.send({ t: 'voice', on: false, quiet: false } as never).catch(() => undefined);
+  if (now) void shared.send({ t: 'bye' } as never).catch(() => undefined);
 });
-void lobby.state.get('project').then((v) => { if (typeof v === 'string') ui.project.value = v; }, () => undefined);
 void drawPast();
 void drawReads();
 draw();

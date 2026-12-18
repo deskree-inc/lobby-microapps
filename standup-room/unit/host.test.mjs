@@ -15,6 +15,9 @@ async function session(names = ["Ana", "Ben", "Cy"], more = {}) {
   let clock = 1_000_000;
   const deliver = (p, data) => { if (!inbox.has(p)) inbox.set(p, []); inbox.get(p).push(structuredClone(data)); };
   const host = {
+    ended: 0, removed: [],
+    end: async () => { host.ended++; },
+    remove: async (p) => { host.removed.push(p); },
     people: async () => people.map((x) => ({ ...x })),
     onJoin: (cb) => { listeners.join.push(cb); return () => undefined; },
     onLeave: (cb) => { listeners.leave.push(cb); return () => undefined; },
@@ -29,7 +32,7 @@ async function session(names = ["Ana", "Ben", "Cy"], more = {}) {
   };
   const timers = [];
   const FakeDate = { now: () => clock };
-  const context = vm.createContext({ STANDUP_PAUSE_MS: more.pauseMs ?? 0, window: { lobby: { host, ...more } }, setInterval: (f, ms) => { const t = setInterval(f, ms); timers.push(t); return t; }, setTimeout, clearTimeout, Date: FakeDate, Math, Promise, JSON, Object, Array, Map, Set, Number, String, Boolean });
+  const context = vm.createContext({ STANDUP_PAUSE_MS: more.pauseMs ?? 0, STANDUP_BACK_MS: 20, window: { lobby: { host, ...more } }, setInterval: (f, ms) => { const t = setInterval(f, ms); timers.push(t); return t; }, setTimeout, clearTimeout, Date: FakeDate, Math, Promise, JSON, Object, Array, Map, Set, Number, String, Boolean });
   vm.runInContext(code, context);
   await tick();
   return {
@@ -40,6 +43,7 @@ async function session(names = ["Ana", "Ben", "Cy"], more = {}) {
     room: (p = 0) => [...(inbox.get(p) ?? [])].reverse().find((m) => m.t === "room"),
     got: (p) => inbox.get(p) ?? [],
     stop: () => timers.forEach(clearInterval),
+    host,
   };
 }
 
@@ -172,6 +176,24 @@ test("a new standup clears turns and what was raised, and keeps the written upda
   await s.say(0, { t: "again" });
   const r = s.room();
   assert.deepEqual([r.phase, r.items.length, r.seats[1].update, r.seats[0].spoke, r.id !== first], ["gathering", 0, "Did things", false, true]);
+  s.stop();
+});
+
+test("a closed page leaves: the host's ends the session, a guest's is removed, and a page that reloads in time stays", async () => {
+  const s = await session();
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A reload: gone, then back asking for the room before the wait is up.
+  await s.say(1, { t: "bye" });
+  await s.say(1, { t: "ask" });
+  await wait(40);
+  assert.deepEqual([s.host.removed, s.host.ended], [[], 0]);
+  // Closed for good.
+  await s.say(2, { t: "bye" });
+  await wait(40);
+  assert.deepEqual(s.host.removed, [2]);
+  await s.say(0, { t: "bye" });
+  await wait(40);
+  assert.equal(s.host.ended, 1);
   s.stop();
 });
 

@@ -65,7 +65,7 @@
     }
     return out.join("\n\n");
   }
-  var KIND = { blocker: "Blocker", question: "Question", "heads-up": "Heads-up" };
+  var KIND = { task: "Task", blocker: "Blocker", question: "Question", "heads-up": "Heads-up" };
   var kindName = (k) => KIND[k] ?? "Note";
 
   // src/host.ts
@@ -253,17 +253,17 @@
   function overheard(l) {
     const c = calling.get(l.p);
     if (c && !c.direct && thin(c.said) && l.at - c.at > CALL_MS) drop(l.p);
-    const going = calling.get(l.p);
-    if (going) {
-      if (!going.held && smallTalk(l.text)?.stop) {
+    const going2 = calling.get(l.p);
+    if (going2) {
+      if (!going2.held && smallTalk(l.text)?.stop) {
         drop(l.p);
         quick(l.p, l.text);
         return;
       }
-      going.said = `${going.said} ${l.text}`.trim();
-      going.at = l.at;
-      if (!going.direct && quick(l.p, going.said)) return drop(l.p);
-      return going.said.length >= QUESTION_MAX ? finish(l.p) : settle(l.p);
+      going2.said = `${going2.said} ${l.text}`.trim();
+      going2.at = l.at;
+      if (!going2.direct && quick(l.p, going2.said)) return drop(l.p);
+      return going2.said.length >= QUESTION_MAX ? finish(l.p) : settle(l.p);
     }
     const rest = calledBy(l.text, scribe.name);
     if (rest !== null) {
@@ -526,6 +526,8 @@ ${n.text}`);
   }
   host.onJoin((person) => join(person.participant, person.name));
   host.onLeave((p) => {
+    clearTimeout(going.get(p));
+    going.delete(p);
     if (!people.has(p)) return;
     const theirs = speaker() === p;
     people.delete(p);
@@ -544,12 +546,27 @@ ${n.text}`);
       if (person) join(p, person.name);
     }, () => void 0).finally(() => looking.delete(p));
   }
+  var BACK_MS = globalThis.STANDUP_BACK_MS ?? 4e3;
+  var going = /* @__PURE__ */ new Map();
+  function gone(p) {
+    clearTimeout(going.get(p));
+    going.set(p, setTimeout(() => {
+      going.delete(p);
+      if (p === 0) void host.end().catch(() => void 0);
+      else void host.remove(p).catch(() => void 0);
+    }, BACK_MS));
+  }
   host.onMessage((from, data) => {
     if (typeof data !== "object" || data === null || Array.isArray(data)) return;
     const x = people.get(from);
     if (!x) return lookUp(from);
     const d = data;
     const runs = from === 0;
+    if (d.t === "bye") return gone(from);
+    if (going.has(from)) {
+      clearTimeout(going.get(from));
+      going.delete(from);
+    }
     switch (d.t) {
       case "ask":
         void host.send(from, view()).catch(() => {
@@ -624,7 +641,7 @@ ${n.text}`);
         return;
       }
       case "item": {
-        if (d.kind !== "blocker" && d.kind !== "question") return;
+        if (d.kind !== "task" && d.kind !== "blocker" && d.kind !== "question") return;
         const to = d.kind === "question" && typeof d.to === "number" && people.has(d.to) && d.to !== from ? d.to : null;
         if (add(d.kind, from, to, cut(d.text, ITEM_MAX))) tell();
         return;

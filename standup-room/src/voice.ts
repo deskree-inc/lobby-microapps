@@ -77,8 +77,13 @@ export class Voice {
   /** The microphones this Mac has, with the one in use marked. Their names show only once the page may use one. */
   async mics(): Promise<{ id: string; name: string; on: boolean }[]> {
     const all = await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [];
-    const used = this.mic?.getAudioTracks()[0]?.getSettings().deviceId ?? '';
-    return all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.label && d.deviceId !== 'communications').map((d) => ({ id: d.deviceId, name: d.label, on: d.deviceId === used }));
+    const track = this.mic?.getAudioTracks()[0];
+    const used = track?.getSettings().deviceId ?? '';
+    const mics = all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.label && d.deviceId !== 'communications').map((d) => ({ id: d.deviceId, name: d.label, on: d.deviceId === used }));
+    // Lobby hides the list's names from microapps (its permission check says no to everything), so there the
+    // one in use is all there is to show.
+    if (!mics.length && track) return [{ id: used, name: track.label.replace(/^Default - /, '') || 'Microphone', on: true }];
+    return mics;
   }
 
   /** Changes the microphone during the call: the others hear the new one at once, and so does speech to text. */
@@ -161,8 +166,8 @@ export class Voice {
     return this.spread && !this.state.quiet ? this.spread(n) : new Array<number>(n).fill(0);
   }
 
-  /** Asks to show this Mac's screen to everyone in the call. Call it right after a click. '' when it is shown, else why
-   *  not; also '' when the person closed the picker, which needs no word. */
+  /** Asks to show this Mac's screen to everyone in the call. Call it right after a click. '' when it is shown, closed or
+   *  refused, which need no word; else why not. */
   async share(): Promise<string> {
     if (!this.mic) return 'Join the call to show your screen.';
     if (this.shown) return '';
@@ -170,11 +175,9 @@ export class Voice {
     try {
       if (!navigator.mediaDevices?.getDisplayMedia) throw new DOMException('', 'NotSupportedError');
       screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
-    } catch (e) {
-      const name = e instanceof DOMException ? e.name : '';
-      // Closed the picker: nothing to say. Refused outright (Lobby does not let this page see the screen): say so.
-      if (name === 'AbortError' || (name === 'NotAllowedError' && /by user|cancel|dismiss/i.test((e as Error).message))) return '';
-      return 'Lobby doesn’t let Standup room show your screen yet.';
+    } catch {
+      // Closed the picker, or refused outright (Lobby does not let this page see the screen today): nothing to say.
+      return '';
     }
     if (!this.mic) { screen.getTracks().forEach((t) => t.stop()); return ''; }
     const track = screen.getVideoTracks()[0]!;
