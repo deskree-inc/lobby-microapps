@@ -69,6 +69,7 @@ Ask-me desk say something changed), and Crew radio's and Code city's events tick
 - **Run on its own** (`background`): a look every 15 minutes while no widget or page is open, so time-of-day squares
   such as Under budget still tick. Off until you press **Keep score in the background**.
 - **Shared sessions**: to race a crew. Names come from teammates and are only ever shown as text.
+- **Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `get_card` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
 When the widget and the page are both open, only one of them keeps score (the page, else the widget, else the page
 Lobby loads unseen), so each square, bingo and notification is said once.

@@ -1,7 +1,7 @@
 {
   "id": "standup-room",
   "name": "Standup room",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A standup with your team, by voice: everyone brings what their agents did, each person gets a turn on a timer, and blockers and questions land where they get handled.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -12,7 +12,8 @@
     ]
   },
   "permissions": [
-    "microphone"
+    "microphone",
+    "outside-tools"
   ],
   "tools": [
     {
