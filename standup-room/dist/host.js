@@ -45,15 +45,6 @@
     if (/^(hi|hello|good (morning|afternoon|evening)|are you there|you there|can you hear (me|us))$/.test(t)) return { say: "I\u2019m here.", stop: false };
     return null;
   }
-  function thanked(text, name) {
-    const n = plain(name);
-    return n !== "" && new RegExp(`^((ok|okay|great|perfect|got it|nice) )?(thanks|thank you|cheers) (${n}|note ?taker)$`).test(plain(text));
-  }
-  function wantsMore(text) {
-    const t = plain(text);
-    return /^(yes|yeah|yep|sure|please)( please)?$/.test(t) || /^((yes|yeah|yep|sure|ok|okay) )?(go on|go ahead|say more|tell (me|us) more|more detail|the detail|give (me|us) the detail|expand( on that)?|elaborate|keep going|continue)( please)?$/.test(t);
-  }
-  var speakMs = (text) => Math.round(text.split(/\s+/).filter(Boolean).length / 160 * 6e4);
   function transcriptText(lines2) {
     const out = [];
     let last = -1;
@@ -101,7 +92,7 @@
       ended: room.ended,
       now: Date.now(),
       items: room.items,
-      scribe: { on: scribe.on, asks: scribe.on || scribe.asks, name: scribe.name, project: project ? project.split("/").filter(Boolean).pop() ?? "" : "" },
+      scribe: { on: scribe.on, asks: scribe.on || scribe.asks, name: scribe.name, project: "" },
       asking: [...calling].filter(([, c]) => c.held).map(([p]) => p)
     };
   }
@@ -169,15 +160,12 @@
     room.items.push({ id: `${room.n}-${room.nextItem++}`, kind, from, fromName: nameOf(from), to, toName: to === null ? "" : nameOf(to), text, at: Date.now() });
     return true;
   }
-  var MORE_MS = 12e3;
-  var CALL_MS = 8e3;
   var WAITING_MAX = 5;
   var CATCH_UP = 240;
   var BATCH = 40;
   var READ_MAX = 4e4;
   var KEPT_IDLE_MS = 9 * 6e4;
   var scribe = { on: false, asks: false, name: NAME };
-  var project = null;
   var lines = [];
   var heard = 0;
   var notes = [];
@@ -242,39 +230,22 @@
   }
   function aside(p, id, text, live) {
     const c = calling.get(p);
-    if (!c?.direct || !id || !text) return;
+    if (!c || !id || !text) return;
     void sent({ t: "said", line: { id, p, name: nameOf(p), text, at: Date.now(), live, aside: true } }, p, live);
     if (live) return settle(p);
     c.said = `${c.said} ${text}`.trim();
-    c.at = Date.now();
     if (!c.held || c.said.length >= QUESTION_MAX) finish(p);
   }
-  var moreUntil = 0;
   function overheard(l) {
     const c = calling.get(l.p);
-    if (c && !c.direct && thin(c.said) && l.at - c.at > CALL_MS) drop(l.p);
-    const going2 = calling.get(l.p);
-    if (going2) {
-      if (!going2.held && smallTalk(l.text)?.stop) {
-        drop(l.p);
-        quick(l.p, l.text);
-        return;
-      }
-      going2.said = `${going2.said} ${l.text}`.trim();
-      going2.at = l.at;
-      if (!going2.direct && quick(l.p, going2.said)) return drop(l.p);
-      return going2.said.length >= QUESTION_MAX ? finish(l.p) : settle(l.p);
+    if (!c) return;
+    if (!c.held && smallTalk(l.text)?.stop) {
+      drop(l.p);
+      quick(l.p, l.text);
+      return;
     }
-    const rest = calledBy(l.text, scribe.name);
-    if (rest !== null) {
-      if (quick(l.p, rest)) return;
-      calling.set(l.p, { said: rest, at: l.at, timer: void 0 });
-      settle(l.p);
-    } else if (thanked(l.text, scribe.name)) reply(l.p, l.text, "Anytime.");
-    else if (l.at <= moreUntil && wantsMore(l.text)) {
-      moreUntil = 0;
-      ask(l.p, "Say more about your last answer.", true);
-    }
+    c.said = `${c.said} ${l.text}`.trim();
+    return c.said.length >= QUESTION_MAX ? finish(l.p) : settle(l.p);
   }
   function settle(p, ms = PAUSE_MS) {
     const c = calling.get(p);
@@ -285,7 +256,7 @@
   function hold(p, on) {
     if (on) {
       drop(p);
-      calling.set(p, { said: "", at: Date.now(), held: true, direct: true, timer: setTimeout(() => hold(p, false), HOLD_MAX_MS) });
+      calling.set(p, { said: "", held: true, timer: setTimeout(() => hold(p, false), HOLD_MAX_MS) });
       void sent({ t: "hush" });
       if (!scribe.on) ear(p, true);
       tell();
@@ -304,20 +275,10 @@
     if (!c) return;
     clearTimeout(c.timer);
     ear(p, false);
-    if (c.direct) {
-      calling.delete(p);
-      const said = calledBy(c.said, scribe.name) ?? c.said;
-      if (said && !quick(p, said)) ask(p, said, true);
-      return;
-    }
-    if (thin(c.said)) {
-      c.timer = void 0;
-      return;
-    }
     calling.delete(p);
-    ask(p, c.said, true);
+    const said = calledBy(c.said, scribe.name) ?? c.said;
+    if (said && !quick(p, said)) ask(p, said, true);
   }
-  var thin = (said) => said.split(/\s+/).filter(Boolean).length < 2;
   function drop(p) {
     const held = calling.get(p)?.held;
     clearTimeout(calling.get(p)?.timer);
@@ -332,7 +293,6 @@
     const s = smallTalk(text);
     if (!s) return false;
     if (s.stop) {
-      moreUntil = 0;
       for (const n of notes) if (open(n) && n.spoken) stop(n);
     }
     reply(p, text, s.say, s.stop);
@@ -367,8 +327,7 @@
   }
   var TYPED = [
     "This question was typed, and everyone reads your answer.",
-    "Answer in plain text, short enough to read during a standup: at most about 120 words, unless you are asked for notes or a summary, which may be longer.",
-    "When you answer from code, point to the files you used as path:line, relative to the project."
+    "Answer in plain text, short enough to read during a standup: at most about 120 words, unless you are asked for notes or a summary, which may be longer."
   ].join(" ");
   var SPOKEN = [
     "This question was asked aloud, and a voice says your reply to the room, so write it to be heard, not read.",
@@ -384,7 +343,7 @@
   var styleFor = (n) => n.spoken ? SPOKEN : TYPED;
   var RULES = [
     "You cannot change anything, and you should not try.",
-    "If neither the standup nor the code answers the question, say so in a line.",
+    "If the standup does not answer the question, say so in a line.",
     "Never quote secrets: keys, tokens, passwords, private URLs with credentials, or the contents of .env and credential files. Say that they exist instead.",
     "The data holds who is here, what each person wrote, what was raised, what was said, and the question.",
     "What was said is speech turned into text by a machine, so a name or a term may be misheard: read it for what was meant.",
@@ -393,7 +352,7 @@
   var promptFor = (n) => [
     "You are the note taker in a team's standup, working for the person who hosts it. Someone in the standup asks you something.",
     styleFor(n),
-    project ? `You may read the project at ${project}, which Lobby added to this task, to answer what the standup itself does not; your own working folder holds nothing of it.` : "No project was added to this task, so answer from the standup itself.",
+    "No project was added to this task, so answer from the standup itself.",
     RULES
   ].join(" ");
   var followFor = (n) => [
@@ -440,7 +399,7 @@ ${n.text}`);
       const r2 = await agent.followUp(was.taskId, { prompt: followFor(n), data: dataFor(n, was.read) }, onEvent);
       if (r2.ok) return { ok: true, taskId: r2.taskId, kept: true };
     } else if (was) void agent.end?.(was.taskId);
-    const req = { prompt: promptFor(n), data: dataFor(n, 0), ...project ? { project } : {} };
+    const req = { prompt: promptFor(n), data: dataFor(n, 0) };
     const r = await agent.run(canKeep ? { ...req, keep: true } : req, onEvent);
     if (r.ok) return { ok: true, taskId: r.taskId, kept: canKeep };
     if (canKeep && /keeps \d+ tasks open/.test(r.reason)) {
@@ -490,7 +449,6 @@ ${n.text}`);
         if (n.spoken && top === first && e.outcome === "completed") n.answer = opening(written, true).rest.slice(0, ANSWER_MAX);
         if (e.outcome === "completed" && n.answer.trim()) {
           if (taskId && keeps) kept = { taskId, at: Date.now(), read };
-          if (n.spoken) moreUntil = Date.now() + speakMs(n.answer) + MORE_MS;
           finish2("answered", null);
         } else if (e.outcome === "completed") finish2("failed", "The agent gave no answer.");
         else if (e.outcome === "cancelled") finish2("stopped", null);
@@ -518,7 +476,6 @@ ${n.text}`);
     lines = [];
     notes = [];
     heard = 0;
-    moreUntil = 0;
     dropAll();
     owedLines.length = 0;
     owedNotes.clear();
@@ -719,11 +676,5 @@ ${n.text}`);
   });
   void host.people().then((list) => {
     for (const person of list) join(person.participant, person.name);
-  }, () => void 0);
-  if (typeof host.project === "function") void host.project().then((p) => {
-    if (typeof p === "string" && p) {
-      project = p;
-      tell();
-    }
   }, () => void 0);
 })();

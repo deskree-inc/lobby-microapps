@@ -260,60 +260,67 @@ test("the note taker keeps what the host's page heard: only from the host, only 
   s.stop();
 });
 
-test("saying its name asks the host's agent: the question in the same breath or the next, and never in the prompt", async () => {
+test("holding the button asks the host's agent: what was said is data, never the prompt, and its name said in the call asks nothing", async () => {
   const agent = agentStub();
   const s = await session(["Ana", "Ben", "Cy"], { agent });
   await s.say(1, { t: "update", text: "Fixed the export." });
   await s.say(0, { t: "scribe", on: true, name: "Lobby" });
+  for (const p of [1, 2]) await s.say(p, { t: "voice", on: true, quiet: false });
   let n = 0;
   const line = (p, text) => s.say(0, { t: "line", id: `l${++n}`, p, text, live: false });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ask = async (p, text) => { await s.say(p, { t: "talk", on: true }); await line(p, text); await s.say(p, { t: "talk", on: false }); await wait(5); };
   await line(1, "Lobby crashed again on my Mac.");
-  await line(1, "I told the lobby team, okay.");
-  assert.equal(agent.calls.length, 0, "its name inside a sentence is not a call");
+  await line(1, "Hey Lobby, what is blocking Cy?");
+  await wait(5);
+  assert.equal(agent.calls.length, 0, "its name said in the call asks nothing");
 
-  await line(1, "That is all from me. Hey Lobby, what is blocking Cy?");
+  await ask(1, "what is blocking Cy?");
   assert.equal(agent.calls.length, 1);
   const first = agent.calls[0];
   assert.deepEqual([first.kind, first.req.keep, "project" in first.req], ["run", true, false]);
   assert.match(first.req.data, /Written update from Ben:\nFixed the export\./);
-  assert.match(first.req.data, /What was said:\nBen: Lobby crashed again on my Mac\. I told the lobby team, okay\. That is all from me\. Hey Lobby, what is blocking Cy\?/);
+  assert.match(first.req.data, /Ben: Lobby crashed again on my Mac\./);
   assert.match(first.req.data, /Question from Ben, asked aloud:\nwhat is blocking Cy\?$/);
   assert.doesNotMatch(first.req.prompt, /blocking|Ben|Cy|export/, "teammates' words stay out of the prompt");
-  assert.deepEqual([note(s, 2).status, note(s, 2).spoken, note(s, 2).fromName], ["answering", true, "Ben"]);
+  const asked = s.got(1).filter((m) => m.t === "note").at(-1).note;
+  assert.deepEqual([asked.status, asked.spoken, asked.fromName], ["answering", true, "Ben"]);
 
   // What the agent says while it reads is not the answer; its last message is.
   first.on({ type: "text", text: "Reading the standup.", message: 0 });
   first.on({ type: "text", text: "Nothing blocks Cy. ", message: 1 });
   first.on({ type: "text", text: "Ben fixed the export.", message: 1 });
   first.on({ type: "done", outcome: "completed" });
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual([note(s, 2).status, note(s, 2).answer], ["answered", "Nothing blocks Cy. Ben fixed the export."]);
+  await wait(0);
+  const done = s.got(1).filter((m) => m.t === "note" && m.note.id === asked.id).at(-1).note;
+  assert.deepEqual([done.status, done.answer], ["answered", "Nothing blocks Cy. Ben fixed the export."]);
 
-  // Only its name, then the question: the next thing that person says is asked, on the agent's same session, with
-  // only what was said since.
-  await line(2, "Okay Lobby.");
+  // The next question goes on the agent's same session, with only what was said since.
   await line(1, "Not a question for it.");
-  assert.equal(agent.calls.length, 1, "someone else's words are not the question");
-  await line(2, "Who has not spoken yet?");
+  await ask(2, "Who has not spoken yet?");
   assert.equal(agent.calls.length, 2);
   const second = agent.calls[1];
   assert.deepEqual([second.kind, second.after], ["followUp", "t1"]);
-  assert.match(second.req.data, /What was said since your last answer:\nCy: Okay Lobby\.\n\nBen: Not a question for it\.\n\nCy: Who has not spoken yet\?/);
+  assert.match(second.req.data, /What was said since your last answer:/);
+  assert.match(second.req.data, /Ben: Not a question for it\./);
   assert.doesNotMatch(second.req.data, /crashed again/);
   assert.match(second.req.data, /Question from Cy, asked aloud:\nWho has not spoken yet\?$/);
   s.stop();
 });
 
-test("a question asked aloud is taken when its asker has stopped talking, with every part of it", async () => {
+test("a question held and let go is taken when its asker has stopped talking, with every part of it", async () => {
   const agent = agentStub();
   const s = await session(["Ana", "Ben"], { agent, pauseMs: 60 });
   await s.say(0, { t: "scribe", on: true, name: "Lobby" });
+  for (const p of [0, 1]) await s.say(p, { t: "voice", on: true, quiet: false });
   let n = 0;
   const line = (p, text, live = false) => s.say(0, { t: "line", id: live ? "live" : `l${++n}`, p, text, live });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // A breath mid-sentence ends a line; the question is not taken until they have been quiet.
-  await line(1, "Hey Lobby, who is blocked");
+  // Let go mid-sentence: the rest of what they say is still the question, until they have been quiet.
+  await s.say(1, { t: "talk", on: true });
+  await line(1, "who is blocked");
+  await s.say(1, { t: "talk", on: false });
   assert.equal(agent.calls.length, 0, "not while they may still be talking");
   await wait(30);
   await line(1, "on the staging", true);
@@ -332,7 +339,9 @@ test("a question asked aloud is taken when its asker has stopped talking, with e
 
   // "Never mind" takes back a question half asked, at once.
   const notes = () => s.got(1).filter((m) => m.t === "note").map((m) => m.note);
-  await line(0, "Lobby, what about");
+  await s.say(0, { t: "talk", on: true });
+  await line(0, "what about");
+  await s.say(0, { t: "talk", on: false });
   await line(0, "never mind");
   assert.deepEqual(notes().filter((x) => x.text === "never mind").map((x) => [x.fromName, x.answer]).at(-1), ["Ana", "Okay."]);
   await wait(90);
@@ -451,13 +460,15 @@ test("asked aloud, the agent's own few words about the question go out the momen
   const agent = agentStub();
   const s = await session(["Ana", "Ben"], { agent });
   await s.say(0, { t: "scribe", on: true, name: "Lobby" });
+  await s.say(1, { t: "voice", on: true, quiet: false });
   let n = 0;
   const line = (p, text) => s.say(0, { t: "line", id: `l${++n}`, p, text, live: false });
   const tick = () => new Promise((r) => setTimeout(r, 0));
+  const ask = async (p, text) => { await s.say(p, { t: "talk", on: true }); await line(p, text); await s.say(p, { t: "talk", on: false }); await new Promise((r) => setTimeout(r, 5)); };
   const notes = () => s.got(1).filter((m) => m.t === "note").map((m) => m.note);
 
   // The reaction is a short first line; it is sent as soon as its line ends, before any of the answer.
-  await line(1, "Hey Lobby, is the staging database back?");
+  await ask(1, "is the staging database back?");
   const first = agent.calls[0];
   first.on({ type: "text", text: "The staging data", message: 0 });
   await tick();
@@ -471,7 +482,7 @@ test("asked aloud, the agent's own few words about the question go out the momen
   assert.deepEqual([note(s, 1).status, note(s, 1).react, note(s, 1).answer], ["answered", "The staging database, let me look.", "Not yet. Ben restarts it after this."]);
 
   // It reacts, reads, then answers in a later message: the reaction stays, and the later message is the answer.
-  await line(1, "Lobby, which tests still fail?");
+  await ask(1, "which tests still fail?");
   const second = agent.calls[1];
   second.on({ type: "text", text: "Failing tests, digging in.\n\nReading the code.", message: 0 });
   second.on({ type: "text", text: "Two, both in billing.", message: 2 });
@@ -480,12 +491,12 @@ test("asked aloud, the agent's own few words about the question go out the momen
   assert.deepEqual([note(s, 1).react, note(s, 1).answer], ["Failing tests, digging in.", "Two, both in billing."]);
 
   // A reply of one line is the answer, with no reaction; so is a long first line.
-  await line(1, "Lobby, thanks for that, can you hear me?");
+  await ask(1, "thanks for that, can you hear me?");
   agent.calls[2].on({ type: "text", text: "Loud and clear!", message: 0 });
   agent.calls[2].on({ type: "done", outcome: "completed" });
   await tick();
   assert.deepEqual([note(s, 1).react, note(s, 1).answer], [undefined, "Loud and clear!"]);
-  await line(1, "Lobby, what is left?");
+  await ask(1, "what is left?");
   agent.calls[3].on({ type: "text", text: "Two things are left before the release can go out today, the tests and the notes.\nWant the detail?", message: 0 });
   agent.calls[3].on({ type: "done", outcome: "completed" });
   await tick();
@@ -500,15 +511,17 @@ test("asked aloud, the agent's own few words about the question go out the momen
   s.stop();
 });
 
-test("asked aloud, it answers to be heard: short, one next step, more on \"go on\"; typed, it answers to be read", async () => {
+test("asked aloud, it answers to be heard: short, one next step, more when held and asked; typed, it answers to be read", async () => {
   const agent = agentStub();
   const s = await session(["Ana", "Ben"], { agent });
   await s.say(0, { t: "scribe", on: true, name: "Lobby" });
+  for (const p of [0, 1]) await s.say(p, { t: "voice", on: true, quiet: false });
   let n = 0;
   const line = (p, text) => s.say(0, { t: "line", id: `l${++n}`, p, text, live: false });
+  const ask = async (p, text) => { await s.say(p, { t: "talk", on: true }); await line(p, text); await s.say(p, { t: "talk", on: false }); await new Promise((r) => setTimeout(r, 5)); };
   const finish = async (call, text) => { call.on({ type: "text", text, message: 0 }); call.on({ type: "done", outcome: "completed" }); await new Promise((r) => setTimeout(r, 0)); };
 
-  await line(1, "Hey Lobby, what is blocking the release?");
+  await ask(1, "what is blocking the release?");
   const spoken = agent.calls[0].req.prompt;
   assert.match(spoken, /a voice says your reply to the room/);
   assert.match(spoken, /Open with a reaction on a line of its own: three to eight words/);
@@ -517,28 +530,24 @@ test("asked aloud, it answers to be heard: short, one next step, more on \"go on
   assert.match(spoken, /the one next step and who takes it/);
   assert.match(spoken, /No lists, markdown, code, file paths or symbols/);
   assert.match(spoken, /end with "Want the detail\?"/);
-  assert.doesNotMatch(spoken, /120 words|path:line/);
+  assert.doesNotMatch(spoken, /120 words/);
   await finish(agent.calls[0], "Staging is down, so the invoice test cannot run. Ben restarts it after this. Want the detail?");
 
-  // Right after it has said the answer, a few words from anyone ask for more, with no name; other talk does not.
-  await line(0, "Okay, moving on to Ben.");
-  assert.equal(agent.calls.length, 1);
+  // Words said in the call after its answer ask for nothing; holding the button and saying "go on" does.
   await line(0, "Yes please.");
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(agent.calls.length, 1);
+  await ask(0, "go on");
   assert.equal(agent.calls.length, 2);
-  assert.match(agent.calls[1].req.data, /Question from Ana, asked aloud:\nSay more about your last answer\.$/);
+  assert.match(agent.calls[1].req.data, /Question from Ana, asked aloud:\ngo on$/);
   assert.match(agent.calls[1].req.prompt, /asked to say more, to expand or to go on, give the detail of your last answer in about 80 words at most/);
   await finish(agent.calls[1], "The database went down at nine.");
-  // The offer is taken once, and it lapses: the same words later are just talk.
-  await s.say(0, { t: "line", id: "late", p: 1, text: "Go on.", live: false });
-  assert.equal(agent.calls.length, 3, "still within a few seconds of the second answer");
-  await finish(agent.calls[2], "That is everything.");
 
   // Typed, the same agent is told to write for reading.
   await s.say(1, { t: "q", text: "Which file sets the timeout?" });
-  const typed = agent.calls[3].req.prompt;
+  const typed = agent.calls[2].req.prompt;
   assert.match(typed, /This question was typed, and everyone reads your answer/);
   assert.match(typed, /120 words/);
-  assert.match(typed, /path:line/);
   assert.doesNotMatch(typed, /a voice says your answer/);
   s.stop();
 });
@@ -547,54 +556,45 @@ test("a few words need no thinking: thanks and hello are answered at once, and s
   const agent = agentStub();
   const s = await session(["Ana", "Ben"], { agent });
   await s.say(0, { t: "scribe", on: true, name: "Lobby" });
+  for (const p of [0, 1]) await s.say(p, { t: "voice", on: true, quiet: false });
   let n = 0;
   const line = (p, text) => s.say(0, { t: "line", id: `l${++n}`, p, text, live: false });
-  const last = () => s.got(1).filter((m) => m.t === "note").at(-1).note;
+  const ask = async (p, text) => { await s.say(p, { t: "talk", on: true }); await line(p, text); await s.say(p, { t: "talk", on: false }); await new Promise((r) => setTimeout(r, 5)); };
+  const notes = () => s.got(1).filter((m) => m.t === "note");
+  const last = () => notes().at(-1).note;
 
-  await line(1, "Hey Lobby, thanks.");
+  await ask(1, "thanks.");
   assert.deepEqual([last().fromName, last().text, last().answer, last().status, last().spoken], ["Ben", "thanks.", "Anytime.", "answered", true]);
-  await line(0, "Thanks, Lobby!");
+  await ask(0, "Thank you!");
   assert.deepEqual([last().fromName, last().answer], ["Ana", "Anytime."]);
-  await line(1, "Okay Lobby.");
-  await line(1, "Can you hear us?");
+  await ask(1, "Can you hear us?");
   assert.equal(last().answer, "I’m here.");
   assert.equal(agent.calls.length, 0, "none of it reached the agent");
-  await line(1, "Thanks for the update, Ana.");
-  assert.equal(last().answer, "I’m here.", "thanks to a person is not for it");
 
-  // Written down with no comma after its name, as speech often is: a question or a request still reaches it.
-  await line(1, "Lobby thanks");
-  assert.deepEqual([last().text, last().answer], ["thanks", "Anytime."]);
-  await line(0, "Lobby who is blocked today");
+  // Said in the call, not held: nothing answers, its name or not.
+  const before = notes().length;
+  for (const said of ["Thanks, Lobby!", "Hey Lobby, are you there?", "Lobby, stop."]) await line(1, said);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(notes().length, before);
+
+  // Its name at the start of what is held is not part of the question.
+  await ask(0, "Lobby who is blocked today");
   assert.equal(agent.calls.length, 1);
   assert.deepEqual([last().fromName, last().text, last().spoken], ["Ana", "who is blocked today", true]);
   agent.calls[0].on({ type: "text", text: "Nobody.", message: 1 });
   agent.calls[0].on({ type: "done", outcome: "completed" });
   await new Promise((r) => setTimeout(r, 0));
-  for (const said of ["Lobby is down again.", "Lobby crashed on my Mac.", "Lobby does not start.", "The lobby who knows."]) await line(1, said);
-  assert.equal(agent.calls.length, 1, "its name in a sentence is not a call");
-
-  // It answers to what it is as well as to its name.
-  await line(1, "Hey note taker, are you there?");
-  assert.deepEqual([last().text, last().answer], ["are you there?", "I’m here."]);
-  await line(0, "Notetaker, thanks.");
-  assert.deepEqual([last().fromName, last().answer], ["Ana", "Anytime."]);
-  await line(1, "Thank you, note taker.");
-  assert.deepEqual([last().fromName, last().answer], ["Ben", "Anytime."]);
-  await line(1, "The note taker is there.");
-  await line(1, "Our note taker crashed.");
-  assert.equal(agent.calls.length, 1, "talking about it is not a call");
 
   // Stop: the answer being written is cancelled, and it says so in a word.
-  await line(1, "Hey Lobby, summarize everything that was said so far.");
+  await ask(1, "summarize everything that was said so far.");
   assert.equal(agent.calls.length, 2);
-  const asked = s.got(1).filter((m) => m.t === "note").at(-1).note.id;
-  await line(0, "Lobby, stop.");
+  const asked = last().id;
+  await ask(0, "stop.");
   assert.deepEqual(agent.cancelled, ["t2"]);
   assert.deepEqual([last().text, last().answer, last().status], ["stop.", "Okay.", "answered"]);
   agent.calls[1].on({ type: "done", outcome: "cancelled" });
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(s.got(1).filter((m) => m.t === "note" && m.note.id === asked).at(-1).note.status, "stopped");
+  assert.equal(notes().filter((m) => m.note.id === asked).at(-1).note.status, "stopped");
   s.stop();
 });
 

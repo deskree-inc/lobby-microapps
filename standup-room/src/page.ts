@@ -1,14 +1,14 @@
-// The standup page: opens or joins a session and shows the room host.js keeps. People are on the left, and in a
-// standup that list is the queue; the middle shows everyone as squares or one person with what they shared; a dock
-// under it holds the microphone, the button that asks the note taker, the turn and the way out. What was said, the
+// The standup page: opens or joins a session and shows the room host.js keeps. The middle shows everyone as squares,
+// in speaking order once a standup runs, with whoever speaks on the left and any screen being shown; a dock under it
+// holds the microphone, the standup button, the button that asks the note taker, the turn and the way out. What was said, the
 // summary and the tasks open on the right only when someone wants them, and tasks go on to Handoff notes and
 // Ask-me desk on a click.
 // Names, updates, what is raised and what was said are other people's words, and the note taker's answers were
 // written from them, so every piece of text goes on the page with textContent, and reaches another microapp only when
 // this person clicks.
 
-import { forgetPast, keepPast, readPast, serveTool } from './past';
-import { LINE_MAX, NAME, SECONDS, UPDATE_MAX, clock, pastOf, speakMs, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat } from './protocol';
+import { keepPast, readPast, serveTool } from './past';
+import { LINE_MAX, NAME, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat } from './protocol';
 import { Scribe } from './scribe';
 import { Speaker } from './speaker';
 import { Voice } from './voice';
@@ -19,13 +19,11 @@ serveTool();
 const lobby = window.lobby;
 const shared = lobby.shared;
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector(s) as T;
-const B = HTMLButtonElement;
-type Btn = InstanceType<typeof B>;
+type Btn = HTMLButtonElement;
 
 const ui = {
-  start: $('.start'), takes: $<Btn>('.takes'), host: $<Btn>('.host'), join: $<Btn>('.join'), problem: $('.problem'),
-  reads: $<HTMLSelectElement>('.reads'), allowProjects: $<Btn>('.allow-projects'),
-  past: $('.past-list'), pastNone: $('.past-none'), forget: $<Btn>('.forget'),
+  start: $('.start'), host: $<Btn>('.host'), join: $<Btn>('.join'), problem: $('.problem'),
+  past: $('.was-list'), pastNone: $('.was-none'), soon: $('.soon-list'), soonNone: $('.soon-none'),
   app: $('.app'), su: $<Btn>('.su'), suSplit: $('.su-split'), suPick: $<Btn>('.su-pick'), suMenu: $('.su-menu'),
   net: $('.net'), noting: $('.noting'), notingText: $('.noting-text'),
   stage: $('.stage'), screens: $('.screens'), grid: $('.grid'),
@@ -36,11 +34,11 @@ const ui = {
   askForm: $<HTMLFormElement>('.ask-form'), askText: $<HTMLTextAreaElement>('.ask-form:not(.raise) .ask-text'), askSend: $<Btn>('.ask-send'),
   micMenu: $('.mic-menu'),
   callNote: $('.call-note'), split: $('.split'), mute: $<Btn>('.mute'), screenBtn: $<Btn>('.pad.screen'), micPick: $<Btn>('.mic-pick'),
-  hold: $<Btn>('.hold'), holdSay: $('.hold-say'), kbd: $('.hold kbd'), turn: $<Btn>('.turn'), copy: $<Btn>('.copy'), time: $('.time'), wayOut: $<Btn>('.way-out'),
-  insp: $('.insp'), seg: $('.seg'), closeNotes: $<Btn>('.close-notes'),
+  hold: $<Btn>('.hold'), turn: $<Btn>('.turn'), copy: $<Btn>('.copy'), time: $('.time'), wayOut: $<Btn>('.way-out'),
+  insp: $('.insp'), seg: $('.insp .seg'), closeNotes: $<Btn>('.close-notes'),
   notesLine: $('.notes-line'), model: $<Btn>('.model'), feed: $('.feed'), blank: $('.blank'), blankText: $('.blank-text'), notesOn: $<Btn>('.notes-on'), nudge: $('.nudge'), nudgeOn: $<Btn>('.nudge-on'),
   notesNote: $('.notes-note'), transcript: $<Btn>('.transcript'), notesSwitch: $<Btn>('.notes-switch'),
-  sumState: $('.sum-state'), sum: $('.sum'), summary: $<Btn>('.summary'), writeup: $<Btn>('.writeup'),
+  sumState: $('.sum-state'), sum: $('.sum'), writeup: $<Btn>('.writeup'),
   things: $('.things'), none: $('.none'), raise: $<HTMLFormElement>('.raise'), raiseText: $<HTMLTextAreaElement>('.raise-text'),
 };
 
@@ -62,7 +60,6 @@ const asked = new Map<string, Note>();
 const rows = new Map<string, HTMLElement>();
 const fading = new Map<number, number>();   // the timer that takes away a person's half-said line
 let feedOf = '';                            // the standup the feed belongs to
-let turnOf = '';                            // the turn the stage last followed
 let notesOpen = false;
 let tab: 'transcript' | 'summary' | 'tasks' = 'transcript';
 // Whether the host wants the call written down. Off until they turn it on, for this standup.
@@ -209,10 +206,9 @@ function onSession(next: SharedNow | undefined) {
     room = null; handed.clear(); clearFeed(); feedOf = '';
     if (voice.state.on) voice.leave();
     voice.state.problem = '';
-    turnOf = ''; notesOpen = false; wantNotes = false; told = false; toldAsks = null;
+    notesOpen = false; wantNotes = false; told = false; toldAsks = null;
     ears.clear(); for (const t of earEnds.values()) clearTimeout(t); earEnds.clear();
     closePop(); closeMenus();
-    ui.takes.setAttribute('aria-checked', 'false');
     void drawPast();
   }
   if (joined) {
@@ -258,8 +254,9 @@ function onRoom(r: Room) {
   // A new standup starts with an empty feed.
   if (feedOf && feedOf !== r.id) { clearFeed(); closePop(); }
   feedOf = r.id;
-  turnOf = `${r.id}:${r.phase}:${r.turn}`;
   const me = r.seats.find((s) => s.p === now?.you);
+  // Someone muted is not played here, even while their Mac sends a question to the host's.
+  for (const s of r.seats) if (s.p !== now?.you) voice.hush(s.p, s.voice && s.quiet);
   // The call follows who host.js says is in it. If host.js lost this person's place in it, say it again.
   if (voice.state.on) {
     if (me && (!me.voice || me.quiet !== voice.state.quiet)) void send({ t: 'voice', on: true, quiet: voice.state.quiet });
@@ -478,11 +475,12 @@ function drawList() {
   ui.su.setAttribute('aria-label', su);
   tip(ui.su, su);
   ui.su.querySelector('use')!.setAttribute('href', phase === 'running' ? '#i-stop' : '#i-play');
-  ui.suPick.hidden = phase !== 'gathering';
-  if (phase !== 'gathering') ui.suMenu.hidden = true;
+  // The time and order for the next standup: there before it starts and after it ends, not while it runs.
+  ui.suPick.hidden = phase === 'running';
+  if (phase === 'running') ui.suMenu.hidden = true;
 }
 
-// --- the middle: everyone as squares, one open ------------------------------------------------------------------
+// --- the middle: everyone as squares, or the speaker and what they shared, and screens shown ------------------------
 
 let gridIs = '';
 let onScreens: number[] = [];   // whose screens the middle shows just now
@@ -634,13 +632,31 @@ function drawSpeaker(s: Seat | undefined) {
   ui.spk.style.setProperty('--h', String(hue(s.p)));
   ui.spkFace.textContent = initial(s.name);
   ui.spkName.textContent = mine ? 'You' : s.name;
-  ui.spkBody.textContent = s.update || (mine ? 'Your update from Agent standup shows here.' : 'No update yet.');
-  ui.spkBody.classList.toggle('is-empty', !s.update);
+  // The update as lists: its "- " (or "1. ") lines are the points, each plain line above them a dim heading. With no
+  // marked lines at all, every line is a point.
+  const lines = (s.update ?? '').split('\n').map((l) => l.trim());
+  const MARK = /^(?:[-*•]|\d{1,3}[.)])\s+/;
+  const marked = lines.some((l) => MARK.test(l));
+  const points = lines.filter(Boolean);
+  if (points.length) {
+    const out: HTMLElement[] = [];
+    let ul: HTMLElement | null = null, gap = false;
+    const put = (e: HTMLElement) => { e.classList.toggle('is-gap', gap && out.length > 0); gap = false; out.push(e); };
+    for (const l of lines) {
+      if (!l) { gap = true; ul = null; continue; }   // a blank line: the next part starts further down
+      if (!marked || MARK.test(l)) {
+        if (!ul) { ul = el('ul'); put(ul); }
+        ul.append(el('li', '', l.replace(MARK, '')));
+      } else { ul = null; put(el('p', 'spk-h', l)); }
+    }
+    ui.spkBody.replaceChildren(...out);
+  } else ui.spkBody.textContent = mine ? 'Your update from Agent standup shows here.' : 'No update yet.';
+  ui.spkBody.classList.toggle('is-empty', !points.length);
   ui.fetch.hidden = !mine;
   ui.fetch.textContent = s.update ? 'Fetch again' : 'Fetch updates';
 }
 
-// The time left of a turn runs on whoever is speaking, on their square.
+// The meeting's clock, and the time left of a turn on whoever is speaking: on the speaker and on their square.
 function tick() {
   if (!now) return;
   ui.time.textContent = clock(Date.now() - since);
@@ -681,12 +697,10 @@ function drawDock() {
   ui.screenBtn.setAttribute('aria-label', v.sharing ? 'Stop showing your screen' : 'Show your screen');
   tip(ui.screenBtn, shareSay);
 
-  const hold = canHold();
-  if (!hold && holding) holdTalk(false);
+  if (holding && !canHold()) holdTalk(false);
   const name = scribeName();
   const open = popped();
   ui.hold.classList.toggle('is-on', holding);
-  ui.kbd.hidden = !hold;
   ui.hold.dataset.s = holding ? 'listening' : open && (open.status === 'waiting' || open.status === 'answering') ? 'thinking' : 'idle';
   ui.hold.setAttribute('aria-label', `Hold to ask ${name} aloud`);
   ui.hold.disabled = !r;
@@ -707,7 +721,7 @@ function drawDock() {
 // Who is talking, and what the call needs said about it, without redrawing anyone.
 function talking() {
   const t = voice.state.talking;
-  for (const x of document.querySelectorAll<HTMLElement>('.seat')) x.classList.toggle('is-talking', t.has(Number(x.dataset.p)));
+  for (const x of document.querySelectorAll<HTMLElement>('.seat')) x.classList.toggle('is-talking', t.has(Number(x.dataset.p)) && !seatOf(Number(x.dataset.p))?.quiet);
   for (const x of ui.grid.querySelectorAll<HTMLElement>('.seat')) x.dataset.link = voice.state.links.get(Number(x.dataset.p)) ?? '';
 }
 function drawCall() {
@@ -715,9 +729,8 @@ function drawCall() {
   const v = voice.state;
   const others = (room?.seats ?? []).filter((s) => s.voice && s.p !== now?.you);
   let text = '';
-  if (unseen) text = '';
-  else if (!v.on) text = '';   // the mute button shows it, and its tooltip says why
-  else {
+  // With the microphone off the mute button shows it, and its tooltip says why.
+  if (!unseen && v.on) {
     const live = others.filter((s) => v.links.get(s.p) === 'connected').length;
     const failed = others.filter((s) => v.links.get(s.p) === 'failed' || v.links.get(s.p) === 'disconnected').length;
     text = v.problem || (failed > 0 ? 'A connection dropped. Trying again. Some networks block direct voice.' : live < others.length ? `Connecting to ${others.length - live} of ${others.length}…` : '');
@@ -729,7 +742,6 @@ function drawCall() {
 // --- asking the note taker: held aloud, answered aloud -----------------------------------------------------------
 
 const WRITEUP = 'Write the notes for this standup: for each person, one to three lines on what they reported; then what was decided; then what each person does next. Use only what the standup holds.';
-const STATUS: Record<string, string> = { stopped: 'Stopped.' };
 // The question being answered just now, whoever asked it. Nothing opens for it: the answer is said aloud and kept in
 // the transcript. It turns the ask button's orb while it lasts, and a tap on the button (or Escape) stops it.
 let pop: { id: string } | null = null;
@@ -789,7 +801,7 @@ function drawAsking() {
   ui.askingMore.hidden = true;
   if (who === undefined) return;
   const w = mine ?? theirs.get(who) ?? { said: '', live: '' };
-  ui.askingWho.textContent = mine?.why ?? (who === now?.you ? 'You’re asking' : `${seatOf(who)?.name ?? 'Someone'} is asking`);
+  ui.askingWho.textContent = mine?.why ?? (who === now?.you ? (voice.state.quiet ? 'You’re asking · Muted, only Lobby hears you' : 'You’re asking') : `${seatOf(who)?.name ?? 'Someone'} is asking`);
   ui.askingSaid.textContent = mine?.why ? '' : `${w.said} ${w.live}`.trim();
 }
 function endMine(ms: number) { clearTimeout(mineEnds); mineEnds = window.setTimeout(() => { mine = null; drawAsking(); }, ms); }
@@ -951,7 +963,7 @@ function putNote(n: Note) {
     (row.children[3] as HTMLElement).hidden = !(open && !n.answer);
     row.children[4]!.textContent = n.answer;
     const foot = row.children[5]!;
-    const status = n.status === 'failed' ? n.reason || 'The agent could not answer.' : n.status === 'stopped' ? STATUS.stopped! : '';
+    const status = n.status === 'failed' ? n.reason || 'The agent could not answer.' : n.status === 'stopped' ? 'Stopped.' : '';
     foot.replaceChildren(el('span', 'answer-status', status));
     if (open && (n.from === now?.you || runs())) foot.append(button('Stop', '', () => void send({ t: 'stopq', id: n.id })));
   });
@@ -1058,22 +1070,39 @@ function drawItem(i: Item) {
   return li;
 }
 
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (ms: number) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+// One meeting in a list: its name, and its date and time dimmed on the right. A button for now with nowhere to go:
+// opening one comes later.
+function meetingRow(name: string, at: number) {
+  const li = el('li');
+  const b = el('button', 'was');
+  (b as HTMLButtonElement).type = 'button';
+  b.append(el('span', 'was-name', name), el('span', 'was-when', when(at)));
+  li.append(b);
+  return li;
+}
+// Meetings set for later, soonest first: kept by Lobby for this microapp as [{ name, at }]. Nothing here schedules
+// one yet.
+async function readSoon(): Promise<{ name: string; at: number }[]> {
+  const v = await lobby.state.get('scheduled').catch(() => undefined);
+  const list = Array.isArray(v) ? (v as unknown[]).filter((x): x is { name: string; at: number } => !!x && typeof (x as { name?: unknown }).name === 'string' && typeof (x as { at?: unknown }).at === 'number') : [];
+  return list.filter((x) => x.at > Date.now() - 3600000).sort((a, b) => a.at - b.at);
+}
 async function drawPast() {
-  const past = await readPast();
+  const [past, soon] = await Promise.all([readPast(), readSoon()]);
   ui.pastNone.hidden = past.length > 0;
   ui.past.hidden = past.length === 0;
-  ui.forget.hidden = past.length === 0;
-  ui.past.replaceChildren(...past.map((p: Past) => {
-    const li = el('li', 'was');
-    const text = el('div', 'was-text');
-    text.append(el('span', 'was-when', when(p.at)), el('span', 'was-facts', `${p.people.length} ${p.people.length === 1 ? 'person' : 'people'}, ${clock(p.took)}${p.items.length ? `, ${p.items.length} ${p.items.length === 1 ? 'task' : 'tasks'}` : ''}`));
-    const b = button('Copy', '', () => void copy(summaryText(p)).then((ok) => { b.textContent = ok ? 'Copied' : 'Couldn’t copy'; window.setTimeout(() => { b.textContent = 'Copy'; }, 1500); }));
-    li.append(text, b);
-    return li;
-  }));
+  const name = $('.room-name').textContent || 'Standup';
+  ui.past.replaceChildren(...past.map((p: Past) => meetingRow(name, p.at)));
+  ui.soonNone.hidden = soon.length > 0;
+  ui.soon.hidden = soon.length === 0;
+  ui.soon.replaceChildren(...soon.map((x) => meetingRow(x.name, x.at)));
 }
+for (const t of document.querySelectorAll<HTMLElement>('.seg.lists button')) t.addEventListener('click', () => {
+  for (const o of document.querySelectorAll<HTMLElement>('.seg.lists button')) o.setAttribute('aria-pressed', String(o === t));
+  for (const l of document.querySelectorAll<HTMLElement>('.past .list')) l.hidden = l.dataset.list !== t.dataset.list;
+});
 
 // --- what the person does -------------------------------------------------------------------------------------
 
@@ -1115,54 +1144,36 @@ async function toDesk(i: Item) {
   drawRaised();
 }
 
-// Before a standup: notes are off until the host turns them on, here or once inside.
-ui.takes.addEventListener('click', () => {
-  wantNotes = ui.takes.getAttribute('aria-checked') !== 'true';
-  ui.takes.setAttribute('aria-checked', String(wantNotes));
-});
+// Hosting: notes start off, and the host turns them on inside.
+// Held while Lobby opens the session, without fading: a second click does nothing.
+let hosting = false;
 ui.host.addEventListener('click', async () => {
+  if (hosting) return;
   ui.problem.textContent = '';
-  // The project the note taker may read goes with the session, on this click.
-  const reads = ui.reads.value;
-  const notes = wantNotes;
-  void lobby.state.set('reads', reads).catch(() => undefined);
-  const r = await shared.open(reads ? { project: reads } : undefined).catch(() => ({ ok: false as const, reason: 'Lobby could not open a session.' }));
+  hosting = true;
+  // Taking a moment: the spinner, from 200ms on so a quick open does not flash it.
+  const slow = window.setTimeout(() => ui.host.classList.add('is-busy'), 200);
+  const r = await shared.open().catch(() => ({ ok: false as const, reason: 'Lobby could not open a session.' }));
+  clearTimeout(slow);
+  ui.host.classList.remove('is-busy');
+  hosting = false;
   if (!r.ok) ui.problem.textContent = r.reason;
-  else { wantNotes = notes; draw(); }
-});
-
-// The projects the host's agent worked in, to pick the one the note taker reads. Without the permission the list is
-// empty, and a link asks for it.
-let readsDrawn = false;
-async function drawReads() {
-  const list = typeof lobby.sessions?.projects === 'function' ? await lobby.sessions.projects().catch(() => []) : [];
-  const places = list.flatMap((p) => p.places.map((pl) => ({ folder: pl.folder, label: pl.worktree ? `${p.name}, ${pl.branch ?? pl.folder.split('/').pop()}` : p.name })));
-  const last = readsDrawn ? ui.reads.value : await lobby.state.get('reads').catch(() => undefined);
-  ui.reads.replaceChildren(new Option('Nothing', ''), ...places.map((x) => new Option(x.label, x.folder)));
-  ui.reads.value = typeof last === 'string' && places.some((x) => x.folder === last) ? last : '';
-  readsDrawn = true;
-  ui.allowProjects.hidden = places.length > 0;
-}
-ui.allowProjects.addEventListener('click', async (e) => {
-  e.preventDefault();
-  await lobby.permissions?.request(['agent-read', 'agent-projects']).catch(() => false);
-  void drawReads();
+  else draw();
 });
 ui.join.addEventListener('click', async () => {
   ui.problem.textContent = '';
   const r = await shared.join().catch(() => ({ ok: false as const, reason: 'Lobby could not show its join box.' }));
   if (!r.ok && r.reason !== 'The person did not join.') ui.problem.textContent = r.reason;
 });
-ui.forget.addEventListener('click', () => void forgetPast().then(drawPast));
 
-// The list: everyone, the standup's start and end, and who is next.
+// The standup button starts, ends and starts again; the turn button moves the standup on.
 ui.su.addEventListener('click', () => {
   const phase = room?.phase;
   void send(phase === 'gathering' ? { t: 'start', seconds: eachSeconds, shuffle: shuffled } : phase === 'running' ? { t: 'end' } : { t: 'again' });
 });
 ui.turn.addEventListener('click', () => void send({ t: ui.turn.dataset.does === 'done' ? 'done' : 'next' }));
 
-// This person's update.
+// This person's update, fetched from Agent standup on their own turn.
 const mineSay = (text: string) => {
   ui.mineNote.textContent = text;
   window.setTimeout(() => { ui.mineNote.textContent = ''; }, 4000);
@@ -1204,10 +1215,17 @@ function setQuiet(quiet: boolean) {
   void send({ t: 'voice', on: true, quiet: voice.state.quiet });
 }
 ui.mute.addEventListener('click', () => { if (voice.state.on) setQuiet(!voice.state.quiet); else void joinVoice(); });
+// The first time, Lobby asks for its Show your screen switch; macOS's own picker then asks which screen or window.
 ui.screenBtn.addEventListener('click', async () => {
   if (voice.state.sharing) return voice.unshare();
+  const asked = Date.now();
+  const ok = lobby.permissions ? await lobby.permissions.request(['screen']).catch(() => false) : true;
+  if (!ok) return;
+  // Lobby's dialog took the click with it: the picker needs a fresh one.
+  const fresh = Date.now() - asked < 400;
   const why = await voice.share();
   if (why) toast(why);
+  else if (!voice.state.sharing && !fresh) toast('Press Show your screen again to pick what to show.');
 });
 
 // Menus open above the button that opened them, and close on a click anywhere else.
@@ -1275,26 +1293,54 @@ function drawSuMenu() {
 ui.suPick.addEventListener('click', () => { if (openMenu(ui.suMenu, ui.su, 'left')) drawSuMenu(); });
 // The red button leaves at once; the host's ends the meeting for everyone.
 ui.wayOut.addEventListener('click', () => { closeMenus(); void shared.leave().catch(() => undefined); });
+// Lobby's tooltip for the header's icon buttons: after a moment of pointing (at once when moving from one to the
+// other), under the icon, kept inside the window.
+const hint = $('.hint');
+let hintOn: HTMLElement | null = null, hintWait = 0, hintGone = 0;
+function showHint(b: HTMLElement) {
+  hintOn = b;
+  hint.textContent = b.dataset.hint ?? '';
+  hint.hidden = false;
+  const r = b.getBoundingClientRect(), w = hint.offsetWidth;
+  hint.style.left = `${Math.round(Math.min(innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2)))}px`;
+  hint.style.top = `${Math.round(r.bottom + 6)}px`;
+}
+function hideHint() { clearTimeout(hintWait); hintOn = null; hint.hidden = true; hintGone = Date.now(); }
+for (const b of document.querySelectorAll<HTMLElement>('[data-hint]')) {
+  b.addEventListener('pointerenter', () => { clearTimeout(hintWait); hintWait = window.setTimeout(() => showHint(b), Date.now() - hintGone < 300 ? 0 : 400); });
+  b.addEventListener('pointerleave', hideHint);
+  b.addEventListener('pointerdown', hideHint);
+  b.addEventListener('focus', () => { if (b.matches(':focus-visible')) showHint(b); });
+  b.addEventListener('blur', hideHint);
+}
 let copiedEnds = 0;
 ui.copy.addEventListener('click', async () => {
   const r = await shared.copyInvitation().catch(() => ({ ok: false as const, reason: '' }));
   if (!r.ok) return toast(r.reason || 'Couldn’t copy the invitation.');
-  // Copied: a check and "Copied" for a moment, then back.
-  const use = ui.copy.querySelector('use')!, say = ui.copy.querySelector('.link-say')!;
+  // Copied: a check and "Copied" in the tooltip for a moment, then back.
+  const use = ui.copy.querySelector('use')!;
   clearTimeout(copiedEnds);
   use.setAttribute('href', '#i-check');
-  say.textContent = 'Copied';
+  ui.copy.dataset.hint = 'Copied';
   ui.copy.setAttribute('aria-label', 'Meeting link copied');
   ui.copy.classList.remove('is-done'); void ui.copy.offsetWidth; ui.copy.classList.add('is-done');
-  copiedEnds = window.setTimeout(() => { use.setAttribute('href', '#i-copy'); say.textContent = 'Copy meeting link'; ui.copy.setAttribute('aria-label', 'Copy meeting link'); ui.copy.classList.remove('is-done'); }, 1600);
+  showHint(ui.copy);
+  copiedEnds = window.setTimeout(() => {
+    use.setAttribute('href', '#i-copy');
+    ui.copy.dataset.hint = 'Copy meeting link';
+    ui.copy.setAttribute('aria-label', 'Copy meeting link');
+    ui.copy.classList.remove('is-done');
+    if (hintOn === ui.copy) showHint(ui.copy); else hideHint();
+  }, 1600);
 });
 
 // Hold to speak to the note taker: everything said while the button is down is for it, with no name needed, and it
 // is taken when the button is let go. Holding also stops it talking. Space does the same from anywhere on the page.
-// A short press, or a press while it is not listening, opens a line to type the question in.
+// A short tap stops an answer being given; a press while it cannot listen says why.
 const QUICK_MS = 300;
 let holding = false;
 let unmuted = false;
+let hostOnly = false;   // muted, and heard by the host's Mac only, for a question
 let unmuting = 0;
 // The bars beside "Listening" follow the voice of whoever holds the button, read from their microphone each frame.
 const bars = [...ui.hold.querySelectorAll<HTMLElement>('.eq i')];
@@ -1311,11 +1357,17 @@ function holdTalk(on: boolean, cancel = false) {
   holding = on;
   if (on) {
     speaker.hush(); clearTimeout(mineEnds); mine = { said: '', live: '' }; showSaid(''); showAnswer(null);
-    // Someone muted is heard for their question: unmuted once the press is plainly a hold, muted again after it.
+    // Someone muted stays muted: once the press is plainly a hold, only the Mac that writes the call down hears them.
+    // Where that can't be, they are unmuted for the question and muted again after it.
     clearTimeout(unmuting);
-    unmuting = window.setTimeout(() => { if (holding && voice.state.quiet) { unmuted = true; setQuiet(false); } }, QUICK_MS);
+    unmuting = window.setTimeout(() => {
+      if (!holding || !voice.state.quiet) return;
+      if (voice.hearOnly(0)) hostOnly = true;   // the host is participant 0
+      else { unmuted = true; setQuiet(false); }
+    }, QUICK_MS);
   } else {
     clearTimeout(unmuting);
+    if (hostOnly) { hostOnly = false; window.setTimeout(() => { if (!holding) voice.hearOnly(null); }, cancel ? 0 : EAR_TAIL_MS); }
     if (unmuted) { unmuted = false; window.setTimeout(() => { if (!holding) setQuiet(true); }, cancel ? 0 : EAR_TAIL_MS); }
     // Let go: the fade goes at once. Words already written become the question's bubble straight away; the question
     // the host makes of them takes its place when it comes (a question still being written down shows then).
@@ -1470,5 +1522,4 @@ addEventListener('pagehide', () => {
   if (now) void shared.send({ t: 'bye' } as never).catch(() => undefined);
 });
 void drawPast();
-void drawReads();
 draw();

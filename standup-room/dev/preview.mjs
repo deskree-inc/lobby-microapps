@@ -3,7 +3,7 @@
 // Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
 //   /page.html                     you host, with four made-up people who share updates and take their turns
 //   /page.html?as=guest            you joined; a made-up host runs the standup
-//   /page.html?as=none             not in a session, with one standup kept
+//   /page.html?as=none             not in a session, with two meetings scheduled and one standup kept
 //   /page.html?room=x              you host room x with nobody made up; other tabs of the same browser join it with
 //   /page.html?room=x&you=1&name=Theo    as a real second person: messages cross tabs, so the voice call is a real one
 //   &heard=no                      the made-up people say nothing, so the note taker has no transcript
@@ -112,7 +112,7 @@ const as = q.get("as") ?? "host";
 const you = roomName ? Number(q.get("you") ?? 0) : as === "guest" ? 3 : 0;
 const later = (f, ms = 0) => setTimeout(f, ms);
 const toHost = [], toPage = [], onJoin = [], onLeave = [], onChange = [];
-const kept = new Map(as === "none" ? [["past", [{ id: "a-1", at: Date.now() - 86400000, took: 372000,
+const kept = new Map(as === "none" ? [["scheduled", [{ name: "Daily meeting", at: Date.now() + 18 * 3600000 }, { name: "Sprint planning", at: Date.now() + 3 * 86400000 }]], ["past", [{ id: "a-1", at: Date.now() - 86400000, took: 372000,
   people: [{ name: "Maya", update: "Shipped the invoice export.", took: 80000 }, { name: "Theo", update: "Passkey sign-in is in review.", took: 95000 }],
   items: [{ kind: "blocker", from: "Theo", to: "", text: "Waiting on the staging database." }] }]]] : []);
 window.previewCalls = [];
@@ -185,7 +185,8 @@ const speech = {
     if (!h) return;
     window.previewSpeech.samples[stream] = (window.previewSpeech.samples[stream] ?? 0) + samples.length;
     if (speechReal) return void post("audio?stream=" + stream, samples.buffer.slice(samples.byteOffset, samples.byteOffset + samples.byteLength));
-    // Made up: a line for every second of sound, shown half-said first.
+    // Made up: a line for every second of sound, shown half-said first (none while a test sets deaf).
+    if (window.previewSpeech.deaf) return;
     let sum = 0;
     for (const v of samples) sum += v * v;
     if (Math.sqrt(sum / samples.length) < 0.01) return;
@@ -379,7 +380,7 @@ if (!roomName && as !== "none") {
   for (const p of shows) if (p !== you) say(p, { t: "share", on: true }, 1300);
   say(2, { t: "item", kind: "blocker", text: "The staging database is down, so the invoice test cannot run.", to: null }, 900);
   say(1, { t: "item", kind: "question", text: "Can the recovery flow reuse the email code screen?", to: you }, 1100);
-  // The host's page says what it heard in the call: here, made-up lines, one of them said to the note taker by name.
+  // The host's page says what it heard in the call: here, made-up lines, and a question Theo asks holding the button.
   if (q.get("heard") !== "no") {
     let n = 0;
     const line = (p, text, ms, live = false) => say(0, { t: "line", id: "l" + (live ? n + 1 : ++n), p, text, live }, ms);
@@ -388,8 +389,11 @@ if (!roomName && as !== "none") {
     line(1, "The recovery flow is next, I started it this morning.", 1900);
     line(2, "The flaky invoice test is fixed, but I can't run it.", 2300);
     line(2, "Staging has been down since yesterday.", 2600);
-    line(1, "Hey Lobby, what is", 2900, true);
-    line(1, "Hey Lobby, what is blocking us right now?", 3200);
+    // Theo holds the button to ask.
+    say(1, { t: "talk", on: true }, 2800);
+    line(1, "what is", 2900, true);
+    line(1, "what is blocking us right now?", 3200);
+    say(1, { t: "talk", on: false }, 3300);
   }
   const fakeCalled = new Set();
   toPage.push((m) => {

@@ -16,8 +16,6 @@ export async function keepPast(p: Past): Promise<void> {
   await state().set(KEY, [p, ...rest].slice(0, PAST_MAX) as never).catch(() => undefined);
 }
 
-export const forgetPast = () => state().remove(KEY).catch(() => undefined);
-
 export function serveTool() {
   document.modelContext?.registerTool({
     name: 'list_standups',

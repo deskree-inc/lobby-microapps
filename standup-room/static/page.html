@@ -31,31 +31,24 @@
 <div class="start-in">
 <div>
 <h1 id="start-title">Standup room</h1>
-<p class="lead">Talk it through. Ask Lobby when you need to.</p>
-</div>
-<div class="card">
-<div class="rowline">
-<div class="t"><span id="takes-label">Lobby takes notes</span><small>A transcript, a summary and tasks. Everyone sees when it is on.</small></div>
-<button type="button" class="switch takes" role="switch" aria-checked="false" aria-labelledby="takes-label"></button>
-</div>
-<label class="rowline">
-<span class="t">Lobby can read<small>Your agent answers what people ask. It reads this project, and never changes it. <button type="button" class="linkish allow-projects" hidden>Let your agent read your projects</button></small></span>
-<select class="reads" aria-label="Project the note taker can read"><option value="">Nothing</option></select>
-</label>
+<p class="lead">Team meeting with AI voice and notes.</p>
 </div>
 <div class="ways">
-<button type="button" class="go host">Host a standup</button>
+<button type="button" class="go host"><svg class="c-spin" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6" opacity=".25"/><path d="M14 8a6 6 0 00-6-6"/></svg><span>Host a standup</span></button>
 <button type="button" class="go is-quiet join">Join with an invitation</button>
 </div>
-<p class="fine">In a standup your Mac connects to the others for voice, so they can see your network address.</p>
 <p class="problem" role="status"></p>
-<section class="past" aria-labelledby="past-title">
-<div class="past-head">
-<h2 id="past-title">Past standups</h2>
-<button type="button" class="textbtn forget" hidden>Clear</button>
+<!-- Meetings: the scheduled ones and the past ones, as text tabs like the notes'. -->
+<section class="past" aria-label="Meetings">
+<div class="seg lists"><button type="button" data-list="soon" aria-pressed="true">Scheduled</button><button type="button" data-list="past" aria-pressed="false">Past</button></div>
+<div class="list" data-list="soon">
+<p class="past-none soon-none">Nothing scheduled.</p>
+<ol class="past-list soon-list" hidden></ol>
 </div>
-<p class="past-none">No standups yet.</p>
-<ol class="past-list card" hidden></ol>
+<div class="list" data-list="past" hidden>
+<p class="past-none was-none">No standups yet.</p>
+<ol class="past-list was-list" hidden></ol>
+</div>
 </section>
 </div>
 </main>
@@ -66,7 +59,7 @@
 <div class="top-left">
 <div class="top-row">
 <span class="room-name">Daily meeting</span>
-<button type="button" class="copy" aria-label="Copy meeting link" hidden><span class="copy-c"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></span><span class="link-say" aria-hidden="true">Copy meeting link</span></button>
+<button type="button" class="copy" aria-label="Copy meeting link" data-hint="Copy meeting link" hidden><span class="copy-c"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></span></button>
 </div>
 <span class="time" title="Time in this room"></span>
 <p class="noting" role="status" hidden><span class="noting-text"></span></p>
@@ -82,10 +75,10 @@
 </section>
 
 <p class="banner" hidden><span class="banner-text"></span><button type="button" class="textbtn is-strong see-summary">Summary</button></p>
-<button type="button" class="corner open-notes" title="Notes"><span class="corner-label">Notes</span><span class="corner-c"><svg class="i" aria-hidden="true"><use href="#i-notes"/></svg><span class="dot" hidden></span></span></button>
+<button type="button" class="corner open-notes" aria-label="Notes" data-hint="Notes"><span class="corner-c"><svg class="i" aria-hidden="true"><use href="#i-notes"/></svg><span class="dot" hidden></span></span></button>
 <p class="toast" role="status" hidden></p>
-
-<!-- Asking Lobby: opens over the dock, and goes away by itself once it has answered. -->
+<!-- Lobby's tooltip, under the icon being pointed at. -->
+<span class="c-tip hint" role="tooltip" hidden></span>
 
 <div class="menu mic-menu" role="menu" aria-label="Microphone" hidden></div>
 <div class="menu su-menu" role="menu" aria-label="Time and order" hidden></div>
@@ -102,14 +95,14 @@
 <button type="button" class="more mic-pick" title="Choose a microphone" aria-label="Choose a microphone" aria-haspopup="menu"><svg class="i"><use href="#i-up"/></svg></button>
 </span>
 <button type="button" class="pad screen" aria-pressed="false" aria-label="Show your screen" title="Show your screen"><svg class="i"><use href="#i-screen"/></svg></button>
-<button type="button" class="hold" data-s="idle"><span class="hold-say"><span class="say-idle">Hold to ask agent</span><span class="say-on">Listening</span></span><span class="hold-end"><kbd hidden>Space</kbd><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></button>
+<button type="button" class="hold" data-s="idle"><span class="hold-say"><span class="say-idle">Hold to ask agent</span><span class="say-on">Listening</span></span><span class="hold-end"><kbd>Space</kbd><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></button>
 <button type="button" class="turn" hidden></button>
 <span class="split su-split" hidden>
 <button type="button" class="pad su"><svg class="i"><use href="#i-play"/></svg></button>
 <button type="button" class="more su-pick" title="Time and order" aria-label="Time and order" aria-haspopup="menu"><svg class="i"><use href="#i-up"/></svg></button>
 </span>
 </div>
-<div class="dock dock-end">
+<div class="dock">
 <button type="button" class="pad way-out" aria-label="Leave" title="Leave"><svg class="i"><use href="#i-hang"/></svg></button>
 </div>
 </div>

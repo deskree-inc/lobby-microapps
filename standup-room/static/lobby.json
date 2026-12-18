@@ -13,9 +13,9 @@
   },
   "permissions": [
     "microphone",
+    "screen",
     "speech",
-    "agent-read",
-    "agent-projects"
+    "agent-read"
   ],
   "tools": [
     {

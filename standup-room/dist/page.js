@@ -60,7 +60,6 @@ async function keepPast(p) {
   const rest = (await readPast()).filter((x) => x.id !== p.id);
   await state().set(KEY, [p, ...rest].slice(0, PAST_MAX)).catch(() => void 0);
 }
-var forgetPast = () => state().remove(KEY).catch(() => void 0);
 function serveTool() {
   document.modelContext?.registerTool({
     name: "list_standups",
@@ -133,7 +132,7 @@ var Scribe = class {
     }
     for (const [p, media] of voices) if (!this.taps.has(p) && (this.tries.get(p) ?? 0) < TRIES) void this.begin(p, media);
   }
-  /** Names and words to spell right: the people here, the project, the note taker's own name. */
+  /** Names and words to spell right: the people here, the note taker's own name, and words often said in a standup. */
   setTerms(terms) {
     const next = [...new Set(terms.map((t) => t.replace(/,/g, " ").replace(/\s+/g, " ").trim()).filter((t) => t !== "" && t.length <= 40))].slice(0, 100);
     if (next.join("\n") === this.terms.join("\n")) return;
@@ -517,9 +516,55 @@ var Voice = class {
     this.state.quiet = quiet;
     this.changed();
   }
-  /** How loud this microphone is just now in n bands across a voice, low to high, each 0 to 1; zeros while muted. */
+  /** How loud this microphone is just now in n bands across a voice, low to high, each 0 to 1; zeros while muted, unless
+   *  it is being heard for a question. */
   bands(n) {
-    return this.spread && !this.state.quiet ? this.spread(n) : new Array(n).fill(0);
+    return this.spread && (!this.state.quiet || this.askTo !== null) ? this.spread(n) : new Array(n).fill(0);
+  }
+  // Muted, and asking: this microphone goes to the Mac that writes the call down, and to no one else.
+  askTo = null;
+  askTrack;
+  /**
+   * While muted, lets one Mac hear this microphone: p, the one that writes the call down (this Mac's own number when
+   * it is this one), or null to stop. The others still hear nothing, and this Mac stays muted. False when it can't.
+   */
+  hearOnly(p) {
+    if (!this.mic) return false;
+    if (this.askTo !== null) {
+      const link = this.links.get(this.askTo);
+      const back = this.mix?.stream.getAudioTracks()[0] ?? this.mic.getAudioTracks()[0] ?? null;
+      if (link) {
+        for (const s of link.pc.getSenders()) if (s.track && s.track === this.askTrack) void s.replaceTrack(back).catch(() => void 0);
+      }
+      this.askTrack?.stop();
+      this.askTrack = void 0;
+      this.plain?.getAudioTracks().forEach((t) => {
+        t.enabled = !this.state.quiet;
+      });
+      this.askTo = null;
+    }
+    if (p === null) return true;
+    if (p === this.me()) {
+      if (!this.plain) return false;
+      this.plain.getAudioTracks().forEach((t) => {
+        t.enabled = true;
+      });
+    } else {
+      const link = this.links.get(p);
+      const sender = link?.pc.getSenders().find((s) => s.track?.kind === "audio");
+      const src = this.mic.getAudioTracks()[0];
+      if (!sender || !src) return false;
+      this.askTrack = src.clone();
+      this.askTrack.enabled = true;
+      void sender.replaceTrack(this.askTrack).catch(() => void 0);
+    }
+    this.askTo = p;
+    return true;
+  }
+  /** Plays someone's voice here, or not: someone muted is not played, even while their Mac sends a question. */
+  hush(p, on) {
+    const link = this.links.get(p);
+    if (link) link.audio.muted = on;
   }
   /** Asks to show this Mac's screen to everyone in the call. Call it right after a click. '' when it is shown, closed or
    *  refused, which need no word; else why not. */
@@ -754,15 +799,13 @@ var shared = lobby.shared;
 var $ = (s) => document.querySelector(s);
 var ui = {
   start: $(".start"),
-  takes: $(".takes"),
   host: $(".host"),
   join: $(".join"),
   problem: $(".problem"),
-  reads: $(".reads"),
-  allowProjects: $(".allow-projects"),
-  past: $(".past-list"),
-  pastNone: $(".past-none"),
-  forget: $(".forget"),
+  past: $(".was-list"),
+  pastNone: $(".was-none"),
+  soon: $(".soon-list"),
+  soonNone: $(".soon-none"),
   app: $(".app"),
   su: $(".su"),
   suSplit: $(".su-split"),
@@ -803,14 +846,12 @@ var ui = {
   screenBtn: $(".pad.screen"),
   micPick: $(".mic-pick"),
   hold: $(".hold"),
-  holdSay: $(".hold-say"),
-  kbd: $(".hold kbd"),
   turn: $(".turn"),
   copy: $(".copy"),
   time: $(".time"),
   wayOut: $(".way-out"),
   insp: $(".insp"),
-  seg: $(".seg"),
+  seg: $(".insp .seg"),
   closeNotes: $(".close-notes"),
   notesLine: $(".notes-line"),
   model: $(".model"),
@@ -825,7 +866,6 @@ var ui = {
   notesSwitch: $(".notes-switch"),
   sumState: $(".sum-state"),
   sum: $(".sum"),
-  summary: $(".summary"),
   writeup: $(".writeup"),
   things: $(".things"),
   none: $(".none"),
@@ -851,7 +891,6 @@ var asked = /* @__PURE__ */ new Map();
 var rows = /* @__PURE__ */ new Map();
 var fading = /* @__PURE__ */ new Map();
 var feedOf = "";
-var turnOf = "";
 var notesOpen = false;
 var tab = "transcript";
 var wantNotes = false;
@@ -1007,7 +1046,6 @@ function onSession(next) {
     feedOf = "";
     if (voice.state.on) voice.leave();
     voice.state.problem = "";
-    turnOf = "";
     notesOpen = false;
     wantNotes = false;
     told = false;
@@ -1017,7 +1055,6 @@ function onSession(next) {
     earEnds.clear();
     closePop();
     closeMenus();
-    ui.takes.setAttribute("aria-checked", "false");
     void drawPast();
   }
   if (joined) {
@@ -1072,8 +1109,8 @@ function onRoom(r) {
     closePop();
   }
   feedOf = r.id;
-  turnOf = `${r.id}:${r.phase}:${r.turn}`;
   const me = r.seats.find((s) => s.p === now?.you);
+  for (const s of r.seats) if (s.p !== now?.you) voice.hush(s.p, s.voice && s.quiet);
   if (voice.state.on) {
     if (me && (!me.voice || me.quiet !== voice.state.quiet)) void send({ t: "voice", on: true, quiet: voice.state.quiet });
     voice.setPeers(r.seats.filter((s) => s.voice && s.p !== now?.you).map((s) => s.p));
@@ -1287,8 +1324,8 @@ function drawList() {
   ui.su.setAttribute("aria-label", su);
   tip(ui.su, su);
   ui.su.querySelector("use").setAttribute("href", phase === "running" ? "#i-stop" : "#i-play");
-  ui.suPick.hidden = phase !== "gathering";
-  if (phase !== "gathering") ui.suMenu.hidden = true;
+  ui.suPick.hidden = phase === "running";
+  if (phase === "running") ui.suMenu.hidden = true;
 }
 var gridIs = "";
 var onScreens = [];
@@ -1439,8 +1476,38 @@ function drawSpeaker(s) {
   ui.spk.style.setProperty("--h", String(hue(s.p)));
   ui.spkFace.textContent = initial(s.name);
   ui.spkName.textContent = mine2 ? "You" : s.name;
-  ui.spkBody.textContent = s.update || (mine2 ? "Your update from Agent standup shows here." : "No update yet.");
-  ui.spkBody.classList.toggle("is-empty", !s.update);
+  const lines = (s.update ?? "").split("\n").map((l) => l.trim());
+  const MARK = /^(?:[-*•]|\d{1,3}[.)])\s+/;
+  const marked = lines.some((l) => MARK.test(l));
+  const points = lines.filter(Boolean);
+  if (points.length) {
+    const out = [];
+    let ul = null, gap = false;
+    const put = (e) => {
+      e.classList.toggle("is-gap", gap && out.length > 0);
+      gap = false;
+      out.push(e);
+    };
+    for (const l of lines) {
+      if (!l) {
+        gap = true;
+        ul = null;
+        continue;
+      }
+      if (!marked || MARK.test(l)) {
+        if (!ul) {
+          ul = el("ul");
+          put(ul);
+        }
+        ul.append(el("li", "", l.replace(MARK, "")));
+      } else {
+        ul = null;
+        put(el("p", "spk-h", l));
+      }
+    }
+    ui.spkBody.replaceChildren(...out);
+  } else ui.spkBody.textContent = mine2 ? "Your update from Agent standup shows here." : "No update yet.";
+  ui.spkBody.classList.toggle("is-empty", !points.length);
   ui.fetch.hidden = !mine2;
   ui.fetch.textContent = s.update ? "Fetch again" : "Fetch updates";
 }
@@ -1477,12 +1544,10 @@ function drawDock() {
   const shareSay = !v.on ? "Turn on the microphone to show your screen" : v.sharing ? "Stop showing your screen" : "Show your screen";
   ui.screenBtn.setAttribute("aria-label", v.sharing ? "Stop showing your screen" : "Show your screen");
   tip(ui.screenBtn, shareSay);
-  const hold = canHold();
-  if (!hold && holding) holdTalk(false);
+  if (holding && !canHold()) holdTalk(false);
   const name = scribeName();
   const open = popped();
   ui.hold.classList.toggle("is-on", holding);
-  ui.kbd.hidden = !hold;
   ui.hold.dataset.s = holding ? "listening" : open && (open.status === "waiting" || open.status === "answering") ? "thinking" : "idle";
   ui.hold.setAttribute("aria-label", `Hold to ask ${name} aloud`);
   ui.hold.disabled = !r;
@@ -1498,7 +1563,7 @@ function drawDock() {
 }
 function talking() {
   const t = voice.state.talking;
-  for (const x of document.querySelectorAll(".seat")) x.classList.toggle("is-talking", t.has(Number(x.dataset.p)));
+  for (const x of document.querySelectorAll(".seat")) x.classList.toggle("is-talking", t.has(Number(x.dataset.p)) && !seatOf(Number(x.dataset.p))?.quiet);
   for (const x of ui.grid.querySelectorAll(".seat")) x.dataset.link = voice.state.links.get(Number(x.dataset.p)) ?? "";
 }
 function drawCall() {
@@ -1506,9 +1571,7 @@ function drawCall() {
   const v = voice.state;
   const others = (room?.seats ?? []).filter((s) => s.voice && s.p !== now?.you);
   let text = "";
-  if (unseen) text = "";
-  else if (!v.on) text = "";
-  else {
+  if (!unseen && v.on) {
     const live = others.filter((s) => v.links.get(s.p) === "connected").length;
     const failed = others.filter((s) => v.links.get(s.p) === "failed" || v.links.get(s.p) === "disconnected").length;
     text = v.problem || (failed > 0 ? "A connection dropped. Trying again. Some networks block direct voice." : live < others.length ? `Connecting to ${others.length - live} of ${others.length}\u2026` : "");
@@ -1517,7 +1580,6 @@ function drawCall() {
   talking();
 }
 var WRITEUP = "Write the notes for this standup: for each person, one to three lines on what they reported; then what was decided; then what each person does next. Use only what the standup holds.";
-var STATUS = { stopped: "Stopped." };
 var pop = null;
 var mine = null;
 var mineEnds = 0;
@@ -1572,7 +1634,7 @@ function drawAsking() {
   ui.askingMore.hidden = true;
   if (who === void 0) return;
   const w = mine ?? theirs.get(who) ?? { said: "", live: "" };
-  ui.askingWho.textContent = mine?.why ?? (who === now?.you ? "You\u2019re asking" : `${seatOf(who)?.name ?? "Someone"} is asking`);
+  ui.askingWho.textContent = mine?.why ?? (who === now?.you ? voice.state.quiet ? "You\u2019re asking \xB7 Muted, only Lobby hears you" : "You\u2019re asking" : `${seatOf(who)?.name ?? "Someone"} is asking`);
   ui.askingSaid.textContent = mine?.why ? "" : `${w.said} ${w.live}`.trim();
 }
 function endMine(ms) {
@@ -1730,7 +1792,7 @@ function putNote(n) {
     row.children[3].hidden = !(open && !n.answer);
     row.children[4].textContent = n.answer;
     const foot = row.children[5];
-    const status = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "stopped" ? STATUS.stopped : "";
+    const status = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "stopped" ? "Stopped." : "";
     foot.replaceChildren(el("span", "answer-status", status));
     if (open && (n.from === now?.you || runs())) foot.append(button("Stop", "", () => void send({ t: "stopq", id: n.id })));
   });
@@ -1816,26 +1878,34 @@ function drawItem(i) {
   if (note) li.append(el("span", "thing-note", note));
   return li;
 }
-var when = (ms) => new Date(ms).toLocaleString(void 0, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+var when = (ms) => new Date(ms).toLocaleString(void 0, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+function meetingRow(name, at) {
+  const li = el("li");
+  const b = el("button", "was");
+  b.type = "button";
+  b.append(el("span", "was-name", name), el("span", "was-when", when(at)));
+  li.append(b);
+  return li;
+}
+async function readSoon() {
+  const v = await lobby.state.get("scheduled").catch(() => void 0);
+  const list = Array.isArray(v) ? v.filter((x) => !!x && typeof x.name === "string" && typeof x.at === "number") : [];
+  return list.filter((x) => x.at > Date.now() - 36e5).sort((a, b) => a.at - b.at);
+}
 async function drawPast() {
-  const past = await readPast();
+  const [past, soon] = await Promise.all([readPast(), readSoon()]);
   ui.pastNone.hidden = past.length > 0;
   ui.past.hidden = past.length === 0;
-  ui.forget.hidden = past.length === 0;
-  ui.past.replaceChildren(...past.map((p) => {
-    const li = el("li", "was");
-    const text = el("div", "was-text");
-    text.append(el("span", "was-when", when(p.at)), el("span", "was-facts", `${p.people.length} ${p.people.length === 1 ? "person" : "people"}, ${clock(p.took)}${p.items.length ? `, ${p.items.length} ${p.items.length === 1 ? "task" : "tasks"}` : ""}`));
-    const b = button("Copy", "", () => void copy(summaryText(p)).then((ok) => {
-      b.textContent = ok ? "Copied" : "Couldn\u2019t copy";
-      window.setTimeout(() => {
-        b.textContent = "Copy";
-      }, 1500);
-    }));
-    li.append(text, b);
-    return li;
-  }));
+  const name = $(".room-name").textContent || "Standup";
+  ui.past.replaceChildren(...past.map((p) => meetingRow(name, p.at)));
+  ui.soonNone.hidden = soon.length > 0;
+  ui.soon.hidden = soon.length === 0;
+  ui.soon.replaceChildren(...soon.map((x) => meetingRow(x.name, x.at)));
 }
+for (const t of document.querySelectorAll(".seg.lists button")) t.addEventListener("click", () => {
+  for (const o of document.querySelectorAll(".seg.lists button")) o.setAttribute("aria-pressed", String(o === t));
+  for (const l of document.querySelectorAll(".past .list")) l.hidden = l.dataset.list !== t.dataset.list;
+});
 async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -1886,43 +1956,24 @@ async function toDesk(i) {
   }
   drawRaised();
 }
-ui.takes.addEventListener("click", () => {
-  wantNotes = ui.takes.getAttribute("aria-checked") !== "true";
-  ui.takes.setAttribute("aria-checked", String(wantNotes));
-});
+var hosting = false;
 ui.host.addEventListener("click", async () => {
+  if (hosting) return;
   ui.problem.textContent = "";
-  const reads = ui.reads.value;
-  const notes = wantNotes;
-  void lobby.state.set("reads", reads).catch(() => void 0);
-  const r = await shared.open(reads ? { project: reads } : void 0).catch(() => ({ ok: false, reason: "Lobby could not open a session." }));
+  hosting = true;
+  const slow = window.setTimeout(() => ui.host.classList.add("is-busy"), 200);
+  const r = await shared.open().catch(() => ({ ok: false, reason: "Lobby could not open a session." }));
+  clearTimeout(slow);
+  ui.host.classList.remove("is-busy");
+  hosting = false;
   if (!r.ok) ui.problem.textContent = r.reason;
-  else {
-    wantNotes = notes;
-    draw();
-  }
-});
-var readsDrawn = false;
-async function drawReads() {
-  const list = typeof lobby.sessions?.projects === "function" ? await lobby.sessions.projects().catch(() => []) : [];
-  const places = list.flatMap((p) => p.places.map((pl) => ({ folder: pl.folder, label: pl.worktree ? `${p.name}, ${pl.branch ?? pl.folder.split("/").pop()}` : p.name })));
-  const last = readsDrawn ? ui.reads.value : await lobby.state.get("reads").catch(() => void 0);
-  ui.reads.replaceChildren(new Option("Nothing", ""), ...places.map((x) => new Option(x.label, x.folder)));
-  ui.reads.value = typeof last === "string" && places.some((x) => x.folder === last) ? last : "";
-  readsDrawn = true;
-  ui.allowProjects.hidden = places.length > 0;
-}
-ui.allowProjects.addEventListener("click", async (e) => {
-  e.preventDefault();
-  await lobby.permissions?.request(["agent-read", "agent-projects"]).catch(() => false);
-  void drawReads();
+  else draw();
 });
 ui.join.addEventListener("click", async () => {
   ui.problem.textContent = "";
   const r = await shared.join().catch(() => ({ ok: false, reason: "Lobby could not show its join box." }));
   if (!r.ok && r.reason !== "The person did not join.") ui.problem.textContent = r.reason;
 });
-ui.forget.addEventListener("click", () => void forgetPast().then(drawPast));
 ui.su.addEventListener("click", () => {
   const phase = room?.phase;
   void send(phase === "gathering" ? { t: "start", seconds: eachSeconds, shuffle: shuffled } : phase === "running" ? { t: "end" } : { t: "again" });
@@ -1976,8 +2027,13 @@ ui.mute.addEventListener("click", () => {
 });
 ui.screenBtn.addEventListener("click", async () => {
   if (voice.state.sharing) return voice.unshare();
+  const asked2 = Date.now();
+  const ok = lobby.permissions ? await lobby.permissions.request(["screen"]).catch(() => false) : true;
+  if (!ok) return;
+  const fresh = Date.now() - asked2 < 400;
   const why = await voice.share();
   if (why) toast(why);
+  else if (!voice.state.sharing && !fresh) toast("Press Show your screen again to pick what to show.");
 });
 function closeMenus() {
   const was = !ui.micMenu.hidden || !ui.suMenu.hidden;
@@ -2052,28 +2108,62 @@ ui.wayOut.addEventListener("click", () => {
   closeMenus();
   void shared.leave().catch(() => void 0);
 });
+var hint = $(".hint");
+var hintOn = null;
+var hintWait = 0;
+var hintGone = 0;
+function showHint(b) {
+  hintOn = b;
+  hint.textContent = b.dataset.hint ?? "";
+  hint.hidden = false;
+  const r = b.getBoundingClientRect(), w = hint.offsetWidth;
+  hint.style.left = `${Math.round(Math.min(innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2)))}px`;
+  hint.style.top = `${Math.round(r.bottom + 6)}px`;
+}
+function hideHint() {
+  clearTimeout(hintWait);
+  hintOn = null;
+  hint.hidden = true;
+  hintGone = Date.now();
+}
+for (const b of document.querySelectorAll("[data-hint]")) {
+  b.addEventListener("pointerenter", () => {
+    clearTimeout(hintWait);
+    hintWait = window.setTimeout(() => showHint(b), Date.now() - hintGone < 300 ? 0 : 400);
+  });
+  b.addEventListener("pointerleave", hideHint);
+  b.addEventListener("pointerdown", hideHint);
+  b.addEventListener("focus", () => {
+    if (b.matches(":focus-visible")) showHint(b);
+  });
+  b.addEventListener("blur", hideHint);
+}
 var copiedEnds = 0;
 ui.copy.addEventListener("click", async () => {
   const r = await shared.copyInvitation().catch(() => ({ ok: false, reason: "" }));
   if (!r.ok) return toast(r.reason || "Couldn\u2019t copy the invitation.");
-  const use = ui.copy.querySelector("use"), say2 = ui.copy.querySelector(".link-say");
+  const use = ui.copy.querySelector("use");
   clearTimeout(copiedEnds);
   use.setAttribute("href", "#i-check");
-  say2.textContent = "Copied";
+  ui.copy.dataset.hint = "Copied";
   ui.copy.setAttribute("aria-label", "Meeting link copied");
   ui.copy.classList.remove("is-done");
   void ui.copy.offsetWidth;
   ui.copy.classList.add("is-done");
+  showHint(ui.copy);
   copiedEnds = window.setTimeout(() => {
     use.setAttribute("href", "#i-copy");
-    say2.textContent = "Copy meeting link";
+    ui.copy.dataset.hint = "Copy meeting link";
     ui.copy.setAttribute("aria-label", "Copy meeting link");
     ui.copy.classList.remove("is-done");
+    if (hintOn === ui.copy) showHint(ui.copy);
+    else hideHint();
   }, 1600);
 });
 var QUICK_MS = 300;
 var holding = false;
 var unmuted = false;
+var hostOnly = false;
 var unmuting = 0;
 var bars = [...ui.hold.querySelectorAll(".eq i")];
 var eqFrame = 0;
@@ -2098,13 +2188,21 @@ function holdTalk(on, cancel = false) {
     showAnswer(null);
     clearTimeout(unmuting);
     unmuting = window.setTimeout(() => {
-      if (holding && voice.state.quiet) {
+      if (!holding || !voice.state.quiet) return;
+      if (voice.hearOnly(0)) hostOnly = true;
+      else {
         unmuted = true;
         setQuiet(false);
       }
     }, QUICK_MS);
   } else {
     clearTimeout(unmuting);
+    if (hostOnly) {
+      hostOnly = false;
+      window.setTimeout(() => {
+        if (!holding) voice.hearOnly(null);
+      }, cancel ? 0 : EAR_TAIL_MS);
+    }
     if (unmuted) {
       unmuted = false;
       window.setTimeout(() => {
@@ -2276,5 +2374,4 @@ addEventListener("pagehide", () => {
   if (now) void shared.send({ t: "bye" }).catch(() => void 0);
 });
 void drawPast();
-void drawReads();
 draw();

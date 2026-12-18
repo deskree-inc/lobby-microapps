@@ -50,7 +50,7 @@ export type Item = {
 // sent it, and it is not kept.
 export type Line = { id: string; p: number; name: string; text: string; at: number; live: boolean; aside?: boolean };
 
-// A question for the note taker and its answer. spoken: asked aloud, by saying its name.
+// A question for the note taker and its answer. spoken: asked aloud, by holding the button; else typed.
 export type Note = {
   id: string;
   from: number;
@@ -101,7 +101,7 @@ export type Room = {
   items: Item[];
   // The host's note taker: writing the call down or not, whether a question can be asked aloud (the host's Mac
   // then writes down whoever holds the button, for as long as they hold it), the name it answers to, and the
-  // project it may read ('' for none).
+  // project it may read: always '' now that standups open with no project.
   scribe: { on: boolean; asks: boolean; name: string; project: string };
   asking?: number[];        // who holds the button that asks the note taker just now (absent from an older host)
 };
@@ -168,9 +168,9 @@ export function pastOf(room: Room, notes: Note[] = []): Past {
 }
 
 /**
- * Whether a line was said to the note taker: "Hey Lobby, what is left?", "OK Lobby what is left", or the name first
- * with a pause after it, "Lobby, what is left?". Gives back what follows the name, '' when only the name was said, or
- * null when the line is not for it. The name alone in a sentence ("Lobby crashed again") is not a call.
+ * Whether a question opens with the note taker's name: "Hey Lobby, what is left?", "OK Lobby what is left", or the
+ * name first with a pause after it, "Lobby, what is left?". Gives back what follows the name, '' when only the name
+ * was said, or null when it does not open with it. The name alone in a sentence ("Lobby crashed again") is not one.
  */
 const OPENERS = 'who|whose|what|what\'s|when|where|why|how|which|can you|could you|would you|will you|do you|did you|are you|tell|show|give|list|summari[sz]e|remind|read|find|check|explain|go on|say more|stop|never ?mind|cancel|quiet|thanks|thank you|please';
 export function calledBy(text: string, name: string): string | null {
@@ -200,19 +200,6 @@ export function smallTalk(text: string): { say: string; stop: boolean } | null {
   if (/^((ok|okay|great|perfect|got it|nice) )?(thanks|thank you|thanks a lot|thank you very much|cheers|appreciate it)$/.test(t)) return { say: 'Anytime.', stop: false };
   if (/^(hi|hello|good (morning|afternoon|evening)|are you there|you there|can you hear (me|us))$/.test(t)) return { say: 'I’m here.', stop: false };
   return null;
-}
-
-/** "Thanks, Lobby": its name after the thanks, which calledBy does not take as calling it. */
-export function thanked(text: string, name: string): boolean {
-  const n = plain(name);
-  return n !== '' && new RegExp(`^((ok|okay|great|perfect|got it|nice) )?(thanks|thank you|cheers) (${n}|note ?taker)$`).test(plain(text));
-}
-
-/** Whether a few words, said right after an answer, ask for more of it: "yes", "go on", "say more". */
-export function wantsMore(text: string): boolean {
-  const t = plain(text);
-  return /^(yes|yeah|yep|sure|please)( please)?$/.test(t)
-    || /^((yes|yeah|yep|sure|ok|okay) )?(go on|go ahead|say more|tell (me|us) more|more detail|the detail|give (me|us) the detail|expand( on that)?|elaborate|keep going|continue)( please)?$/.test(t);
 }
 
 /** About how long a voice takes to say a text, in milliseconds: people hear about 160 words a minute. */

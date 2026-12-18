@@ -161,9 +161,52 @@ export class Voice {
     this.changed();
   }
 
-  /** How loud this microphone is just now in n bands across a voice, low to high, each 0 to 1; zeros while muted. */
+  /** How loud this microphone is just now in n bands across a voice, low to high, each 0 to 1; zeros while muted, unless
+   *  it is being heard for a question. */
   bands(n: number): number[] {
-    return this.spread && !this.state.quiet ? this.spread(n) : new Array<number>(n).fill(0);
+    return this.spread && (!this.state.quiet || this.askTo !== null) ? this.spread(n) : new Array<number>(n).fill(0);
+  }
+
+  // Muted, and asking: this microphone goes to the Mac that writes the call down, and to no one else.
+  private askTo: number | null = null;
+  private askTrack: MediaStreamTrack | undefined;
+  /**
+   * While muted, lets one Mac hear this microphone: p, the one that writes the call down (this Mac's own number when
+   * it is this one), or null to stop. The others still hear nothing, and this Mac stays muted. False when it can't.
+   */
+  hearOnly(p: number | null): boolean {
+    if (!this.mic) return false;
+    if (this.askTo !== null) {
+      const link = this.links.get(this.askTo);
+      const back = this.mix?.stream.getAudioTracks()[0] ?? this.mic.getAudioTracks()[0] ?? null;
+      if (link) for (const s of link.pc.getSenders()) if (s.track && s.track === this.askTrack) void s.replaceTrack(back).catch(() => undefined);
+      this.askTrack?.stop();
+      this.askTrack = undefined;
+      this.plain?.getAudioTracks().forEach((t) => { t.enabled = !this.state.quiet; });
+      this.askTo = null;
+    }
+    if (p === null) return true;
+    if (p === this.me()) {
+      // Written down here: the second copy speech to text takes, without turning the call's own microphone on.
+      if (!this.plain) return false;
+      this.plain.getAudioTracks().forEach((t) => { t.enabled = true; });
+    } else {
+      const link = this.links.get(p);
+      const sender = link?.pc.getSenders().find((s) => s.track?.kind === 'audio');
+      const src = this.mic.getAudioTracks()[0];
+      if (!sender || !src) return false;
+      this.askTrack = src.clone();
+      this.askTrack.enabled = true;
+      void sender.replaceTrack(this.askTrack).catch(() => undefined);
+    }
+    this.askTo = p;
+    return true;
+  }
+
+  /** Plays someone's voice here, or not: someone muted is not played, even while their Mac sends a question. */
+  hush(p: number, on: boolean) {
+    const link = this.links.get(p);
+    if (link) link.audio.muted = on;
   }
 
   /** Asks to show this Mac's screen to everyone in the call. Call it right after a click. '' when it is shown, closed or
@@ -176,7 +219,7 @@ export class Voice {
       if (!navigator.mediaDevices?.getDisplayMedia) throw new DOMException('', 'NotSupportedError');
       screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
     } catch {
-      // Closed the picker, or refused outright (Lobby does not let this page see the screen today): nothing to say.
+      // Closed the picker, or refused outright (Show your screen is off for Standup room): nothing to say.
       return '';
     }
     if (!this.mic) { screen.getTracks().forEach((t) => t.stop()); return ''; }
@@ -345,7 +388,6 @@ export class Voice {
   }
 }
 
-// How loud a stream is right now, 0 to 1.
 // A stream's loudness in n bands spread evenly (as the ear hears it) from 150 Hz to 4 kHz, where a voice is.
 function bandsOf(ctx: AudioContext, stream: MediaStream): (n: number) => number[] {
   const node = ctx.createAnalyser();
@@ -369,6 +411,7 @@ function bandsOf(ctx: AudioContext, stream: MediaStream): (n: number) => number[
   };
 }
 
+// How loud a stream is right now, 0 to 1.
 function meterOf(ctx: AudioContext, stream: MediaStream): () => number {
   const node = ctx.createAnalyser();
   node.fftSize = 512;

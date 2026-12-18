@@ -58,7 +58,7 @@ export class Scribe {
     for (const [p, media] of voices) if (!this.taps.has(p) && (this.tries.get(p) ?? 0) < TRIES) void this.begin(p, media);
   }
 
-  /** Names and words to spell right: the people here, the project, the note taker's own name. */
+  /** Names and words to spell right: the people here, the note taker's own name, and words often said in a standup. */
   setTerms(terms: string[]) {
     const next = [...new Set(terms.map((t) => t.replace(/,/g, ' ').replace(/\s+/g, ' ').trim()).filter((t) => t !== '' && t.length <= 40))].slice(0, 100);
     if (next.join('\n') === this.terms.join('\n')) return;

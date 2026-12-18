@@ -7,6 +7,8 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 
 - **Host a standup** on the page, then the link button top left, beside "Daily meeting" and the time, copies the invitation to send to the others.
   They press **Join with an invitation** and paste it into Lobby's own box.
+- The start screen lists meetings under **Scheduled** and **Past**, each a name with its date. Nothing schedules a
+  meeting yet, and a row opens nothing yet.
 - **The page.** The middle shows everyone as grey squares with their colour in the face, a short last row
   centred. Click a person and their square moves to the left as a block of the grid, two squares wide and up to
   two tall, with the others in rows on its right; the squares slide to their places. The face moves to the top left
@@ -17,8 +19,9 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   squares beside it no taller than it. Two or more screens share the left, side by side or one above the other,
   whichever shows each bigger. Click a screen and it fills the middle alone, the squares hidden; click it again (or
   Escape) to put it back. It goes over the same direct connections as the voice, a few people at once at most.
-  **Lobby refuses a screen to a microapp today**, so inside Lobby the button does nothing; it works in the preview
-  (`?screens=1,2` has Theo and Priya show made-up screens) and between two browser tabs.
+  The first time, Lobby asks to turn on **Show your screen** for Standup room; macOS's own picker then asks which
+  screen or window, every time (macOS 15 and later). The preview has `?screens=1,2` for made-up screens from Theo
+  and Priya.
 - **Your update** comes from Agent standup: on your turn, **Fetch updates** brings today's summary from your own Mac
   and everyone sees it (**Fetch again** to bring it anew). There is nothing to write here.
 - **You are in the call from the moment you come in**, unmuted; there is nothing to join. Each Mac sends its
@@ -34,8 +37,7 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   and **End standup** takes Start standup's place in the dock. Nobody is cut off when their time is up: **Now** counts on past it.
 - **Notes**, top right, opens three tabs for whoever opens them: **Transcript**, **Summary** and **Tasks**.
 - **Tasks** are what people add with **Add a task**, at any moment; "No tasks yet." until then.
-  - **Save to Handoff notes** keeps one as a note for your next agent session, filed under the project the note taker
-    reads (or "Standup").
+  - **Save to Handoff notes** keeps one as a note for your next agent session, filed under "Standup".
   - A question for you, from before, goes to your own desk with **Send to my Ask-me desk**.
   - When the standup starts, each person's Crew radio is asked whether agents are working in the same place, and a
     collision shows up as a task for everyone.
@@ -49,8 +51,8 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 
 ## The note taker
 
-- **Hold to ask agent** in the dock asks it, out loud, and the host's agent answers for everyone. It answers from the standup: who is here, what each person wrote, the tasks and what was
-  said. It only reads.
+- **Hold to ask agent** in the dock asks it, out loud, and the host's agent answers for everyone. It answers from the standup: who is here, each person's update, the tasks and what was
+  said. It only reads. Nothing else makes it speak: not its name, a thank-you or "say more" heard in the call.
 - While someone holds the button, everyone sees a fade up from the bottom with "Alex is asking" and their words as
   they are written down (with the notes off, only the asker sees the words). Let go, and "Alex is asking" becomes
   a small bubble with the question, and where the words were the agent's typing dots show until its answer comes; the
@@ -59,18 +61,14 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   goes at once. It shows with the notes open too; the question and answer also go into **Transcript**. Four bars on the button ripple while it answers, and a tap on the button (or Escape) stops
   it. Questions and answers stay in the transcript; if one can't be answered, whoever asked it and the host see why
   in a line.
-- On the start screen the host can pick a **project the note taker can read**, so it also answers from that code.
-  It needs "Read files with your agent" and "Read your projects with your agent" on the host's Mac.
 - One answer is written at a time. Whoever asked, or the host, can **Stop** it. The agent keeps the conversation
   between questions, so the next one is sent only what was said since.
 - When the standup is done, the host's **Write the notes**, under **Summary**, asks it for each person's report,
   what was decided and what comes next. Answers are kept with the standup, and in
   `list_standups`.
-- **Notes are off until the host turns them on**, with **Lobby takes notes** before hosting or **Turn on notes**
-  under **Notes**. Screen readers announce "Lobby is taking notes", and **Turn off notes** stops it.
+- **Notes are off until the host turns them on** inside the meeting, with **Turn on notes** under **Notes**. Screen readers announce "Lobby is taking notes", and **Turn off notes** stops it.
 - **What was said.** With notes on and the host in the call, the host's Mac writes down what each person says,
-  shows it under **Transcript** as it is said, each line with the person's face and name, and takes "Hey Lobby, …"
-  as a question asked aloud. A question shows as "You asked" (or the name) and the question, then "Agent" and its
+  shows it under **Transcript** as it is said, each line with the person's face and name. A question shows as "You asked" (or the name) and the question, then "Agent" and its
   answer, typing dots until it writes. **Ask agent** at the foot of the transcript asks by typing. **Copy
   transcript** gives it as text.
 - **Only the host's Mac does this.** It already hears every voice in the call, each on its own connection, so the
@@ -79,28 +77,23 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 - **It answers aloud.** A question asked aloud gets the agent's own few words about it first ("The staging
   database, let me look."), said the moment the agent writes them, about a second or two after the question, then
   the answer, in a voice everyone in the call hears: the host's page has Lobby make the speech (`window.lobby.speech.say`) and plays it into the
-  call with the host's microphone. Asked aloud, it answers in a sentence or two and offers the detail; "go on" gets
-  it. "Thanks" and "are you there?" are answered at once, and "Lobby, stop" stops it mid-sentence. Its voice is fetched once, about 170 MB, with **Get its voice**; without it, it answers in text.
+  call with the host's microphone. Asked aloud, it answers in a sentence or two and offers the detail; hold and say "go on"
+  to get it. Held, "thanks" and "are you there?" are answered at once, and "stop" stops it. Its voice is fetched once, about 170 MB, with **Get its voice**; without it, it answers in text.
 - It needs **Listen and speak** on the host's Mac, and the speech model once: about 270 MB, fetched when the
   host clicks **Get the speech model**. It runs on Apple silicon with macOS 26 or later. On a Lobby without
   `window.lobby.speech`, or a Mac that cannot run it, the call works and nothing is written down.
-- The names of the people here, the project and the note taker's own name are given as words to spell right.
+- The names of the people here and the note taker's own name are given as words to spell right.
 - **Hold to ask.** Hold the ask button or Space: everything you say while it is held is for it, with no name
   needed, so a bare "no" works. The button says **Listening**, keeping its width, with four bars beside it that move with your voice, and the fade over the
   page shows only your words as they are written down. It is taken when you
-  let go, and holding stops it talking. If you are muted, you are unmuted while you hold.
+  let go, and holding stops it talking. If you are muted, you stay muted: while you hold, only the host's Mac hears you, to write the question down, and it does not play you.
 - **It works with the notes off too.** The host's Mac then writes down only the voice of whoever holds the button,
   from the press until just after they let go. Those words become the question and are kept nowhere else: not in
   the transcript, and nobody but the asker is shown them. It needs the host's Mac to have speech to text ready;
   without that, or with your microphone off, holding the button says so in a line.
-- With the notes on it also answers, without the button, to "Hey
-  Lobby" and to "note taker", and takes the question once you have been quiet for 1.2 seconds, however many
-  breaths it took. "Never mind" takes a half-asked question back.
 - The host's own voice is written down from a second microphone stream with noise suppression off, which costs
   speech to text fewer words. While the note taker's voice is playing, the host's microphone is not written down,
   so it does not write down itself.
-- Speech is often written down without the comma, so its name followed by a question or a request counts too:
-  "Lobby who is blocked today". "Lobby is down again" does not.
 - Tested with recordings and the real programs: a recorded voice asked aloud in a two-person call, and the other
   side of the call heard a first word and the answer (that first word was then a stock "On it."; the agent's own
   reaction that replaced it is tested with a stand-in agent and voice, and timed on the real agent: its first words
@@ -109,8 +102,7 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 ## What to know about voice
 
 - Voice works on the full page only, with **Use the microphone** switched on. Lobby asks for it as you come in.
-  Closing the page leaves the call. The start screen says, before you host or join, that the others can see your
-  network address.
+  Closing the page leaves the call.
 - For voice, the Macs in the call connect to each other directly, so the others can see your network address, and a
   public address-finding service (the one Lobby's direct connections use by default) sees it too. It never sees audio.
 - There is no relay for audio. On a network that blocks direct connections, the call does not connect; the standup
@@ -124,7 +116,7 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 ## Install
 
 In Lobby, open **+ › Community apps** and add Standup room. It asks for Shared sessions (hosting and joining), the
-microphone (voice), speech to text (the host's note taker), your agent (the note taker, read-only), and the tools of Agent standup, Handoff notes, Ask-me
+microphone (voice), your screen (showing it in the call), speech to text (the host's note taker), your agent (the note taker, read-only), and the tools of Agent standup, Handoff notes, Ask-me
 desk and Crew radio. Each of those four is optional: without one, its button says what is missing and the rest works.
 
 ## Development

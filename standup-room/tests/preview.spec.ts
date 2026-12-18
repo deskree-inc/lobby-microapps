@@ -8,7 +8,7 @@ import { chromium, expect, test, type Browser, type BrowserContext, type Page } 
 // standup is played, and where two tabs hold a real voice call with the browser's made-up microphone.
 // CHROMIUM names another browser to launch.
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PORT = 4398;
+const PORT = Number(process.env.PREVIEW_PORT ?? 4398);
 const base = `http://localhost:${PORT}/page.html`;
 let server: ChildProcess;
 let browser: Browser;
@@ -56,6 +56,18 @@ const askAloud = async (p: Page, text: string) => {
   await p.waitForTimeout(600);   // a press under 0.3 seconds is a tap, which asks nothing
   await p.locator(".hold").dispatchEvent("pointerup", { pointerId: 9 });
 };
+// Holds the ask button while the words are heard on a given stream (the notes on, each voice has its own), and lets go.
+const holdSay = async (p: Page, stream: number, text: string) => {
+  type H = { previewSpeech: { deaf?: boolean; hear(stream: number, text: string): boolean } };
+  // Only these words: the made-up microphone's beeps would add lines of their own.
+  await p.evaluate(() => { (window as unknown as H).previewSpeech.deaf = true; });
+  await p.locator(".hold").dispatchEvent("pointerdown", { pointerId: 7 });
+  await expect(p.locator(".hold-say span:visible")).toHaveText("Listening");
+  await p.evaluate(([s, t]) => (window as unknown as H).previewSpeech.hear(s as number, t as string), [stream, text]);
+  await p.waitForTimeout(600);
+  await p.locator(".hold").dispatchEvent("pointerup", { pointerId: 7 });
+  await p.evaluate(() => { (window as unknown as H).previewSpeech.deaf = false; });
+};
 const linked = (p: Page, to: number) => expect(p.locator(`.seat[data-p="${to}"]`)).toHaveAttribute("data-link", "connected", { timeout: 15_000 });
 
 test("the host brings their agents' standup, shares it, runs the turns, and the standup is kept", async () => {
@@ -96,12 +108,12 @@ test("the host brings their agents' standup, shares it, runs the turns, and the 
   // The made-up people hand over by themselves; the host can also move on for one of them.
   await page.getByRole("button", { name: "Pass to Priya" }).click();
   await expect(page.locator(".banner-text")).toHaveText(/Standup done in 0:\d\d/, { timeout: 15_000 });
-  await expect(page.locator(".was")).toHaveCount(1);
+  await expect(page.locator(".was-list .was")).toHaveCount(1);
 
   const tool = await page.evaluate(() => (window as unknown as { previewTools: Record<string, { execute: (i: unknown) => Promise<unknown> }> }).previewTools.list_standups!.execute({})) as { standups: { people: { name: string; update: string }[]; raised: { kind: string; from: string; to?: string }[] }[] };
   expect(tool.standups).toHaveLength(1);
   expect(tool.standups[0]!.people.map((x) => x.name)).toEqual(["Alex", "Theo", "Priya", "Sam", "Jun"]);
-  expect(tool.standups[0]!.raised.map((x) => x.kind)).toEqual(["blocker", "question", "heads-up"]);
+  expect(tool.standups[0]!.raised.map((x) => x.kind).sort()).toEqual(["blocker", "heads-up", "question"]);
 
   await page.getByRole("button", { name: "New standup" }).click();
   await expect(page.getByRole("button", { name: "Start standup" })).toBeVisible();
@@ -184,7 +196,8 @@ test("a guest sees the host's standup, speaks on their turn, and cannot run it",
   // The made-up host starts once this person is in; their turn comes third.
   await expect(page.locator(".seat.is-now.is-me")).toHaveCount(1, { timeout: 15_000 });
   await expect(page.locator(".spk-name")).toHaveText("You");
-  await expect(page.getByRole("button", { name: "Fetch updates" })).toBeVisible();
+  await page.getByRole("button", { name: "Fetch updates" }).click();
+  await expect(page.locator(".spk-body")).toContainText("Moved the session bar into the page");
   await expect(page.locator(".seat[draggable=true]")).toHaveCount(0);
   await expect(page.locator(".turn")).toHaveText("Finish my standup");
   await expect(page.locator(".su")).toBeHidden();
@@ -193,7 +206,7 @@ test("a guest sees the host's standup, speaks on their turn, and cannot run it",
   await expect(page.locator(".banner-text")).toHaveText(/Standup done/, { timeout: 15_000 });
   await expect(page.locator(".su")).toBeHidden();
   await page.getByRole("button", { name: "Summary", exact: true }).first().click();
-  await expect(page.locator(".sum")).toContainText("Session bar moved.");
+  await expect(page.locator(".sum")).toContainText("Moved the session bar into the page");
   await expect(page.getByRole("button", { name: "Write the notes" })).toBeHidden();
   // The way out leaves at once, with nothing to confirm.
   await page.getByRole("button", { name: "Leave", exact: true }).click();
@@ -351,7 +364,6 @@ test("a question asked aloud is answered aloud: a word at once, then the answer,
   type S = { previewSpeech: { opened: number[]; said: string[]; hushes: number; hear(stream: number, text: string): boolean } };
   type K = { standupSpeaker: { talking: boolean }; standupVoice: { mix?: MediaStreamAudioDestinationNode; links: Map<number, { pc: RTCPeerConnection }> } };
   const said = (p: Page) => p.evaluate(() => (window as unknown as S).previewSpeech.said);
-  const hear = (text: string) => page.evaluate((t) => (window as unknown as S).previewSpeech.hear(1, t), text);
   const room = `r${Date.now()}`;
   await page.goto(`${base}?room=${room}&name=Alex`);
   const guest = await context.newPage();
@@ -363,7 +375,7 @@ test("a question asked aloud is answered aloud: a word at once, then the answer,
   await expect(page.locator(".model")).toBeHidden();
 
   // Asked aloud: it says the agent's own few words about the question as soon as they are written, then the answer.
-  expect(await hear("Lobby, who is blocked today?")).toBe(true);
+  await holdSay(page, 1, "who is blocked today?");
   await expect.poll(() => said(page)).toEqual(["Blockers, let me round them up."]);
   await expect.poll(() => said(page), { timeout: 10_000 }).toHaveLength(2);
   expect((await said(page))[1]).toMatch(/^Priya is blocked on the staging database/);
@@ -378,7 +390,7 @@ test("a question asked aloud is answered aloud: a word at once, then the answer,
 
   // Told to stop while it talks: it stops, and says only that it has.
   // (The answer's sound runs six seconds; it is quiet again within two.)
-  await hear("Lobby, stop.");
+  await holdSay(page, 1, "stop.");
   await expect.poll(() => said(page)).toHaveLength(3);
   expect((await said(page))[2]).toBe("Okay.");
   await expect.poll(() => page.evaluate(() => (window as unknown as K).standupSpeaker.talking), { timeout: 2_000 }).toBe(false);
@@ -474,13 +486,13 @@ test("with no voice on this Mac the note taker answers in text, and the host can
   const get = page.getByRole("button", { name: "Get its voice (170 MB)" });
   await expect(get).toBeVisible();
   await expect(page.locator(".notes-line")).toHaveText("To have it answer aloud, this Mac needs its voice once.");
-  await page.evaluate(() => (window as unknown as S).previewSpeech.hear(1, "Lobby, who is blocked today?"));
+  await holdSay(page, 1, "who is blocked today?");
   await expect(page.locator(".answer-text").last()).toContainText("Priya is blocked", { timeout: 10_000 });
   expect(await page.evaluate(() => (window as unknown as S).previewSpeech.said)).toEqual([]);
   await get.click();
   await expect(page.locator(".model")).toBeHidden({ timeout: 5_000 });
   await expect(page.locator(".notes-line")).toBeHidden();
-  await page.evaluate(() => (window as unknown as S).previewSpeech.hear(1, "Lobby, are you there?"));
+  await holdSay(page, 1, "are you there?");
   await expect.poll(() => page.evaluate(() => (window as unknown as S).previewSpeech.said)).toEqual(["I’m here."]);
 });
 
@@ -518,25 +530,26 @@ test("the host is told what speech to text lacks: the model once, its switch, or
   await expect(page.locator(".notes-switch")).toBeHidden();
 });
 
-test("not in a session: the two ways in, notes off until asked for, a refusal in Lobby's words, and past standups to copy", async () => {
+test("not in a session: the two ways in, a refusal in Lobby's words, and past standups by name and date", async () => {
   await page.goto(`${base}?as=none`);
   await expect(page.getByRole("heading", { name: "Standup room" })).toBeVisible();
   await expect(page.locator(".app")).toBeHidden();
-  const takes = page.getByRole("switch", { name: "Lobby takes notes" });
-  await expect(takes).toHaveAttribute("aria-checked", "false");
-  await takes.click();
-  await expect(takes).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator(".lead")).toHaveText("Team meeting with AI voice and notes.");
+  await expect(page.getByRole("switch")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Join with an invitation" })).toBeVisible();
   await page.getByRole("button", { name: "Host a standup" }).click();
   await expect(page.locator(".problem")).toHaveText("Set a relay in settings first.");
-  await expect(page.locator(".was-facts")).toHaveText("2 people, 6:12, 1 task");
-  await page.getByRole("button", { name: "Clear" }).click();
-  await expect(page.locator(".past-none")).toBeVisible();
+  // Scheduled first, soonest at the top; Past on the other tab.
+  await expect(page.locator(".soon-list .was-name")).toHaveText(["Daily meeting", "Sprint planning"]);
+  await page.locator('.seg.lists [data-list="past"]').click();
+  await expect(page.locator(".was-list .was-name")).toHaveText("Daily meeting");
+  await expect(page.locator(".was-list .was-when")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear" })).toHaveCount(0);
 });
 
-test("the note taker shows what was said, answers a question someone said and one asked by holding the button, and the host's agent reads the project", async () => {
+test("the note taker shows what was said and answers a question asked by holding the button, and one typed after it follows on", async () => {
   type T = { previewTasks: { kind: string; keep?: boolean; project?: string; after?: string; prompt: string; data: string }[] };
-  await page.goto(`${base}?reads=/Users/alex/code/billing-api`);
+  await page.goto(base);
   await expect(page.locator(".noting")).toHaveText("Lobby is taking notes");
   // Nothing is on the right until someone opens it; a question asked just now is answered over the stage.
   await expect(page.locator(".insp")).toBeHidden();
@@ -549,7 +562,7 @@ test("the note taker shows what was said, answers a question someone said and on
   await expect(page.locator(".feed .line")).toHaveCount(5);
   await expect(page.locator(".feed .line.is-more")).toHaveCount(2);
   await expect(page.locator(".feed .line.is-live")).toHaveCount(0);
-  await expect(page.locator(".feed .line").last()).toHaveText(/Theo\s*Hey Lobby, what is blocking us right now\?/);
+  await expect(page.locator(".feed .line").last()).toHaveText(/Theo\s*what is blocking us right now\?/);
   const first = page.locator(".feed .answer").first();
   await expect(first.locator(".answer-head")).toHaveText("Theo asked");
   await expect(first.locator(".answer-by")).toHaveText("Agent");
@@ -566,14 +579,14 @@ test("the note taker shows what was said, answers a question someone said and on
   await expect(typed.locator(".typing")).toBeHidden();
 
   const tasks = await page.evaluate(() => (window as unknown as T).previewTasks);
-  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, "/Users/alex/code/billing-api", null]]);
+  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, null, null], ["followUp", null, null, "task-1"]]);
   expect(tasks[0]!.data).toContain("Question from Theo, asked aloud:\nwhat is blocking us right now?");
   await expect(page.getByRole("button", { name: "Copy transcript" })).toBeVisible();
 });
 
-test("holding the button asks the host's agent, which reads the project, and the next question follows on from the last", async () => {
+test("holding the button asks the host's agent, and the next question follows on from the last", async () => {
   type T = { previewTasks: { kind: string; keep?: boolean; project?: string; after?: string; data: string }[] };
-  await page.goto(`${base}?heard=no&reads=/Users/alex/code/billing-api`);
+  await page.goto(`${base}?heard=no`);
   await askAloud(page, "what is left");
   // Nothing opens for the answer: it is said aloud, and the orb turns until it is done.
   await expect(page.locator(".pop")).toHaveCount(0);
@@ -584,7 +597,7 @@ test("holding the button asks the host's agent, which reads the project, and the
   await expect(page.locator(".feed .answer")).toHaveCount(2, { timeout: 10_000 });
   await expect(page.locator(".feed .answer").nth(1).locator(".answer-text")).toHaveText(/email code screen\.$/, { timeout: 10_000 });
   const tasks = await page.evaluate(() => (window as unknown as T).previewTasks);
-  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, "/Users/alex/code/billing-api", null], ["followUp", null, null, "task-1"]]);
+  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, null, null], ["followUp", null, null, "task-1"]]);
 });
 
 test("a guest with the notes off sees why; with the agent's switch off, a question asked aloud shows why", async () => {

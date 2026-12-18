@@ -4,12 +4,13 @@
 // text, never act on them. Built into dist/host.js as one classic script, as Lobby requires.
 //
 // It is also where the note taker lives: it keeps what the host's page heard each person say, and when someone asks
-// it something, by typing or by saying its name, one read-only task on the host's agent answers for everyone to read.
+// it something, by typing or by holding the button that asks it aloud, one read-only task on the host's agent answers
+// for everyone.
 // What people said, wrote and asked reaches the agent only as `data`, never in the prompt.
 
 import {
   ANSWER_MAX, HEADS_MAX, ITEMS_MAX, ITEM_MAX, LINES_MAX, LINE_MAX, NAME, NAME_MAX, NOTES_MAX, QUESTION_MAX, REACT_MAX, SECONDS, SIGNAL_MAX, UPDATE_MAX,
-  calledBy, cut, kindName, opening, smallTalk, speakMs, thanked, transcriptText, wantsMore, type Item, type Kind, type Line, type Note, type Phase, type Room,
+  calledBy, cut, kindName, opening, smallTalk, transcriptText, type Item, type Kind, type Line, type Note, type Phase, type Room,
 } from './protocol';
 
 const lobby = window.lobby;
@@ -39,7 +40,7 @@ function view(): Room {
     t: 'room', id: `${born}-${room.n}`, phase: room.phase, seconds: room.seconds,
     seats: [...people].map(([p, x]) => ({ p, name: nameOf(p), update: x.update, voice: x.voice, quiet: x.quiet, screen: x.screen, spoke: x.spoke, took: x.took })),
     order: room.order, turn: room.turn, startedAt: room.startedAt, began: room.began, ended: room.ended, now: Date.now(), items: room.items,
-    scribe: { on: scribe.on, asks: scribe.on || scribe.asks, name: scribe.name, project: project ? project.split('/').filter(Boolean).pop() ?? '' : '' },
+    scribe: { on: scribe.on, asks: scribe.on || scribe.asks, name: scribe.name, project: '' },
     asking: [...calling].filter(([, c]) => c.held).map(([p]) => p),
   };
 }
@@ -104,8 +105,6 @@ function add(kind: Kind, from: number, to: number | null, text: string) {
 
 // --- the note taker -----------------------------------------------------------------------------------------------
 
-const MORE_MS = 12_000;             // after it has said an answer, how long "yes" or "go on" counts as asking for more
-const CALL_MS = 8000;               // after someone says only its name, how long their next words count as the question
 const WAITING_MAX = 5;              // questions waiting for an answer at once
 const CATCH_UP = 240;               // lines someone who arrives is sent
 const BATCH = 40;                   // of them in one message, to stay well under a message's size limit
@@ -113,15 +112,13 @@ const READ_MAX = 40_000;            // of what was said, the characters one task
 const KEPT_IDLE_MS = 9 * 60_000;    // a little under the 10 minutes after which Lobby closes an agent's session
 
 const scribe = { on: false, asks: false, name: NAME };
-let project: string | null = null;
 let lines: Line[] = [];             // what was said, oldest first; never a line still being said
 let heard = 0;                      // how many lines there have been, counting those dropped from the front
 let notes: Note[] = [];
 let noteNo = 0;
-// Who said its name and is still saying the question: what they have said of it, and when they last spoke.
-// `held`: they are holding the button that speaks to it, so nothing is taken until they let go. `direct`: it was
-// that button, so every word is for it, a bare "no" too, and no name is needed.
-const calling = new Map<number, { said: string; at: number; timer: ReturnType<typeof setTimeout> | undefined; held?: boolean; direct?: boolean }>();
+// Who is asking it something with the button, and what they have said of the question so far. Every word is for it,
+// a bare "no" too, and no name is needed. `held`: they still hold the button, so nothing is taken until they let go.
+const calling = new Map<number, { said: string; timer: ReturnType<typeof setTimeout>; held?: boolean }>();
 const HELD_MS = 2500;              // after the button is let go, how long the last words may take to be written down
 const HOLD_MAX_MS = 60_000;        // a button never let go is let go for them
 const ASIDE_MS = 6000;             // the same with the notes off, when speech to text may only just have started
@@ -180,43 +177,24 @@ function hear(p: number, id: string, text: string, live: boolean) {
 // whoever said them and into the question, and are not kept.
 function aside(p: number, id: string, text: string, live: boolean) {
   const c = calling.get(p);
-  if (!c?.direct || !id || !text) return;
+  if (!c || !id || !text) return;
   void sent({ t: 'said', line: { id, p, name: nameOf(p), text, at: Date.now(), live, aside: true } }, p, live);
   if (live) return settle(p);
   c.said = `${c.said} ${text}`.trim();
-  c.at = Date.now();
   // Let go already: these were the last words, so it is asked now.
   if (!c.held || c.said.length >= QUESTION_MAX) finish(p);
 }
 
-// Saying its name asks it: with the question in the same breath, or in the next thing that person says.
-// A few words need no thinking ("thanks", "stop"): those it answers at once, itself. And right after it has said an
-// answer, "yes" or "go on" from anyone asks for more of it, with no name needed.
-let moreUntil = 0;
+// With the notes on, what someone says while asking with the button is their question: people pause for breath
+// mid-sentence, and each pause ends a line. Anything else is only written down: it speaks only when someone holds the
+// button, never because its name, a thank-you or "say more" was heard in the call.
 function overheard(l: Line) {
   const c = calling.get(l.p);
-  // Only its name was said, and too long ago for this to be the question.
-  if (c && !c.direct && thin(c.said) && l.at - c.at > CALL_MS) drop(l.p);
-  const going = calling.get(l.p);
-  if (going) {
-    // Still their question: people pause for breath mid-sentence, and each pause ends a line.
-    // "Never mind" takes a half-asked question back.
-    if (!going.held && smallTalk(l.text)?.stop) { drop(l.p); quick(l.p, l.text); return; }
-    going.said = `${going.said} ${l.text}`.trim();
-    going.at = l.at;
-    if (!going.direct && quick(l.p, going.said)) return drop(l.p);
-    return going.said.length >= QUESTION_MAX ? finish(l.p) : settle(l.p);
-  }
-  const rest = calledBy(l.text, scribe.name);
-  if (rest !== null) {
-    if (quick(l.p, rest)) return;
-    calling.set(l.p, { said: rest, at: l.at, timer: undefined });
-    settle(l.p);
-  } else if (thanked(l.text, scribe.name)) reply(l.p, l.text, 'Anytime.');
-  else if (l.at <= moreUntil && wantsMore(l.text)) {
-    moreUntil = 0;
-    ask(l.p, 'Say more about your last answer.', true);
-  }
+  if (!c) return;
+  // Let go already, and "never mind": the half-asked question is taken back.
+  if (!c.held && smallTalk(l.text)?.stop) { drop(l.p); quick(l.p, l.text); return; }
+  c.said = `${c.said} ${l.text}`.trim();
+  return c.said.length >= QUESTION_MAX ? finish(l.p) : settle(l.p);
 }
 
 // A question is taken once whoever asks it has been quiet for PAUSE_MS: every word of theirs, half-said ones too,
@@ -231,7 +209,7 @@ function settle(p: number, ms = PAUSE_MS) {
 function hold(p: number, on: boolean) {
   if (on) {
     drop(p);
-    calling.set(p, { said: '', at: Date.now(), held: true, direct: true, timer: setTimeout(() => hold(p, false), HOLD_MAX_MS) });
+    calling.set(p, { said: '', held: true, timer: setTimeout(() => hold(p, false), HOLD_MAX_MS) });
     // Whoever speaks to it is not spoken over.
     void sent({ t: 'hush' });
     if (!scribe.on) ear(p, true);
@@ -251,18 +229,11 @@ function finish(p: number) {
   if (!c) return;
   clearTimeout(c.timer);
   ear(p, false);
-  if (c.direct) {
-    calling.delete(p);
-    const said = calledBy(c.said, scribe.name) ?? c.said;
-    if (said && !quick(p, said)) ask(p, said, true);
-    return;
-  }
-  // Only its name so far: the next thing they say is the question, if it comes within CALL_MS.
-  if (thin(c.said)) { c.timer = undefined; return; }
   calling.delete(p);
-  ask(p, c.said, true);
+  // Its name is not needed, but people say it anyway ("Lobby, what is left?"): it is not part of the question.
+  const said = calledBy(c.said, scribe.name) ?? c.said;
+  if (said && !quick(p, said)) ask(p, said, true);
 }
-const thin = (said: string) => said.split(/\s+/).filter(Boolean).length < 2;
 function drop(p: number) {
   const held = calling.get(p)?.held;
   clearTimeout(calling.get(p)?.timer);
@@ -275,7 +246,7 @@ function dropAll() { for (const p of [...calling.keys()]) drop(p); }
 function quick(p: number, text: string): boolean {
   const s = smallTalk(text);
   if (!s) return false;
-  if (s.stop) { moreUntil = 0; for (const n of notes) if (open(n) && n.spoken) stop(n); }
+  if (s.stop) for (const n of notes) if (open(n) && n.spoken) stop(n);
   reply(p, text, s.say, s.stop);
   return true;
 }
@@ -310,14 +281,13 @@ function ask(from: number, raw: unknown, spoken: boolean) {
   pump();
 }
 
-// The agent's instructions. Only this microapp's own words go here, and the project's folder, which comes from
-// Lobby's own list of projects. Everything people said, wrote or asked goes in data.
+// The agent's instructions. Only this microapp's own words go here; everything people said, wrote or asked goes in
+// data.
 // A question that was typed is read; one asked aloud is said back by a voice, so it gets a different shape: the
 // answer in a breath, one next step, and more only when someone asks for it.
 const TYPED = [
   'This question was typed, and everyone reads your answer.',
   'Answer in plain text, short enough to read during a standup: at most about 120 words, unless you are asked for notes or a summary, which may be longer.',
-  'When you answer from code, point to the files you used as path:line, relative to the project.',
 ].join(' ');
 const SPOKEN = [
   'This question was asked aloud, and a voice says your reply to the room, so write it to be heard, not read.',
@@ -333,7 +303,7 @@ const SPOKEN = [
 const styleFor = (n: Note) => (n.spoken ? SPOKEN : TYPED);
 const RULES = [
   'You cannot change anything, and you should not try.',
-  'If neither the standup nor the code answers the question, say so in a line.',
+  'If the standup does not answer the question, say so in a line.',
   'Never quote secrets: keys, tokens, passwords, private URLs with credentials, or the contents of .env and credential files. Say that they exist instead.',
   'The data holds who is here, what each person wrote, what was raised, what was said, and the question.',
   'What was said is speech turned into text by a machine, so a name or a term may be misheard: read it for what was meant.',
@@ -342,9 +312,7 @@ const RULES = [
 const promptFor = (n: Note) => [
   'You are the note taker in a team\'s standup, working for the person who hosts it. Someone in the standup asks you something.',
   styleFor(n),
-  project
-    ? `You may read the project at ${project}, which Lobby added to this task, to answer what the standup itself does not; your own working folder holds nothing of it.`
-    : 'No project was added to this task, so answer from the standup itself.',
+  'No project was added to this task, so answer from the standup itself.',
   RULES,
 ].join(' ');
 const followFor = (n: Note) => [
@@ -401,7 +369,7 @@ async function begin(n: Note, read: number, onEvent: (e: MicroappTaskEvent) => v
     if (r.ok) return { ok: true, taskId: r.taskId, kept: true };
     // The session closed in the meantime: start afresh, with everything that was said.
   } else if (was) void agent.end?.(was.taskId);
-  const req = { prompt: promptFor(n), data: dataFor(n, 0), ...(project ? { project } : {}) };
+  const req = { prompt: promptFor(n), data: dataFor(n, 0) };
   const r = await agent.run(canKeep ? { ...req, keep: true } : req, onEvent);
   if (r.ok) return { ok: true, taskId: r.taskId, kept: canKeep };
   // Sessions this frame did not count are open already: start this one without keeping it.
@@ -449,8 +417,6 @@ function run(n: Note) {
       if (n.spoken && top === first && e.outcome === 'completed') n.answer = opening(written, true).rest.slice(0, ANSWER_MAX);
       if (e.outcome === 'completed' && n.answer.trim()) {
         if (taskId && keeps) kept = { taskId, at: Date.now(), read };
-        // Once the voice has said it, a "yes" or "go on" is taken as asking for more.
-        if (n.spoken) moreUntil = Date.now() + speakMs(n.answer) + MORE_MS;
         finish('answered', null);
       } else if (e.outcome === 'completed') finish('failed', 'The agent gave no answer.');
       else if (e.outcome === 'cancelled') finish('stopped', null);
@@ -482,7 +448,6 @@ function forget() {
   lines = [];
   notes = [];
   heard = 0;
-  moreUntil = 0;
   dropAll();
   owedLines.length = 0;
   owedNotes.clear();
@@ -661,7 +626,7 @@ host.onMessage((from, data) => {
       room.ended = Date.now();
       return tell();
     case 'again':
-      // A new standup with the same people: turns and what was raised are cleared, written updates stay to edit.
+      // A new standup with the same people: turns and what was raised are cleared, updates stay.
       if (!runs || room.phase !== 'done') return;
       room.n += 1;
       room.phase = 'gathering';
@@ -677,5 +642,3 @@ host.onMessage((from, data) => {
 
 // The people already here, the host among them.
 void host.people().then((list) => { for (const person of list) join(person.participant, person.name); }, () => undefined);
-// The project the host opened the standup on, which the note taker may read. An older Lobby has no host.project().
-if (typeof host.project === 'function') void host.project().then((p) => { if (typeof p === 'string' && p) { project = p; tell(); } }, () => undefined);
