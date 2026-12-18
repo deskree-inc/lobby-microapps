@@ -104,6 +104,7 @@ export type Room = {
   // project it may read: always '' now that standups open with no project.
   scribe: { on: boolean; asks: boolean; name: string; project: string };
   asking?: number[];        // who holds the button that asks the note taker just now (absent from an older host)
+  talking?: string | null;  // the question whose answer the note taker's voice is saying just now, on the host's Mac
 };
 
 // host.js -> the host's page: with the notes off, write down this person's voice (they hold the button), or stop.
@@ -116,6 +117,9 @@ export type Signal = { t: 'rtc'; from: number; d: Record<string, unknown> };
 export type Said = { t: 'said'; line: Line };
 export type Noted = { t: 'note'; note: Note };
 export type Heard = { t: 'heard'; lines: Line[] };
+// host.js -> the host's page: who waits at the door; -> someone there: wait until the host lets you in.
+export type Door = { t: 'door'; at: { p: number; name: string }[] };
+export type Wait = { t: 'wait' };
 
 // Page -> host.js. Only the host's own page (participant 0) may start, move on for someone else, change who is next,
 // end and reset.
@@ -136,13 +140,17 @@ export type Ask =
   | { t: 'order'; order: number[] }                 // who speaks after the one speaking now, in the host's new order
   | { t: 'end' }
   | { t: 'again' }
+  | { t: 'letin'; p: number | 'all' }               // the host lets in one person at the door, or everyone there
+  | { t: 'deny'; p: number }                        // the host turns away one person at the door
   // The note taker. Only the host's own page turns it on and says what each person said: the call's sound reaches
   // the note taker through the host's Mac. Anyone asks it something; whoever asked, or the host, stops an answer.
   | { t: 'scribe'; on: boolean; name: string }
   | { t: 'asks'; on: boolean }                      // the host's page can write down one voice when asked to, notes on or not
   | { t: 'line'; id: string; p: number; text: string; live: boolean }
   | { t: 'q'; text: string }
-  | { t: 'stopq'; id: string };
+  | { t: 'stopq'; id: string }
+  | { t: 'talking'; id: string | null }              // the host's page: the answer its voice is saying, or none
+  | { t: 'hush' };                                  // whoever asked it, or the host: stop the voice now
 
 export const cut = (v: unknown, max: number) => (typeof v === 'string' ? v : '').replace(/\r/g, '').trim().slice(0, max);
 
@@ -155,8 +163,12 @@ export type Past = {
   notes?: { by: string; asked: string; answer: string }[];   // what the note taker was asked and answered
 };
 
+/** What the host's page asks for when a standup ends, and what the note taker answers when there is nothing to write. */
+export const WRITEUP = 'Write the notes for this standup.';
+export const NOTHING = 'NOTHING';
+
 export function pastOf(room: Room, notes: Note[] = []): Past {
-  const answered = notes.filter((n) => n.status === 'answered' && n.answer).slice(-KEPT_NOTES);
+  const answered = notes.filter((n) => n.status === 'answered' && n.answer && n.answer.trim() !== NOTHING).slice(-KEPT_NOTES);
   return {
     id: room.id,
     at: room.ended ?? room.now,

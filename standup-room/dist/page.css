@@ -103,7 +103,23 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .top-left > .time { padding-left: 4px; margin-top: -6px; }
 .copy { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .copy-c { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--icon-bg); }
-.copy:hover .copy-c { background: var(--icon-hover); }
+.copy:hover .copy-c, .door:hover .copy-c, .door[aria-expanded="true"] .copy-c { background: var(--icon-hover); }
+.door { color: var(--muted); }
+.door:hover, .door:focus-visible, .door[aria-expanded="true"] { color: var(--text); }
+.door .copy-c { position: relative; }
+.door .i { width: 20px; height: 20px; stroke-width: 1.35; }
+.door .dot { position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg); }
+.door:active .copy-c { transform: scale(.92); }
+/* The door's popover drops from the button, lined up with its left edge. Its buttons are Lobby's own: Let in primary,
+   Deny ghost, Let everyone in secondary. */
+.menu.door-menu { top: 66px; bottom: auto; width: 248px; }
+.door-list { display: grid; }
+.door-list li { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 2px 4px 2px 10px; }
+.door-list .door-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .c-btn { width: auto; min-height: 0; padding: 0 var(--lobby-button-padding-x); border-radius: var(--lobby-button-radius); text-align: center; }
+.door-all { display: flex; justify-content: center; padding: 10px 0 4px; margin-top: 10px; border-top: 1px solid var(--border); }
+.waiting .start-in { align-content: center; }
+.waiting .go { width: auto; justify-self: center; padding: 0 24px; }
 .copy:hover, .copy:focus-visible { color: var(--text); }
 .copy .i { width: 20px; height: 20px; stroke-width: 1.35; }
 .copy.is-done .i { animation: pop-in .28s cubic-bezier(.3, 1.6, .5, 1); }
@@ -210,7 +226,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .dock .pad[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--text) 86%, var(--bg)); }
 .dock .pad.screen:disabled { opacity: .45; }
 .split { display: flex; align-items: center; }
-.split .more { width: 24px; height: 44px; margin-left: -2px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
+.split .more { width: 24px; height: 44px; margin-left: -2px; display: grid; place-items: center; border-radius: 10px; color: color-mix(in srgb, var(--muted) 78%, var(--bg)); }   /* a little dimmer than the icons beside it */
 .split .more:hover { background: var(--hover); color: var(--text); }
 .split .more .i { width: 20px; height: 20px; }
 .dock .pad .i { width: 20px; height: 20px; stroke-width: 1.35; }
@@ -220,7 +236,9 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .hold:hover { background: var(--icon-hover); }
 .hold kbd { font: inherit; font-size: 11px; font-weight: var(--lobby-weight-475); padding: 1px 7px; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--muted); }
 /* Space is shown always, but while listening, where the level bars take its place. */
-.hold[data-s="listening"] kbd { visibility: hidden; }
+.hold[data-s="listening"] kbd, .hold.can-stop kbd { visibility: hidden; }
+.hold .hold-stop { width: 18px; height: 18px; visibility: hidden; color: var(--text); }
+.hold.can-stop .hold-stop { visibility: visible; }
 /* Both labels take the same space, so the dock keeps its width while listening. */
 .hold-say { display: grid; justify-items: start; }
 .hold-say > span { grid-area: 1 / 1; }
@@ -314,6 +332,14 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .blank p { max-width: 30ch; color: var(--muted); font-size: 14px; line-height: 20px; }
 .blank .go { margin-top: 4px; }
 .sum { font-size: 13px; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sum-day { color: var(--muted); }
+.sum .sum-day { display: block; }
+.sum-head { margin: 18px 0 6px; font-size: 13px; line-height: 19px; font-weight: 500; color: var(--muted); }
+.sum-p { margin: 6px 0; white-space: normal; }
+.sum-list { margin: 6px 0; padding-left: 16px; white-space: normal; list-style: disc; }
+.sum-list li { margin: 4px 0; padding-left: 2px; }
+.sum-list li::marker { color: var(--muted); }
+.sum-list strong, .sum-p strong { font-weight: 500; }
 .things { display: grid; gap: 14px; }
 .things:empty { display: none; }
 .thing { display: grid; gap: 2px; }

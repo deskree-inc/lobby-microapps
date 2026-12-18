@@ -6,8 +6,10 @@ var LINE_MAX = 600;
 var NAME = "Lobby";
 var KEPT_NOTES = 12;
 var KEPT_ANSWER = 2500;
+var WRITEUP = "Write the notes for this standup.";
+var NOTHING = "NOTHING";
 function pastOf(room2, notes = []) {
-  const answered = notes.filter((n) => n.status === "answered" && n.answer).slice(-KEPT_NOTES);
+  const answered = notes.filter((n) => n.status === "answered" && n.answer && n.answer.trim() !== NOTHING).slice(-KEPT_NOTES);
   return {
     id: room2.id,
     at: room2.ended ?? room2.now,
@@ -271,6 +273,10 @@ var Speaker = class {
   get talking() {
     const o = this.outlet();
     return o !== void 0 && this.at > o.ctx.currentTime;
+  }
+  /** Whether it has anything to say still: sounding, being made by Lobby, or waiting to be asked for. */
+  get busy() {
+    return this.talking || this.mine.size > 0 || this.asking > 0;
   }
   /** Whether its voice is in the room: sounding, or only just stopped and still ringing. */
   get heard() {
@@ -848,6 +854,14 @@ var ui = {
   hold: $(".hold"),
   turn: $(".turn"),
   copy: $(".copy"),
+  door: $(".door"),
+  doorMenu: $(".door-menu"),
+  doorList: $(".door-list"),
+  doorAll: $(".door-all"),
+  doorAllIn: $(".door-all-in"),
+  waiting: $(".waiting"),
+  waitLead: $(".wait-lead"),
+  waitLeave: $(".wait-leave"),
   time: $(".time"),
   wayOut: $(".way-out"),
   insp: $(".insp"),
@@ -866,7 +880,6 @@ var ui = {
   notesSwitch: $(".notes-switch"),
   sumState: $(".sum-state"),
   sum: $(".sum"),
-  writeup: $(".writeup"),
   things: $(".things"),
   none: $(".none"),
   raise: $(".raise"),
@@ -887,6 +900,8 @@ var handed = /* @__PURE__ */ new Map();
 var kept = /* @__PURE__ */ new Set();
 var joining = false;
 var said = /* @__PURE__ */ new Map();
+var door = [];
+var atDoor = false;
 var asked = /* @__PURE__ */ new Map();
 var rows = /* @__PURE__ */ new Map();
 var fading = /* @__PURE__ */ new Map();
@@ -979,6 +994,15 @@ window.standupSpeaker = speaker;
 var FRESH_MS = 15e3;
 var voiced = /* @__PURE__ */ new Map();
 var speaks = () => runs() && voice.state.on && speechIs === "ready" && voiceIs === "ready";
+var saying = null;
+var toldSaying = null;
+setInterval(() => {
+  if (saying && !speaker.busy) saying = null;
+  const id = runs() && room ? saying : null;
+  if (id === toldSaying || !runs() || !room) return;
+  toldSaying = id;
+  void send({ t: "talking", id });
+}, 200);
 function voiceNote(n) {
   if (!n.spoken) return;
   const was = voiced.get(n.id);
@@ -994,6 +1018,7 @@ function voiceNote(n) {
   voiced.set(n.id, "done");
   if (n.hush) speaker.hush();
   if (n.status === "answered") {
+    saying = n.id;
     if (n.react && was !== "reacted" && n.react !== n.answer) void speaker.say(n.react);
     if (was !== "reacted" || n.react !== n.answer) void speaker.say(n.answer);
   } else if (n.status === "stopped") speaker.hush();
@@ -1044,6 +1069,9 @@ function onSession(next) {
     handed.clear();
     clearFeed();
     feedOf = "";
+    door = [];
+    atDoor = false;
+    ui.doorMenu.hidden = true;
     if (voice.state.on) voice.leave();
     voice.state.problem = "";
     notesOpen = false;
@@ -1061,9 +1089,6 @@ function onSession(next) {
     ui.problem.textContent = "";
     since = Date.now();
     askUntilAnswered();
-    void surfaced.then(() => {
-      if (now) void joinVoice();
-    });
   }
   if (joined && runs()) void readSpeech().then(syncScribe);
   draw();
@@ -1073,10 +1098,20 @@ shared.onMessage((data) => {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return;
   const m = data;
   if (m.t === "room" && Array.isArray(m.seats) && Array.isArray(m.order) && Array.isArray(m.items) && typeof m.now === "number") {
+    if (!room) void surfaced.then(() => {
+      if (now && !voice.state.on) void joinVoice();
+    });
     room = data;
+    atDoor = false;
     skew = room.now - Date.now();
     onRoom(room);
     draw();
+  } else if (m.t === "wait" && !room) {
+    atDoor = true;
+    draw();
+  } else if (m.t === "door" && Array.isArray(m.at) && runs()) {
+    door = m.at.filter((x) => typeof x?.p === "number" && typeof x?.name === "string");
+    drawDoor();
   } else if (m.t === "rtc" && typeof m.from === "number" && typeof m.d === "object" && m.d !== null) {
     void voice.signal(m.from, m.d);
   } else if (m.t === "said" && isLine(m.line)) {
@@ -1124,7 +1159,11 @@ function onRoom(r) {
     radioed = r.id;
     void askCrewRadio();
   }
+  if (r.phase === "running") ranHere.add(r.id);
+  const material = r.seats.some((s) => s.update) || r.items.length > 0 || said.size > 0;
+  if (runs() && r.phase === "done" && ranHere.delete(r.id) && material && ![...asked.values()].some((n) => n.text === WRITEUP)) void send({ t: "q", text: WRITEUP });
 }
+var ranHere = /* @__PURE__ */ new Set();
 function keepDone(r) {
   void keepPast(pastOf(r, [...asked.values()])).then(() => {
     if (!kept.has(r.id)) {
@@ -1197,9 +1236,16 @@ function toast(text, ms = 4500) {
 }
 function draw() {
   const inside = now !== void 0;
+  const waits = inside && atDoor && !room;
   ui.start.hidden = inside;
-  ui.app.hidden = !inside;
+  ui.waiting.hidden = !waits;
+  ui.app.hidden = !inside || waits;
+  if (waits) {
+    const host = now.people.find((x) => x.participant === 0)?.name;
+    ui.waitLead.textContent = `${host || "The host"} will let you in.`;
+  }
   if (!now) return;
+  drawDoor();
   ui.net.hidden = now.state !== "reconnecting";
   drawList();
   drawStage();
@@ -1541,6 +1587,7 @@ function drawDock() {
   ui.screenBtn.disabled = !v.on;
   ui.screenBtn.classList.toggle("is-on", v.sharing);
   ui.screenBtn.setAttribute("aria-pressed", String(v.sharing));
+  ui.screenBtn.querySelector("use").setAttribute("href", v.sharing ? "#i-screen-stop" : "#i-screen");
   const shareSay = !v.on ? "Turn on the microphone to show your screen" : v.sharing ? "Stop showing your screen" : "Show your screen";
   ui.screenBtn.setAttribute("aria-label", v.sharing ? "Stop showing your screen" : "Show your screen");
   tip(ui.screenBtn, shareSay);
@@ -1549,7 +1596,9 @@ function drawDock() {
   const open = popped();
   ui.hold.classList.toggle("is-on", holding);
   ui.hold.dataset.s = holding ? "listening" : open && (open.status === "waiting" || open.status === "answering") ? "thinking" : "idle";
-  ui.hold.setAttribute("aria-label", `Hold to ask ${name} aloud`);
+  const stops = !holding && (answering(open) && (open.from === now.you || runs()) || talkingMine());
+  ui.hold.classList.toggle("can-stop", stops);
+  ui.hold.setAttribute("aria-label", stops ? `Stop ${name}\u2019s answer` : `Hold to ask ${name} aloud`);
   ui.hold.disabled = !r;
   const at = speakerNow();
   const after = r && at !== void 0 ? r.order.slice(r.turn + 1).map((p) => seatOf(p)).find((s) => s) : void 0;
@@ -1579,7 +1628,6 @@ function drawCall() {
   ui.callNote.textContent = text;
   talking();
 }
-var WRITEUP = "Write the notes for this standup: for each person, one to three lines on what they reported; then what was decided; then what each person does next. Use only what the standup holds.";
 var pop = null;
 var mine = null;
 var mineEnds = 0;
@@ -1653,9 +1701,22 @@ function closePop() {
 }
 function stopAnswer() {
   const n = popped();
-  if (!n || !answering(n) || !(n.from === now?.you || runs())) return false;
-  void send({ t: "stopq", id: n.id });
+  if (n && answering(n) && (n.from === now?.you || runs())) {
+    void send({ t: "stopq", id: n.id });
+    return true;
+  }
+  if (!talkingMine()) return false;
+  if (runs()) {
+    speaker.hush();
+    saying = null;
+  } else void send({ t: "hush" });
   return true;
+}
+function talkingMine() {
+  const id = room?.talking;
+  if (!id) return false;
+  const n = asked.get(id);
+  return runs() || n?.from === now?.you;
 }
 function popNote(n, fresh) {
   if (pop?.id !== n.id) {
@@ -1773,6 +1834,10 @@ function putLine(l) {
 function putNote(n) {
   const before = asked.get(n.id);
   asked.set(n.id, n);
+  if (n.text === WRITEUP) {
+    if (n.status === "answered" && before?.status !== "answered" && room?.phase === "done") keepDone(room);
+    return void drawSummary();
+  }
   keepingEnd(() => {
     let row = rows.get(n.id);
     if (!row) {
@@ -1788,7 +1853,7 @@ function putNote(n) {
     const open = n.status === "waiting" || n.status === "answering";
     const who = n.from === now?.you ? "You" : n.fromName;
     row.children[0].textContent = `${who} asked`;
-    row.children[1].textContent = n.text === WRITEUP ? "Write the notes for this standup." : n.text;
+    row.children[1].textContent = n.text;
     row.children[3].hidden = !(open && !n.answer);
     row.children[4].textContent = n.answer;
     const foot = row.children[5];
@@ -1797,7 +1862,6 @@ function putNote(n) {
     if (open && (n.from === now?.you || runs())) foot.append(button("Stop", "", () => void send({ t: "stopq", id: n.id })));
   });
   if (n.status === "answered" && before?.status !== "answered" && room?.phase === "done") keepDone(room);
-  if (n.text === WRITEUP) drawSummary();
 }
 function drawNotes() {
   const s = room?.scribe;
@@ -1838,22 +1902,48 @@ function drawSummary() {
   const r = room;
   const written = [...asked.values()].filter((n) => n.text === WRITEUP).pop();
   const open = written && (written.status === "waiting" || written.status === "answering");
+  const none = !!written && NOTHING.startsWith(written.answer.trim()) && !!written.answer.trim();
+  const past = r ? pastOf(r, [...asked.values()]) : void 0;
+  const text = past ? summaryText(past) : "";
+  const cut = text.indexOf("\n");
+  const day = el("span", "sum-day", cut < 0 ? text : text.slice(0, cut));
   let state2 = "";
-  if (written && (open || written.answer)) {
-    ui.sum.textContent = written.answer;
+  if (written && !none && (open || written.answer)) {
+    ui.sum.replaceChildren(day, ...markdown(written.answer));
     state2 = open ? written.answer ? "Writing\u2026" : "Reading the standup\u2026" : "";
   } else {
-    const past = r ? pastOf(r, [...asked.values()]) : void 0;
     const any = !!past && (past.people.length > 0 || past.items.length > 0 || (past.notes?.length ?? 0) > 0);
-    ui.sum.textContent = past && any ? summaryText(past) : "";
-    state2 = written?.status === "failed" ? written.reason || "The agent could not write the notes." : any ? "" : "Nothing yet.";
+    ui.sum.replaceChildren(...any ? [day, cut < 0 ? "" : text.slice(cut + 1)] : []);
+    state2 = open ? "Reading the standup\u2026" : written?.status === "failed" ? written.reason || "The agent could not write the notes." : any ? "" : "Nothing yet.";
   }
   ui.sumState.hidden = !state2;
   ui.sumState.textContent = state2;
   ui.sumState.classList.toggle("is-empty", !ui.sum.textContent && !open);
-  ui.writeup.hidden = !(runs() && r?.phase === "done");
-  ui.writeup.disabled = !!open;
-  ui.writeup.textContent = written ? "Write them again" : "Write the notes";
+}
+function markdown(text) {
+  const out = [];
+  let list = null;
+  const inline = (s, into) => {
+    for (const [i, part] of s.split(/\*\*(.+?)\*\*/g).entries()) {
+      const t = part.replace(/\*\*|__/g, "");
+      if (t) into.append(i % 2 ? el("strong", "", t) : t);
+    }
+    return into;
+  };
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    const head = /^#{1,4}\s+(.*)$/.exec(line);
+    const item = /^(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
+    if (item) {
+      if (!list) out.push(list = el("ul", "sum-list"));
+      list.append(inline(item[1], el("li")));
+      continue;
+    }
+    list = null;
+    if (head) out.push(inline(head[1], el("h3", "sum-head")));
+    else if (line) out.push(inline(line, el("p", "sum-p")));
+  }
+  return out;
 }
 function drawRaised() {
   const r = room;
@@ -2036,10 +2126,40 @@ ui.screenBtn.addEventListener("click", async () => {
   else if (!voice.state.sharing && !fresh) toast("Press Show your screen again to pick what to show.");
 });
 function closeMenus() {
-  const was = !ui.micMenu.hidden || !ui.suMenu.hidden;
-  ui.micMenu.hidden = ui.suMenu.hidden = true;
+  const was = !ui.micMenu.hidden || !ui.suMenu.hidden || !ui.doorMenu.hidden;
+  ui.micMenu.hidden = ui.suMenu.hidden = ui.doorMenu.hidden = true;
+  ui.door.setAttribute("aria-expanded", "false");
   return was;
 }
+function drawDoor() {
+  const n = runs() ? door.length : 0;
+  ui.door.hidden = n === 0;
+  const say2 = n === 1 ? `${door[0].name} is at the door` : `${n} people are at the door`;
+  ui.door.setAttribute("aria-label", say2);
+  ui.door.dataset.hint = say2;
+  if (n === 0) {
+    ui.doorMenu.hidden = true;
+    ui.door.setAttribute("aria-expanded", "false");
+    return;
+  }
+  ui.doorList.replaceChildren(...door.map(({ p, name }) => {
+    const li = el("li");
+    li.append(
+      el("span", "door-who", name),
+      button("Deny", "c-btn ghost door-deny", () => void send({ t: "deny", p })),
+      button("Let in", "c-btn primary door-in", () => void send({ t: "letin", p }))
+    );
+    return li;
+  }));
+  ui.doorAll.hidden = n < 2;
+}
+ui.door.addEventListener("click", (e) => {
+  const open = openMenu(ui.doorMenu, ui.door, "left");
+  ui.door.setAttribute("aria-expanded", String(open));
+  if (open && e.detail === 0) ui.doorMenu.querySelector(".door-in")?.focus();
+});
+ui.doorAllIn.addEventListener("click", () => void send({ t: "letin", p: "all" }));
+ui.waitLeave.addEventListener("click", () => void shared.leave().catch(() => void 0));
 function openMenu(menu, by, side) {
   const open = menu.hidden;
   closeMenus();
@@ -2053,7 +2173,7 @@ function openMenu(menu, by, side) {
 }
 addEventListener("pointerdown", (e) => {
   const t = e.target;
-  if (!t?.closest(".menu, .mic-pick, .su-pick, .way-out")) closeMenus();
+  if (!t?.closest(".menu, .mic-pick, .su-pick, .way-out, .door")) closeMenus();
 });
 ui.micPick.addEventListener("click", async () => {
   if (!openMenu(ui.micMenu, ui.mute, "left")) return;
@@ -2268,13 +2388,20 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (typing(e.target)) return;
-  if (e.key === " " && (!(e.target instanceof HTMLButtonElement) || e.target === ui.hold)) {
+  const dock = e.target instanceof HTMLButtonElement && e.target.closest(".docks");
+  if (e.key === " " && (!(e.target instanceof HTMLButtonElement) || dock)) {
     e.preventDefault();
+    if (dock) e.target.blur();
     if (!e.repeat) press();
-  } else if ((e.key === "m" || e.key === "M") && !e.repeat) setQuiet(!voice.state.quiet);
+  } else if ((e.key === "m" || e.key === "M") && !e.repeat) {
+    if (dock) e.target.blur();
+    setQuiet(!voice.state.quiet);
+  }
 });
 addEventListener("keyup", (e) => {
-  if (e.key === " ") release();
+  if (e.key !== " ") return;
+  if (e.target instanceof HTMLButtonElement && e.target.closest(".docks")) e.preventDefault();
+  release();
 });
 var drawAsk = () => {
   ui.askSend.disabled = !ui.askText.value.trim() || !room;
@@ -2351,7 +2478,6 @@ ui.transcript.addEventListener("click", async () => {
   const lines = [...said.values()].sort((a, b) => a.at - b.at);
   copied(ui.transcript, await copy(transcriptText(lines)));
 });
-ui.writeup.addEventListener("click", () => void send({ t: "q", text: WRITEUP }));
 ui.raise.addEventListener("submit", (e) => {
   e.preventDefault();
   const text = ui.raiseText.value.trim();

@@ -14,6 +14,8 @@
 <symbol id="i-mic" viewBox="0 0 18 18"><rect x="6.5" y="2" width="5" height="9" rx="2.5"/><path d="M4 9a5 5 0 0 0 10 0M9 14v2.5"/></symbol>
 <symbol id="i-mic-off" viewBox="0 0 18 18"><path d="M11.5 7V4.5a2.5 2.5 0 0 0-4.7-1.2M6.5 6.5v2a2.5 2.5 0 0 0 4.2 1.8M4 9a5 5 0 0 0 8.3 3.7M14 9c0 .7-.1 1.3-.4 1.9M9 14v2.5M3 2.5l12 13"/></symbol>
 <symbol id="i-screen" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="9.5" rx="2"/><path d="M6.5 15.5h5M9 12.5v3M9 10V5.5M7 7.5l2-2 2 2"/></symbol>
+<symbol id="i-screen-stop" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="9.5" rx="2"/><path d="M6.5 15.5h5M9 12.5v3"/><rect x="6.6" y="5.35" width="4.8" height="4.8" rx="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-door" viewBox="0 0 18 18"><path d="M9.75 3h2.25a1.5 1.5 0 0 1 1.5 1.5v10.5M1.5 15h2.25M9.75 15h6.75M7.5 9v.01"/><path d="M9.75 3.42v12.12a.75.75 0 0 1-.93.73L3.75 15V4.17a1.5 1.5 0 0 1 1.14-1.46l3-.75a1.5 1.5 0 0 1 1.86 1.46z"/></symbol>
 <symbol id="i-notes" viewBox="0 0 18 18"><path d="M10.5 2.5h-5A1.5 1.5 0 0 0 4 4v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 14 14V6z"/><path d="M10.5 2.5V6H14M6.75 9.5h4.5M6.75 12.25h3"/></symbol>
 <symbol id="i-out" viewBox="0 0 18 18"><path d="m5 5 8 8M13 5l-8 8"/></symbol>
 <symbol id="i-send" viewBox="0 0 18 18"><path d="M9 14.5v-11M4.5 8 9 3.5 13.5 8"/></symbol>
@@ -53,6 +55,17 @@
 </div>
 </main>
 
+<!-- At the door: someone who joined waits here until the host lets them in. -->
+<main class="start waiting" aria-labelledby="wait-title" hidden>
+<div class="start-in">
+<div>
+<h1 id="wait-title">Waiting to be let in</h1>
+<p class="lead wait-lead"></p>
+</div>
+<button type="button" class="go is-quiet wait-leave">Leave</button>
+</div>
+</main>
+
 <!-- The standup: everyone in the middle with the dock under them, notes on the right only when opened. -->
 <div class="app" hidden>
 <section class="stage" aria-label="The standup">
@@ -60,6 +73,7 @@
 <div class="top-row">
 <span class="room-name">Daily meeting</span>
 <button type="button" class="copy" aria-label="Copy meeting link" data-hint="Copy meeting link" hidden><span class="copy-c"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></span></button>
+<button type="button" class="door" aria-haspopup="dialog" aria-expanded="false" data-hint="At the door" hidden><span class="copy-c"><svg class="i" aria-hidden="true"><use href="#i-door"/></svg><span class="dot"></span></span></button>
 </div>
 <span class="time" title="Time in this room"></span>
 <p class="noting" role="status" hidden><span class="noting-text"></span></p>
@@ -82,6 +96,12 @@
 
 <div class="menu mic-menu" role="menu" aria-label="Microphone" hidden></div>
 <div class="menu su-menu" role="menu" aria-label="Time and order" hidden></div>
+<!-- Who waits at the door, for the host: each with Let in and Deny, and everyone at once when there are two or more. -->
+<div class="menu door-menu" role="dialog" aria-label="At the door" hidden>
+<div class="lbl">At the door</div>
+<ul class="door-list"></ul>
+<div class="door-all"><button type="button" class="c-btn door-all-in">Let everyone in</button></div>
+</div>
 
 <p class="call-note" role="status"></p>
 <!-- Whoever holds the ask button: a gradient over the stage, who is asking, and their words as they come. Let go, and
@@ -95,7 +115,7 @@
 <button type="button" class="more mic-pick" title="Choose a microphone" aria-label="Choose a microphone" aria-haspopup="menu"><svg class="i"><use href="#i-up"/></svg></button>
 </span>
 <button type="button" class="pad screen" aria-pressed="false" aria-label="Show your screen" title="Show your screen"><svg class="i"><use href="#i-screen"/></svg></button>
-<button type="button" class="hold" data-s="idle"><span class="hold-say"><span class="say-idle">Hold to ask agent</span><span class="say-on">Listening</span></span><span class="hold-end"><kbd>Space</kbd><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></button>
+<button type="button" class="hold" data-s="idle"><span class="hold-say"><span class="say-idle">Hold to ask agent</span><span class="say-on">Listening</span></span><span class="hold-end"><kbd>Space</kbd><svg class="i hold-stop" aria-hidden="true"><use href="#i-stop"/></svg><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></button>
 <button type="button" class="turn" hidden></button>
 <span class="split su-split" hidden>
 <button type="button" class="pad su"><svg class="i"><use href="#i-play"/></svg></button>
@@ -146,10 +166,6 @@
 <div class="tab-body">
 <p class="sum-state" hidden></p>
 <p class="sum"></p>
-</div>
-<div class="foot">
-<span class="grow"></span>
-<button type="button" class="textbtn writeup" hidden>Write the notes</button>
 </div>
 </div>
 

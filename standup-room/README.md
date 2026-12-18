@@ -7,6 +7,12 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 
 - **Host a standup** on the page, then the link button top left, beside "Daily meeting" and the time, copies the invitation to send to the others.
   They press **Join with an invitation** and paste it into Lobby's own box.
+- **The door.** Whoever joins waits at the door, on "Waiting to be let in", and gets nothing of the standup until
+  the host lets them in: not the people, what was said, or the call. The host sees a door button beside the link,
+  with a red dot, while anyone waits; it opens a list with **Let in** and **Deny** for each, and **Let everyone in**
+  when there are two or more. Denied, they leave the session but keep the invitation. Someone let in goes straight
+  back in after a reload. The preview has `?door=Maya,Ravi` for knocks while you host, and `?as=guest&door=1` to wait
+  yourself.
 - The start screen lists meetings under **Scheduled** and **Past**, each a name with its date. Nothing schedules a
   meeting yet, and a row opens nothing yet.
 - **The page.** The middle shows everyone as grey squares with their colour in the face, a short last row
@@ -14,8 +20,8 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   two tall, with the others in rows on its right; the squares slide to their places. The face moves to the top left
   beside the name, and their update fills the rest. Click it again, or press Escape, to close it. A dock under it holds the microphone, showing your screen, the button that asks the note taker and the standup;
   a second dock beside it holds the red hang-up. Nothing is on the right until someone opens the notes.
-- **Showing a screen.** The screen button in the dock shows yours to everyone in the call; press it again, or macOS's
-  own Stop sharing, to stop. A screen takes its person's place on the left, as big as it fits, with the others'
+- **Showing a screen.** The screen button in the dock shows yours to everyone in the call; while it shows, the button turns white with a
+  stop square in the screen; press it again, or macOS's own Stop sharing, to stop. A screen takes its person's place on the left, as big as it fits, with the others'
   squares beside it no taller than it. Two or more screens share the left, side by side or one above the other,
   whichever shows each bigger. Click a screen and it fills the middle alone, the squares hidden; click it again (or
   Escape) to put it back. It goes over the same direct connections as the voice, a few people at once at most.
@@ -63,9 +69,8 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   in a line.
 - One answer is written at a time. Whoever asked, or the host, can **Stop** it. The agent keeps the conversation
   between questions, so the next one is sent only what was said since.
-- When the standup is done, the host's **Write the notes**, under **Summary**, asks it for each person's report,
-  what was decided and what comes next. Answers are kept with the standup, and in
-  `list_standups`.
+- When the standup ends, the host's page has it write the notes by itself, under **Summary**: each person's report,
+  what was decided and what comes next. They are kept with the standup, and in `list_standups`.
 - **Notes are off until the host turns them on** inside the meeting, with **Turn on notes** under **Notes**. Screen readers announce "Lobby is taking notes", and **Turn off notes** stops it.
 - **What was said.** With notes on and the host in the call, the host's Mac writes down what each person says,
   shows it under **Transcript** as it is said, each line with the person's face and name. A question shows as "You asked" (or the name) and the question, then "Agent" and its

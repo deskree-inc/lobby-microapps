@@ -25,6 +25,11 @@ export class Speaker {
     return o !== undefined && this.at > o.ctx.currentTime;
   }
 
+  /** Whether it has anything to say still: sounding, being made by Lobby, or waiting to be asked for. */
+  get busy(): boolean {
+    return this.talking || this.mine.size > 0 || this.asking > 0;
+  }
+
   /** Whether its voice is in the room: sounding, or only just stopped and still ringing. */
   get heard(): boolean {
     const o = this.outlet();

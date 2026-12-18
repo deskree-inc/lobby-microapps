@@ -11,6 +11,8 @@
 //   &speech=missing | off | none   speech to text with no model yet, with its switch off, or in a Lobby without it
 //   &voice=missing | none          its voice not on this Mac yet, or a Lobby that cannot speak
 //   &screens=1,2                   the made-up people 1 and 2 (Theo, Priya) show their screens, once you are in the call
+//   &door=Maya,Ravi                these people knock while you host; with as=guest, &door=1 has you wait at the door
+//                                  until the made-up host lets you in, 4 seconds later
 //   &display=blocked               showing your own screen is refused, as Lobby does today; otherwise you show a made-up one
 // Its voice is a stand-in too: a tone as long as the words would take. With SPEECH_VOICE (the voice's folder) set
 // beside SPEECH_PROGRAM, the real program speaks.
@@ -119,6 +121,10 @@ window.previewCalls = [];
 let people = roomName
   ? [{ participant: you, name: q.get("name") ?? (you === 0 ? "Alex" : "Guest " + you) }]
   : [{ participant: 0, name: as === "guest" ? "Maya" : "Alex" }, { participant: 1, name: "Theo" }, { participant: 2, name: "Priya" }, { participant: 3, name: as === "guest" ? "Alex" : "Sam" }, { participant: 4, name: "Jun" }];
+// At the door as a guest: you are not in the session's list when host.js starts, and knock a moment later.
+const knock = as === "guest" && q.get("door") === "1";
+const knocker = knock ? people.find((p) => p.participant === you) : null;
+if (knock) people = people.filter((p) => p.participant !== you);
 let now = as === "none" ? undefined : { role: you === 0 ? "host" : "guest", you, state: "live", people, path: "direct" };
 const changed = () => { if (now) now = { ...now, people: [...people] }; onChange.forEach((cb) => cb(now)); };
 
@@ -235,8 +241,8 @@ const answer = (kind, req, onEvent) => {
   const taskId = "task-" + (++taskNo);
   window.previewTasks.push({ kind, taskId, ...req });
   const asks = String(req.data ?? "").split("Question from ").pop() ?? "";
-  const pieces = /notes for this standup/.test(asks)
-    ? ["Theo: passkey sign-in is in review; the recovery flow is next.\\n", "Priya: the flaky invoice test is fixed; blocked on the staging database.\\n", "Next: Theo asks Maya about the email code screen."]
+  const pieces = /write its notes/.test(String(req.prompt))
+    ? ["## Updates\\n- **Theo**: Passkey sign-in is in review; the recovery flow is next.\\n", "- **Priya**: Fixed the flaky invoice test.\\n\\n## Blockers\\n- **Priya**: The staging database is down.\\n", "\\n## Next\\n- **Theo**: Asks Maya about the email code screen."]
     : ["Priya is blocked on the staging database: ", "it is down, so the invoice test cannot run. ", "Theo is waiting on an answer about the email code screen."];
   // Asked to open with a reaction (a question asked aloud), it writes one first, a piece at a time.
   const reacts = /Open with a reaction/.test(String(req.prompt));
@@ -280,10 +286,12 @@ window.lobby = {
     project: async () => q.get("reads"),
     onJoin: (cb) => { onJoin.push(cb); return () => {}; }, onLeave: (cb) => { onLeave.push(cb); return () => {}; },
     onMessage: (cb) => { toHost.push(cb); return () => {}; },
+    remove: async (p) => { people = people.filter((x) => x.participant !== p); onLeave.forEach((cb) => cb(p)); changed(); },
     send: async (to, data) => {
       const d = JSON.parse(JSON.stringify(data));
       (window.previewSent ??= []).push({ to, d });
-      if (to === "all" || to === you) later(() => toPage.forEach((cb) => cb(d)));
+      // Someone who has not knocked yet is not in the session, so what goes to everyone does not reach them.
+      if ((to === "all" && people.some((p) => p.participant === you)) || to === you) later(() => toPage.forEach((cb) => cb(d)));
       else if (!wire && d.t === "rtc") fakeSignal(to, d.d);
       if (wire) wire.postMessage({ k: "down", to, d });
       return { ok: true };
@@ -378,6 +386,12 @@ if (!roomName && as !== "none") {
   for (const p of people) if (p.participant !== you) say(p.participant, { t: "update", text: updates[p.participant] }, 300 + p.participant * 200);
   for (const p of people) if (p.participant !== you) say(p.participant, { t: "voice", on: true, quiet: p.participant === 2 }, 500 + p.participant * 50);
   for (const p of shows) if (p !== you) say(p, { t: "share", on: true }, 1300);
+  if (knocker) {
+    later(() => { people.push(knocker); onJoin.forEach((cb) => cb(knocker)); changed(); }, 300);
+    say(0, { t: "letin", p: you }, 4000);
+  }
+  const knockers = as === "host" && q.get("door") ? q.get("door").split(",").map((name, i) => ({ participant: 5 + i, name: name.trim() })).filter((x) => x.name) : [];
+  for (const x of knockers) later(() => { people.push(x); onJoin.forEach((cb) => cb(x)); changed(); }, 1500 + x.participant * 150);
   say(2, { t: "item", kind: "blocker", text: "The staging database is down, so the invoice test cannot run.", to: null }, 900);
   say(1, { t: "item", kind: "question", text: "Can the recovery flow reuse the email code screen?", to: you }, 1100);
   // The host's page says what it heard in the call: here, made-up lines, and a question Theo asks holding the button.

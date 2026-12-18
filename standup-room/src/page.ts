@@ -8,7 +8,7 @@
 // this person clicks.
 
 import { keepPast, readPast, serveTool } from './past';
-import { LINE_MAX, NAME, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat } from './protocol';
+import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, WRITEUP, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat } from './protocol';
 import { Scribe } from './scribe';
 import { Speaker } from './speaker';
 import { Voice } from './voice';
@@ -34,11 +34,12 @@ const ui = {
   askForm: $<HTMLFormElement>('.ask-form'), askText: $<HTMLTextAreaElement>('.ask-form:not(.raise) .ask-text'), askSend: $<Btn>('.ask-send'),
   micMenu: $('.mic-menu'),
   callNote: $('.call-note'), split: $('.split'), mute: $<Btn>('.mute'), screenBtn: $<Btn>('.pad.screen'), micPick: $<Btn>('.mic-pick'),
-  hold: $<Btn>('.hold'), turn: $<Btn>('.turn'), copy: $<Btn>('.copy'), time: $('.time'), wayOut: $<Btn>('.way-out'),
+  hold: $<Btn>('.hold'), turn: $<Btn>('.turn'), copy: $<Btn>('.copy'), door: $<Btn>('.door'), doorMenu: $('.door-menu'), doorList: $('.door-list'), doorAll: $('.door-all'), doorAllIn: $<Btn>('.door-all-in'),
+  waiting: $('.waiting'), waitLead: $('.wait-lead'), waitLeave: $<Btn>('.wait-leave'), time: $('.time'), wayOut: $<Btn>('.way-out'),
   insp: $('.insp'), seg: $('.insp .seg'), closeNotes: $<Btn>('.close-notes'),
   notesLine: $('.notes-line'), model: $<Btn>('.model'), feed: $('.feed'), blank: $('.blank'), blankText: $('.blank-text'), notesOn: $<Btn>('.notes-on'), nudge: $('.nudge'), nudgeOn: $<Btn>('.nudge-on'),
   notesNote: $('.notes-note'), transcript: $<Btn>('.transcript'), notesSwitch: $<Btn>('.notes-switch'),
-  sumState: $('.sum-state'), sum: $('.sum'), writeup: $<Btn>('.writeup'),
+  sumState: $('.sum-state'), sum: $('.sum'),
   things: $('.things'), none: $('.none'), raise: $<HTMLFormElement>('.raise'), raiseText: $<HTMLTextAreaElement>('.raise-text'),
 };
 
@@ -56,6 +57,9 @@ const kept = new Set<string>();
 let joining = false;
 // What the note taker heard and answered in this standup, as host.js sent it.
 const said = new Map<string, Line>();
+// The door: for the host, who waits there; for someone there, that host.js said to wait.
+let door: { p: number; name: string }[] = [];
+let atDoor = false;
 const asked = new Map<string, Note>();
 const rows = new Map<string, HTMLElement>();
 const fading = new Map<number, number>();   // the timer that takes away a person's half-said line
@@ -149,6 +153,17 @@ const speaks = () => runs() && voice.state.on && speechIs === 'ready' && voiceIs
 
 // A question asked aloud is answered aloud in two parts: the agent's own few words about it, the moment they are
 // written, then the answer. Nothing canned is said in between.
+// The host's page tells host.js which answer its voice is saying, so whoever asked can stop it until it ends.
+let saying: string | null = null;
+let toldSaying: string | null = null;
+setInterval(() => {
+  if (saying && !speaker.busy) saying = null;
+  const id = runs() && room ? saying : null;
+  if (id === toldSaying || !runs() || !room) return;
+  toldSaying = id;
+  void send({ t: 'talking', id });
+}, 200);
+
 function voiceNote(n: Note) {
   if (!n.spoken) return;
   const was = voiced.get(n.id);
@@ -162,6 +177,7 @@ function voiceNote(n: Note) {
   voiced.set(n.id, 'done');
   if (n.hush) speaker.hush();
   if (n.status === 'answered') {
+    saying = n.id;
     if (n.react && was !== 'reacted' && n.react !== n.answer) void speaker.say(n.react);
     if (was !== 'reacted' || n.react !== n.answer) void speaker.say(n.answer);
   } else if (n.status === 'stopped') speaker.hush();
@@ -204,6 +220,7 @@ function onSession(next: SharedNow | undefined) {
   now = next;
   if (!now) {
     room = null; handed.clear(); clearFeed(); feedOf = '';
+    door = []; atDoor = false; ui.doorMenu.hidden = true;
     if (voice.state.on) voice.leave();
     voice.state.problem = '';
     notesOpen = false; wantNotes = false; told = false; toldAsks = null;
@@ -213,8 +230,6 @@ function onSession(next: SharedNow | undefined) {
   }
   if (joined) {
     ui.problem.textContent = ''; since = Date.now(); askUntilAnswered();
-    // Being in the standup is being in its call: the microphone comes on with it, and Mute is one click away.
-    void surfaced.then(() => { if (now) void joinVoice(); });
   }
   if (joined && runs()) void readSpeech().then(syncScribe);
   draw();
@@ -225,10 +240,20 @@ shared.onMessage((data) => {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return;
   const m = data as Record<string, unknown>;
   if (m.t === 'room' && Array.isArray(m.seats) && Array.isArray(m.order) && Array.isArray(m.items) && typeof m.now === 'number') {
+    // Being in the standup is being in its call: the microphone comes on once host.js lets this person in (at the
+    // door, nobody hears them), and Mute is one click away.
+    if (!room) void surfaced.then(() => { if (now && !voice.state.on) void joinVoice(); });
     room = data as unknown as Room;
+    atDoor = false;
     skew = room.now - Date.now();
     onRoom(room);
     draw();
+  } else if (m.t === 'wait' && !room) {
+    atDoor = true;
+    draw();
+  } else if (m.t === 'door' && Array.isArray(m.at) && runs()) {
+    door = (m.at as unknown[]).filter((x): x is { p: number; name: string } => typeof (x as { p?: unknown })?.p === 'number' && typeof (x as { name?: unknown })?.name === 'string');
+    drawDoor();
   } else if (m.t === 'rtc' && typeof m.from === 'number' && typeof m.d === 'object' && m.d !== null) {
     void voice.signal(m.from, m.d as Record<string, unknown>);
   } else if (m.t === 'said' && isLine(m.line)) {
@@ -272,7 +297,14 @@ function onRoom(r: Room) {
   // A finished standup is kept on every Mac that was in it.
   if (r.phase === 'done') keepDone(r);
   if (r.phase === 'running' && radioed !== r.id) { radioed = r.id; void askCrewRadio(); }
+  // The host's page has the note taker write the notes once, when a standup it saw running ends with something to
+  // write from: an update, a task, or something said.
+  if (r.phase === 'running') ranHere.add(r.id);
+  const material = r.seats.some((s) => s.update) || r.items.length > 0 || said.size > 0;
+  if (runs() && r.phase === 'done' && ranHere.delete(r.id) && material
+    && ![...asked.values()].some((n) => n.text === WRITEUP)) void send({ t: 'q', text: WRITEUP });
 }
+const ranHere = new Set<string>();
 
 // A finished standup is kept with what the note taker answered, and kept again when it answers after the end.
 function keepDone(r: Room) {
@@ -350,9 +382,16 @@ function toast(text: string, ms = 4500) {
 
 function draw() {
   const inside = now !== undefined;
+  const waits = inside && atDoor && !room;
   ui.start.hidden = inside;
-  ui.app.hidden = !inside;
+  ui.waiting.hidden = !waits;
+  ui.app.hidden = !inside || waits;
+  if (waits) {
+    const host = now!.people.find((x) => x.participant === 0)?.name;
+    ui.waitLead.textContent = `${host || 'The host'} will let you in.`;
+  }
   if (!now) return;
+  drawDoor();
   ui.net.hidden = now.state !== 'reconnecting';
   drawList();
   drawStage();
@@ -693,6 +732,7 @@ function drawDock() {
   ui.screenBtn.disabled = !v.on;
   ui.screenBtn.classList.toggle('is-on', v.sharing);
   ui.screenBtn.setAttribute('aria-pressed', String(v.sharing));
+  ui.screenBtn.querySelector('use')!.setAttribute('href', v.sharing ? '#i-screen-stop' : '#i-screen');
   const shareSay = !v.on ? 'Turn on the microphone to show your screen' : v.sharing ? 'Stop showing your screen' : 'Show your screen';
   ui.screenBtn.setAttribute('aria-label', v.sharing ? 'Stop showing your screen' : 'Show your screen');
   tip(ui.screenBtn, shareSay);
@@ -702,7 +742,10 @@ function drawDock() {
   const open = popped();
   ui.hold.classList.toggle('is-on', holding);
   ui.hold.dataset.s = holding ? 'listening' : open && (open.status === 'waiting' || open.status === 'answering') ? 'thinking' : 'idle';
-  ui.hold.setAttribute('aria-label', `Hold to ask ${name} aloud`);
+  // While it answers, whoever can stop the answer (who asked, and the host) sees a stop mark where Space was: a tap stops it.
+  const stops = !holding && ((answering(open) && (open!.from === now.you || runs())) || talkingMine());
+  ui.hold.classList.toggle('can-stop', stops);
+  ui.hold.setAttribute('aria-label', stops ? `Stop ${name}’s answer` : `Hold to ask ${name} aloud`);
   ui.hold.disabled = !r;
 
   // On your own turn the button is yours. Otherwise the host moves the standup on.
@@ -741,7 +784,6 @@ function drawCall() {
 
 // --- asking the note taker: held aloud, answered aloud -----------------------------------------------------------
 
-const WRITEUP = 'Write the notes for this standup: for each person, one to three lines on what they reported; then what was decided; then what each person does next. Use only what the standup holds.';
 // The question being answered just now, whoever asked it. Nothing opens for it: the answer is said aloud and kept in
 // the transcript. It turns the ask button's orb while it lasts, and a tap on the button (or Escape) stops it.
 let pop: { id: string } | null = null;
@@ -815,9 +857,18 @@ function closePop() {
 // Stops the answer being given, for whoever asked it and for the host. Says whether there was one to stop.
 function stopAnswer() {
   const n = popped();
-  if (!n || !answering(n) || !(n.from === now?.you || runs())) return false;
-  void send({ t: 'stopq', id: n.id });
+  if (n && answering(n) && (n.from === now?.you || runs())) { void send({ t: 'stopq', id: n.id }); return true; }
+  // Written, but its voice is still saying it: that stops.
+  if (!talkingMine()) return false;
+  if (runs()) { speaker.hush(); saying = null; } else void send({ t: 'hush' });
   return true;
+}
+// Whether the note taker's voice is saying an answer this person may stop: one they asked, or any for the host.
+function talkingMine() {
+  const id = room?.talking;
+  if (!id) return false;
+  const n = asked.get(id);
+  return runs() || n?.from === now?.you;
 }
 
 // A question that was just asked, whoever asked it. One from before this person came in is not followed, and nor are
@@ -943,6 +994,11 @@ function putLine(l: Line) {
 function putNote(n: Note) {
   const before = asked.get(n.id);
   asked.set(n.id, n);
+  // The notes are written by themselves when the standup ends: nobody asked, so they show under Summary only.
+  if (n.text === WRITEUP) {
+    if (n.status === 'answered' && before?.status !== 'answered' && room?.phase === 'done') keepDone(room);
+    return void drawSummary();
+  }
   keepingEnd(() => {
     let row = rows.get(n.id);
     if (!row) {
@@ -958,7 +1014,7 @@ function putNote(n: Note) {
     const open = n.status === 'waiting' || n.status === 'answering';
     const who = n.from === now?.you ? 'You' : n.fromName;
     row.children[0]!.textContent = `${who} asked`;
-    row.children[1]!.textContent = n.text === WRITEUP ? 'Write the notes for this standup.' : n.text;
+    row.children[1]!.textContent = n.text;
     // Typing dots until the agent writes; then its words.
     (row.children[3] as HTMLElement).hidden = !(open && !n.answer);
     row.children[4]!.textContent = n.answer;
@@ -969,7 +1025,6 @@ function putNote(n: Note) {
   });
   // An answer that comes after the standup ended, the notes for one, is kept with it.
   if (n.status === 'answered' && before?.status !== 'answered' && room?.phase === 'done') keepDone(room);
-  if (n.text === WRITEUP) drawSummary();
 }
 
 function drawNotes() {
@@ -1025,22 +1080,52 @@ function drawSummary() {
   const r = room;
   const written = [...asked.values()].filter((n) => n.text === WRITEUP).pop();
   const open = written && (written.status === 'waiting' || written.status === 'answering');
+  // Nothing to write from: the note taker says so in one word, and the standup as it stands shows instead.
+  const none = !!written && NOTHING.startsWith(written.answer.trim()) && !!written.answer.trim();
+  const past = r ? pastOf(r, [...asked.values()]) : undefined;
+  const text = past ? summaryText(past) : '';
+  const cut = text.indexOf('\n');
+  // The first line is the date and length, dimmed.
+  const day = el('span', 'sum-day', cut < 0 ? text : text.slice(0, cut));
   let state = '';
-  if (written && (open || written.answer)) {
-    ui.sum.textContent = written.answer;
+  if (written && !none && (open || written.answer)) {
+    ui.sum.replaceChildren(day, ...markdown(written.answer));
     state = open ? (written.answer ? 'Writing…' : 'Reading the standup…') : '';
   } else {
-    const past = r ? pastOf(r, [...asked.values()]) : undefined;
     const any = !!past && (past.people.length > 0 || past.items.length > 0 || (past.notes?.length ?? 0) > 0);
-    ui.sum.textContent = past && any ? summaryText(past) : '';
-    state = written?.status === 'failed' ? written.reason || 'The agent could not write the notes.' : any ? '' : 'Nothing yet.';
+    ui.sum.replaceChildren(...(any ? [day, cut < 0 ? '' : text.slice(cut + 1)] : []));
+    state = open ? 'Reading the standup…' : written?.status === 'failed' ? written.reason || 'The agent could not write the notes.' : any ? '' : 'Nothing yet.';
   }
   ui.sumState.hidden = !state;
   ui.sumState.textContent = state;
   ui.sumState.classList.toggle('is-empty', !ui.sum.textContent && !open);
-  ui.writeup.hidden = !(runs() && r?.phase === 'done');
-  ui.writeup.disabled = !!open;
-  ui.writeup.textContent = written ? 'Write them again' : 'Write the notes';
+}
+
+// The little markdown the note taker writes: headings, bullets, bold and paragraphs, as elements (never as HTML).
+function markdown(text: string): Node[] {
+  const out: Node[] = [];
+  let list: HTMLElement | null = null;
+  const inline = (s: string, into: HTMLElement) => {
+    for (const [i, part] of s.split(/\*\*(.+?)\*\*/g).entries()) {
+      const t = part.replace(/\*\*|__/g, '');
+      if (t) into.append(i % 2 ? el('strong', '', t) : t);
+    }
+    return into;
+  };
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const head = /^#{1,4}\s+(.*)$/.exec(line);
+    const item = /^(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
+    if (item) {
+      if (!list) out.push(list = el('ul', 'sum-list'));
+      list.append(inline(item[1]!, el('li')));
+      continue;
+    }
+    list = null;
+    if (head) out.push(inline(head[1]!, el('h3', 'sum-head')));
+    else if (line) out.push(inline(line, el('p', 'sum-p')));
+  }
+  return out;
 }
 
 // Tasks: the ones people add, and what Crew radio found (and blockers and questions kept from before). Each goes on
@@ -1230,10 +1315,38 @@ ui.screenBtn.addEventListener('click', async () => {
 
 // Menus open above the button that opened them, and close on a click anywhere else.
 function closeMenus(): boolean {
-  const was = !ui.micMenu.hidden || !ui.suMenu.hidden;
-  ui.micMenu.hidden = ui.suMenu.hidden = true;
+  const was = !ui.micMenu.hidden || !ui.suMenu.hidden || !ui.doorMenu.hidden;
+  ui.micMenu.hidden = ui.suMenu.hidden = ui.doorMenu.hidden = true;
+  ui.door.setAttribute('aria-expanded', 'false');
   return was;
 }
+
+// The door, for the host: a button beside Copy meeting link while someone waits, with a red dot, and a popover with
+// each of them.
+function drawDoor() {
+  const n = runs() ? door.length : 0;
+  ui.door.hidden = n === 0;
+  const say = n === 1 ? `${door[0]!.name} is at the door` : `${n} people are at the door`;
+  ui.door.setAttribute('aria-label', say);
+  ui.door.dataset.hint = say;
+  if (n === 0) { ui.doorMenu.hidden = true; ui.door.setAttribute('aria-expanded', 'false'); return; }
+  ui.doorList.replaceChildren(...door.map(({ p, name }) => {
+    const li = el('li');
+    li.append(el('span', 'door-who', name),
+      button('Deny', 'c-btn ghost door-deny', () => void send({ t: 'deny', p })),
+      button('Let in', 'c-btn primary door-in', () => void send({ t: 'letin', p })));
+    return li;
+  }));
+  ui.doorAll.hidden = n < 2;
+}
+ui.door.addEventListener('click', (e) => {
+  const open = openMenu(ui.doorMenu, ui.door, 'left');
+  ui.door.setAttribute('aria-expanded', String(open));
+  // Opened from the keyboard, the first Let in takes the focus; opened with the pointer, nothing is focused.
+  if (open && e.detail === 0) ui.doorMenu.querySelector<HTMLElement>('.door-in')?.focus();
+});
+ui.doorAllIn.addEventListener('click', () => void send({ t: 'letin', p: 'all' }));
+ui.waitLeave.addEventListener('click', () => void shared.leave().catch(() => undefined));
 function openMenu(menu: HTMLElement, by: HTMLElement, side: 'left' | 'right') {
   const open = menu.hidden;
   closeMenus();
@@ -1247,7 +1360,7 @@ function openMenu(menu: HTMLElement, by: HTMLElement, side: 'left' | 'right') {
 }
 addEventListener('pointerdown', (e) => {
   const t = e.target as Element | null;
-  if (!t?.closest('.menu, .mic-pick, .su-pick, .way-out')) closeMenus();
+  if (!t?.closest('.menu, .mic-pick, .su-pick, .way-out, .door')) closeMenus();
 });
 ui.micPick.addEventListener('click', async () => {
   if (!openMenu(ui.micMenu, ui.mute, 'left')) return;
@@ -1418,12 +1531,23 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (typing(e.target)) return;
-  if (e.key === ' ' && (!(e.target instanceof HTMLButtonElement) || e.target === ui.hold)) {
+  // Space holds the ask button, also when a button in the dock has the focus (the last one clicked): that button is
+  // let go of the focus, so Space (or M) neither presses it nor rings it.
+  const dock = e.target instanceof HTMLButtonElement && e.target.closest('.docks');
+  if (e.key === ' ' && (!(e.target instanceof HTMLButtonElement) || dock)) {
     e.preventDefault();
+    if (dock) (e.target as HTMLElement).blur();
     if (!e.repeat) press();
-  } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) setQuiet(!voice.state.quiet);
+  } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
+    if (dock) (e.target as HTMLElement).blur();
+    setQuiet(!voice.state.quiet);
+  }
 });
-addEventListener('keyup', (e) => { if (e.key === ' ') release(); });
+addEventListener('keyup', (e) => {
+  if (e.key !== ' ') return;
+  if (e.target instanceof HTMLButtonElement && e.target.closest('.docks')) e.preventDefault();
+  release();
+});
 
 
 // Asking the agent by typing, at the foot of the transcript: the question and its answer join the transcript.
@@ -1499,7 +1623,6 @@ ui.transcript.addEventListener('click', async () => {
   const lines = [...said.values()].sort((a, b) => a.at - b.at);
   copied(ui.transcript, await copy(transcriptText(lines)));
 });
-ui.writeup.addEventListener('click', () => void send({ t: 'q', text: WRITEUP }));
 
 ui.raise.addEventListener('submit', (e) => {
   e.preventDefault();
