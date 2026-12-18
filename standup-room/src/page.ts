@@ -8,7 +8,7 @@
 // this person clicks.
 
 import { keepPast, readPast, serveTool } from './past';
-import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, WRITEUP, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat } from './protocol';
+import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
 import { Scribe } from './scribe';
 import { Speaker } from './speaker';
 import { Voice } from './voice';
@@ -33,12 +33,12 @@ const ui = {
   askingQ: $('.asking-q'), askingDots: $('.asking .typing'), askingMore: $<Btn>('.asking-more'),
   askForm: $<HTMLFormElement>('.ask-form'), askText: $<HTMLTextAreaElement>('.ask-form:not(.raise) .ask-text'), askSend: $<Btn>('.ask-send'),
   micMenu: $('.mic-menu'),
-  callNote: $('.call-note'), split: $('.split'), mute: $<Btn>('.mute'), screenBtn: $<Btn>('.pad.screen'), micPick: $<Btn>('.mic-pick'),
+  callNote: $('.call-note'), split: $('.split'), mute: $<Btn>('.mute'), screenBtn: $<Btn>('.pad.screen'), cc: $<Btn>('.pad.cc'), micPick: $<Btn>('.mic-pick'),
   hold: $<Btn>('.hold'), turn: $<Btn>('.turn'), copy: $<Btn>('.copy'), door: $<Btn>('.door'), doorMenu: $('.door-menu'), doorList: $('.door-list'), doorAll: $('.door-all'), doorAllIn: $<Btn>('.door-all-in'),
   waiting: $('.waiting'), waitLead: $('.wait-lead'), waitLeave: $<Btn>('.wait-leave'), time: $('.time'), wayOut: $<Btn>('.way-out'),
   insp: $('.insp'), seg: $('.insp .seg'), closeNotes: $<Btn>('.close-notes'),
-  notesLine: $('.notes-line'), model: $<Btn>('.model'), feed: $('.feed'), blank: $('.blank'), blankText: $('.blank-text'), notesOn: $<Btn>('.notes-on'), nudge: $('.nudge'), nudgeOn: $<Btn>('.nudge-on'),
-  notesNote: $('.notes-note'), transcript: $<Btn>('.transcript'), notesSwitch: $<Btn>('.notes-switch'),
+  notesLine: $('.notes-line'), model: $<Btn>('.model'), feed: $('.feed'), blank: $('.blank'), blankText: $('.blank-text'),
+  notesNote: $('.notes-note'), transcript: $<Btn>('.transcript'),
   sumState: $('.sum-state'), sum: $('.sum'),
   things: $('.things'), none: $('.none'), raise: $<HTMLFormElement>('.raise'), raiseText: $<HTMLTextAreaElement>('.raise-text'),
 };
@@ -61,6 +61,8 @@ const said = new Map<string, Line>();
 let door: { p: number; name: string }[] = [];
 let atDoor = false;
 const asked = new Map<string, Note>();
+// The summary of the meeting so far, which host.js has the agent write again as the meeting goes.
+let summary: Summary | null = null;
 const rows = new Map<string, HTMLElement>();
 const fading = new Map<number, number>();   // the timer that takes away a person's half-said line
 let feedOf = '';                            // the standup the feed belongs to
@@ -219,7 +221,7 @@ function onSession(next: SharedNow | undefined) {
   const joined = next !== undefined && now === undefined;
   now = next;
   if (!now) {
-    room = null; handed.clear(); clearFeed(); feedOf = '';
+    room = null; summary = null; handed.clear(); clearFeed(); feedOf = '';
     door = []; atDoor = false; ui.doorMenu.hidden = true;
     if (voice.state.on) voice.leave();
     voice.state.problem = '';
@@ -267,6 +269,10 @@ shared.onMessage((data) => {
     clearTimeout(earEnds.get(p));
     if (m.on === true) { ears.add(p); syncScribe(); }
     else earEnds.set(p, window.setTimeout(() => { ears.delete(p); earEnds.delete(p); syncScribe(); }, EAR_TAIL_MS));
+  } else if (m.t === 'summary' && typeof m.text === 'string') {
+    summary = { t: 'summary', text: m.text.slice(0, 6000), at: Number(m.at) || 0, writing: m.writing === true, reason: typeof m.reason === 'string' ? m.reason : null };
+    drawSummary();
+    if (room?.phase === 'done') keepDone(room);
   } else if (m.t === 'note' && isNote(m.note)) {
     const fresh = !asked.has(m.note.id);
     putNote(m.note);
@@ -297,18 +303,11 @@ function onRoom(r: Room) {
   // A finished standup is kept on every Mac that was in it.
   if (r.phase === 'done') keepDone(r);
   if (r.phase === 'running' && radioed !== r.id) { radioed = r.id; void askCrewRadio(); }
-  // The host's page has the note taker write the notes once, when a standup it saw running ends with something to
-  // write from: an update, a task, or something said.
-  if (r.phase === 'running') ranHere.add(r.id);
-  const material = r.seats.some((s) => s.update) || r.items.length > 0 || said.size > 0;
-  if (runs() && r.phase === 'done' && ranHere.delete(r.id) && material
-    && ![...asked.values()].some((n) => n.text === WRITEUP)) void send({ t: 'q', text: WRITEUP });
 }
-const ranHere = new Set<string>();
 
 // A finished standup is kept with what the note taker answered, and kept again when it answers after the end.
 function keepDone(r: Room) {
-  void keepPast(pastOf(r, [...asked.values()])).then(() => { if (!kept.has(r.id)) { kept.add(r.id); void drawPast(); } });
+  void keepPast(pastOf(r, [...asked.values()], summary?.text)).then(() => { if (!kept.has(r.id)) { kept.add(r.id); void drawPast(); } });
 }
 
 // When the standup starts, each person's Crew radio says whether agents are working in the same place. A missing or
@@ -736,6 +735,12 @@ function drawDock() {
   const shareSay = !v.on ? 'Turn on the microphone to show your screen' : v.sharing ? 'Stop showing your screen' : 'Show your screen';
   ui.screenBtn.setAttribute('aria-label', v.sharing ? 'Stop showing your screen' : 'Show your screen');
   tip(ui.screenBtn, shareSay);
+  // The notes, for the host: on, the call is written down on their Mac; the button stays white while it is.
+  const noting = wantNotes || r?.scribe.on === true;
+  ui.cc.hidden = unseen || !runs();
+  ui.cc.setAttribute('aria-pressed', String(noting));
+  ui.cc.setAttribute('aria-label', noting ? 'Turn off transcription' : 'Turn on transcription');
+  tip(ui.cc, noting ? 'Turn off transcription' : 'Turn on transcription');
 
   if (holding && !canHold()) holdTalk(false);
   const name = scribeName();
@@ -871,11 +876,10 @@ function talkingMine() {
   return runs() || n?.from === now?.you;
 }
 
-// A question that was just asked, whoever asked it. One from before this person came in is not followed, and nor are
-// the standup's notes, which are for the summary. If it can't be answered, whoever asked it and the host are told why.
+// A question that was just asked, whoever asked it. One from before this person came in is not followed. If it can't be answered, whoever asked it and the host are told why.
 function popNote(n: Note, fresh: boolean) {
   if (pop?.id !== n.id) {
-    if (!fresh || n.text === WRITEUP || Date.now() + skew - n.at > FRESH_MS) return void drawSummary();
+    if (!fresh || Date.now() + skew - n.at > FRESH_MS) return;
     pop = { id: n.id };
     // The question takes the place of the words it was made of.
     if (n.from === now?.you && mine && !mine.why) { mine = null; clearTimeout(mineEnds); }
@@ -994,11 +998,6 @@ function putLine(l: Line) {
 function putNote(n: Note) {
   const before = asked.get(n.id);
   asked.set(n.id, n);
-  // The notes are written by themselves when the standup ends: nobody asked, so they show under Summary only.
-  if (n.text === WRITEUP) {
-    if (n.status === 'answered' && before?.status !== 'answered' && room?.phase === 'done') keepDone(room);
-    return void drawSummary();
-  }
   keepingEnd(() => {
     let row = rows.get(n.id);
     if (!row) {
@@ -1023,7 +1022,7 @@ function putNote(n: Note) {
     foot.replaceChildren(el('span', 'answer-status', status));
     if (open && (n.from === now?.you || runs())) foot.append(button('Stop', '', () => void send({ t: 'stopq', id: n.id })));
   });
-  // An answer that comes after the standup ended, the notes for one, is kept with it.
+  // An answer that comes after the standup ended is kept with it.
   if (n.status === 'answered' && before?.status !== 'answered' && room?.phase === 'done') keepDone(room);
 }
 
@@ -1063,42 +1062,27 @@ function drawNotes() {
   ui.feed.hidden = empty;
   ui.blank.hidden = !empty;
   ui.blank.classList.toggle('is-off', !s?.on);
-  ui.blankText.textContent = s?.on ? `${name} is listening. What everyone says shows here.`
-    : runs() ? 'Notes are off. Turn them on to see what everyone says, transcribed.'
-    : `Notes are off. ${host?.name ?? 'The host'} can turn them on.`;
-  const noting = wantNotes || s?.on === true;
-  ui.notesOn.hidden = !(runs() && !noting);
-  // Off with something in the transcript: turning them on is offered above Ask agent; on, Turn off notes is below it.
-  ui.nudge.hidden = !(runs() && !noting && !empty);
-  ui.notesSwitch.hidden = !(runs() && noting);
-  ui.notesSwitch.textContent = 'Turn off notes';
+  ui.blankText.textContent = s?.on ? 'Transcribing. What everyone says shows here.'
+    : runs() ? 'Transcription is off. Turn it on with CC in the dock.'
+    : `Transcription is off. ${host?.name ?? 'The host'} can turn it on.`;
   ui.transcript.hidden = said.size === 0;
 }
 
-// The summary: the notes the note taker wrote once asked, and until then the standup as it stands.
+// The summary: what the agent wrote of the meeting so far, the last one kept on screen while the next is written.
 function drawSummary() {
   const r = room;
-  const written = [...asked.values()].filter((n) => n.text === WRITEUP).pop();
-  const open = written && (written.status === 'waiting' || written.status === 'answering');
-  // Nothing to write from: the note taker says so in one word, and the standup as it stands shows instead.
-  const none = !!written && NOTHING.startsWith(written.answer.trim()) && !!written.answer.trim();
-  const past = r ? pastOf(r, [...asked.values()]) : undefined;
-  const text = past ? summaryText(past) : '';
-  const cut = text.indexOf('\n');
+  const sm = summary;
+  const has = !!sm?.text && sm.text.trim() !== NOTHING;
   // The first line is the date and length, dimmed.
-  const day = el('span', 'sum-day', cut < 0 ? text : text.slice(0, cut));
-  let state = '';
-  if (written && !none && (open || written.answer)) {
-    ui.sum.replaceChildren(day, ...markdown(written.answer));
-    state = open ? (written.answer ? 'Writing…' : 'Reading the standup…') : '';
-  } else {
-    const any = !!past && (past.people.length > 0 || past.items.length > 0 || (past.notes?.length ?? 0) > 0);
-    ui.sum.replaceChildren(...(any ? [day, cut < 0 ? '' : text.slice(cut + 1)] : []));
-    state = open ? 'Reading the standup…' : written?.status === 'failed' ? written.reason || 'The agent could not write the notes.' : any ? '' : 'Nothing yet.';
-  }
+  const head = r ? summaryText(pastOf(r)).split('\n')[0]! : '';
+  ui.sum.replaceChildren(...(has ? [el('span', 'sum-day', head), ...markdown(sm!.text)] : []));
+  const state = has ? (sm!.writing ? 'Updating…' : sm!.reason ? `Couldn’t update: ${sm!.reason}` : '')
+    : sm?.writing ? 'Writing the summary…'
+    : sm?.reason ? sm.reason
+    : 'The summary fills in as the meeting goes.';
   ui.sumState.hidden = !state;
   ui.sumState.textContent = state;
-  ui.sumState.classList.toggle('is-empty', !ui.sum.textContent && !open);
+  ui.sumState.classList.toggle('is-empty', !has);
 }
 
 // The little markdown the note taker writes: headings, bullets, bold and paragraphs, as elements (never as HTML).
@@ -1594,10 +1578,10 @@ async function setNotes(on: boolean) {
   syncScribe();
   // Off is said even when this page was not the one that turned it on (an earlier page of the host's did).
   if (!on && runs() && room?.scribe.on && !told) void send({ t: 'scribe', on: false, name: scribeName() });
+  drawDock();
+  drawNotes();
 }
-ui.notesOn.addEventListener('click', () => void setNotes(true));
-ui.notesSwitch.addEventListener('click', () => void setNotes(false));
-ui.nudgeOn.addEventListener('click', () => void setNotes(true));
+ui.cc.addEventListener('click', () => void setNotes(!(wantNotes || room?.scribe.on === true)));
 ui.model.addEventListener('click', async () => {
   if (!speech) return;
   if (speechIs === 'off') {

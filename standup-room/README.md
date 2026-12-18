@@ -47,8 +47,9 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   - A question for you, from before, goes to your own desk with **Send to my Ask-me desk**.
   - When the standup starts, each person's Crew radio is asked whether agents are working in the same place, and a
     collision shows up as a task for everyone.
-- **Summary** is the standup as it stands ("Nothing yet." until someone shares). Every Lobby that was in
-  it keeps a finished one (up to 30), and agents read it with the `list_standups` tool.
+- **Summary** is the meeting so far, written by the host's agent while it goes ("The summary fills in as the meeting
+  goes." until then). Every Lobby that was in it keeps a finished one (up to 30), and agents read it with the
+  `list_standups` tool.
 - The red button leaves at once; the host's ends the meeting for everyone. Closing the page is meant to do the same, 4 seconds
   later unless the page is back by then (a reload is); Lobby closes a tab without telling its page yet, so inside Lobby
   the session keeps running after its tab closes.
@@ -69,9 +70,12 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   in a line.
 - One answer is written at a time. Whoever asked, or the host, can **Stop** it. The agent keeps the conversation
   between questions, so the next one is sent only what was said since.
-- When the standup ends, the host's page has it write the notes by itself, under **Summary**: each person's report,
-  what was decided and what comes next. They are kept with the standup, and in `list_standups`.
-- **Notes are off until the host turns them on** inside the meeting, with **Turn on notes** under **Notes**. Screen readers announce "Lobby is taking notes", and **Turn off notes** stops it.
+- **The summary keeps up with the meeting.** A second session on the host's agent writes it once about 600 characters
+  were said (or an update or task came in), then again after each further 1,500 characters (about a minute and a
+  half of talk), at most once a minute, and once more when the standup ends. Each time it is sent only what is new and
+  writes the whole summary again: action items, decisions, open questions, then one section per topic. The last one
+  stays on screen, with "Updating…", while the next is written. Questions are answered in their own session meanwhile.
+- **Transcription is off until the host turns it on** with the CC button in the dock. Screen readers announce "Lobby is taking notes", and the same button turns it off.
 - **What was said.** With notes on and the host in the call, the host's Mac writes down what each person says,
   shows it under **Transcript** as it is said, each line with the person's face and name. A question shows as "You asked" (or the name) and the question, then "Agent" and its
   answer, typing dots until it writes. **Ask agent** at the foot of the transcript asks by typing. **Copy

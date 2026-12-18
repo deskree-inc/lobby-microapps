@@ -235,14 +235,16 @@ const called = async (app, tool, input) => {
 
 // The stand-in agent: it answers from the data it was given, a piece at a time, and remembers each task for the tests.
 window.previewTasks = [];
-let taskNo = 0;
+let taskNo = 0, summaries = 0;
 const answer = (kind, req, onEvent) => {
   if (q.get("agent") === "off") return { ok: false, reason: "Turn on “Read files with your agent” for Standup room in settings." };
   const taskId = "task-" + (++taskNo);
   window.previewTasks.push({ kind, taskId, ...req });
   const asks = String(req.data ?? "").split("Question from ").pop() ?? "";
-  const pieces = /write its notes/.test(String(req.prompt))
-    ? ["## Updates\\n- **Theo**: Passkey sign-in is in review; the recovery flow is next.\\n", "- **Priya**: Fixed the flaky invoice test.\\n\\n## Blockers\\n- **Priya**: The staging database is down.\\n", "\\n## Next\\n- **Theo**: Asks Maya about the email code screen."]
+  const summing = /summary of the meeting so far|Write the whole summary again/.test(String(req.prompt));
+  if (summing) summaries++;
+  const pieces = summing
+    ? ["## Action items\\n- **Theo:** Ask Maya about the email code screen.\\n- **Priya:** Rerun the invoice suite once staging is back.\\n", "\\n## Passkey sign-in\\n- In review. The recovery flow is next.\\n", "\\n## Staging database\\n- Down since yesterday, so the invoice suite can't run.\\n- Written " + summaries + (summaries === 1 ? " time" : " times") + " so far."]
     : ["Priya is blocked on the staging database: ", "it is down, so the invoice test cannot run. ", "Theo is waiting on an answer about the email code screen."];
   // Asked to open with a reaction (a question asked aloud), it writes one first, a piece at a time.
   const reacts = /Open with a reaction/.test(String(req.prompt));

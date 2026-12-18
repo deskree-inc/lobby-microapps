@@ -107,6 +107,10 @@ export type Room = {
   talking?: string | null;  // the question whose answer the note taker's voice is saying just now, on the host's Mac
 };
 
+// host.js -> pages: the summary of the meeting so far, written again as it goes. writing: a new one is on its way;
+// reason: why the last one could not be written.
+export type Summary = { t: 'summary'; text: string; at: number; writing: boolean; reason: string | null };
+
 // host.js -> the host's page: with the notes off, write down this person's voice (they hold the button), or stop.
 export type Ear = { t: 'ear'; p: number; on: boolean };
 
@@ -161,13 +165,13 @@ export type Past = {
   people: { name: string; update: string; took: number | null }[];
   items: { kind: Kind; from: string; to: string; text: string }[];
   notes?: { by: string; asked: string; answer: string }[];   // what the note taker was asked and answered
+  summary?: string;        // the summary it kept as the meeting went, in its little markdown
 };
 
-/** What the host's page asks for when a standup ends, and what the note taker answers when there is nothing to write. */
-export const WRITEUP = 'Write the notes for this standup.';
+/** What the note taker writes when there is nothing to summarise. */
 export const NOTHING = 'NOTHING';
 
-export function pastOf(room: Room, notes: Note[] = []): Past {
+export function pastOf(room: Room, notes: Note[] = [], summary = ''): Past {
   const answered = notes.filter((n) => n.status === 'answered' && n.answer && n.answer.trim() !== NOTHING).slice(-KEPT_NOTES);
   return {
     id: room.id,
@@ -175,6 +179,7 @@ export function pastOf(room: Room, notes: Note[] = []): Past {
     took: room.began !== null && room.ended !== null ? room.ended - room.began : 0,
     people: room.seats.filter((s) => s.spoke || s.update).map((s) => ({ name: s.name, update: s.update, took: s.took })),
     items: room.items.map((i) => ({ kind: i.kind, from: i.fromName, to: i.toName, text: i.text })),
+    ...(summary.trim() && summary.trim() !== NOTHING ? { summary: summary.trim() } : {}),
     ...(answered.length > 0 ? { notes: answered.map((n) => ({ by: n.fromName, asked: n.text, answer: n.answer.slice(0, KEPT_ANSWER) })) } : {}),
   };
 }
