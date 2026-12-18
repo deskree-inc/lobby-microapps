@@ -43,7 +43,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; }
 button:disabled { cursor: default; opacity: .5; }
 [hidden] { display: none !important; }
-.grow { flex: 1; }
 .offscreen { position: fixed; left: -999px; top: 0; opacity: 0; }
 svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -266,7 +265,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .menu button.is-pick .i { width: 14px; height: 14px; }
 
 /* Notes: there when someone wants them, for themselves. */
-.insp { position: relative; width: var(--insp-w, 340px); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
+.insp { position: relative; width: var(--insp-w, 340px); max-width: calc(100% - 40px); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
 /* The notes' head lines up with the room's: the same 14px from the top, a 44px row, the title as big as the room's name. */
 .insp-top { display: flex; align-items: center; gap: 8px; height: 44px; margin-top: 14px; padding: 0 20px; }
 .insp-title { flex: 1; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
@@ -292,15 +291,10 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .tab-tools:has(> :not([hidden])) ~ .tab .tab-body { padding-top: 4px; }
 .tab { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tab-body { flex: 1; min-height: 0; overflow: auto; padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 14px; }
-.foot { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 20px 12px; }
-/* Under the Ask agent field: only when it has something in it, close under the field. */
-.ask-form + .foot { min-height: 0; margin-top: -8px; padding: 0 20px 12px; }
-.ask-form + .foot:not(:has(> button:not([hidden]))) { display: none; }
 .notes-line, .notes-note, .sum-state { color: var(--muted); font-size: 13px; line-height: 19px; }
 /* Nothing yet in a tab: one line, starting at the same height on every tab, whatever sits at the bottom. */
 .sum-state.is-empty, .none, .blank { position: absolute; left: 20px; right: 20px; top: 38%; margin: 0; padding: 0; }
 .sum-state.is-empty, .none { text-align: center; color: var(--muted); font-size: 14px; line-height: 20px; }
-.foot:not(:has(> :not(.grow):not([hidden]))) { display: none; }
 .notes-note:empty { display: none; }
 .model { align-self: start; }
 .feed { flex: 1; min-height: 80px; overflow: auto; margin: 0 -20px; padding: 0 20px; display: block; outline-offset: -2px; }
@@ -329,7 +323,6 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .typing i:nth-child(3) { animation-delay: .3s; }
 @keyframes typing { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-3px); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .typing i { animation: none; } }
-/* With notes off and something in the transcript: the way to turn them on, just above Ask agent. */
 /* Ask the agent by typing, at the foot of the transcript. */
 .ask-form { display: flex; align-items: flex-end; gap: 8px; margin: 0 20px 16px; padding: 4px 4px 4px 14px; border-radius: 12px; background: var(--hover); }
 .ask-form:focus-within { box-shadow: 0 0 0 2px var(--border-strong); }
@@ -389,4 +382,4 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 
 /* Copied: the check pops in, then the copy icon comes back. */
 @keyframes pop-in { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .copy.is-done .i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .copy.is-done .i, .tab-copy.is-done .i { animation: none; } }

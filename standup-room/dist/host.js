@@ -515,6 +515,8 @@ ${n.text}`);
   var SUM_FIRST = 600;
   var SUM_MORE = 1500;
   var SUM_GAP_MS = 6e4;
+  var factsNow = () => JSON.stringify([[...people.values()].map((x) => x.update).filter(Boolean), room.items.map((i) => i.id)]);
+  var NO_FACTS = "[[],[]]";
   var sum = {
     text: "",
     at: 0,
@@ -522,12 +524,14 @@ ${n.text}`);
     reason: null,
     read: 0,
     // `heard` when the last summary written began: what was said after it is new to the agent
-    facts: "",
+    facts: NO_FACTS,
     // the updates and tasks it was written from
     started: 0,
     again: false,
     // the meeting ended while it was writing: once more, with the last of it
     kept: null,
+    gen: 0,
+    // a new meeting's summary: a write begun for the last one changes nothing
     taskId: null
   };
   var sumNow = () => ({ t: "summary", text: sum.text, at: sum.at, writing: sum.writing, reason: sum.reason });
@@ -538,8 +542,8 @@ ${n.text}`);
       if (!ok) sumOwed = true;
     });
   }
-  var factsNow = () => JSON.stringify([[...people.values()].map((x) => x.update), room.items.map((i) => i.id)]);
   var newTalk = () => transcriptText(lines.slice(Math.max(0, lines.length - Math.max(0, heard - sum.read)))).length;
+  var hasSum = () => !!sum.text && sum.text !== NOTHING;
   function sumDue(last = false) {
     if (sum.writing) {
       if (last) sum.again = true;
@@ -549,8 +553,9 @@ ${n.text}`);
     const facts = factsNow() !== sum.facts;
     if (!facts && talk === 0) return false;
     if (last) return true;
+    if (room.phase === "done") return false;
     if (Date.now() - sum.started < SUM_GAP_MS) return false;
-    return facts || talk >= (sum.text ? SUM_MORE : SUM_FIRST);
+    return facts || talk >= (hasSum() ? SUM_MORE : SUM_FIRST);
   }
   setInterval(() => {
     if (sumOwed) tellSum();
@@ -573,6 +578,8 @@ ${n.text}`);
     const said = transcriptText(fresh).slice(-READ_MAX);
     parts.push(said ? `${since > 0 ? "What was said since your last summary" : "What was said"}:
 ${said}` : since > 0 ? "Nothing more was said since your last summary." : scribe.on ? "Nothing was said yet." : "What is said is not being written down in this meeting.");
+    if (since === 0 && hasSum()) parts.push(`The summary written so far, from earlier in the meeting, to keep what still holds:
+${sum.text}`);
     return parts.join("\n\n---\n\n");
   }
   function writeSum() {
@@ -580,6 +587,7 @@ ${said}` : since > 0 ? "Nothing more was said since your last summary." : scribe
     if (!agent || typeof agent.run !== "function") return;
     const read = heard;
     const facts = factsNow();
+    const gen = sum.gen;
     sum.writing = true;
     sum.started = Date.now();
     tellSum();
@@ -596,7 +604,7 @@ ${said}` : since > 0 ? "Nothing more was said since your last summary." : scribe
         if (m === top) text = (text + e.text).slice(0, ANSWER_MAX);
         return;
       }
-      if (e.type !== "done") return;
+      if (e.type !== "done" || gen !== sum.gen) return;
       const taskId = sum.taskId;
       sum.writing = false;
       sum.taskId = null;
@@ -607,7 +615,10 @@ ${said}` : since > 0 ? "Nothing more was said since your last summary." : scribe
         sum.read = read;
         sum.facts = facts;
         if (keeps && taskId) sum.kept = { taskId, at: Date.now() };
-      } else if (e.outcome !== "cancelled") sum.reason = e.reason ?? "The agent could not write the summary.";
+      } else {
+        if (keeps && taskId) void lobby.agent.end?.(taskId);
+        if (e.outcome !== "cancelled") sum.reason = e.reason ?? "The agent could not write the summary.";
+      }
       tellSum();
       if (sum.again) {
         sum.again = false;
@@ -615,10 +626,15 @@ ${said}` : since > 0 ? "Nothing more was said since your last summary." : scribe
       }
     };
     const fail = (reason) => {
+      if (gen !== sum.gen) return;
       sum.writing = false;
       sum.again = false;
       sum.reason = reason;
       tellSum();
+    };
+    const started = (taskId) => {
+      if (gen === sum.gen) sum.taskId = taskId;
+      else void agent.cancel(taskId);
     };
     void (async () => {
       const canKeep = typeof agent.followUp === "function";
@@ -628,7 +644,7 @@ ${said}` : since > 0 ? "Nothing more was said since your last summary." : scribe
         const r2 = await agent.followUp(was.taskId, { prompt: SUM_AGAIN, data: sumData(sum.read) }, onEvent);
         if (r2.ok) {
           keeps = true;
-          sum.taskId = r2.taskId;
+          started(r2.taskId);
           return;
         }
       } else if (was) void agent.end?.(was.taskId);
@@ -640,14 +656,13 @@ ${said}` : since > 0 ? "Nothing more was said since your last summary." : scribe
         keeps = false;
       }
       if (!r.ok) return fail(r.reason);
-      sum.taskId = r.taskId;
+      started(r.taskId);
     })().catch(() => fail("The agent could not write the summary."));
   }
   function forgetSum() {
     if (sum.taskId) void lobby.agent?.cancel(sum.taskId);
     if (sum.kept) void lobby.agent?.end?.(sum.kept.taskId);
-    Object.assign(sum, { text: "", at: 0, writing: false, reason: null, read: 0, facts: "", started: 0, again: false, kept: null, taskId: null });
-    tellSum();
+    Object.assign(sum, { text: "", at: 0, writing: false, reason: null, read: 0, facts: NO_FACTS, started: 0, again: false, kept: null, taskId: null, gen: sum.gen + 1 });
   }
   function stop(n) {
     if (n.status === "waiting") return end(n, "stopped");
@@ -888,7 +903,8 @@ ${said}` : since > 0 ? "Nothing more was said since your last summary." : scribe
           y.heads = 0;
         }
         forget();
-        return tell();
+        tell();
+        return tellSum();
     }
   });
   void host.people().then((list) => {

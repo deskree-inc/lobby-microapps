@@ -493,13 +493,18 @@ function run(n: Note) {
 const SUM_FIRST = 600;     // characters of talk before the first summary: about 40 seconds
 const SUM_MORE = 1500;     // more talk that has it written again: about a minute and a half
 const SUM_GAP_MS = 60_000; // at most one start a minute
+// The updates written and the tasks raised, which a summary is written from besides what is said. Nobody's empty
+// update counts, so someone joining or leaving does not start a summary.
+const factsNow = () => JSON.stringify([[...people.values()].map((x) => x.update).filter(Boolean), room.items.map((i) => i.id)]);
+const NO_FACTS = '[[],[]]';
 const sum = {
   text: '', at: 0, writing: false, reason: null as string | null,
   read: 0,                 // `heard` when the last summary written began: what was said after it is new to the agent
-  facts: '',               // the updates and tasks it was written from
+  facts: NO_FACTS,         // the updates and tasks it was written from
   started: 0,
   again: false,            // the meeting ended while it was writing: once more, with the last of it
   kept: null as { taskId: string; at: number } | null,
+  gen: 0,                  // a new meeting's summary: a write begun for the last one changes nothing
   taskId: null as string | null,
 };
 const sumNow = (): Summary => ({ t: 'summary', text: sum.text, at: sum.at, writing: sum.writing, reason: sum.reason });
@@ -508,16 +513,19 @@ function tellSum() {
   sumOwed = false;
   void toIn(sumNow()).then((ok) => { if (!ok) sumOwed = true; });
 }
-const factsNow = () => JSON.stringify([[...people.values()].map((x) => x.update), room.items.map((i) => i.id)]);
 const newTalk = () => transcriptText(lines.slice(Math.max(0, lines.length - Math.max(0, heard - sum.read)))).length;
+// A summary that says there was nothing to summarise is no summary yet: the first real one waits only for SUM_FIRST.
+const hasSum = () => !!sum.text && sum.text !== NOTHING;
 function sumDue(last = false): boolean {
   if (sum.writing) { if (last) sum.again = true; return false; }
   const talk = newTalk();
   const facts = factsNow() !== sum.facts;
   if (!facts && talk === 0) return false;
   if (last) return true;
+  // Once the standup is over, the summary is written once more, when it ends, and then left alone.
+  if (room.phase === 'done') return false;
   if (Date.now() - sum.started < SUM_GAP_MS) return false;
-  return facts || talk >= (sum.text ? SUM_MORE : SUM_FIRST);
+  return facts || talk >= (hasSum() ? SUM_MORE : SUM_FIRST);
 }
 setInterval(() => { if (sumOwed) tellSum(); if (sumDue()) writeSum(); }, 5000);
 
@@ -539,6 +547,8 @@ function sumData(since: number) {
   const said = transcriptText(fresh).slice(-READ_MAX);
   parts.push(said ? `${since > 0 ? 'What was said since your last summary' : 'What was said'}:\n${said}`
     : since > 0 ? 'Nothing more was said since your last summary.' : scribe.on ? 'Nothing was said yet.' : 'What is said is not being written down in this meeting.');
+  // Started afresh in a long meeting, the agent sees only the last of what was said: the last summary keeps the rest.
+  if (since === 0 && hasSum()) parts.push(`The summary written so far, from earlier in the meeting, to keep what still holds:\n${sum.text}`);
   return parts.join('\n\n---\n\n');
 }
 
@@ -547,6 +557,7 @@ function writeSum() {
   if (!agent || typeof agent.run !== 'function') return;
   const read = heard;
   const facts = factsNow();
+  const gen = sum.gen;
   sum.writing = true;
   sum.started = Date.now();
   tellSum();
@@ -560,7 +571,7 @@ function writeSum() {
       if (m === top) text = (text + e.text).slice(0, ANSWER_MAX);
       return;
     }
-    if (e.type !== 'done') return;
+    if (e.type !== 'done' || gen !== sum.gen) return;
     const taskId = sum.taskId;
     sum.writing = false;
     sum.taskId = null;
@@ -571,18 +582,24 @@ function writeSum() {
       sum.read = read;
       sum.facts = facts;
       if (keeps && taskId) sum.kept = { taskId, at: Date.now() };
-    } else if (e.outcome !== 'cancelled') sum.reason = e.reason ?? 'The agent could not write the summary.';
+    } else {
+      // A turn with nothing in it keeps no session open: it would hold one of the microapp's three for ten minutes.
+      if (keeps && taskId) void lobby.agent.end?.(taskId);
+      if (e.outcome !== 'cancelled') sum.reason = e.reason ?? 'The agent could not write the summary.';
+    }
     tellSum();
     if (sum.again) { sum.again = false; if (sumDue(true)) writeSum(); }
   };
-  const fail = (reason: string) => { sum.writing = false; sum.again = false; sum.reason = reason; tellSum(); };
+  const fail = (reason: string) => { if (gen !== sum.gen) return; sum.writing = false; sum.again = false; sum.reason = reason; tellSum(); };
+  // The meeting was started again while this write was starting: its task is stopped, and it changes nothing.
+  const started = (taskId: string) => { if (gen === sum.gen) sum.taskId = taskId; else void agent.cancel(taskId); };
   void (async () => {
     const canKeep = typeof agent.followUp === 'function';
     const was = sum.kept;
     sum.kept = null;
     if (was && canKeep && Date.now() - was.at < KEPT_IDLE_MS) {
       const r = await agent.followUp(was.taskId, { prompt: SUM_AGAIN, data: sumData(sum.read) }, onEvent);
-      if (r.ok) { keeps = true; sum.taskId = r.taskId; return; }
+      if (r.ok) { keeps = true; started(r.taskId); return; }
     } else if (was) void agent.end?.(was.taskId);
     // The first summary, or its session closed: start afresh, with everything that was said.
     const req = { prompt: SUM_START, data: sumData(0) };
@@ -590,15 +607,14 @@ function writeSum() {
     keeps = r.ok && canKeep;
     if (!r.ok && canKeep && /keeps \d+ tasks open/.test(r.reason)) { r = await agent.run(req, onEvent); keeps = false; }
     if (!r.ok) return fail(r.reason);
-    sum.taskId = r.taskId;
+    started(r.taskId);
   })().catch(() => fail('The agent could not write the summary.'));
 }
 
 function forgetSum() {
   if (sum.taskId) void lobby.agent?.cancel(sum.taskId);
   if (sum.kept) void lobby.agent?.end?.(sum.kept.taskId);
-  Object.assign(sum, { text: '', at: 0, writing: false, reason: null, read: 0, facts: '', started: 0, again: false, kept: null, taskId: null });
-  tellSum();
+  Object.assign(sum, { text: '', at: 0, writing: false, reason: null, read: 0, facts: NO_FACTS, started: 0, again: false, kept: null, taskId: null, gen: sum.gen + 1 });
 }
 
 function stop(n: Note) {
@@ -840,7 +856,9 @@ host.onMessage((from, data) => {
       room.items = [];
       for (const y of people.values()) { y.spoke = false; y.took = null; y.heads = 0; }
       forget();
-      return tell();
+      tell();
+      // Told after the new room, so no page keeps the past meeting again with its summary emptied.
+      return tellSum();
   }
 });
 

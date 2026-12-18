@@ -8,7 +8,7 @@ var KEPT_NOTES = 12;
 var KEPT_ANSWER = 2500;
 var NOTHING = "NOTHING";
 function pastOf(room2, notes = [], summary2 = "") {
-  const answered = notes.filter((n) => n.status === "answered" && n.answer && n.answer.trim() !== NOTHING).slice(-KEPT_NOTES);
+  const answered = notes.filter((n) => n.status === "answered" && n.answer).slice(-KEPT_NOTES);
   return {
     id: room2.id,
     at: room2.ended ?? room2.now,
@@ -18,6 +18,17 @@ function pastOf(room2, notes = [], summary2 = "") {
     ...summary2.trim() && summary2.trim() !== NOTHING ? { summary: summary2.trim() } : {},
     ...answered.length > 0 ? { notes: answered.map((n) => ({ by: n.fromName, asked: n.text, answer: n.answer.slice(0, KEPT_ANSWER) })) } : {}
   };
+}
+function transcriptText(lines) {
+  const out = [];
+  let last = -1;
+  for (const l of lines) {
+    if (l.live) continue;
+    if (l.p === last) out[out.length - 1] += ` ${l.text}`;
+    else out.push(`${l.name}: ${l.text}`);
+    last = l.p;
+  }
+  return out.join("\n\n");
 }
 var clock = (ms) => {
   const s = Math.max(0, Math.round(ms / 1e3));
@@ -899,7 +910,7 @@ var notesOpen = false;
 var tab = "transcript";
 var tabCopied = 0;
 var copiedTab = "transcript";
-var TAB_NAME = { transcript: "transcript", summary: "summary", tasks: "tasks" };
+var sumShown = "";
 var wantNotes = false;
 var since = Date.now();
 var eachSeconds = 90;
@@ -1827,7 +1838,6 @@ function putLine(l) {
     said.set(l.id, l);
     lineRow(l, l.id);
   });
-  drawTabCopy();
 }
 function putNote(n) {
   const before = asked.get(n.id);
@@ -1868,7 +1878,6 @@ function drawNotes() {
   ui.insp.hidden = !notesOpen;
   for (const b of ui.seg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
   for (const t of ui.insp.querySelectorAll(".tab")) t.hidden = t.dataset.tab !== tab;
-  drawTabCopy();
   const mine2 = runs() && wantNotes && !scribe.listening;
   const lacks = !mine2 ? "" : !speech || speechIs === "unavailable" ? "Transcription needs a Mac with Apple silicon and macOS 15 or later." : !voice.state.on ? `${name} writes down what it hears in the call. Turn on your microphone to start.` : speechIs === "off" ? "To write down the call, turn on speech to text." : speechIs === "missing" || speechIs === "downloading" ? "Transcription needs Speech to text, a one-time download on this Mac." : scribe.problem ? `It is not writing down the call: ${scribe.problem}` : "";
   const mute = runs() && voice.state.on && speechIs === "ready" && (voiceIs === "missing" || voiceIs === "downloading");
@@ -1893,7 +1902,12 @@ function drawSummary() {
   const sm = summary;
   const has = !!sm?.text && sm.text.trim() !== NOTHING;
   const head = r ? summaryText(pastOf(r)).split("\n")[0] : "";
-  ui.sum.replaceChildren(...has ? [el("span", "sum-day", head), ...markdown(sm.text)] : []);
+  const shown = has ? `${head}
+${sm.text}` : "";
+  if (shown !== sumShown) {
+    sumShown = shown;
+    ui.sum.replaceChildren(...has ? [el("span", "sum-day", head), ...markdown(sm.text)] : []);
+  }
   const state2 = has ? sm.writing ? "Updating\u2026" : sm.reason ? `Couldn\u2019t update: ${sm.reason}` : "" : sm?.writing ? "Writing the summary\u2026" : sm?.reason ? sm.reason : "The summary fills in as the meeting goes.";
   ui.sumState.hidden = !state2;
   ui.sumState.textContent = state2;
@@ -2390,15 +2404,15 @@ for (const f of [ui.askForm, ui.raise]) {
     }
   });
   f.querySelector(".ask-send").addEventListener("click", () => sends.get(f)?.());
-  f.addEventListener("submit", (e) => {
-    e.preventDefault();
-    sends.get(f)?.();
-  });
 }
+var askBusy = false;
+var addBusy = false;
 sends.set(ui.askForm, () => {
   const text = ui.askText.value.trim();
-  if (!text) return;
+  if (!text || askBusy || ui.askSend.disabled) return;
+  askBusy = true;
   void send({ t: "q", text }).then((ok) => {
+    askBusy = false;
     if (ok) {
       ui.askText.value = "";
       drawAsk();
@@ -2456,12 +2470,39 @@ ui.model.addEventListener("click", async () => {
   if (!r.ok && r.reason !== "Not downloaded.") ui.notesNote.textContent = r.reason;
 });
 function tabText() {
-  if (tab === "transcript") return ui.feed.hidden ? "" : ui.feed.innerText.replace(/\n{3,}/g, "\n\n").trim();
+  if (tab === "transcript") return transcriptCopy();
   if (tab === "summary") return summary?.text && summary.text.trim() !== NOTHING ? summary.text.trim() : "";
   const items = room?.items ?? [];
   return items.map((i) => `- ${i.text}`).join("\n");
 }
+function tabHas() {
+  if (tab === "transcript") return said.size > 0 || asked.size > 0;
+  if (tab === "summary") return !!summary?.text && summary.text.trim() !== NOTHING;
+  return (room?.items.length ?? 0) > 0;
+}
+function transcriptCopy() {
+  const all = [...[...said.values()].map((l) => ({ at: l.at, line: l })), ...[...asked.values()].map((n) => ({ at: n.at, note: n }))].sort((a, b) => a.at - b.at);
+  const out = [];
+  let run = [];
+  const flush = () => {
+    if (run.length) out.push(transcriptText(run));
+    run = [];
+  };
+  for (const e of all) {
+    if (e.line) {
+      run.push(e.line);
+      continue;
+    }
+    flush();
+    const n = e.note;
+    out.push(`${n.fromName} asked: ${n.text}${n.answer ? `
+${NAME}: ${n.answer}` : ""}`);
+  }
+  flush();
+  return out.join("\n\n");
+}
 function drawTabCopy() {
+  ui.tabCopy.hidden = !tabHas();
   if (tabCopied && copiedTab === tab) return;
   if (tabCopied) {
     clearTimeout(tabCopied);
@@ -2469,14 +2510,15 @@ function drawTabCopy() {
     ui.tabCopy.querySelector("use").setAttribute("href", "#i-copy");
     ui.tabCopy.classList.remove("is-done");
   }
-  ui.tabCopy.hidden = tabText() === "";
-  const label = `Copy ${TAB_NAME[tab]}`;
+  const label = `Copy ${tab}`;
   ui.tabCopy.setAttribute("aria-label", label);
   tip(ui.tabCopy, label);
 }
 ui.tabCopy.addEventListener("click", async () => {
+  const t = tab;
   const ok = await copy(tabText());
-  copiedTab = tab;
+  copiedTab = t;
+  if (!ok) toast("Couldn\u2019t copy. Try again.");
   const use = ui.tabCopy.querySelector("use");
   clearTimeout(tabCopied);
   use.setAttribute("href", ok ? "#i-check" : "#i-copy");
@@ -2493,7 +2535,6 @@ ui.tabCopy.addEventListener("click", async () => {
     drawTabCopy();
   }, 1500);
 });
-new MutationObserver(() => drawTabCopy()).observe(ui.feed, { childList: true, subtree: true, characterData: true });
 var INSP_MIN = 280;
 var INSP_MAX = 640;
 var INSP_KEY = "standup-room.notes-width";
@@ -2507,7 +2548,6 @@ function setInspWidth(w, keep = true) {
     } catch {
     }
   }
-  fit();
 }
 {
   ui.grip.setAttribute("aria-valuemin", String(INSP_MIN));
@@ -2517,7 +2557,7 @@ function setInspWidth(w, keep = true) {
     kept2 = Number(localStorage.getItem(INSP_KEY));
   } catch {
   }
-  if (kept2 >= INSP_MIN) setInspWidth(kept2, false);
+  setInspWidth(kept2 >= INSP_MIN ? kept2 : 340, false);
 }
 ui.grip.addEventListener("pointerdown", (e) => {
   e.preventDefault();
@@ -2552,8 +2592,10 @@ ui.grip.addEventListener("keydown", (e) => {
 ui.grip.addEventListener("dblclick", () => setInspWidth(340));
 sends.set(ui.raise, () => {
   const text = ui.raiseText.value.trim();
-  if (!text) return;
+  if (!text || addBusy) return;
+  addBusy = true;
   void send({ t: "item", kind: "task", text, to: null }).then((ok) => {
+    addBusy = false;
     if (ok) {
       ui.raiseText.value = "";
       drawAdd();

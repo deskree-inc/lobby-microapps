@@ -172,7 +172,7 @@ export type Past = {
 export const NOTHING = 'NOTHING';
 
 export function pastOf(room: Room, notes: Note[] = [], summary = ''): Past {
-  const answered = notes.filter((n) => n.status === 'answered' && n.answer && n.answer.trim() !== NOTHING).slice(-KEPT_NOTES);
+  const answered = notes.filter((n) => n.status === 'answered' && n.answer).slice(-KEPT_NOTES);
   return {
     id: room.id,
     at: room.ended ?? room.now,

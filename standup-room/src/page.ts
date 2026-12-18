@@ -8,7 +8,7 @@
 // this person clicks.
 
 import { keepPast, readPast, serveTool } from './past';
-import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
+import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
 import { Scribe } from './scribe';
 import { Speaker } from './speaker';
 import { Voice } from './voice';
@@ -70,7 +70,7 @@ let notesOpen = false;
 let tab: 'transcript' | 'summary' | 'tasks' = 'transcript';
 let tabCopied = 0;          // while the copy icon shows its check
 let copiedTab: 'transcript' | 'summary' | 'tasks' = 'transcript';
-const TAB_NAME = { transcript: 'transcript', summary: 'summary', tasks: 'tasks' } as const;
+let sumShown = '';           // what the Summary tab was last built from
 // Whether the host wants the call written down. Off until they turn it on, for this standup.
 let wantNotes = false;
 let since = Date.now();                     // when this person came into the room
@@ -995,7 +995,6 @@ function putLine(l: Line) {
     said.set(l.id, l);
     lineRow(l, l.id);
   });
-  drawTabCopy();
 }
 
 function putNote(n: Note) {
@@ -1040,7 +1039,6 @@ function drawNotes() {
   ui.insp.hidden = !notesOpen;
   for (const b of ui.seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
   for (const t of ui.insp.querySelectorAll<HTMLElement>('.tab')) t.hidden = t.dataset.tab !== tab;
-  drawTabCopy();
 
   // What stands between the host and a written-down call, said only to the host and only once they asked for notes.
   const mine = runs() && wantNotes && !scribe.listening;
@@ -1080,7 +1078,12 @@ function drawSummary() {
   const has = !!sm?.text && sm.text.trim() !== NOTHING;
   // The first line is the date and length, dimmed.
   const head = r ? summaryText(pastOf(r)).split('\n')[0]! : '';
-  ui.sum.replaceChildren(...(has ? [el('span', 'sum-day', head), ...markdown(sm!.text)] : []));
+  // Rebuilt only when what it shows changed: any room update redraws, and would lose text being selected here.
+  const shown = has ? `${head}\n${sm!.text}` : '';
+  if (shown !== sumShown) {
+    sumShown = shown;
+    ui.sum.replaceChildren(...(has ? [el('span', 'sum-day', head), ...markdown(sm!.text)] : []));
+  }
   const state = has ? (sm!.writing ? 'Updating…' : sm!.reason ? `Couldn’t update: ${sm!.reason}` : '')
     : sm?.writing ? 'Writing the summary…'
     : sm?.reason ? sm.reason
@@ -1193,8 +1196,6 @@ async function copy(text: string): Promise<boolean> {
   t.remove();
   return ok;
 }
-// A button that copies says so in its own place for a moment.
-const copied = (b: HTMLElement, ok: boolean) => { const was = b.textContent; b.textContent = ok ? 'Copied' : 'Couldn’t copy'; window.setTimeout(() => { b.textContent = was; }, 1500); };
 
 // The project Handoff notes and the Ask-me desk file things under: the one the note taker reads, else "Standup".
 const project = () => room?.scribe.project?.split('/').filter(Boolean).pop() || 'Standup';
@@ -1552,12 +1553,14 @@ for (const f of [ui.askForm, ui.raise]) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.target as Element).matches('textarea')) { e.preventDefault(); sends.get(f)?.(); }
   });
   f.querySelector('.ask-send')!.addEventListener('click', () => sends.get(f)?.());
-  f.addEventListener('submit', (e) => { e.preventDefault(); sends.get(f)?.(); });
 }
+// One send at a time from each field, so a double Return or a double click sends it once.
+let askBusy = false, addBusy = false;
 sends.set(ui.askForm, () => {
   const text = ui.askText.value.trim();
-  if (!text) return;
-  void send({ t: 'q', text }).then((ok) => { if (ok) { ui.askText.value = ''; drawAsk(); } });
+  if (!text || askBusy || ui.askSend.disabled) return;
+  askBusy = true;
+  void send({ t: 'q', text }).then((ok) => { askBusy = false; if (ok) { ui.askText.value = ''; drawAsk(); } });
 });
 drawAsk();
 
@@ -1619,13 +1622,36 @@ ui.model.addEventListener('click', async () => {
 // One copy icon under the tabs, for the open tab: the transcript, the summary as written, or the tasks. Hidden when
 // the tab has nothing in it. Copied, it shows a check for a moment, then the copy icon again.
 function tabText(): string {
-  // The transcript as it reads on screen: what was said, and the questions typed or asked aloud with their answers.
-  if (tab === 'transcript') return ui.feed.hidden ? '' : ui.feed.innerText.replace(/\n{3,}/g, '\n\n').trim();
+  // The transcript: what was said, and the questions typed or asked aloud with their answers, in the order they came.
+  if (tab === 'transcript') return transcriptCopy();
   if (tab === 'summary') return summary?.text && summary.text.trim() !== NOTHING ? summary.text.trim() : '';
   const items = room?.items ?? [];
   return items.map((i) => `- ${i.text}`).join('\n');
 }
+// Whether the open tab has anything to copy, read from what it holds rather than from the screen.
+function tabHas(): boolean {
+  if (tab === 'transcript') return said.size > 0 || asked.size > 0;
+  if (tab === 'summary') return !!summary?.text && summary.text.trim() !== NOTHING;
+  return (room?.items.length ?? 0) > 0;
+}
+function transcriptCopy(): string {
+  type Entry = { at: number; line?: Line; note?: Note };
+  const all: Entry[] = [...[...said.values()].map((l) => ({ at: l.at, line: l })), ...[...asked.values()].map((n) => ({ at: n.at, note: n }))]
+    .sort((a, b) => a.at - b.at);
+  const out: string[] = [];
+  let run: Line[] = [];
+  const flush = () => { if (run.length) out.push(transcriptText(run)); run = []; };
+  for (const e of all) {
+    if (e.line) { run.push(e.line); continue; }
+    flush();
+    const n = e.note!;
+    out.push(`${n.fromName} asked: ${n.text}${n.answer ? `\n${NAME}: ${n.answer}` : ''}`);
+  }
+  flush();
+  return out.join('\n\n');
+}
 function drawTabCopy() {
+  ui.tabCopy.hidden = !tabHas();
   // The check belongs to the tab that was copied: another tab shows its own copy icon at once.
   if (tabCopied && copiedTab === tab) return;
   if (tabCopied) {
@@ -1634,14 +1660,15 @@ function drawTabCopy() {
     ui.tabCopy.querySelector('use')!.setAttribute('href', '#i-copy');
     ui.tabCopy.classList.remove('is-done');
   }
-  ui.tabCopy.hidden = tabText() === '';
-  const label = `Copy ${TAB_NAME[tab]}`;
+  const label = `Copy ${tab}`;
   ui.tabCopy.setAttribute('aria-label', label);
   tip(ui.tabCopy, label);
 }
 ui.tabCopy.addEventListener('click', async () => {
+  const t = tab;
   const ok = await copy(tabText());
-  copiedTab = tab;
+  copiedTab = t;
+  if (!ok) toast('Couldn’t copy. Try again.');
   const use = ui.tabCopy.querySelector('use')!;
   clearTimeout(tabCopied);
   use.setAttribute('href', ok ? '#i-check' : '#i-copy');
@@ -1657,9 +1684,6 @@ ui.tabCopy.addEventListener('click', async () => {
   }, 1500);
 });
 
-// Anything added to or taken from the transcript decides whether it has something to copy.
-new MutationObserver(() => drawTabCopy()).observe(ui.feed, { childList: true, subtree: true, characterData: true });
-
 // The panel's left edge: dragged, or moved with the arrow keys, it sets the panel's width, kept on this Mac.
 const INSP_MIN = 280, INSP_MAX = 640, INSP_KEY = 'standup-room.notes-width';
 function setInspWidth(w: number, keep = true) {
@@ -1667,14 +1691,13 @@ function setInspWidth(w: number, keep = true) {
   ui.insp.style.setProperty('--insp-w', `${px}px`);
   ui.grip.setAttribute('aria-valuenow', String(px));
   if (keep) { try { localStorage.setItem(INSP_KEY, String(px)); } catch { /* not kept: fine */ } }
-  fit();
 }
 {
   ui.grip.setAttribute('aria-valuemin', String(INSP_MIN));
   ui.grip.setAttribute('aria-valuemax', String(INSP_MAX));
   let kept = NaN;
   try { kept = Number(localStorage.getItem(INSP_KEY)); } catch { /* none */ }
-  if (kept >= INSP_MIN) setInspWidth(kept, false);
+  setInspWidth(kept >= INSP_MIN ? kept : 340, false);
 }
 ui.grip.addEventListener('pointerdown', (e) => {
   e.preventDefault();
@@ -1705,8 +1728,9 @@ ui.grip.addEventListener('dblclick', () => setInspWidth(340));
 
 sends.set(ui.raise, () => {
   const text = ui.raiseText.value.trim();
-  if (!text) return;
-  void send({ t: 'item', kind: 'task', text, to: null }).then((ok) => { if (ok) { ui.raiseText.value = ''; drawAdd(); } });
+  if (!text || addBusy) return;
+  addBusy = true;
+  void send({ t: 'item', kind: 'task', text, to: null }).then((ok) => { addBusy = false; if (ok) { ui.raiseText.value = ''; drawAdd(); } });
 });
 const drawAdd = () => { ui.raise.querySelector<HTMLButtonElement>('.add')!.disabled = !ui.raiseText.value.trim(); };
 ui.raiseText.addEventListener('input', drawAdd);
