@@ -47,6 +47,8 @@ with your agent, a folder to read, Shared sessions, notifications, and the tools
 with ADR 0068 to pick a project and keep follow-up sessions; an older Lobby reads the folder picked in settings and
 answers each follow-up afresh.
 
+**Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `list_questions` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
+
 ## Development
 
 ```bash

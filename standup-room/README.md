@@ -40,6 +40,8 @@ In Lobby, open **+ › Community apps** and add Standup room. It asks for Shared
 microphone (voice), and the tools of Agent standup, Handoff notes, Ask-me desk and Crew radio. Each of those four is
 optional: without one, its button says what is missing and the rest works.
 
+**Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `list_standups` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
+
 ## Development
 
 ```bash

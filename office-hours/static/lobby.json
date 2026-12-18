@@ -1,7 +1,7 @@
 {
   "id": "office-hours",
   "name": "Office hours",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Teammates ask about your code in a shared session, and your agent answers from your Mac, read-only. They never get the repository.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -14,7 +14,8 @@
   "permissions": [
     "agent-read",
     "agent-projects",
-    "notifications"
+    "notifications",
+    "outside-tools"
   ],
   "folders": [
     {

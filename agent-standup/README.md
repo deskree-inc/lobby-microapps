@@ -26,6 +26,7 @@ A new day starts at local midnight. Summaries from earlier days are removed.
 
 - `sessions`: to see each session's folder, title and status. Without it the widget and the page offer **Allow**.
 - `agent-read` and `agent-projects`: for **Summarize**, which reads the project you click.
+- **Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `today` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
 ## Building and checking
 

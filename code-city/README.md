@@ -45,6 +45,7 @@ calling `go_to_file` through `tools.call`. Project and path are the only things 
 - **See your agent sessions** (`sessions`): to list your projects, and for Live to know when an agent works there.
 - **Run programs** (`commands`): only `/usr/bin/git`, by its full path, so Lobby can offer **Always run**. Every
   command reads; none changes the project.
+- **Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `go_to_file` and `list_hotspots` tools, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
 ## Building it
 
