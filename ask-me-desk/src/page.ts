@@ -24,7 +24,7 @@ const closed = $<HTMLDetailsElement>(".closed"), closedTitle = $(".closed-title"
 const setupStatus = $(".setup-status"), logBox = $<HTMLInputElement>(".log-decisions"), logStatus = $(".log-status");
 const showSessions = $<HTMLButtonElement>(".show-sessions"), sessionsText = $(".sessions-text");
 
-const TIP = "When a choice is mine to make but need not stop you, ask it with ask-me-desk__ask_person and keep working on your assumption. " +
+const TIP = "When a choice is mine to make but need not stop you, ask it with ask-me-desk__ask_person (in Claude Code: mcp__lobby__ask-me-desk__ask_person) and keep working on your assumption. " +
   "Call ask-me-desk__get_answer with the id at natural breaks and before you finish. When you start, call get_answer with your working directory to pick up answers left for you. " +
   "Only when you cannot go on without the answer, give ask_person a wait in seconds.";
 $(".tip").textContent = TIP;
@@ -249,7 +249,7 @@ $(".clear").addEventListener("click", () => { clearClosed().then(refresh, failed
 
 $(".share").addEventListener("click", async () => {
   const yes = await window.lobby.permissions.request(["outside-tools"]);
-  setupStatus.textContent = yes ? "Your agent sessions outside Lobby can now ask you here." : "Not shared. You can switch it on in Lobby's settings.";
+  setupStatus.textContent = yes ? "Shared. New Claude Code sessions can ask you here once Lobby's own switch is on in Settings › Agents." : "Not shared. You can switch it on in Lobby's settings.";
 });
 showSessions.addEventListener("click", async () => {
   const yes = await window.lobby.permissions.request(["sessions"]);
