@@ -10,6 +10,8 @@
 //   &agent=off                     the stand-in agent refuses, as Lobby does with its switch off
 //   &speech=missing | off | none   speech to text with no model yet, with its switch off, or in a Lobby without it
 //   &voice=missing | none          its voice not on this Mac yet, or a Lobby that cannot speak
+//   &screens=1,2                   the made-up people 1 and 2 (Theo, Priya) show their screens, once you are in the call
+//   &display=blocked               showing your own screen is refused, as Lobby does today; otherwise you show a made-up one
 // Its voice is a stand-in too: a tone as long as the words would take. With SPEECH_VOICE (the voice's folder) set
 // beside SPEECH_PROGRAM, the real program speaks.
 // Speech to text is a stand-in too: each voice the host's page gives it "says" a made-up line for every second of
@@ -289,6 +291,46 @@ window.lobby = {
 };
 document.modelContext = { registerTool: (t) => { (window.previewTools ??= {})[t.name] = t; }, unregisterTool: () => {} };
 
+// A made-up screen: an editor with code that scrolls, so a screen being shown can be seen moving.
+const fakeScreen = (title, hue) => {
+  const c = Object.assign(document.createElement("canvas"), { width: 1280, height: 800 });
+  const g = c.getContext("2d");
+  const code = ["export function roundInvoice(lines: Line[]): Money {", "  const total = lines.reduce((sum, l) => sum + l.amount, 0);", "  // Banker's rounding, as the ledger does.", "  return roundHalfEven(total, 2);", "}", "", "test('rounds half to even', () => {", "  expect(roundInvoice([{ amount: 10.005 }])).toBe(10);", "  expect(roundInvoice([{ amount: 10.015 }])).toBe(10.02);", "});", ""];
+  let t = 0;
+  const draw = () => {
+    t++;
+    g.fillStyle = "#1b1c1f"; g.fillRect(0, 0, 1280, 800);
+    g.fillStyle = "#26272b"; g.fillRect(0, 0, 1280, 44); g.fillRect(0, 44, 240, 756);
+    ["#ff5f57", "#febc2e", "#28c840"].forEach((col, i) => { g.fillStyle = col; g.beginPath(); g.arc(24 + i * 22, 22, 7, 0, 7); g.fill(); });
+    g.fillStyle = "#c9cacf"; g.font = "600 18px -apple-system, sans-serif"; g.fillText(title, 110, 28);
+    g.font = "16px -apple-system, sans-serif";
+    ["src", "  billing", "    invoice.ts", "    ledger.ts", "  auth", "tests", "  invoice.test.ts"].forEach((f, i) => { g.fillStyle = i === 2 ? "hsl(" + hue + " 70% 70%)" : "#8b8d94"; g.fillText(f, 20, 86 + i * 30); });
+    g.font = "20px ui-monospace, Menlo, monospace";
+    const top = (t * 2) % 40;
+    for (let i = 0; i < 26; i++) {
+      const line = code[(i + Math.floor(t / 20)) % code.length], y = 84 + i * 28 - top;
+      g.fillStyle = "#5c5e66"; g.fillText(String(i + 1 + Math.floor(t / 20)).padStart(3), 262, y);
+      g.fillStyle = line.trim().startsWith("//") ? "#6b8f71" : line.includes("expect") ? "hsl(" + hue + " 60% 72%)" : "#d6d7db";
+      g.fillText(line, 320, y);
+    }
+    if (t % 10 < 5) { g.fillStyle = "#fff"; g.fillRect(320 + 12 * 30, 84 + 5 * 28 - top - 18, 2, 24); }
+  };
+  draw();
+  setInterval(draw, 100);
+  return c.captureStream(10);
+};
+const shows = (q.get("screens") ?? "").split(",").filter(Boolean).map(Number);
+const screenOf = new Map();
+const screenTrack = (p) => {
+  if (!screenOf.has(p)) screenOf.set(p, fakeScreen((people.find((x) => x.participant === p)?.name ?? "Someone") + " — billing-api", 140 + p * 70).getVideoTracks()[0]);
+  return screenOf.get(p);
+};
+// Your own screen, as the system picker would give it, or refused as Lobby refuses it today.
+if (navigator.mediaDevices) navigator.mediaDevices.getDisplayMedia = async () => {
+  if (q.get("display") === "blocked") throw new DOMException("Permission denied", "NotAllowedError");
+  return fakeScreen("Your screen — standup-room", 210);
+};
+
 // The made-up people who are in the call take it, with nothing to hear from them, so the page shows a call that
 // connected. Of each pair the lower number calls, as in the page.
 const fakes = new Map();
@@ -306,6 +348,9 @@ const fakeSignal = (p, d) => {
     if (d.sdp?.type === "offer") {
       const pc = fakePeer(p);
       await pc.setRemoteDescription(d.sdp);
+      // Someone made up to show their screen sends it in the video slot your offer brought.
+      const video = pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
+      if (video && shows.includes(p)) { video.direction = "sendrecv"; await video.sender.replaceTrack(screenTrack(p)); }
       await pc.setLocalDescription(await pc.createAnswer());
       fakeSay(p, { sdp: { type: "answer", sdp: pc.localDescription.sdp } });
     } else if (d.sdp?.type === "answer") await fakes.get(p)?.setRemoteDescription(d.sdp);
@@ -316,6 +361,7 @@ const fakeCall = (p) => {
   fakeTurn = fakeTurn.then(async () => {
     const pc = fakePeer(p);
     pc.addTransceiver("audio", { direction: "recvonly" });
+    pc.addTransceiver(shows.includes(p) ? screenTrack(p) : "video", { direction: "sendrecv" });
     await pc.setLocalDescription(await pc.createOffer());
     fakeSay(p, { sdp: { type: "offer", sdp: pc.localDescription.sdp } });
   }).catch((e) => { (window.previewFakeErrors ??= []).push(String(e)); });
@@ -330,6 +376,7 @@ if (!roomName && as !== "none") {
   let step = -1, begun = false;
   for (const p of people) if (p.participant !== you) say(p.participant, { t: "update", text: updates[p.participant] }, 300 + p.participant * 200);
   for (const p of people) if (p.participant !== you) say(p.participant, { t: "voice", on: true, quiet: p.participant === 2 }, 500 + p.participant * 50);
+  for (const p of shows) if (p !== you) say(p, { t: "share", on: true }, 1300);
   say(2, { t: "item", kind: "blocker", text: "The staging database is down, so the invoice test cannot run.", to: null }, 900);
   say(1, { t: "item", kind: "question", text: "Can the recovery flow reuse the email code screen?", to: you }, 1100);
   // The host's page says what it heard in the call: here, made-up lines, one of them said to the note taker by name.

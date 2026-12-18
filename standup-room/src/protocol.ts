@@ -28,6 +28,7 @@ export type Seat = {
   update: string;          // what they shared, '' until they do
   voice: boolean;          // in the voice call
   quiet: boolean;          // in the call with the microphone off
+  screen?: boolean;        // showing their screen in the call (absent from an older host)
   spoke: boolean;          // had their turn in this standup
   took: number | null;     // how long their turn took, ms
 };
@@ -102,6 +103,7 @@ export type Room = {
   // then writes down whoever holds the button, for as long as they hold it), the name it answers to, and the
   // project it may read ('' for none).
   scribe: { on: boolean; asks: boolean; name: string; project: string };
+  asking?: number[];        // who holds the button that asks the note taker just now (absent from an older host)
 };
 
 // host.js -> the host's page: with the notes off, write down this person's voice (they hold the button), or stop.
@@ -122,6 +124,7 @@ export type Ask =
   | { t: 'update'; text: string }
   | { t: 'voice'; on: boolean; quiet: boolean }
   | { t: 'talk'; on: boolean; cancel?: boolean }     // holding the button that speaks to the note taker; cancel: let go at once, nothing said
+  | { t: 'share'; on: boolean }                       // showing their screen in the call, or no longer
   | { t: 'rtc'; to: number; d: Record<string, unknown> }
   | { t: 'item'; kind: 'blocker' | 'question'; text: string; to: number | null }
   | { t: 'heads'; lines: string[] }

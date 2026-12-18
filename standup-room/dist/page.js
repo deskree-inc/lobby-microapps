@@ -3,7 +3,6 @@ var UPDATE_MAX = 4e3;
 var SECONDS = [60, 90, 120, 180, 300];
 var PAST_MAX = 30;
 var LINE_MAX = 600;
-var QUESTION_MAX = 500;
 var NAME = "Lobby";
 var KEPT_NOTES = 12;
 var KEPT_ANSWER = 2500;
@@ -18,7 +17,6 @@ function pastOf(room2, notes = []) {
     ...answered.length > 0 ? { notes: answered.map((n) => ({ by: n.fromName, asked: n.text, answer: n.answer.slice(0, KEPT_ANSWER) })) } : {}
   };
 }
-var speakMs = (text) => Math.round(text.split(/\s+/).filter(Boolean).length / 160 * 6e4);
 function transcriptText(lines) {
   const out = [];
   let last = -1;
@@ -165,7 +163,7 @@ var Scribe = class {
     const tap = { media };
     this.taps.set(p, tap);
     this.tries.set(p, (this.tries.get(p) ?? 0) + 1);
-    const mine = () => this.taps.get(p) === tap;
+    const mine2 = () => this.taps.get(p) === tap;
     const early = [];
     let to;
     const listening = this.listen(media, (chunk) => {
@@ -174,27 +172,27 @@ var Scribe = class {
       early.push(c);
       if (early.length > EARLY) early.shift();
     }).then((stop) => {
-      if (mine()) tap.stop = stop;
+      if (mine2()) tap.stop = stop;
       else stop();
       return true;
     }, () => false);
     const opened = await speech2.open({ terms: this.terms }).catch(() => ({ ok: false, reason: "Lobby could not open speech to text." }));
     if (!opened.ok) {
-      if (mine()) {
+      if (mine2()) {
         this.end(p);
         this.problem = opened.reason;
         this.changed();
       }
       return;
     }
-    if (!mine()) return void speech2.close(opened.stream).catch(() => void 0);
+    if (!mine2()) return void speech2.close(opened.stream).catch(() => void 0);
     tap.stream = opened.stream;
     this.whose.set(opened.stream, p);
     for (const c of early.splice(0)) void speech2.send(opened.stream, c);
     to = opened.stream;
     this.problem = "";
     this.changed();
-    if (!await listening && mine()) {
+    if (!await listening && mine2()) {
       this.end(p);
       this.changed();
     }
@@ -359,6 +357,8 @@ var Voice = class {
   mic;
   ctx;
   own;
+  spread;
+  // the microphone's loudness in n bands, low to high
   plain;
   // this microphone again, as speech to text wants it
   mix;
@@ -366,9 +366,11 @@ var Voice = class {
   micIn;
   // the microphone's way into that mix
   links = /* @__PURE__ */ new Map();
+  shown;
+  // this Mac's screen, while it is shown
   want = /* @__PURE__ */ new Set();
   timer = 0;
-  state = { on: false, quiet: false, problem: "", links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set() };
+  state = { on: false, quiet: false, problem: "", links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false };
   /** Asks for the microphone and joins. Call it right after a click. */
   async join(opts = {}) {
     if (this.mic) return true;
@@ -391,6 +393,7 @@ var Voice = class {
     try {
       this.ctx = new AudioContext();
       this.own = meterOf(this.ctx, this.mic);
+      this.spread = bandsOf(this.ctx, this.mic);
     } catch {
     }
     this.state.on = true;
@@ -401,14 +404,15 @@ var Voice = class {
   }
   leave() {
     clearInterval(this.timer);
+    this.unshare(false);
     for (const p of [...this.links.keys()]) this.drop(p);
     this.want.clear();
     this.mic?.getTracks().forEach((t) => t.stop());
     this.plain?.getTracks().forEach((t) => t.stop());
     this.mic = this.plain = void 0;
     void this.ctx?.close().catch(() => void 0);
-    this.ctx = this.own = this.mix = this.micIn = void 0;
-    this.state = { on: false, quiet: false, problem: this.state.problem, links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set() };
+    this.ctx = this.own = this.spread = this.mix = this.micIn = void 0;
+    this.state = { on: false, quiet: false, problem: this.state.problem, links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false };
     this.changed();
   }
   /** The microphones this Mac has, with the one in use marked. Their names show only once the page may use one. */
@@ -448,8 +452,9 @@ var Voice = class {
     if (this.ctx) {
       try {
         this.own = meterOf(this.ctx, next);
+        this.spread = bandsOf(this.ctx, next);
       } catch {
-        this.own = void 0;
+        this.own = this.spread = void 0;
       }
       if (this.mix) {
         try {
@@ -509,6 +514,64 @@ var Voice = class {
     this.state.quiet = quiet;
     this.changed();
   }
+  /** How loud this microphone is just now in n bands across a voice, low to high, each 0 to 1; zeros while muted. */
+  bands(n) {
+    return this.spread && !this.state.quiet ? this.spread(n) : new Array(n).fill(0);
+  }
+  /** Asks to show this Mac's screen to everyone in the call. Call it right after a click. '' when it is shown, else why
+   *  not; also '' when the person closed the picker, which needs no word. */
+  async share() {
+    if (!this.mic) return "Join the call to show your screen.";
+    if (this.shown) return "";
+    let screen;
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw new DOMException("", "NotSupportedError");
+      screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+    } catch (e) {
+      const name = e instanceof DOMException ? e.name : "";
+      if (name === "AbortError" || name === "NotAllowedError" && /by user|cancel|dismiss/i.test(e.message)) return "";
+      return "Lobby doesn\u2019t let Standup room show your screen yet.";
+    }
+    if (!this.mic) {
+      screen.getTracks().forEach((t) => t.stop());
+      return "";
+    }
+    const track = screen.getVideoTracks()[0];
+    track.contentHint = "detail";
+    track.onended = () => this.unshare();
+    this.shown = screen;
+    for (const link of this.links.values()) void this.sendScreen(link, track);
+    this.state.sharing = true;
+    this.changed();
+    return "";
+  }
+  /** Stops showing this Mac's screen. */
+  unshare(tell = true) {
+    if (!this.shown) return;
+    this.shown.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
+    this.shown = void 0;
+    for (const link of this.links.values()) void link.video?.sender.replaceTrack(null).catch(() => void 0);
+    this.state.sharing = false;
+    if (tell) this.changed();
+  }
+  /** The screen a person shows, as it arrives here; this Mac's own while it is shown. */
+  screen(p) {
+    return p === this.me() ? this.shown : this.links.get(p)?.screen;
+  }
+  // The screen goes into a link's video slot, capped so a few people showing at once still fit a home connection.
+  async sendScreen(link, track) {
+    const sender = link.video?.sender;
+    if (!sender) return;
+    await sender.replaceTrack(track).catch(() => void 0);
+    const params = sender.getParameters();
+    if (params.encodings?.[0]) {
+      params.encodings[0].maxBitrate = 15e5;
+      await sender.setParameters(params).catch(() => void 0);
+    }
+  }
   /** The other people in the call now, as host.js says. Of each pair, the lower number calls the higher. */
   setPeers(peers) {
     if (!this.mic) return;
@@ -528,6 +591,10 @@ var Voice = class {
           this.drop(from);
           const link = this.open(from);
           await link.pc.setRemoteDescription({ type: "offer", sdp: sdp.sdp });
+          link.video = link.pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
+          if (link.video) link.video.direction = "sendrecv";
+          const track = this.shown?.getVideoTracks()[0];
+          if (track) await this.sendScreen(link, track);
           await this.flush(link);
           await link.pc.setLocalDescription(await link.pc.createAnswer());
           this.send(from, { sdp: { type: "answer", sdp: link.pc.localDescription.sdp } });
@@ -565,6 +632,11 @@ var Voice = class {
       if (e.candidate) this.send(p, { ice: e.candidate.toJSON() });
     };
     pc.ontrack = (e) => {
+      if (e.track.kind === "video") {
+        link.screen = new MediaStream([e.track]);
+        this.changed();
+        return;
+      }
       const stream = e.streams[0] ?? new MediaStream([e.track]);
       link.stream = stream;
       audio.srcObject = stream;
@@ -591,6 +663,9 @@ var Voice = class {
   }
   async call(p) {
     const link = this.open(p);
+    link.video = link.pc.addTransceiver("video", { direction: "sendrecv" });
+    const track = this.shown?.getVideoTracks()[0];
+    if (track) await this.sendScreen(link, track);
     try {
       await link.pc.setLocalDescription(await link.pc.createOffer());
       this.send(p, { sdp: { type: "offer", sdp: link.pc.localDescription.sdp } });
@@ -630,6 +705,27 @@ var Voice = class {
     return out;
   }
 };
+function bandsOf(ctx, stream) {
+  const node = ctx.createAnalyser();
+  node.fftSize = 512;
+  node.smoothingTimeConstant = 0.55;
+  node.minDecibels = -85;
+  node.maxDecibels = -25;
+  ctx.createMediaStreamSource(stream).connect(node);
+  const buf = new Uint8Array(node.frequencyBinCount);
+  const hz = ctx.sampleRate / node.fftSize;
+  return (n) => {
+    node.getByteFrequencyData(buf);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const lo = Math.max(1, Math.floor(150 * (4e3 / 150) ** (i / n) / hz)), hi = Math.max(lo + 1, Math.floor(150 * (4e3 / 150) ** ((i + 1) / n) / hz));
+      let sum = 0;
+      for (let b = lo; b < hi; b++) sum += buf[b];
+      out.push(sum / (hi - lo) / 255);
+    }
+    return out;
+  };
+}
 function meterOf(ctx, stream) {
   const node = ctx.createAnalyser();
   node.fftSize = 512;
@@ -668,16 +764,15 @@ var ui = {
   forget: $(".forget"),
   app: $(".app"),
   all: $(".all"),
-  count: $(".count"),
   su: $(".su"),
-  setup: $(".setup"),
-  seconds: $(".seconds"),
-  shuffle: $(".shuffle"),
-  list: $(".list"),
+  suSplit: $(".su-split"),
+  suPick: $(".su-pick"),
+  suMenu: $(".su-menu"),
   net: $(".net"),
   noting: $(".noting"),
   notingText: $(".noting-text"),
   stage: $(".stage"),
+  screens: $(".screens"),
   grid: $(".grid"),
   one: $(".one"),
   who: $(".who"),
@@ -701,27 +796,20 @@ var ui = {
   openNotes: $(".open-notes"),
   dot: $(".open-notes .dot"),
   toast: $(".toast"),
-  pop: $(".pop"),
-  popWho: $(".pop-who"),
-  popStop: $(".pop-stop"),
-  popClose: $(".pop-close"),
-  popQ: $(".pop-q"),
-  popA: $(".pop-a"),
-  popNote: $(".pop-note"),
-  ask: $(".ask"),
-  askText: $(".ask-text"),
-  askGo: $(".ask-go"),
+  asking: $(".asking"),
+  askingWho: $(".asking-who"),
+  askingSaid: $(".asking-said"),
   micMenu: $(".mic-menu"),
   leaveMenu: $(".leave-menu"),
   leave: $(".leave"),
   callNote: $(".call-note"),
   split: $(".split"),
   mute: $(".mute"),
+  screenBtn: $(".pad.screen"),
   micPick: $(".mic-pick"),
   hold: $(".hold"),
   holdSay: $(".hold-say"),
   kbd: $(".hold kbd"),
-  turnSep: $(".turn-sep"),
   turn: $(".turn"),
   copy: $(".copy"),
   time: $(".time"),
@@ -776,9 +864,8 @@ var notesOpen = false;
 var tab = "transcript";
 var wantNotes = false;
 var since = Date.now();
-var known = /* @__PURE__ */ new Set();
-for (const s of SECONDS) ui.seconds.append(new Option(s < 120 ? `${s} seconds each` : `${s / 60} minutes each`, String(s)));
-ui.seconds.value = "90";
+var eachSeconds = 90;
+var shuffled = false;
 var send = (m) => shared.send(m).then((r) => {
   if (!r.ok) say(r.reason);
   return r.ok;
@@ -806,6 +893,7 @@ var voice = new Voice(
     void shared.send({ t: "rtc", to, d }).catch(() => void 0);
   },
   () => {
+    syncShare();
     drawList();
     drawStage();
     drawDock();
@@ -813,6 +901,12 @@ var voice = new Voice(
     syncScribe();
   }
 );
+var toldShare = false;
+function syncShare() {
+  if (voice.state.sharing === toldShare) return;
+  toldShare = voice.state.sharing;
+  void send({ t: "share", on: toldShare });
+}
 var speech = lobby.speech;
 var load = Math.random().toString(36).slice(2, 8);
 var speechIs = "";
@@ -918,7 +1012,6 @@ function onSession(next) {
     room = null;
     sharedText = null;
     handed.clear();
-    known.clear();
     clearFeed();
     feedOf = "";
     if (voice.state.on) voice.leave();
@@ -987,7 +1080,6 @@ shared.onMessage((data) => {
 function onRoom(r) {
   if (feedOf && feedOf !== r.id) {
     clearFeed();
-    known.clear();
     closePop();
   }
   feedOf = r.id;
@@ -995,11 +1087,6 @@ function onRoom(r) {
   if (turnOf && at !== turnOf && !(pick === now?.you && document.activeElement === ui.update)) pick = pick === "all" && r.phase === "running" ? "all" : null;
   turnOf = at;
   if (typeof pick === "number" && !r.seats.some((s) => s.p === pick)) pick = null;
-  for (const i of r.items) {
-    if (known.has(i.id)) continue;
-    known.add(i.id);
-    if (i.kind === "question" && i.to === now?.you && r.now - i.at < FRESH_MS) toast(`${i.fromName} has a question for you. It is under Tasks.`);
-  }
   const me = r.seats.find((s) => s.p === now?.you);
   if (voice.state.on) {
     if (me && (!me.voice || me.quiet !== voice.state.quiet)) void send({ t: "voice", on: true, quiet: voice.state.quiet });
@@ -1058,8 +1145,10 @@ var leftMs = (r) => r.startedAt === null ? 0 : r.seconds * 1e3 - (Date.now() + s
 function shown() {
   if (pick === "all") return null;
   if (typeof pick === "number") return seatOf(pick) ? pick : null;
+  if (showing().length) return null;
   return speakerNow() ?? null;
 }
+var showing = () => (room?.seats ?? []).filter((s) => s.screen && s.voice);
 var toasting = 0;
 function toast(text, ms = 4500) {
   clearTimeout(toasting);
@@ -1083,12 +1172,11 @@ function draw() {
   drawNotes();
   drawSummary();
   drawRaised();
-  drawPop();
+  drawAsking();
   tick();
 }
-var listIs = "";
 var dragged = null;
-function marks(s, done) {
+function marks(s) {
   const m = el("span", "m");
   const add = (name, title) => {
     const x = el("span", "mk");
@@ -1096,76 +1184,75 @@ function marks(s, done) {
     x.append(icon(name));
     m.append(x);
   };
-  if (s.update) add("notes", "Shared an update");
   if (s.voice && s.quiet) add("mic-off", "Muted");
-  if (done) add("check", s.took !== null ? `Spoke for ${clock(s.took)}` : "Had their turn");
   return m;
 }
-function seatRow(s, kind, one) {
-  const b = el("button", `row seat${kind === "now" ? " is-now is-up" : ""}${kind === "done" ? " is-done" : ""}`);
+function seatTile(s, kind) {
+  const b = el("button", `sq seat${kind === "now" ? " is-now" : ""}${kind === "done" ? " is-done" : ""}`);
   b.type = "button";
   b.dataset.p = String(s.p);
   b.dataset.voice = s.voice ? s.quiet ? "quiet" : "on" : "off";
+  b.dataset.link = voice.state.links.get(s.p) ?? "";
+  b.dataset.update = s.update ? "shared" : "";
   b.classList.toggle("is-me", s.p === now?.you);
   b.classList.toggle("is-away", voice.state.on && !s.voice);
-  b.setAttribute("aria-current", String(one === s.p));
   b.style.setProperty("--h", String(hue(s.p)));
-  const face = el("span", "face", initial(s.name));
-  if (kind === "now") {
-    const ring = el("span", "ring is-on");
-    ring.append(face);
-    const text = el("span");
-    text.append(el("span", "nm", called(s)), el("span", "sub"));
-    b.append(ring, text);
-  } else b.append(face, el("span", "nm", called(s)));
-  b.append(marks(s, kind === "done"));
+  const name = el("span", "nm", called(s));
+  name.append(marks(s));
+  b.append(el("span", "face", initial(s.name)), name);
+  const label = kind === "now" ? "Now" : kind === "next" ? "Next" : kind === "done" ? "Done" : "";
+  if (label) {
+    const tag = el("span", "tag");
+    tag.append(el("span", "tag-l", label));
+    if (kind === "now") tag.append(el("span", "sub"));
+    if (kind === "done") tag.title = s.took !== null ? `Spoke for ${clock(s.took)}` : "Had their turn";
+    b.append(tag);
+  }
   b.addEventListener("click", () => {
     pick = s.p;
     draw();
   });
-  if (kind === "next" && runs()) {
-    const grip = el("span", "grip");
-    grip.title = "Drag to change who is next";
-    grip.append(icon("grip"));
-    b.prepend(grip);
+  if ((kind === "next" || kind === "wait") && runs()) {
+    b.title = "Drag to change who is next";
     b.draggable = true;
     drags(b, s.p);
   }
   return b;
 }
-function drags(row, p) {
-  row.addEventListener("dragstart", (e) => {
+function drags(tile, p) {
+  tile.addEventListener("dragstart", (e) => {
     dragged = p;
-    row.classList.add("is-dragged");
+    tile.classList.add("is-dragged");
     e.dataTransfer?.setData("text/plain", String(p));
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
   });
-  row.addEventListener("dragend", () => {
+  tile.addEventListener("dragend", () => {
     dragged = null;
-    listIs = "";
-    drawList();
+    gridIs = "";
+    drawStage();
   });
-  row.addEventListener("dragover", (e) => {
+  tile.addEventListener("dragover", (e) => {
     if (dragged === null || dragged === p) return;
     e.preventDefault();
-    const box = row.getBoundingClientRect();
-    const top = e.clientY < box.top + box.height / 2;
-    row.classList.toggle("is-over-top", top);
-    row.classList.toggle("is-over-bottom", !top);
+    const box = tile.getBoundingClientRect();
+    const before = e.clientX < box.left + box.width / 2;
+    tile.classList.toggle("is-over-before", before);
+    tile.classList.toggle("is-over-after", !before);
   });
-  row.addEventListener("dragleave", () => row.classList.remove("is-over-top", "is-over-bottom"));
-  row.addEventListener("drop", (e) => {
+  tile.addEventListener("dragleave", () => tile.classList.remove("is-over-before", "is-over-after"));
+  tile.addEventListener("drop", (e) => {
     if (dragged === null || dragged === p) return;
     e.preventDefault();
-    moveNext(dragged, p, row.classList.contains("is-over-bottom"));
+    moveNext(dragged, p, tile.classList.contains("is-over-after"));
   });
-  row.addEventListener("keydown", (e) => {
-    if (!e.altKey || e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  tile.addEventListener("keydown", (e) => {
+    const earlier = e.key === "ArrowUp" || e.key === "ArrowLeft", later = e.key === "ArrowDown" || e.key === "ArrowRight";
+    if (!e.altKey || !earlier && !later) return;
     e.preventDefault();
     const next = waiting();
     const i = next.indexOf(p);
-    const by = next[e.key === "ArrowUp" ? i - 1 : i + 1];
-    if (by !== void 0) moveNext(p, by, e.key === "ArrowDown", true);
+    const by = next[earlier ? i - 1 : i + 1];
+    if (by !== void 0) moveNext(p, by, later, true);
   });
 }
 var waiting = () => room && room.phase === "running" ? room.order.slice(room.turn + 1) : [];
@@ -1177,110 +1264,147 @@ function moveNext(p, by, after, keep = false) {
   if (keep) refocus = p;
   void send({ t: "order", order: rest });
 }
+function seated(r) {
+  const here = (p) => r.seats.find((s) => s.p === p);
+  if (r.phase === "running") {
+    const queued = new Set(r.order);
+    const at = here(r.order[r.turn]);
+    const next = [...r.order.slice(r.turn + 1).map(here), ...r.seats.filter((s) => !queued.has(s.p))].filter((s) => !!s);
+    const done = r.order.slice(0, r.turn).map(here).filter((s) => !!s);
+    return [...at ? [{ s: at, kind: "now" }] : [], ...next.map((s, i) => ({ s, kind: i === 0 ? "next" : "wait" })), ...done.map((s) => ({ s, kind: "done" }))];
+  }
+  const rank = (p) => {
+    const i = r.order.indexOf(p);
+    return i < 0 ? 1e6 + p : i;
+  };
+  return [...r.seats].sort((a, b) => rank(a.p) - rank(b.p)).map((s) => ({ s, kind: r.phase === "done" && s.spoke ? "done" : "" }));
+}
 function drawList() {
   const r = room;
   if (!now) return;
   const host = runs();
   const phase = r?.phase ?? "gathering";
-  const one = shown();
-  ui.count.textContent = r ? String(r.seats.length) : "";
-  ui.all.setAttribute("aria-current", String(one === null));
-  ui.su.hidden = !(host && r);
-  ui.su.textContent = phase === "gathering" ? "Start standup" : phase === "running" ? "End standup" : "New standup";
-  ui.su.classList.toggle("is-end", phase === "running");
-  ui.setup.hidden = !(host && r && phase === "gathering");
-  if (dragged !== null) return;
-  if (!r) {
-    listIs = "";
-    ui.list.replaceChildren();
-    return;
-  }
-  const here = (p) => r.seats.find((s) => s.p === p);
-  const sections = [];
-  if (phase === "running") {
-    const at = here(r.order[r.turn]);
-    const queued = new Set(r.order);
-    sections.push(
-      { label: "Now", kind: "now", seats: at ? [at] : [] },
-      { label: "Next", kind: "next", seats: [...r.order.slice(r.turn + 1).map(here), ...r.seats.filter((s) => !queued.has(s.p))].filter((s) => !!s) },
-      { label: "Done", kind: "done", seats: r.order.slice(0, r.turn).map(here).filter((s) => !!s) }
-    );
-  } else {
-    const rank = (p) => {
-      const i = r.order.indexOf(p);
-      return i < 0 ? 1e6 + p : i;
-    };
-    sections.push({ label: "", kind: "", seats: [...r.seats].sort((a, b) => rank(a.p) - rank(b.p)) });
-  }
-  const is = JSON.stringify([now.you, host, one, voice.state.on, phase, sections.map((x) => [x.label, x.seats.map((s) => [s.p, s.name, !!s.update, s.voice, s.quiet, s.spoke, s.took])])]);
-  if (is === listIs) return;
-  listIs = is;
-  const out = [];
-  for (const x of sections) {
-    if (x.seats.length === 0) continue;
-    if (x.label) out.push(el("div", "lbl", x.label));
-    for (const s of x.seats) out.push(seatRow(s, x.kind === "" && phase === "done" && s.spoke ? "done" : x.kind, one));
-  }
-  ui.list.replaceChildren(...out);
-  if (refocus !== null) {
-    ui.list.querySelector(`.seat[data-p="${refocus}"]`)?.focus();
-    refocus = null;
-  }
-  talking();
+  ui.all.hidden = shown() === null;
+  ui.suSplit.hidden = !(host && r);
+  const su = phase === "gathering" ? "Start standup" : phase === "running" ? "End standup" : "New standup";
+  ui.su.setAttribute("aria-label", su);
+  ui.su.title = su;
+  ui.su.querySelector("use").setAttribute("href", phase === "gathering" ? "#i-play" : phase === "running" ? "#i-stop" : "#i-again");
+  ui.suPick.hidden = phase !== "gathering";
+  if (phase !== "gathering") ui.suMenu.hidden = true;
 }
 var gridIs = "";
-function fit() {
-  const n = room?.seats.length ?? 0;
-  if (n === 0) return;
-  const w = ui.stage.clientWidth - 48, h = ui.stage.clientHeight - 136, gap = 14;
+var onScreens = [];
+var GAP = 8;
+function squares(n, w, h) {
   let best = { sq: 0, cols: 1 };
   for (let cols = n; cols >= 1; cols--) {
     const rows2 = Math.ceil(n / cols);
-    const sq = Math.floor(Math.min((w - gap * (cols - 1)) / cols, (h - gap * (rows2 - 1)) / rows2));
+    const sq = Math.floor(Math.min((w - GAP * (cols - 1)) / cols, (h - GAP * (rows2 - 1)) / rows2));
     if (sq > best.sq * 1.08) best = { sq, cols };
   }
-  ui.grid.style.setProperty("--cols", String(best.cols));
-  ui.grid.style.setProperty("--sq", `${Math.max(72, Math.min(best.sq, 300))}px`);
+  return { sq: Math.max(72, Math.min(best.sq, 300)), cols: best.cols };
+}
+function screensIn(k, w, h, aspect) {
+  const across = Math.min((w - GAP * (k - 1)) / k, h * aspect);
+  const down = Math.min((h - GAP * (k - 1)) / k, w / aspect) * aspect;
+  const sw = Math.floor(Math.max(across, down)), sh = Math.floor(sw / aspect);
+  return across >= down ? { sw, sh, col: false, bw: k * sw + GAP * (k - 1), bh: sh } : { sw, sh, col: true, bw: sw, bh: k * sh + GAP * (k - 1) };
+}
+function fit() {
+  const n = room?.seats.length ?? 0;
+  if (n === 0) return;
+  const cs = getComputedStyle(ui.stage), px = (v) => parseFloat(v) || 0;
+  const w = ui.stage.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h = ui.stage.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+  const k = onScreens.length, m = n - k;
+  let tiles = squares(n, w, h);
+  if (k > 0) {
+    const v = ui.screens.querySelector("video");
+    const aspect = v && v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 10;
+    let lay = screensIn(k, w, h, aspect);
+    if (m > 0) {
+      let best;
+      for (let frac = 0.85; frac >= 0.4; frac -= 0.01) {
+        const l = screensIn(k, w * frac, h, aspect), t = squares(m, w - l.bw - GAP, l.bh);
+        const area = t.sq >= 120 ? l.sw * l.sh : 0;
+        if (!best || area > best.area || area === best.area && t.sq > best.tiles.sq) best = { lay: l, tiles: t, area };
+      }
+      lay = best.lay;
+      tiles = best.tiles;
+    }
+    ui.screens.style.setProperty("--sw", `${lay.sw}px`);
+    ui.screens.style.setProperty("--sh", `${lay.sh}px`);
+    ui.screens.classList.toggle("is-col", lay.col);
+  }
+  ui.grid.style.setProperty("--cols", String(tiles.cols));
+  ui.grid.style.setProperty("--sq", `${tiles.sq}px`);
+}
+var shots = /* @__PURE__ */ new Map();
+function drawScreens(shows) {
+  for (const [p, box] of shots) if (!shows.some((s) => s.p === p)) {
+    box.remove();
+    shots.delete(p);
+  }
+  shows.forEach((s, i) => {
+    let box = shots.get(s.p);
+    if (!box) {
+      box = el("div", "shot");
+      box.dataset.p = String(s.p);
+      box.setAttribute("role", "img");
+      const v2 = el("video");
+      v2.autoplay = v2.muted = v2.playsInline = true;
+      v2.addEventListener("resize", fit);
+      const nm = el("span", "nm");
+      nm.append(icon("screen"), el("span", "nm-t"));
+      box.append(v2, nm);
+      shots.set(s.p, box);
+    }
+    const whose = s.p === now?.you ? "Your screen" : `${s.name}\u2019s screen`;
+    box.setAttribute("aria-label", whose);
+    box.querySelector(".nm-t").textContent = s.p === now?.you ? "You" : s.name;
+    const stream = voice.screen(s.p) ?? null;
+    const v = box.querySelector("video");
+    if (v.srcObject !== stream) {
+      v.srcObject = stream;
+      if (stream) void v.play().catch(() => void 0);
+    }
+    box.classList.toggle("is-waiting", !stream);
+    if (ui.screens.children[i] !== box) ui.screens.insertBefore(box, ui.screens.children[i] ?? null);
+  });
 }
 new ResizeObserver(fit).observe(ui.stage);
 function drawStage() {
   const r = room;
   const one = seatOf(shown() ?? void 0);
-  ui.grid.hidden = !r || one !== void 0;
+  const shows = one ? [] : showing();
+  const others = r ? seated(r).filter(({ s }) => !shows.some((x) => x.p === s.p)) : [];
+  ui.stage.classList.toggle("is-presenting", shows.length > 0);
+  ui.screens.hidden = shows.length === 0;
+  drawScreens(shows);
+  const was = onScreens.join();
+  onScreens = shows.map((s) => s.p);
+  if (onScreens.join() !== was) fit();
+  ui.grid.hidden = !r || one !== void 0 || shows.length > 0 && others.length === 0;
   ui.one.hidden = !one;
   const took = r && r.began !== null && r.ended !== null ? r.ended - r.began : 0;
   ui.banner.hidden = !!r && r.phase !== "done";
   ui.bannerText.textContent = !r ? "Getting the room\u2026" : `Standup done in ${clock(took)}`;
   ui.seeSummary.hidden = !r;
   if (!r) return;
-  if (!one) {
-    const at = speakerNow();
-    const is = JSON.stringify([now?.you, at, voice.state.on, r.seats.map((s) => [s.p, s.name, s.voice, s.quiet])]);
-    if (is !== gridIs) {
-      gridIs = is;
-      ui.grid.replaceChildren(...r.seats.map((s) => {
-        const b = el("button", "sq");
-        b.type = "button";
-        b.dataset.p = String(s.p);
-        b.style.setProperty("--h", String(hue(s.p)));
-        b.classList.toggle("is-now", s.p === at);
-        b.classList.toggle("is-away", voice.state.on && !s.voice);
-        const name = el("span", "nm", called(s));
-        if (s.voice && s.quiet) name.append(icon("mic-off"));
-        b.append(el("span", "face", initial(s.name)), name);
-        b.addEventListener("click", () => {
-          pick = s.p;
-          draw();
-        });
-        return b;
-      }));
-      fit();
-      talking();
+  const is = JSON.stringify([now?.you, runs(), voice.state.on, r.phase, r.turn, r.order, onScreens, r.seats.map((s) => [s.p, s.name, s.voice, s.quiet, !!s.update, s.spoke, s.took])]);
+  if (is !== gridIs && dragged === null) {
+    gridIs = is;
+    ui.grid.replaceChildren(...others.map(({ s, kind }) => seatTile(s, kind)));
+    if (refocus !== null) {
+      ui.grid.querySelector(`.seat[data-p="${refocus}"]`)?.focus();
+      refocus = null;
     }
-    return;
+    fit();
+    talking();
+    tick();
   }
-  gridIs = "";
-  const mine = one.p === now?.you;
+  if (!one) return;
+  const mine2 = one.p === now?.you;
   const on = one.p === speakerNow();
   ui.who.style.setProperty("--h", String(hue(one.p)));
   ui.who.dataset.p = String(one.p);
@@ -1291,8 +1415,8 @@ function drawStage() {
     ui.ring.classList.remove("is-over");
     ui.whoSub.textContent = one.took !== null ? `Spoke for ${clock(one.took)}` : one.voice && one.quiet ? "Muted" : voice.state.on && !one.voice ? "Not in the call" : "";
   }
-  ui.mine.hidden = !mine;
-  ui.theirs.hidden = mine || !one.update;
+  ui.mine.hidden = !mine2;
+  ui.theirs.hidden = mine2 || !one.update;
   ui.from.textContent = `${one.name}\u2019s update`;
   ui.said.textContent = one.update;
   talking();
@@ -1310,7 +1434,7 @@ function tick() {
     ring.style.setProperty("--p", gone.toFixed(1));
     ring.classList.toggle("is-over", left < 0);
   }
-  const sub = ui.list.querySelector(".is-now .sub");
+  const sub = ui.grid.querySelector(".is-now .sub");
   if (sub) sub.textContent = text;
   if (shown() === at) ui.whoSub.textContent = left >= 0 ? `${text} left` : `${clock(-left)} over`;
 }
@@ -1340,32 +1464,39 @@ function drawDock() {
   ui.mute.disabled = !v.on && joining;
   ui.mute.setAttribute("aria-pressed", String(v.on && v.quiet));
   ui.mute.setAttribute("aria-label", !v.on ? "Turn on microphone" : v.quiet ? "Unmute" : "Mute");
-  ui.mute.title = !v.on ? "Turn on microphone" : v.quiet ? "Unmute (M)" : "Mute (M)";
+  ui.mute.title = !v.on ? v.problem || "Turn on microphone" : v.quiet ? "Unmute (M)" : "Mute (M)";
   ui.mute.querySelector("use").setAttribute("href", !v.on || v.quiet ? "#i-mic-off" : "#i-mic");
+  ui.screenBtn.hidden = unseen;
+  ui.screenBtn.disabled = !v.on;
+  ui.screenBtn.classList.toggle("is-on", v.sharing);
+  ui.screenBtn.setAttribute("aria-pressed", String(v.sharing));
+  const shareSay = !v.on ? "Turn on the microphone to show your screen" : v.sharing ? "Stop showing your screen" : "Show your screen";
+  ui.screenBtn.setAttribute("aria-label", v.sharing ? "Stop showing your screen" : "Show your screen");
+  ui.screenBtn.title = shareSay;
   const hold = canHold();
   if (!hold && holding) holdTalk(false);
   const name = scribeName();
   const open = popped();
-  ui.holdSay.textContent = holding ? "Listening" : hold ? "Hold to ask" : `Ask ${name}`;
+  ui.hold.classList.toggle("is-on", holding);
   ui.kbd.hidden = !hold;
   ui.hold.dataset.s = holding ? "listening" : open && (open.status === "waiting" || open.status === "answering") ? "thinking" : "idle";
-  ui.hold.setAttribute("aria-label", hold ? `Hold to ask ${name} aloud, or press Enter to type` : `Ask ${name}`);
+  ui.hold.setAttribute("aria-label", `Hold to ask ${name} aloud`);
   ui.hold.disabled = !r;
-  ui.askText.placeholder = `Ask ${name}`;
   const at = speakerNow();
   const after = r && at !== void 0 ? r.order.slice(r.turn + 1).map((p) => seatOf(p)).find((s) => s) : void 0;
-  const label = at === void 0 ? "" : at === now.you ? "Finish my standup" : runs() ? after ? "Next" : "Finish standup" : "";
-  ui.turn.hidden = ui.turnSep.hidden = !label;
-  ui.turn.replaceChildren(label);
-  if (label === "Next" && after) ui.turn.append(" ", el("span", "", after.name));
+  const label = at === void 0 ? "" : at === now.you ? "Finish my standup" : runs() && after ? `Pass to ${after.name}` : "";
+  ui.turn.hidden = !label;
+  ui.turn.textContent = label;
   ui.turn.dataset.does = at === now.you ? "done" : "next";
   ui.copy.hidden = !runs();
   ui.leave.textContent = runs() ? "End for everyone" : "Leave standup";
+  ui.wayOut.setAttribute("aria-label", runs() ? "End meeting" : "Leave");
+  ui.wayOut.title = runs() ? "End meeting" : "Leave";
 }
 function talking() {
   const t = voice.state.talking;
   for (const x of document.querySelectorAll(".seat, .sq, .who")) x.classList.toggle("is-talking", t.has(Number(x.dataset.p)));
-  for (const x of ui.list.querySelectorAll(".seat")) x.dataset.link = voice.state.links.get(Number(x.dataset.p)) ?? "";
+  for (const x of ui.grid.querySelectorAll(".seat")) x.dataset.link = voice.state.links.get(Number(x.dataset.p)) ?? "";
 }
 function drawCall() {
   if (!now) return;
@@ -1373,85 +1504,69 @@ function drawCall() {
   const others = (room?.seats ?? []).filter((s) => s.voice && s.p !== now?.you);
   let text = "";
   if (unseen) text = "";
-  else if (!v.on) text = v.problem || (joining ? "Turning on your microphone\u2026" : "Your microphone is off, so nobody hears you.");
+  else if (!v.on) text = "";
   else {
     const live = others.filter((s) => v.links.get(s.p) === "connected").length;
     const failed = others.filter((s) => v.links.get(s.p) === "failed" || v.links.get(s.p) === "disconnected").length;
     text = v.problem || (failed > 0 ? "A connection dropped. Trying again. Some networks block direct voice." : live < others.length ? `Connecting to ${others.length - live} of ${others.length}\u2026` : "");
   }
   ui.callNote.textContent = text;
-  ui.callNote.hidden = !ui.pop.hidden;
   talking();
 }
 var WRITEUP = "Write the notes for this standup: for each person, one to three lines on what they reported; then what was decided; then what each person does next. Use only what the standup holds.";
 var STATUS = { waiting: "Waiting for its turn\u2026", answering: "Reading\u2026", stopped: "Stopped." };
 var pop = null;
-var popEnds = 0;
-var popped = () => pop?.kind === "note" ? asked.get(pop.id) : void 0;
-var endsIn = (ms) => {
-  clearTimeout(popEnds);
-  popEnds = window.setTimeout(closePop, ms);
-};
+var mine = null;
+var mineEnds = 0;
+var theirs = /* @__PURE__ */ new Map();
+function drawAsking() {
+  const r = room;
+  if (r) {
+    for (const p of [...theirs.keys()]) if (!r.asking?.includes(p)) theirs.delete(p);
+  }
+  const other = mine ? void 0 : r?.asking?.find((p) => p !== now?.you);
+  const who = mine ? now?.you : other;
+  ui.asking.hidden = who === void 0;
+  if (who === void 0) return;
+  const w = mine ?? theirs.get(who) ?? { said: "", live: "" };
+  ui.askingWho.textContent = mine?.why ?? (who === now?.you ? "You\u2019re asking" : `${seatOf(who)?.name ?? "Someone"} is asking`);
+  ui.askingSaid.textContent = mine?.why ? "" : `${w.said} ${w.live}`.trim();
+}
+function endMine(ms) {
+  clearTimeout(mineEnds);
+  mineEnds = window.setTimeout(() => {
+    mine = null;
+    drawAsking();
+  }, ms);
+}
+var popped = () => pop ? asked.get(pop.id) : void 0;
+var answering = (n) => !!n && (n.status === "waiting" || n.status === "answering");
 function closePop() {
-  clearTimeout(popEnds);
   if (pop === null) return;
   pop = null;
-  drawPop();
   drawDock();
 }
-function drawPop() {
-  ui.pop.hidden = pop === null;
-  ui.callNote.hidden = pop !== null;
-  if (pop === null) return;
-  const name = scribeName();
+function stopAnswer() {
   const n = popped();
-  ui.ask.hidden = pop.kind !== "type";
-  ui.popQ.hidden = ui.popStop.hidden = true;
-  ui.popA.hidden = pop.kind === "type";
-  ui.popA.classList.remove("is-soft");
-  if (pop.kind === "hold") {
-    ui.popWho.textContent = `You, to ${name}`;
-    ui.popA.classList.add("is-soft");
-    ui.popA.textContent = `${pop.said} ${pop.live}`.trim() || (holding ? "Listening\u2026" : "\u2026");
-  } else if (pop.kind === "type") {
-    const host = seatOf(0);
-    ui.popWho.textContent = `${runs() ? "Your agent" : `${host?.name ?? "The host"}\u2019s agent`} answers${room?.scribe.project ? `, and reads ${room.scribe.project}` : ""}. Everyone here sees it.`;
-  } else if (n) {
-    const openNow = n.status === "waiting" || n.status === "answering";
-    ui.popWho.textContent = `${n.from === now?.you ? "You" : n.fromName} asked ${name}${n.spoken ? " aloud" : ""}`;
-    ui.popQ.hidden = false;
-    ui.popQ.textContent = n.text;
-    const soft = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "stopped" && !n.answer ? "Stopped." : STATUS[n.status] ?? "";
-    ui.popA.textContent = n.answer || n.react || soft;
-    ui.popA.classList.toggle("is-soft", !n.answer);
-    ui.popStop.hidden = !(openNow && (n.from === now?.you || runs()));
-  }
+  if (!n || !answering(n) || !(n.from === now?.you || runs())) return false;
+  void send({ t: "stopq", id: n.id });
+  return true;
 }
 function popNote(n, fresh) {
-  const final = n.status !== "waiting" && n.status !== "answering";
-  const mine = pop?.kind === "note" && pop.id === n.id;
-  if (!mine) {
+  if (pop?.id !== n.id) {
     if (!fresh || n.text === WRITEUP || Date.now() + skew - n.at > FRESH_MS) return void drawSummary();
-    if (pop?.kind === "type" && ui.askText.value.trim() !== "" || pop?.kind === "hold" && holding) return;
-    pop = { kind: "note", id: n.id };
+    pop = { id: n.id };
+    if (n.from === now?.you && mine && !mine.why) {
+      mine = null;
+      clearTimeout(mineEnds);
+      drawAsking();
+    }
   }
-  clearTimeout(popEnds);
-  if (final) endsIn(n.status === "answered" ? Math.max(8e3, (n.spoken ? speakMs(`${n.react ?? ""} ${n.answer}`) : 0) + 6e3) : 6e3);
-  drawPop();
+  if (!answering(n)) {
+    pop = null;
+    if (n.status === "failed" && (n.from === now?.you || runs())) toast(n.reason || "The agent could not answer.");
+  }
   drawDock();
-}
-ui.pop.addEventListener("pointerenter", () => clearTimeout(popEnds));
-ui.pop.addEventListener("pointerleave", () => {
-  const n = popped();
-  if (n && n.status !== "waiting" && n.status !== "answering") endsIn(4e3);
-});
-function openType() {
-  if (!room) return;
-  clearTimeout(popEnds);
-  pop = { kind: "type" };
-  ui.popNote.textContent = "";
-  drawPop();
-  ui.askText.focus();
 }
 var LIVE_MS = 8e3;
 var isLine = (v) => {
@@ -1515,13 +1630,14 @@ function dropLive(p) {
   group(next);
 }
 function putLine(l) {
-  if (l.p === now?.you && pop?.kind === "hold") {
-    if (l.live) pop.live = l.text;
+  const w = l.p === now?.you ? mine : room?.asking?.includes(l.p) ? theirs.get(l.p) ?? theirs.set(l.p, { said: "", live: "" }).get(l.p) : void 0;
+  if (w && !mine?.why) {
+    if (l.live) w.live = l.text;
     else {
-      pop.said = `${pop.said} ${l.text}`.trim();
-      pop.live = "";
+      w.said = `${w.said} ${l.text}`.trim();
+      w.live = "";
     }
-    drawPop();
+    drawAsking();
   }
   if (l.aside) return;
   keepingEnd(() => {
@@ -1567,16 +1683,16 @@ function drawNotes() {
   const name = s?.name || NAME;
   const host = seatOf(0);
   ui.noting.hidden = !s?.on;
-  ui.notingText.textContent = `${name} is taking notes`;
+  ui.notingText.textContent = ui.noting.title = `${name} is taking notes`;
   ui.dot.hidden = !s?.on;
   ui.openNotes.hidden = notesOpen;
   ui.insp.hidden = !notesOpen;
   for (const b of ui.seg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
   for (const t of ui.insp.querySelectorAll(".tab")) t.hidden = t.dataset.tab !== tab;
-  const mine = runs() && wantNotes && !scribe.listening;
-  const lacks = !mine ? "" : !speech || speechIs === "unavailable" ? "Writing down the call needs a Mac with Apple silicon and macOS 26 or later." : !voice.state.on ? `${name} writes down what it hears in the call. Turn on your microphone to start.` : speechIs === "off" ? "To write down the call, turn on speech to text." : speechIs === "missing" || speechIs === "downloading" ? "To write down the call, this Mac needs the speech model once." : scribe.problem ? `It is not writing down the call: ${scribe.problem}` : "";
+  const mine2 = runs() && wantNotes && !scribe.listening;
+  const lacks = !mine2 ? "" : !speech || speechIs === "unavailable" ? "Writing down the call needs a Mac with Apple silicon and macOS 26 or later." : !voice.state.on ? `${name} writes down what it hears in the call. Turn on your microphone to start.` : speechIs === "off" ? "To write down the call, turn on speech to text." : speechIs === "missing" || speechIs === "downloading" ? "To write down the call, this Mac needs the speech model once." : scribe.problem ? `It is not writing down the call: ${scribe.problem}` : "";
   const mute = runs() && voice.state.on && speechIs === "ready" && (voiceIs === "missing" || voiceIs === "downloading");
-  const needs = mine && voice.state.on && (speechIs === "off" || speechIs === "missing" || speechIs === "downloading");
+  const needs = mine2 && voice.state.on && (speechIs === "off" || speechIs === "missing" || speechIs === "downloading");
   ui.model.hidden = !needs && !mute;
   ui.model.disabled = needs ? speechIs === "downloading" : voiceIs === "downloading";
   if (needs && speechIs === "off") ui.model.textContent = "Turn on speech to text";
@@ -1761,7 +1877,7 @@ ui.all.addEventListener("click", () => {
 });
 ui.su.addEventListener("click", () => {
   const phase = room?.phase;
-  void send(phase === "gathering" ? { t: "start", seconds: Number(ui.seconds.value), shuffle: ui.shuffle.checked } : phase === "running" ? { t: "end" } : { t: "again" });
+  void send(phase === "gathering" ? { t: "start", seconds: eachSeconds, shuffle: shuffled } : phase === "running" ? { t: "end" } : { t: "again" });
 });
 ui.turn.addEventListener("click", () => void send({ t: ui.turn.dataset.does === "done" ? "done" : "next" }));
 var mineSay = (text) => {
@@ -1824,9 +1940,14 @@ ui.mute.addEventListener("click", () => {
   if (voice.state.on) setQuiet(!voice.state.quiet);
   else void joinVoice();
 });
+ui.screenBtn.addEventListener("click", async () => {
+  if (voice.state.sharing) return voice.unshare();
+  const why = await voice.share();
+  if (why) toast(why);
+});
 function closeMenus() {
-  const was = !ui.micMenu.hidden || !ui.leaveMenu.hidden;
-  ui.micMenu.hidden = ui.leaveMenu.hidden = true;
+  const was = !ui.micMenu.hidden || !ui.leaveMenu.hidden || !ui.suMenu.hidden;
+  ui.micMenu.hidden = ui.leaveMenu.hidden = ui.suMenu.hidden = true;
   return was;
 }
 function openMenu(menu, by, side) {
@@ -1842,7 +1963,7 @@ function openMenu(menu, by, side) {
 }
 addEventListener("pointerdown", (e) => {
   const t = e.target;
-  if (!t?.closest(".menu, .mic-pick, .way-out")) closeMenus();
+  if (!t?.closest(".menu, .mic-pick, .su-pick, .way-out")) closeMenus();
 });
 ui.micPick.addEventListener("click", async () => {
   if (!openMenu(ui.micMenu, ui.mute, "left")) return;
@@ -1864,6 +1985,35 @@ ui.micPick.addEventListener("click", async () => {
     ui.micMenu.append(b);
   }
 });
+function drawSuMenu() {
+  ui.suMenu.replaceChildren(el("div", "lbl", "Each person"));
+  for (const sec of SECONDS) {
+    const b = el("button", "is-pick");
+    b.type = "button";
+    b.setAttribute("role", "menuitemradio");
+    b.setAttribute("aria-checked", String(sec === eachSeconds));
+    b.append(sec === eachSeconds ? icon("check") : el("span"), el("span", "", sec < 120 ? `${sec} seconds` : `${sec / 60} minutes`));
+    b.addEventListener("click", () => {
+      eachSeconds = sec;
+      drawSuMenu();
+    });
+    ui.suMenu.append(b);
+  }
+  ui.suMenu.append(el("div", "rule"));
+  const sh = el("button", "is-pick");
+  sh.type = "button";
+  sh.setAttribute("role", "menuitemcheckbox");
+  sh.setAttribute("aria-checked", String(shuffled));
+  sh.append(shuffled ? icon("check") : el("span"), el("span", "", "Shuffle the order"));
+  sh.addEventListener("click", () => {
+    shuffled = !shuffled;
+    drawSuMenu();
+  });
+  ui.suMenu.append(sh);
+}
+ui.suPick.addEventListener("click", () => {
+  if (openMenu(ui.suMenu, ui.su, "left")) drawSuMenu();
+});
 ui.wayOut.addEventListener("click", () => {
   openMenu(ui.leaveMenu, ui.wayOut, "right");
 });
@@ -1871,21 +2021,46 @@ ui.leave.addEventListener("click", () => {
   closeMenus();
   void shared.leave().catch(() => void 0);
 });
+var copiedEnds = 0;
 ui.copy.addEventListener("click", async () => {
   const r = await shared.copyInvitation().catch(() => ({ ok: false, reason: "" }));
-  toast(r.ok ? "Invitation copied. Send it to whoever should join." : r.reason || "Couldn\u2019t copy the invitation.");
+  if (!r.ok) return toast(r.reason || "Couldn\u2019t copy the invitation.");
+  const use = ui.copy.querySelector("use");
+  clearTimeout(copiedEnds);
+  use.setAttribute("href", "#i-check");
+  ui.copy.setAttribute("aria-label", "Invitation copied");
+  ui.copy.classList.remove("is-done");
+  void ui.copy.offsetWidth;
+  ui.copy.classList.add("is-done");
+  copiedEnds = window.setTimeout(() => {
+    use.setAttribute("href", "#i-copy");
+    ui.copy.setAttribute("aria-label", "Copy invitation");
+    ui.copy.classList.remove("is-done");
+  }, 1600);
 });
 var QUICK_MS = 300;
 var holding = false;
 var unmuted = false;
 var unmuting = 0;
+var bars = [...ui.hold.querySelectorAll(".eq i")];
+var eqFrame = 0;
+function eq() {
+  cancelAnimationFrame(eqFrame);
+  if (!holding) {
+    for (const b of bars) b.style.removeProperty("--l");
+    return;
+  }
+  const levels = voice.bands(bars.length);
+  bars.forEach((b, i) => b.style.setProperty("--l", Math.min(1, levels[i] * 1.5).toFixed(2)));
+  eqFrame = requestAnimationFrame(eq);
+}
 function holdTalk(on, cancel = false) {
   if (on === holding || on && !canHold()) return;
   holding = on;
   if (on) {
     speaker.hush();
-    clearTimeout(popEnds);
-    pop = { kind: "hold", said: "", live: "" };
+    clearTimeout(mineEnds);
+    mine = { said: "", live: "" };
     clearTimeout(unmuting);
     unmuting = window.setTimeout(() => {
       if (holding && voice.state.quiet) {
@@ -1901,24 +2076,33 @@ function holdTalk(on, cancel = false) {
         if (!holding) setQuiet(true);
       }, cancel ? 0 : EAR_TAIL_MS);
     }
-    if (pop?.kind === "hold") endsIn(8e3);
+    if (mine) endMine(cancel ? 0 : 8e3);
   }
   void send(cancel ? { t: "talk", on, cancel } : { t: "talk", on });
-  drawPop();
+  eq();
+  drawAsking();
   drawDock();
 }
 var pressed = 0;
 function press() {
   if (pressed || !room) return;
   pressed = Date.now();
-  holdTalk(true);
+  if (canHold()) {
+    holdTalk(true);
+    return;
+  }
+  clearTimeout(mineEnds);
+  mine = { said: "", live: "", why: voice.state.on ? "Your agent can\u2019t hear right now." : "Your microphone is off." };
+  drawAsking();
 }
 function release() {
   if (!pressed) return;
-  const quick = Date.now() - pressed < QUICK_MS || !holding;
+  const quick = Date.now() - pressed < QUICK_MS;
+  const could = holding;
   pressed = 0;
   holdTalk(false, quick);
-  if (quick) openType();
+  if (quick) stopAnswer();
+  if (!could && mine) endMine(2500);
 }
 ui.hold.addEventListener("pointerdown", (e) => {
   try {
@@ -1928,19 +2112,13 @@ ui.hold.addEventListener("pointerdown", (e) => {
   press();
 });
 for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) ui.hold.addEventListener(end, release);
-ui.hold.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    openType();
-  }
-});
 window.addEventListener("pagehide", () => holdTalk(false));
 var typing = (t) => t instanceof HTMLElement && (t.matches("input, textarea, select") || t.isContentEditable);
 addEventListener("keydown", (e) => {
   if (!now || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "Escape") {
     if (closeMenus()) return;
-    if (pop && !holding) return closePop();
+    if (!holding && stopAnswer()) return;
     if (typing(e.target)) return e.target.blur();
     pick = speakerNow() === void 0 ? null : "all";
     return draw();
@@ -1953,21 +2131,6 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => {
   if (e.key === " ") release();
-});
-ui.ask.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const text = ui.askText.value.trim().slice(0, QUESTION_MAX);
-  if (!text) return;
-  ui.popNote.textContent = "";
-  void shared.send({ t: "q", text }).then((r) => {
-    if (r.ok) ui.askText.value = "";
-    else ui.popNote.textContent = r.reason;
-  }, () => void 0);
-});
-ui.popClose.addEventListener("click", closePop);
-ui.popStop.addEventListener("click", () => {
-  const n = popped();
-  if (n) void send({ t: "stopq", id: n.id });
 });
 function showNotes(open, to = tab) {
   notesOpen = open;

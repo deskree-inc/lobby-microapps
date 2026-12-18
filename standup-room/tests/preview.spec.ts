@@ -44,6 +44,18 @@ const openNotes = async (p: Page, tab?: "Summary" | "Tasks") => {
 // The host turns the notes on, which also takes them into the call.
 const notesOn = async (p: Page) => { await openNotes(p); await p.locator(".notes-on").click(); };
 const leaveStandup = async (p: Page) => { await p.getByRole("button", { name: "Leave", exact: true }).click(); await p.getByRole("menuitem", { name: "Leave standup" }).click(); };
+// Holds the ask button, says the words into its own stream, and lets go.
+const askAloud = async (p: Page, text: string) => {
+  type H = { previewSpeech: { opened: number[]; hear(stream: number, text: string): boolean } };
+  await expect(p.locator(".mute")).toHaveAttribute("aria-label", "Mute");
+  await p.locator(".hold").dispatchEvent("pointerdown", { pointerId: 9 });
+  await expect(p.locator(".hold-say span:visible")).toHaveText("Listening");
+  await expect.poll(() => p.evaluate((t) => { const s = (window as unknown as H).previewSpeech; return s.opened.length > 0 && s.hear(s.opened[s.opened.length - 1]!, t); }, text), { timeout: 10_000 }).toBe(true);
+  // (The made-up speech to text may add its own words for the made-up microphone's beeps.)
+  await expect(p.locator(".asking-said")).toContainText(text);
+  await p.waitForTimeout(600);   // a press under 0.3 seconds is a tap, which asks nothing
+  await p.locator(".hold").dispatchEvent("pointerup", { pointerId: 9 });
+};
 const linked = (p: Page, to: number) => expect(p.locator(`.seat[data-p="${to}"]`)).toHaveAttribute("data-link", "connected", { timeout: 15_000 });
 
 test("the host brings their agents' standup, shares it, runs the turns, and the standup is kept", async () => {
@@ -59,12 +71,14 @@ test("the host brings their agents' standup, shares it, runs the turns, and the 
   await page.locator(".share").click();
   await expect(page.locator(".share")).toHaveAttribute("aria-checked", "true");
   await expect(page.locator(".share-say")).toHaveText("Everyone sees this");
-  await expect(page.locator('.seat .mk[title="Shared an update"]')).toHaveCount(5, { timeout: 6000 });
+  await expect(page.locator('.seat[data-update="shared"]')).toHaveCount(5, { timeout: 6000 });
 
-  // Started, the list is the queue: who is on, with their time, and who is next.
-  await page.getByLabel("Time for each person").selectOption("60");
+  // Started, the squares are the queue: who is on, with their time, and who is next.
+  await page.getByRole("button", { name: "Time and order" }).click();
+  await page.getByRole("menuitemradio", { name: "60 seconds" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "60 seconds" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "Start standup" }).click();
-  await expect(page.locator(".list .lbl")).toHaveText(["Now", "Next"]);
+  await expect(page.locator(".sq .tag-l")).toHaveText(["Now", "Next"]);
   await expect(page.locator(".seat.is-now .nm")).toHaveText("You");
   await expect(page.locator(".seat.is-now .sub")).toHaveText(/^0:5\d$/);
   await expect(page.locator(".seat:not(.is-now) .nm")).toHaveText(["Theo", "Priya", "Sam", "Jun"]);
@@ -76,12 +90,12 @@ test("the host brings their agents' standup, shares it, runs the turns, and the 
 
   await page.getByRole("button", { name: "Finish my standup" }).click();
   await expect(page.locator(".seat.is-now .nm")).toHaveText("Theo");
-  await expect(page.locator(".list .lbl")).toHaveText(["Now", "Next", "Done"]);
+  await expect(page.locator(".sq .tag-l")).toHaveText(["Now", "Next", "Done"]);
   // The middle follows whoever speaks, with what they shared.
   await expect(page.locator(".who-name")).toHaveText("Theo");
   await expect(page.locator(".theirs .said")).toContainText("Passkey sign-in is in review.");
   // The made-up people hand over by themselves; the host can also move on for one of them.
-  await page.getByRole("button", { name: "Next Priya" }).click();
+  await page.getByRole("button", { name: "Pass to Priya" }).click();
   await expect(page.locator(".banner-text")).toHaveText(/Standup done in 0:\d\d/, { timeout: 15_000 });
   await expect(page.locator(".was")).toHaveCount(1);
 
@@ -96,25 +110,28 @@ test("the host brings their agents' standup, shares it, runs the turns, and the 
   await expect(page.locator(".thing")).toHaveCount(0);
 });
 
-test("the host changes who is next by dragging or from the keyboard; ending the standup is beside starting it", async () => {
+test("the host changes who is next by dragging a square or from the keyboard; ending the standup is beside starting it", async () => {
   await page.goto(`${base}?hold=60000`);
   await page.getByRole("button", { name: "Start standup" }).click();
+  // Whoever speaks fills the middle; Everyone shows the squares, where the order is changed.
+  await expect(page.locator(".grid")).toBeHidden();
+  await page.getByRole("button", { name: "Everyone" }).click();
+  await expect(page.getByRole("button", { name: "Everyone" })).toBeHidden();
   const next = page.locator(".seat:not(.is-now) .nm");
   await expect(next).toHaveText(["Theo", "Priya", "Sam", "Jun"]);
   await expect(page.locator(".seat.is-now")).not.toHaveAttribute("draggable", "true");
   await page.locator('.seat[data-p="4"]').focus();
-  await page.keyboard.press("Alt+ArrowUp");
+  await page.keyboard.press("Alt+ArrowLeft");
   await expect(next).toHaveText(["Theo", "Priya", "Jun", "Sam"]);
   await expect(page.locator('.seat[data-p="4"]')).toBeFocused();
-  await page.dragAndDrop('.seat[data-p="3"]', '.seat[data-p="1"]', { targetPosition: { x: 60, y: 3 } });
+  await page.dragAndDrop('.seat[data-p="3"]', '.seat[data-p="1"]', { targetPosition: { x: 10, y: 60 } });
   await expect(next).toHaveText(["Sam", "Theo", "Priya", "Jun"]);
   await page.getByRole("button", { name: "Finish my standup" }).click();
   await expect(page.locator(".seat.is-now .nm")).toHaveText("Sam");
-  await expect(page.getByRole("button", { name: "Next Theo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pass to Theo" })).toBeVisible();
 
-  // Everyone again, with whoever speaks marked; a click on a person shows them.
-  await page.getByRole("button", { name: "Everyone" }).click();
-  await expect(page.locator(".sq.is-now .nm")).toHaveText("Sam");
+  // Still everyone, with whoever speaks marked and first; a click on a person shows them.
+  await expect(page.locator(".sq .nm").first()).toHaveText("Sam");
   await page.locator('.sq[data-p="2"]').click();
   await expect(page.locator(".who-name")).toHaveText("Priya");
   await expect(page.locator(".who-sub")).toHaveText("Muted");
@@ -128,8 +145,6 @@ test("the host changes who is next by dragging or from the keyboard; ending the 
 
 test("a blocker goes to Handoff notes and a question for you to your Ask-me desk, each on a click", async () => {
   await page.goto(base);
-  // A question put to this person is said once, since the tasks are out of sight until opened.
-  await expect(page.locator(".toast")).toHaveText("Theo has a question for you. It is under Tasks.");
   await expect(page.locator(".insp")).toBeHidden();
   await openNotes(page, "Tasks");
   await expect(page.locator(".thing")).toHaveCount(2);
@@ -173,13 +188,14 @@ test("a guest sees the host's standup, speaks on their turn, and cannot run it",
   await page.goto(`${base}?as=guest&hold=600`);
   await expect(page.locator(".seat")).toHaveCount(5);
   await expect(page.locator(".su")).toBeHidden();
-  await expect(page.locator(".setup")).toBeHidden();
+  await expect(page.locator(".su-split")).toBeHidden();
   await expect(page.getByRole("button", { name: "Copy invitation" })).toBeHidden();
   await page.locator(".seat.is-me").click();
   await page.getByLabel("Your update").fill("Session bar moved.");
   await page.locator(".share").click();
   // The made-up host starts once this person has shared; their turn comes third.
-  await expect(page.locator(".seat.is-now.is-me")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".seat.is-now.is-me")).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator(".who-name")).toHaveText("You");
   await expect(page.locator(".seat[draggable=true]")).toHaveCount(0);
   await expect(page.locator(".turn")).toHaveText("Finish my standup");
   await expect(page.locator(".su")).toBeHidden();
@@ -232,6 +248,16 @@ test("two people in a standup are in its call and hear each other, with nothing 
   const before = await heard(page, 1);
   await expect.poll(() => heard(page, 1), { timeout: 10_000 }).toBeGreaterThan(before + 2000);
 
+  // The host shows their screen: the guest sees the picture itself, beside the host's square's place.
+  await page.getByRole("button", { name: "Show your screen" }).click();
+  await expect(page.getByRole("button", { name: "Stop showing your screen" })).toHaveAttribute("aria-pressed", "true");
+  const sees = (p: Page, who: number) => p.evaluate((w) => document.querySelector<HTMLVideoElement>(`.shot[data-p="${w}"] video`)?.videoWidth ?? 0, who);
+  await expect.poll(() => sees(guest, 0), { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect(guest.locator('.grid .seat[data-p="0"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Stop showing your screen" }).click();
+  await expect(guest.locator(".shot")).toHaveCount(0);
+  await expect(guest.locator('.grid .seat[data-p="0"]')).toHaveCount(1);
+
   await guest.getByRole("button", { name: "Mute", exact: true }).click();
   await expect(page.locator('.seat[data-p="1"]')).toHaveAttribute("data-voice", "quiet");
   await expect(page.locator('.seat[data-p="1"] .mk[title="Muted"]')).toBeVisible();
@@ -242,6 +268,39 @@ test("two people in a standup are in its call and hear each other, with nothing 
   await expect(page.locator(".seat")).toHaveCount(1);
   expect(await page.evaluate(() => (window as unknown as V).standupVoice.state.links.size)).toBe(0);
   await guest.close();
+});
+
+test("someone showing their screen takes the left, as big as it fits, with everyone else beside it", async () => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto(`${base}?screens=1,2&heard=no`);
+  await expect(page.locator('.seat[data-p="0"]')).toHaveAttribute("data-voice", "on");
+  // Theo and Priya show theirs: two pictures that move, and the other three people as squares beside them.
+  await expect(page.locator(".shot")).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLVideoElement>(".shot video")].map((v) => v.videoWidth > 0)), { timeout: 10_000 }).toEqual([true, true]);
+  await expect(page.locator(".shot .nm")).toHaveText(["Theo", "Priya"]);
+  await expect(page.locator(".grid .seat")).toHaveCount(3);
+  const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+  const shots = await box(".screens"), grid = await box(".grid");
+  expect(shots.x + shots.width).toBeLessThanOrEqual(grid.x);
+  // The squares are no taller than the screens.
+  expect(grid.height).toBeLessThanOrEqual(shots.height + 1);
+  // Nobody is picked while a screen is shown: no way back to everyone is needed.
+  await expect(page.getByRole("button", { name: "Everyone" })).toBeHidden();
+  await page.screenshot({ path: "test-results/screens.png" });
+
+  // Your own screen joins them; showing it again stops it.
+  await page.getByRole("button", { name: "Show your screen" }).click();
+  await expect(page.locator(".shot")).toHaveCount(3);
+  await expect(page.locator('.shot[data-p="0"] .nm')).toHaveText("You");
+  await page.getByRole("button", { name: "Stop showing your screen" }).click();
+  await expect(page.locator(".shot")).toHaveCount(2);
+
+  // Lobby refuses a screen to a microapp today: it says so, and nothing changes.
+  await page.goto(`${base}?display=blocked&heard=no`);
+  await expect(page.locator('.seat[data-p="0"]')).toHaveAttribute("data-voice", "on");
+  await page.getByRole("button", { name: "Show your screen" }).click();
+  await expect(page.locator(".toast")).toHaveText("Lobby doesn’t let Standup room show your screen yet.");
+  await expect(page.locator(".shot")).toHaveCount(0);
 });
 
 test("notes are off until the host turns them on; then the host's page writes down each voice, a stream a person", async () => {
@@ -313,12 +372,8 @@ test("a question asked aloud is answered aloud: a word at once, then the answer,
   // Asked aloud: it says the agent's own few words about the question as soon as they are written, then the answer.
   expect(await hear("Lobby, who is blocked today?")).toBe(true);
   await expect.poll(() => said(page)).toEqual(["Blockers, let me round them up."]);
-  // The question opens over the dock for everyone here, with the answer as it is written.
-  await expect(guest.locator(".pop-who")).toHaveText("Alex asked Lobby aloud");
-  await expect(guest.locator(".pop-q")).toHaveText("who is blocked today?");
   await expect.poll(() => said(page), { timeout: 10_000 }).toHaveLength(2);
   expect((await said(page))[1]).toMatch(/^Priya is blocked on the staging database/);
-  await expect(page.locator(".pop-a")).toHaveText(/^Priya is blocked on the staging database/);
   await expect.poll(() => page.evaluate(() => (window as unknown as K).standupSpeaker.talking)).toBe(true);
   // The others are sent the host's microphone and its voice as one track; only the host's page asks Lobby to speak.
   expect(await page.evaluate(() => {
@@ -335,14 +390,14 @@ test("a question asked aloud is answered aloud: a word at once, then the answer,
   expect((await said(page))[2]).toBe("Okay.");
   await expect.poll(() => page.evaluate(() => (window as unknown as K).standupSpeaker.talking), { timeout: 2_000 }).toBe(false);
 
-  // A short press on the button opens a line to type in, and a typed question stays text.
+  // A tap with nothing said asks nothing, and opens nothing.
   await page.locator(".hold").click();
-  await expect(page.locator(".ask-text")).toBeFocused();
-  await page.locator(".ask-text").fill("Who is blocked?");
-  await page.locator(".ask-text").press("Enter");
-  await expect(page.locator(".pop-who")).toHaveText("You asked Lobby");
-  await expect(page.locator(".answer-text").last()).toContainText("Priya is blocked", { timeout: 10_000 });
   expect(await said(page)).toHaveLength(3);
+  // Whoever holds the button, everyone sees who is asking.
+  await page.locator(".hold").dispatchEvent("pointerdown", { pointerId: 3 });
+  await expect(guest.locator(".asking-who")).toHaveText("Alex is asking");
+  await page.waitForTimeout(400);
+  await page.locator(".hold").dispatchEvent("pointerup", { pointerId: 3 });
   await guest.close();
 });
 
@@ -354,19 +409,19 @@ test("holding the button asks aloud with no name, and only once it is let go", a
   const hold = page.locator(".hold");
   const streams = () => page.evaluate(() => { const s = (window as unknown as S).previewSpeech; return { opened: s.opened.length, closed: s.closed.length }; });
   // With the notes off, the host's Mac writes down only whoever holds the button, and only while they hold it.
-  await expect(page.locator(".hold-say")).toHaveText("Hold to ask");
+  await expect(page.locator(".hold-say span:visible")).toHaveText("Hold to ask agent");
   await expect(page.locator(".noting")).toBeHidden();
   expect(await streams()).toEqual({ opened: 0, closed: 0 });
   await hold.dispatchEvent("pointerdown", { pointerId: 1 });
-  await expect(page.locator(".hold-say")).toHaveText("Listening");
+  await expect(page.locator(".hold-say span:visible")).toHaveText("Listening");
   await expect.poll(streams, { timeout: 10_000 }).toEqual({ opened: 1, closed: 0 });
   await page.evaluate(() => (window as unknown as S).previewSpeech.hear(1, "is staging back"));
-  await expect(page.locator(".pop-a")).toHaveText("is staging back");
+  await expect(page.locator(".asking-who")).toHaveText("You’re asking");
+  await expect(page.locator(".asking-said")).toHaveText("is staging back");
   await page.waitForTimeout(400);
   await hold.dispatchEvent("pointerup", { pointerId: 1 });
   await expect.poll(streams, { timeout: 5_000 }).toEqual({ opened: 1, closed: 1 });
-  await expect(page.locator(".pop-who")).toHaveText("You asked Lobby aloud");
-  await expect(page.locator(".pop-q")).toHaveText("is staging back");
+  await expect(page.locator(".asking")).toBeHidden();
   // It is answered aloud, and nothing was kept as said: the question and its answer are all the transcript holds.
   await expect.poll(said, { timeout: 10_000 }).toHaveLength(2);
   await expect(page.locator(".noting")).toBeHidden();
@@ -378,30 +433,41 @@ test("holding the button asks aloud with no name, and only once it is let go", a
   // With the notes on it is the same button, and what is said is kept.
   await page.getByRole("button", { name: "Turn on notes" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as S).previewSpeech.opened.length), { timeout: 10_000 }).toBe(2);
-  await expect(page.locator(".hold-say")).toHaveText("Hold to ask");
+  await expect(page.locator(".hold-say span:visible")).toHaveText("Hold to ask agent");
 
   await hold.dispatchEvent("pointerdown", { pointerId: 1 });
-  await expect(page.locator(".hold-say")).toHaveText("Listening");
-  await expect(page.locator(".pop-who")).toHaveText("You, to Lobby");
+  await expect(page.locator(".hold-say span:visible")).toHaveText("Listening");
+  // The gradient says who is asking; their words come under it as they are written down.
+  await expect(page.locator(".asking-who")).toHaveText("You’re asking");
+  await expect(page.locator(".asking-said")).toBeHidden();
   await page.evaluate(() => (window as unknown as S).previewSpeech.hear(2, "who is blocked today"));
-  // Their own words show over the dock while the button is down.
-  await expect(page.locator(".pop-a")).toHaveText("who is blocked today");
-  await page.waitForTimeout(2000);
+  await expect(page.locator(".asking-said")).toHaveText("who is blocked today");
+  // Beside it, four bars move with the microphone (the browser's made-up one beeps).
+  await expect(page.locator(".eq i")).toHaveCount(4);
+  const loudest = await page.evaluate(() => new Promise<number>((done) => {
+    let most = 0;
+    const end = Date.now() + 3000;
+    const look = () => {
+      for (const b of document.querySelectorAll<HTMLElement>(".eq i")) most = Math.max(most, parseFloat(b.style.getPropertyValue("--l")) || 0);
+      if (Date.now() < end) requestAnimationFrame(look); else done(most);
+    };
+    look();
+  }));
+  expect(loudest).toBeGreaterThan(0.05);
   expect(await said()).toEqual([]);
   await hold.dispatchEvent("pointerup", { pointerId: 1 });
-  await expect(page.locator(".hold-say")).toHaveText("Hold to ask");
+  await expect(page.locator(".hold-say span:visible")).toHaveText("Hold to ask agent");
   await expect.poll(said, { timeout: 5_000 }).toEqual(["Blockers, let me round them up."]);
   // (The made-up speech to text adds its own line for each second of the made-up microphone's beeps.)
-  await expect(page.locator(".pop-q")).toHaveText(/^who is blocked today/);
   await expect(page.locator(".answer-q").last()).toHaveText(/^who is blocked today/);
   await expect.poll(said, { timeout: 10_000 }).toHaveLength(2);
   // Space does the same from anywhere on the page.
   await page.locator(".stage").click({ position: { x: 5, y: 5 } });
   await page.keyboard.down("Space");
-  await expect(page.locator(".hold-say")).toHaveText("Listening");
+  await expect(page.locator(".hold-say span:visible")).toHaveText("Listening");
   await page.waitForTimeout(400);
   await page.keyboard.up("Space");
-  await expect(page.locator(".hold-say")).toHaveText("Hold to ask");
+  await expect(page.locator(".hold-say span:visible")).toHaveText("Hold to ask agent");
 });
 
 test("with no voice on this Mac the note taker answers in text, and the host can fetch the voice", async () => {
@@ -472,14 +538,12 @@ test("not in a session: the two ways in, notes off until asked for, a refusal in
   await expect(page.locator(".past-none")).toBeVisible();
 });
 
-test("the note taker shows what was said, answers a question asked aloud and a typed one, and the host's agent reads the project", async () => {
+test("the note taker shows what was said, answers a question someone said and one asked by holding the button, and the host's agent reads the project", async () => {
   type T = { previewTasks: { kind: string; keep?: boolean; project?: string; after?: string; prompt: string; data: string }[] };
   await page.goto(`${base}?reads=/Users/alex/code/billing-api`);
   await expect(page.locator(".noting")).toHaveText("Lobby is taking notes");
   // Nothing is on the right until someone opens it; a question asked just now opens over the dock by itself.
   await expect(page.locator(".insp")).toBeHidden();
-  await expect(page.locator(".pop-who")).toHaveText("Theo asked Lobby aloud", { timeout: 10_000 });
-  await expect(page.locator(".pop-q")).toHaveText("what is blocking us right now?");
   await openNotes(page);
   // Five lines were said; a person's name shows once for the lines they said in a row, and no half-said line stays.
   await expect(page.locator(".feed .line")).toHaveCount(5);
@@ -491,27 +555,30 @@ test("the note taker shows what was said, answers a question asked aloud and a t
   await expect(first.locator(".answer-q")).toHaveText("what is blocking us right now?");
   await expect(first.locator(".answer-text")).toHaveText(/^Priya is blocked on the staging database: it is down.*email code screen\.$/, { timeout: 10_000 });
   await expect(first.getByRole("button", { name: "Stop" })).toBeHidden();
-  await expect(page.locator(".pop-a")).toHaveText(/email code screen\.$/);
-  await page.locator(".pop-close").click();
-  await expect(page.locator(".pop")).toBeHidden();
 
-  // A short press on the button opens a line to type the question in.
-  await page.locator(".hold").click();
-  await expect(page.locator(".pop-who")).toHaveText("Your agent answers, and reads billing-api. Everyone here sees it.");
-  await page.locator(".ask-text").fill("Who goes after Theo?");
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.locator(".ask-text")).toHaveValue("");
-  const second = page.locator(".feed .answer").nth(1);
-  await expect(second.locator(".answer-head")).toHaveText("You asked Lobby");
-  await expect(second.locator(".answer-text")).toHaveText(/email code screen\.$/, { timeout: 10_000 });
   const tasks = await page.evaluate(() => (window as unknown as T).previewTasks);
-  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, "/Users/alex/code/billing-api", null], ["followUp", null, null, "task-1"]]);
+  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, "/Users/alex/code/billing-api", null]]);
   expect(tasks[0]!.data).toContain("Question from Theo, asked aloud:\nwhat is blocking us right now?");
-  expect(tasks[1]!.data).toContain("Nothing was said since your last answer.");
   await expect(page.getByRole("button", { name: "Copy transcript" })).toBeVisible();
 });
 
-test("a guest sees whose agent answers; with nothing heard and the agent's switch off, a typed question shows why", async () => {
+test("holding the button asks the host's agent, which reads the project, and the next question follows on from the last", async () => {
+  type T = { previewTasks: { kind: string; keep?: boolean; project?: string; after?: string; data: string }[] };
+  await page.goto(`${base}?heard=no&reads=/Users/alex/code/billing-api`);
+  await askAloud(page, "what is left");
+  // Nothing opens for the answer: it is said aloud, and the orb turns until it is done.
+  await expect(page.locator(".pop")).toHaveCount(0);
+  await expect(page.locator(".hold")).toHaveAttribute("data-s", "thinking", { timeout: 10_000 });
+  await expect(page.locator(".hold")).toHaveAttribute("data-s", "idle", { timeout: 10_000 });
+  await askAloud(page, "who goes after Theo");
+  await openNotes(page);
+  await expect(page.locator(".feed .answer")).toHaveCount(2, { timeout: 10_000 });
+  await expect(page.locator(".feed .answer").nth(1).locator(".answer-text")).toHaveText(/email code screen\.$/, { timeout: 10_000 });
+  const tasks = await page.evaluate(() => (window as unknown as T).previewTasks);
+  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, "/Users/alex/code/billing-api", null], ["followUp", null, null, "task-1"]]);
+});
+
+test("a guest with the notes off sees why; with the agent's switch off, a question asked aloud shows why", async () => {
   await page.goto(`${base}?as=guest&heard=no&agent=off`);
   await expect(page.locator(".seat")).toHaveCount(5);
   await expect(page.locator(".noting")).toBeHidden();
@@ -520,12 +587,12 @@ test("a guest sees whose agent answers; with nothing heard and the agent's switc
   await expect(page.locator(".blank-text")).toHaveText("Maya can turn them on. Everyone sees when they are on.");
   await expect(page.locator(".feed")).toBeHidden();
   await expect(page.getByRole("button", { name: "Copy transcript" })).toBeHidden();
-  await page.locator(".hold").click();
-  await expect(page.locator(".pop-who")).toHaveText("Maya’s agent answers. Everyone here sees it.");
-  await page.locator(".ask-text").fill("What is left?");
-  await page.locator(".ask-text").press("Enter");
+  await page.goto(`${base}?heard=no&agent=off`);
+  await askAloud(page, "what is left");
+  await openNotes(page);
+  await expect(page.locator(".feed .answer .answer-status")).toHaveText(/./, { timeout: 15_000 });
   await expect(page.locator(".feed .answer .answer-status")).toHaveText("Turn on “Read files with your agent” for Standup room in settings.");
-  await expect(page.locator(".pop-a")).toHaveText("Turn on “Read files with your agent” for Standup room in settings.");
+  await expect(page.locator(".toast")).toHaveText("Turn on “Read files with your agent” for Standup room in settings.");
 });
 
 test("after the standup the host has the note taker write the notes, and they are kept with it for agents to read", async () => {

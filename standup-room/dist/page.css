@@ -14,6 +14,11 @@
 :root {
   --bg: var(--lobby-color-bg);
   --side: color-mix(in srgb, var(--lobby-color-text) 4%, var(--lobby-color-bg));
+  --tile: color-mix(in srgb, var(--lobby-color-text) 4.5%, var(--lobby-color-bg));
+  --dock: color-mix(in srgb, var(--lobby-color-popover) 55%, var(--lobby-color-bg));
+  --icon-bg: color-mix(in srgb, var(--lobby-color-text) 7%, transparent);
+  --icon-hover: color-mix(in srgb, var(--lobby-color-text) 12%, transparent);
+  --red: #e5484d;
   --float: color-mix(in srgb, var(--lobby-color-popover) 84%, transparent);
   --hover: var(--lobby-color-hover);
   --selected: var(--lobby-color-selected);
@@ -86,62 +91,58 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .was-facts { color: var(--muted); font-size: 12px; line-height: 16px; }
 
 /* The standup. */
-.app { height: 100%; display: grid; grid-template-columns: 232px minmax(0, 1fr) auto; }
+.app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 
-/* People. In a standup the list is the queue: who is on, who is next, who is done. */
-.side { display: flex; flex-direction: column; min-height: 0; background: var(--side); padding: 10px 8px; }
-.list { flex: 1; overflow: auto; display: grid; align-content: start; gap: 1px; margin-top: 1px; }
+/* Top left: the way back to everyone, and whether notes are being taken. */
+.top-left { position: absolute; left: 16px; top: 14px; z-index: 2; height: 44px; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; }
+.room-name { padding-left: 4px; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
+/* Notes being taken: said to screen readers only. */
+.noting { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.corner-l { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--icon-bg); color: var(--text); }
+.corner-l:hover { background: var(--icon-hover); }
+.corner-l.copy { margin-right: 8px; color: var(--muted); }
+.corner-l.copy:hover { color: var(--text); }
+.corner-l .i, .corner .i { width: 24px; height: 24px; stroke-width: 1.25; }
 .lbl { padding: 14px 8px 4px; color: var(--faint); font-size: 12px; line-height: 16px; }
-.row { position: relative; width: 100%; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; text-align: left; }
-.row:hover { background: var(--hover); }
-.row[aria-current="true"] { background: var(--selected); }
-.row .face { width: 28px; height: 28px; font-size: 12px; }
-.row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .m { color: var(--faint); display: flex; align-items: center; gap: 6px; }
-.row .m .i { width: 14px; height: 14px; }
-.row.is-done .face, .row.is-done .nm, .row.is-away .nm { opacity: .5; }
-.row.is-talking .face { box-shadow: 0 0 0 2px var(--side), 0 0 0 3.5px var(--text); }
-.all-icon { width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); }
-.all-icon .i { width: 16px; height: 16px; }
-.count { color: var(--faint); font-size: 12px; }
-/* The host drags someone who is waiting to change who is next. */
-.grip { position: absolute; left: -1px; top: 50%; transform: translateY(-50%); width: 9px; display: grid; color: var(--faint); opacity: 0; cursor: grab; }
-.grip .i { width: 8px; height: 18px; fill: currentColor; stroke: none; }
-.row[draggable="true"]:hover .grip, .row[draggable="true"]:focus-visible .grip { opacity: 1; }
-.row.is-dragged { opacity: .35; }
-.row.is-over-top::before, .row.is-over-bottom::after { content: ""; position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 2px; background: var(--text); }
-.row.is-over-top::before { top: -1px; }
-.row.is-over-bottom::after { bottom: -1px; }
-.su { height: 34px; margin: 8px 0 2px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-weight: var(--lobby-weight-550); font-size: 13px; }
-.su:hover { opacity: .92; }
-.su.is-end { background: var(--hover); color: var(--text); }
-.su.is-end:hover { background: var(--selected); opacity: 1; }
-.setup { display: flex; align-items: center; gap: 12px; padding: 6px 8px 2px; color: var(--muted); font-size: 12px; line-height: 16px; }
-.setup select { appearance: none; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; }
-.setup select:hover, .shuffle-line:hover { color: var(--text); }
-.shuffle-line { display: flex; align-items: center; gap: 5px; cursor: pointer; }
-.shuffle-line input { margin: 0; accent-color: var(--text); }
-/* Whoever is on: bigger, with their time running around them. */
-.row.is-now { grid-template-columns: 44px minmax(0, 1fr) auto; padding: 8px; gap: 12px; }
-.row.is-now .nm { display: block; font-size: 16px; line-height: 22px; font-weight: var(--lobby-weight-550); }
-.row.is-now .sub { display: block; color: var(--muted); font-family: var(--lobby-font-mono); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .ring { display: grid; place-items: center; border-radius: 50%; background: conic-gradient(var(--text) calc(var(--p, 0) * 1%), var(--border-strong) 0); }
 .ring.is-over { background: var(--danger); }
-.row.is-now .ring { width: 44px; height: 44px; }
-.row.is-now .ring .face { width: 38px; height: 38px; font-size: 15px; box-shadow: 0 0 0 2px var(--side); }
-.net, .noting { display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.net, .noting { display: flex; align-items: center; gap: 8px; padding: 0 4px; color: var(--muted); font-size: 12px; line-height: 16px; }
 .noting .orb { width: 12px; height: 12px; }
 
 /* The stage. Everyone as squares, or one person. */
-.stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 24px 24px 112px; overflow: hidden; }
-.grid { display: grid; gap: 14px; grid-template-columns: repeat(var(--cols), var(--sq)); justify-content: center; }
-.sq { position: relative; width: var(--sq); height: var(--sq); border-radius: 24px; overflow: hidden; display: grid; place-items: center; background: light-dark(oklch(.94 .035 var(--h)), oklch(.27 .045 var(--h))); transition: transform .15s; }
+.stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 72px 80px 112px; overflow: hidden; }
+/* A short last row sits in the middle. */
+/* Someone shows their screen: the screens on the left, as tall as they can be, the others' squares beside them. */
+.stage.is-presenting { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.screens { flex: none; display: flex; gap: 8px; }
+.screens.is-col { flex-direction: column; }
+.shot { position: relative; width: var(--sw); height: var(--sh); border-radius: 24px; overflow: hidden; background: var(--tile); }
+.shot video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.shot .nm { position: absolute; left: 12px; bottom: 12px; height: 28px; padding: 0 10px 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 14px; background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(12px); font-size: 13px; line-height: 16px; font-weight: var(--lobby-weight-550); }
+.shot .nm .i { width: 18px; height: 18px; stroke-width: 1.35; color: var(--muted); }
+.shot.is-waiting::after { content: "Connecting…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.grid { flex: none; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: calc(var(--cols) * var(--sq) + (var(--cols) - 1) * 8px); max-width: 100%; }
+.sq { position: relative; width: var(--sq); height: var(--sq); border-radius: 24px; overflow: hidden; display: grid; place-items: center; background: var(--tile); transition: transform .15s; }
 .sq:hover { transform: scale(1.015); }
-.sq .face { width: 38%; aspect-ratio: 1; font-size: calc(var(--sq) * .15); background: light-dark(oklch(.985 .02 var(--h)), oklch(.35 .05 var(--h))); }
-.sq .nm { position: absolute; left: 16px; right: 16px; bottom: 13px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: var(--lobby-weight-550); color: light-dark(oklch(.4 .08 var(--h)), oklch(.88 .08 var(--h))); white-space: nowrap; overflow: hidden; }
-.sq .nm .i { width: 13px; height: 13px; opacity: .7; }
+/* Grey squares; only the face carries the person's colour. */
+.sq .face { width: 38%; aspect-ratio: 1; font-size: calc(var(--sq) * .15); background: light-dark(oklch(.9 .06 var(--h)), oklch(.38 .08 var(--h))); color: light-dark(oklch(.38 .13 var(--h)), oklch(.9 .11 var(--h))); }
+.sq .nm { position: absolute; left: 16px; right: 16px; bottom: 13px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: var(--lobby-weight-550); color: var(--text); white-space: nowrap; overflow: hidden; }
+.sq .nm { line-height: 16px; }
+.sq .nm .m { flex: 1; display: flex; align-items: center; gap: 6px; color: var(--muted); }
+/* Icons sit on the name's line; muted goes to the far right. */
+.sq .mk { display: grid; margin-left: auto; }
+.sq .nm .i { width: 20px; height: 20px; stroke-width: 1.35; }   /* the drawing itself about 16px */
+/* In a standup: who speaks, who is next, who is done. */
+.sq .tag { position: absolute; left: 12px; top: 12px; height: 24px; padding: 0 9px; display: flex; align-items: center; gap: 6px; border-radius: 12px; background: var(--hover); color: var(--text); font-size: 12px; font-weight: var(--lobby-weight-550); }
+.sq .sub { font-variant-numeric: tabular-nums; font-weight: var(--lobby-weight-475); opacity: .75; }
+.sq.is-done .face, .sq.is-done .nm { opacity: .5; }
+.sq[draggable="true"] { cursor: grab; }
+.sq.is-dragged { opacity: .35; }
+.sq.is-over-before::before, .sq.is-over-after::after { content: ""; position: absolute; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: var(--text); }
+.sq.is-over-before::before { left: 4px; }
+.sq.is-over-after::after { right: 4px; }
 .sq.is-now { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
-.sq.is-talking .face { box-shadow: 0 0 0 3px light-dark(oklch(.94 .035 var(--h)), oklch(.27 .045 var(--h))), 0 0 0 5px currentColor; }
+.sq.is-talking .face { box-shadow: 0 0 0 3px var(--tile), 0 0 0 5px currentColor; }
 .sq.is-away .face { opacity: .55; }
 
 .one { display: flex; align-items: center; justify-content: center; gap: clamp(32px, 6vw, 88px); width: 100%; max-width: 860px; max-height: 100%; }
@@ -166,58 +167,63 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 
 .banner, .toast { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); max-width: calc(100% - 120px); min-height: 34px; padding: 7px 14px; display: flex; align-items: center; gap: 12px; border-radius: 17px; background: var(--float); backdrop-filter: blur(24px); box-shadow: var(--shadow); font-size: 13px; line-height: 18px; }
 .toast { z-index: 3; }
-.corner { position: absolute; right: 16px; top: 14px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); z-index: 2; }
-.corner:hover { background: var(--hover); color: var(--text); }
-.corner .dot { position: absolute; right: 7px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--info); box-shadow: 0 0 0 2px var(--bg); }
+.corner { position: absolute; right: 16px; top: 14px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--icon-bg); color: var(--text); z-index: 2; }
+.corner:hover { background: var(--icon-hover); }
+.corner .dot { position: absolute; right: 9px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--info); box-shadow: 0 0 0 2px var(--bg); }
 
 /* The dock: you, Lobby, the standup, the way out. */
-.dock { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); height: 60px; padding: 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 30px; background: var(--float); backdrop-filter: blur(24px) saturate(1.4); box-shadow: var(--shadow); white-space: nowrap; }
-.sep { width: 1px; height: 24px; margin: 0 4px; background: var(--border-strong); }
+/* Two docks side by side: the call, and the way out. */
+.docks { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 3; display: flex; gap: 8px; }
+.dock { height: 60px; padding: 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 30px; background: var(--dock); backdrop-filter: blur(24px) saturate(1.4); box-shadow: var(--shadow); white-space: nowrap; }
 .pad { position: relative; width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; }
-.pad:hover { background: var(--hover); }
+.dock .pad { background: var(--icon-bg); }
+.pad:hover, .dock .pad:hover { background: var(--icon-hover); }
 .pad[aria-pressed="true"] { background: var(--text); color: var(--bg); }
-.pad.is-out { background: var(--danger); color: var(--lobby-color-on-danger); }
-.pad.is-out:hover { opacity: .9; }
+.dock .pad.way-out { background: var(--red); color: #fff; }
+.dock .pad.way-out:hover { background: color-mix(in srgb, var(--red) 88%, #000); }
+.dock .pad.screen.is-on { background: var(--text); color: var(--bg); }
+.dock .pad.screen:disabled { opacity: .45; }
 .split { display: flex; align-items: center; }
-.split .more { width: 18px; height: 44px; margin-left: -4px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); }
+.split .more { width: 24px; height: 44px; margin-left: -2px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
 .split .more:hover { background: var(--hover); color: var(--text); }
-.split .more .i { width: 14px; height: 14px; }
+.split .more .i { width: 20px; height: 20px; }
+.dock .pad .i { width: 24px; height: 24px; stroke-width: 1.25; }
 .turn { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--primary); color: var(--on-primary); font-weight: var(--lobby-weight-550); }
 .turn:hover { opacity: .92; }
-.pad.mute.is-off { color: var(--faint); }
 .pad.mute:disabled { opacity: .5; }
-.turn span { opacity: .6; font-weight: var(--lobby-weight-475); }
-.hold { height: 44px; padding: 0 16px 0 8px; display: flex; align-items: center; gap: 10px; border-radius: 22px; font-weight: var(--lobby-weight-550); user-select: none; -webkit-user-select: none; touch-action: none; }
-.hold:hover { background: var(--hover); }
-.hold .orb { width: 28px; height: 28px; }
+.hold { height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: var(--icon-bg); font-weight: var(--lobby-weight-550); user-select: none; -webkit-user-select: none; touch-action: none; }
+.hold:hover { background: var(--icon-hover); }
 .hold kbd { font: inherit; font-size: 11px; font-weight: var(--lobby-weight-475); padding: 1px 7px; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--muted); }
-.hold:not([data-s="idle"]) kbd { display: none; }
+.hold:not([data-s="idle"]) kbd { visibility: hidden; }
+/* Both labels take the same space, so the dock keeps its width while listening. */
+.hold-say { display: grid; }
+.hold-say > span { grid-area: 1 / 1; }
+.hold .say-on, .hold.is-on .say-idle { visibility: hidden; }
+.hold.is-on .say-on { visibility: visible; }
 .hold[data-s="listening"] { background: var(--selected); }
-.hold[data-s="listening"] .orb, .hold[data-s="speaking"] .orb { animation: breathe 1.4s ease-in-out infinite; }
-.hold[data-s="thinking"] .orb { animation: turn 1.1s linear infinite; }
-@keyframes breathe { 50% { transform: scale(1.16); } }
-@keyframes turn { to { transform: rotate(360deg); } }
-.time { padding: 0 6px 0 2px; color: var(--muted); font-family: var(--lobby-font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.hold-end { display: grid; place-items: center end; min-width: 22px; }
+.hold-end > * { grid-area: 1 / 1; }
+/* Four bars beside "Listening" that follow your voice; while it answers they ripple on their own. */
+.eq { display: flex; align-items: center; gap: 3px; height: 18px; visibility: hidden; }
+.eq i { width: 3px; height: 18px; border-radius: 2px; background: currentColor; transform: scaleY(calc(.18 + var(--l, 0) * .82)); transition: transform .06s linear; }
+.hold:not([data-s="idle"]) .eq { visibility: visible; }
+.hold[data-s="thinking"] .eq i { animation: ripple 1s ease-in-out infinite; }
+.hold[data-s="thinking"] .eq i:nth-child(2) { animation-delay: .12s; }
+.hold[data-s="thinking"] .eq i:nth-child(3) { animation-delay: .24s; }
+.hold[data-s="thinking"] .eq i:nth-child(4) { animation-delay: .36s; }
+@keyframes ripple { 0%, 100% { transform: scaleY(.18); } 50% { transform: scaleY(.6); } }
+.time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .call-note { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); color: var(--faint); font-size: 12px; line-height: 16px; text-align: center; }
 .call-note:empty { display: none; }
-@media (prefers-reduced-motion: reduce) { .hold .orb { animation: none !important; } .sq, .switch, .switch::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .eq i { animation: none !important; transition: none; } .sq, .switch, .switch::after { transition: none; } }
 
 /* Asking Lobby opens over the dock, and goes away by itself. */
-.pop { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 4; width: min(460px, calc(100% - 48px)); padding: 12px 14px 16px 18px; display: grid; gap: 6px; border-radius: 22px; background: var(--float); backdrop-filter: blur(24px) saturate(1.4); box-shadow: var(--shadow); }
-.pop-head { display: flex; align-items: center; gap: 10px; min-height: 28px; color: var(--muted); font-size: 13px; line-height: 18px; }
-.pop-q { color: var(--muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
-.pop-a { max-height: 40vh; overflow: auto; padding-right: 4px; font-size: 18px; line-height: 26px; letter-spacing: -.006em; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pop-a.is-soft { color: var(--muted); }
-.ask { display: flex; align-items: center; gap: 12px; padding-right: 4px; }
-.ask-text { flex: 1; min-width: 0; height: 32px; padding: 0; border: 0; background: none; font-size: 18px; outline: none; }
-.ask-text::placeholder { color: var(--faint); }
-.pop-note { color: var(--muted); font-size: 12px; line-height: 16px; }
-.pop-note:empty { display: none; }
 .menu { position: absolute; bottom: 96px; z-index: 5; width: 264px; padding: 6px; border-radius: 14px; background: var(--float); backdrop-filter: blur(24px); box-shadow: var(--shadow); }
 .menu button { width: 100%; min-height: 36px; padding: 6px 10px; border-radius: 9px; text-align: left; }
 .menu button:hover { background: var(--hover); }
 .menu .is-end { color: var(--danger); }
 .menu .lbl { padding: 6px 10px 2px; }
+.menu .rule { height: 1px; margin: 6px 4px; background: var(--border); }
 .menu button.is-pick { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 6px; }
 .menu button.is-pick .i { width: 14px; height: 14px; }
 
@@ -271,4 +277,21 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .foot .project { flex: 1; }
 
 @media (max-width: 1000px) { .insp { position: absolute; right: 0; top: 0; bottom: 0; z-index: 6; background: var(--bg); box-shadow: var(--shadow); } .app { position: relative; } }
-@media (max-width: 720px) { .app { grid-template-columns: 64px minmax(0, 1fr) auto; } .row .nm, .row .m, .lbl, .count, .setup, .noting-text, .row.is-now .sub { display: none; } .row, .row.is-now { grid-template-columns: 28px; justify-content: center; } .row.is-now .ring { width: 34px; height: 34px; margin-left: -3px; } .row.is-now .ring .face { width: 28px; height: 28px; font-size: 12px; } .su { font-size: 11px; } .hold kbd, .time { display: none; } }
+/* Narrow windows: the dock keeps to the width it has. */
+@media (max-width: 960px) { .hold kbd { display: none; } }
+@media (max-width: 760px) { .hold-say { display: none; } .hold { padding: 0 8px; } .stage { padding-inline: 24px; } }
+
+/* Someone holds the ask button: the background rises over the stage, with who is asking and their words. */
+.asking { position: absolute; inset: 0; z-index: 2; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; padding: 0 48px 118px;
+  background: linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 88%, transparent) 35%, transparent 75%); animation: rise .25s ease-out; }
+.asking-in { width: min(640px, 100%); display: grid; gap: 8px; text-align: center; }
+.asking-who { color: var(--muted); font-size: 13px; line-height: 18px; font-weight: var(--lobby-weight-550); }
+.asking-said { font-size: 24px; line-height: 32px; letter-spacing: -.01em; font-weight: var(--lobby-weight-550); overflow-wrap: anywhere; }
+.asking-said:empty { display: none; }
+@keyframes rise { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .asking { animation: none; } }
+
+/* Copied: the check pops in, then the copy icon comes back. */
+.corner-l.copy.is-done .i { animation: pop-in .28s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes pop-in { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .corner-l.copy.is-done .i { animation: none; } }

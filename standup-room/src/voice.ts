@@ -2,9 +2,11 @@
 // theirs come straight back. host.js only carries the short set-up messages that let two Macs find each other; no
 // audio passes through it or through Lobby's relay. Works only on the full page, with "Use the microphone" on.
 
-export type VoiceState = { on: boolean; quiet: boolean; problem: string; links: Map<number, RTCPeerConnectionState>; talking: Set<number> };
+export type VoiceState = { on: boolean; quiet: boolean; problem: string; links: Map<number, RTCPeerConnectionState>; talking: Set<number>; sharing: boolean };
 type Sig = Record<string, unknown>;
-type Link = { pc: RTCPeerConnection; audio: HTMLAudioElement; early: RTCIceCandidateInit[]; meter?: () => number; stream?: MediaStream };
+// video: the link's one video slot, there from the start, so a screen can be shown and stopped without setting the
+// link up again. screen: what arrives in it from them.
+type Link = { pc: RTCPeerConnection; audio: HTMLAudioElement; early: RTCIceCandidateInit[]; meter?: () => number; stream?: MediaStream; video?: RTCRtpTransceiver; screen?: MediaStream };
 
 // Finds each Mac's public address so two of them can connect. The same public service Lobby's own direct
 // connections use by default. It sees an address, never the audio.
@@ -16,13 +18,15 @@ export class Voice {
   private mic: MediaStream | undefined;
   private ctx: AudioContext | undefined;
   private own: (() => number) | undefined;
+  private spread: ((n: number) => number[]) | undefined;      // the microphone's loudness in n bands, low to high
   private plain: MediaStream | undefined;                     // this microphone again, as speech to text wants it
   private mix: MediaStreamAudioDestinationNode | undefined;   // the microphone and anything else the others should hear
   private micIn: MediaStreamAudioSourceNode | undefined;      // the microphone's way into that mix
   private links = new Map<number, Link>();
+  private shown: MediaStream | undefined;                     // this Mac's screen, while it is shown
   private want = new Set<number>();
   private timer = 0;
-  state: VoiceState = { on: false, quiet: false, problem: '', links: new Map(), talking: new Set() };
+  state: VoiceState = { on: false, quiet: false, problem: '', links: new Map(), talking: new Set(), sharing: false };
 
   constructor(private me: () => number, private send: (to: number, d: Sig) => void, private changed: () => void) {}
 
@@ -48,7 +52,7 @@ export class Voice {
         this.plain = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: { exact: true }, noiseSuppression: { exact: false }, autoGainControl: { exact: true } }, video: false });
       } catch { this.plain = undefined; }
     }
-    try { this.ctx = new AudioContext(); this.own = meterOf(this.ctx, this.mic); } catch { /* no level meter: the call still works */ }
+    try { this.ctx = new AudioContext(); this.own = meterOf(this.ctx, this.mic); this.spread = bandsOf(this.ctx, this.mic); } catch { /* no level meter: the call still works */ }
     this.state.on = true;
     this.state.quiet = false;
     this.timer = window.setInterval(() => this.listen(), 150);
@@ -58,14 +62,15 @@ export class Voice {
 
   leave() {
     clearInterval(this.timer);
+    this.unshare(false);
     for (const p of [...this.links.keys()]) this.drop(p);
     this.want.clear();
     this.mic?.getTracks().forEach((t) => t.stop());
     this.plain?.getTracks().forEach((t) => t.stop());
     this.mic = this.plain = undefined;
     void this.ctx?.close().catch(() => undefined);
-    this.ctx = this.own = this.mix = this.micIn = undefined;
-    this.state = { on: false, quiet: false, problem: this.state.problem, links: new Map(), talking: new Set() };
+    this.ctx = this.own = this.spread = this.mix = this.micIn = undefined;
+    this.state = { on: false, quiet: false, problem: this.state.problem, links: new Map(), talking: new Set(), sharing: false };
     this.changed();
   }
 
@@ -100,7 +105,7 @@ export class Voice {
     this.plain = plain;
     this.state.problem = '';
     if (this.ctx) {
-      try { this.own = meterOf(this.ctx, next); } catch { this.own = undefined; }
+      try { this.own = meterOf(this.ctx, next); this.spread = bandsOf(this.ctx, next); } catch { this.own = this.spread = undefined; }
       if (this.mix) {
         try { this.micIn?.disconnect(); this.micIn = this.ctx.createMediaStreamSource(next); this.micIn.connect(this.mix); } catch { /* the mix keeps what it had */ }
       }
@@ -151,6 +156,63 @@ export class Voice {
     this.changed();
   }
 
+  /** How loud this microphone is just now in n bands across a voice, low to high, each 0 to 1; zeros while muted. */
+  bands(n: number): number[] {
+    return this.spread && !this.state.quiet ? this.spread(n) : new Array<number>(n).fill(0);
+  }
+
+  /** Asks to show this Mac's screen to everyone in the call. Call it right after a click. '' when it is shown, else why
+   *  not; also '' when the person closed the picker, which needs no word. */
+  async share(): Promise<string> {
+    if (!this.mic) return 'Join the call to show your screen.';
+    if (this.shown) return '';
+    let screen: MediaStream;
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw new DOMException('', 'NotSupportedError');
+      screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+    } catch (e) {
+      const name = e instanceof DOMException ? e.name : '';
+      // Closed the picker: nothing to say. Refused outright (Lobby does not let this page see the screen): say so.
+      if (name === 'AbortError' || (name === 'NotAllowedError' && /by user|cancel|dismiss/i.test((e as Error).message))) return '';
+      return 'Lobby doesn’t let Standup room show your screen yet.';
+    }
+    if (!this.mic) { screen.getTracks().forEach((t) => t.stop()); return ''; }
+    const track = screen.getVideoTracks()[0]!;
+    // Text and code: sharp beats smooth.
+    track.contentHint = 'detail';
+    // Stopped from macOS's own "Stop sharing", not from the page.
+    track.onended = () => this.unshare();
+    this.shown = screen;
+    for (const link of this.links.values()) void this.sendScreen(link, track);
+    this.state.sharing = true;
+    this.changed();
+    return '';
+  }
+
+  /** Stops showing this Mac's screen. */
+  unshare(tell = true) {
+    if (!this.shown) return;
+    this.shown.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    this.shown = undefined;
+    for (const link of this.links.values()) void link.video?.sender.replaceTrack(null).catch(() => undefined);
+    this.state.sharing = false;
+    if (tell) this.changed();
+  }
+
+  /** The screen a person shows, as it arrives here; this Mac's own while it is shown. */
+  screen(p: number): MediaStream | undefined {
+    return p === this.me() ? this.shown : this.links.get(p)?.screen;
+  }
+
+  // The screen goes into a link's video slot, capped so a few people showing at once still fit a home connection.
+  private async sendScreen(link: Link, track: MediaStreamTrack) {
+    const sender = link.video?.sender;
+    if (!sender) return;
+    await sender.replaceTrack(track).catch(() => undefined);
+    const params = sender.getParameters();
+    if (params.encodings?.[0]) { params.encodings[0].maxBitrate = 1_500_000; await sender.setParameters(params).catch(() => undefined); }
+  }
+
   /** The other people in the call now, as host.js says. Of each pair, the lower number calls the higher. */
   setPeers(peers: number[]) {
     if (!this.mic) return;
@@ -172,6 +234,11 @@ export class Voice {
           this.drop(from);
           const link = this.open(from);
           await link.pc.setRemoteDescription({ type: 'offer', sdp: sdp.sdp });
+          // Their offer brought the video slot: it goes both ways, and carries this screen if one is shown.
+          link.video = link.pc.getTransceivers().find((t) => t.receiver.track.kind === 'video');
+          if (link.video) link.video.direction = 'sendrecv';
+          const track = this.shown?.getVideoTracks()[0];
+          if (track) await this.sendScreen(link, track);
           await this.flush(link);
           await link.pc.setLocalDescription(await link.pc.createAnswer());
           this.send(from, { sdp: { type: 'answer', sdp: link.pc.localDescription!.sdp } });
@@ -209,6 +276,7 @@ export class Voice {
     else for (const t of this.mic!.getAudioTracks()) pc.addTrack(t, this.mic!);
     pc.onicecandidate = (e) => { if (e.candidate) this.send(p, { ice: e.candidate.toJSON() as Sig }); };
     pc.ontrack = (e) => {
+      if (e.track.kind === 'video') { link.screen = new MediaStream([e.track]); this.changed(); return; }
       const stream = e.streams[0] ?? new MediaStream([e.track]);
       link.stream = stream;
       audio.srcObject = stream;
@@ -232,6 +300,9 @@ export class Voice {
 
   private async call(p: number) {
     const link = this.open(p);
+    link.video = link.pc.addTransceiver('video', { direction: 'sendrecv' });
+    const track = this.shown?.getVideoTracks()[0];
+    if (track) await this.sendScreen(link, track);
     try {
       await link.pc.setLocalDescription(await link.pc.createOffer());
       this.send(p, { sdp: { type: 'offer', sdp: link.pc.localDescription!.sdp } });
@@ -272,6 +343,29 @@ export class Voice {
 }
 
 // How loud a stream is right now, 0 to 1.
+// A stream's loudness in n bands spread evenly (as the ear hears it) from 150 Hz to 4 kHz, where a voice is.
+function bandsOf(ctx: AudioContext, stream: MediaStream): (n: number) => number[] {
+  const node = ctx.createAnalyser();
+  node.fftSize = 512;
+  node.smoothingTimeConstant = 0.55;
+  node.minDecibels = -85;
+  node.maxDecibels = -25;
+  ctx.createMediaStreamSource(stream).connect(node);
+  const buf = new Uint8Array(node.frequencyBinCount);
+  const hz = ctx.sampleRate / node.fftSize;
+  return (n) => {
+    node.getByteFrequencyData(buf);
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const lo = Math.max(1, Math.floor(150 * (4000 / 150) ** (i / n) / hz)), hi = Math.max(lo + 1, Math.floor(150 * (4000 / 150) ** ((i + 1) / n) / hz));
+      let sum = 0;
+      for (let b = lo; b < hi; b++) sum += buf[b]!;
+      out.push(sum / (hi - lo) / 255);
+    }
+    return out;
+  };
+}
+
 function meterOf(ctx: AudioContext, stream: MediaStream): () => number {
   const node = ctx.createAnalyser();
   node.fftSize = 512;

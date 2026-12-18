@@ -17,7 +17,7 @@ const host = lobby.host!;
 const born = Date.now().toString(36);
 const RETRY_MS = 250;   // how often an update Lobby refused is sent again
 
-type Person = { name: string; update: string; voice: boolean; quiet: boolean; spoke: boolean; took: number | null; heads: number };
+type Person = { name: string; update: string; voice: boolean; quiet: boolean; screen: boolean; spoke: boolean; took: number | null; heads: number };
 const people = new Map<number, Person>();
 const room = {
   n: 1,
@@ -37,9 +37,10 @@ const nameOf = (p: number) => people.get(p)?.name || (p === 0 ? 'Host' : `Guest 
 function view(): Room {
   return {
     t: 'room', id: `${born}-${room.n}`, phase: room.phase, seconds: room.seconds,
-    seats: [...people].map(([p, x]) => ({ p, name: nameOf(p), update: x.update, voice: x.voice, quiet: x.quiet, spoke: x.spoke, took: x.took })),
+    seats: [...people].map(([p, x]) => ({ p, name: nameOf(p), update: x.update, voice: x.voice, quiet: x.quiet, screen: x.screen, spoke: x.spoke, took: x.took })),
     order: room.order, turn: room.turn, startedAt: room.startedAt, began: room.began, ended: room.ended, now: Date.now(), items: room.items,
     scribe: { on: scribe.on, asks: scribe.on || scribe.asks, name: scribe.name, project: project ? project.split('/').filter(Boolean).pop() ?? '' : '' },
+    asking: [...calling].filter(([, c]) => c.held).map(([p]) => p),
   };
 }
 
@@ -54,7 +55,7 @@ setInterval(() => { if (owed) tell(); flush(); }, RETRY_MS);
 
 function join(p: number, name: unknown) {
   if (people.has(p)) return;
-  people.set(p, { name: cut(name, 32), update: '', voice: false, quiet: false, spoke: false, took: null, heads: 0 });
+  people.set(p, { name: cut(name, 32), update: '', voice: false, quiet: false, screen: false, spoke: false, took: null, heads: 0 });
   // Someone who arrives while the standup runs speaks last.
   if (room.phase === 'running') room.order.push(p);
   tell();
@@ -234,11 +235,13 @@ function hold(p: number, on: boolean) {
     // Whoever speaks to it is not spoken over.
     void sent({ t: 'hush' });
     if (!scribe.on) ear(p, true);
+    tell();   // everyone sees who is asking
     return;
   }
   const c = calling.get(p);
   if (!c?.held) return;
   c.held = false;
+  tell();
   const lent = ears.has(p);
   ear(p, false);
   settle(p, lent ? ASIDE_MS : c.said ? PAUSE_MS : HELD_MS);
@@ -261,9 +264,11 @@ function finish(p: number) {
 }
 const thin = (said: string) => said.split(/\s+/).filter(Boolean).length < 2;
 function drop(p: number) {
+  const held = calling.get(p)?.held;
   clearTimeout(calling.get(p)?.timer);
   calling.delete(p);
   ear(p, false);
+  if (held) tell();
 }
 function dropAll() { for (const p of [...calling.keys()]) drop(p); }
 
@@ -560,6 +565,15 @@ host.onMessage((from, data) => {
       if (x.voice === on && x.quiet === quiet) return;
       x.voice = on;
       x.quiet = quiet;
+      // Out of the call, the screen goes with it.
+      if (!on) x.screen = false;
+      return tell();
+    }
+    case 'share': {
+      // A screen is shown only to the people in the call, so only someone in it can show one.
+      const on = d.on === true && x.voice;
+      if (x.screen === on) return;
+      x.screen = on;
       return tell();
     }
     case 'rtc': {

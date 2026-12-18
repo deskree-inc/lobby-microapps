@@ -93,7 +93,7 @@
       id: `${born}-${room.n}`,
       phase: room.phase,
       seconds: room.seconds,
-      seats: [...people].map(([p, x]) => ({ p, name: nameOf(p), update: x.update, voice: x.voice, quiet: x.quiet, spoke: x.spoke, took: x.took })),
+      seats: [...people].map(([p, x]) => ({ p, name: nameOf(p), update: x.update, voice: x.voice, quiet: x.quiet, screen: x.screen, spoke: x.spoke, took: x.took })),
       order: room.order,
       turn: room.turn,
       startedAt: room.startedAt,
@@ -101,7 +101,8 @@
       ended: room.ended,
       now: Date.now(),
       items: room.items,
-      scribe: { on: scribe.on, asks: scribe.on || scribe.asks, name: scribe.name, project: project ? project.split("/").filter(Boolean).pop() ?? "" : "" }
+      scribe: { on: scribe.on, asks: scribe.on || scribe.asks, name: scribe.name, project: project ? project.split("/").filter(Boolean).pop() ?? "" : "" },
+      asking: [...calling].filter(([, c]) => c.held).map(([p]) => p)
     };
   }
   var owed = false;
@@ -119,7 +120,7 @@
   }, RETRY_MS);
   function join(p, name) {
     if (people.has(p)) return;
-    people.set(p, { name: cut(name, 32), update: "", voice: false, quiet: false, spoke: false, took: null, heads: 0 });
+    people.set(p, { name: cut(name, 32), update: "", voice: false, quiet: false, screen: false, spoke: false, took: null, heads: 0 });
     if (room.phase === "running") room.order.push(p);
     tell();
   }
@@ -287,11 +288,13 @@
       calling.set(p, { said: "", at: Date.now(), held: true, direct: true, timer: setTimeout(() => hold(p, false), HOLD_MAX_MS) });
       void sent({ t: "hush" });
       if (!scribe.on) ear(p, true);
+      tell();
       return;
     }
     const c = calling.get(p);
     if (!c?.held) return;
     c.held = false;
+    tell();
     const lent = ears.has(p);
     ear(p, false);
     settle(p, lent ? ASIDE_MS : c.said ? PAUSE_MS : HELD_MS);
@@ -316,9 +319,11 @@
   }
   var thin = (said) => said.split(/\s+/).filter(Boolean).length < 2;
   function drop(p) {
+    const held = calling.get(p)?.held;
     clearTimeout(calling.get(p)?.timer);
     calling.delete(p);
     ear(p, false);
+    if (held) tell();
   }
   function dropAll() {
     for (const p of [...calling.keys()]) drop(p);
@@ -596,6 +601,13 @@ ${n.text}`);
         if (x.voice === on && x.quiet === quiet) return;
         x.voice = on;
         x.quiet = quiet;
+        if (!on) x.screen = false;
+        return tell();
+      }
+      case "share": {
+        const on = d.on === true && x.voice;
+        if (x.screen === on) return;
+        x.screen = on;
         return tell();
       }
       case "rtc": {
