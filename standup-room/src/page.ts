@@ -8,7 +8,7 @@
 // this person clicks.
 
 import { keepPast, readPast, serveTool } from './past';
-import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
+import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
 import { Scribe } from './scribe';
 import { Speaker } from './speaker';
 import { Voice } from './voice';
@@ -38,7 +38,7 @@ const ui = {
   waiting: $('.waiting'), waitLead: $('.wait-lead'), waitLeave: $<Btn>('.wait-leave'), time: $('.time'), wayOut: $<Btn>('.way-out'),
   insp: $('.insp'), seg: $('.insp .seg'), closeNotes: $<Btn>('.close-notes'),
   notesLine: $('.notes-line'), model: $<Btn>('.model'), feed: $('.feed'), blank: $('.blank'), blankText: $('.blank-text'),
-  notesNote: $('.notes-note'), transcript: $<Btn>('.transcript'),
+  notesNote: $('.notes-note'), tabCopy: $<Btn>('.tab-copy'), grip: $('.insp-grip'),
   sumState: $('.sum-state'), sum: $('.sum'),
   things: $('.things'), none: $('.none'), raise: $<HTMLFormElement>('.raise'), raiseText: $<HTMLTextAreaElement>('.raise-text'),
 };
@@ -68,6 +68,9 @@ const fading = new Map<number, number>();   // the timer that takes away a perso
 let feedOf = '';                            // the standup the feed belongs to
 let notesOpen = false;
 let tab: 'transcript' | 'summary' | 'tasks' = 'transcript';
+let tabCopied = 0;          // while the copy icon shows its check
+let copiedTab: 'transcript' | 'summary' | 'tasks' = 'transcript';
+const TAB_NAME = { transcript: 'transcript', summary: 'summary', tasks: 'tasks' } as const;
 // Whether the host wants the call written down. Off until they turn it on, for this standup.
 let wantNotes = false;
 let since = Date.now();                     // when this person came into the room
@@ -134,11 +137,11 @@ async function readSpeech() {
   if (!speech) { speechIs = voiceIs = 'unavailable'; return; }
   const s = await speech.status().catch(() => ({ state: 'unavailable' as const }));
   speechIs = s.state;
-  if (s.state === 'downloading') ui.model.textContent = `Getting the speech model… ${Math.floor((s.bytes / s.of) * 100)}%`;
+  if (s.state === 'downloading') ui.model.textContent = `Downloading Speech to text… ${Math.floor((s.bytes / s.of) * 100)}%`;
   // A Lobby from before it could speak has no voice calls: the note taker then answers in text only.
   const v = typeof speech.voiceStatus === 'function' ? await speech.voiceStatus().catch(() => ({ state: 'unavailable' as const })) : { state: 'unavailable' as const };
   voiceIs = v.state;
-  if (v.state === 'downloading') ui.model.textContent = `Getting the voice… ${Math.floor((v.bytes / v.of) * 100)}%`;
+  if (v.state === 'downloading') ui.model.textContent = `Downloading Agent voice… ${Math.floor((v.bytes / v.of) * 100)}%`;
 }
 
 // --- its voice ---------------------------------------------------------------------------------------------------
@@ -992,7 +995,7 @@ function putLine(l: Line) {
     said.set(l.id, l);
     lineRow(l, l.id);
   });
-  ui.transcript.hidden = said.size === 0;
+  drawTabCopy();
 }
 
 function putNote(n: Note) {
@@ -1037,14 +1040,16 @@ function drawNotes() {
   ui.insp.hidden = !notesOpen;
   for (const b of ui.seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
   for (const t of ui.insp.querySelectorAll<HTMLElement>('.tab')) t.hidden = t.dataset.tab !== tab;
+  drawTabCopy();
 
   // What stands between the host and a written-down call, said only to the host and only once they asked for notes.
   const mine = runs() && wantNotes && !scribe.listening;
   const lacks = !mine ? ''
-    : !speech || speechIs === 'unavailable' ? 'Writing down the call needs a Mac with Apple silicon and macOS 26 or later.'
+    : !speech || speechIs === 'unavailable' ? 'Transcription needs a Mac with Apple silicon and macOS 15 or later.'
     : !voice.state.on ? `${name} writes down what it hears in the call. Turn on your microphone to start.`
     : speechIs === 'off' ? 'To write down the call, turn on speech to text.'
-    : speechIs === 'missing' || speechIs === 'downloading' ? 'To write down the call, this Mac needs the speech model once.'
+    // Speech to text is a download Lobby keeps in Settings › Components, asked for once and deletable there.
+    : speechIs === 'missing' || speechIs === 'downloading' ? 'Transcription needs Speech to text, a one-time download on this Mac.'
     : scribe.problem ? `It is not writing down the call: ${scribe.problem}` : '';
   // Once it listens, the one thing left is its voice: without it, it answers in text.
   const mute = runs() && voice.state.on && speechIs === 'ready' && (voiceIs === 'missing' || voiceIs === 'downloading');
@@ -1052,9 +1057,9 @@ function drawNotes() {
   ui.model.hidden = !needs && !mute;
   ui.model.disabled = needs ? speechIs === 'downloading' : voiceIs === 'downloading';
   if (needs && speechIs === 'off') ui.model.textContent = 'Turn on speech to text';
-  if (needs && speechIs === 'missing') ui.model.textContent = 'Get the speech model (270 MB)';
-  if (mute && voiceIs === 'missing') ui.model.textContent = 'Get its voice (170 MB)';
-  const line = lacks || (mute ? 'To have it answer aloud, this Mac needs its voice once.' : '');
+  if (needs && speechIs === 'missing') ui.model.textContent = 'Download Speech to text';
+  if (mute && voiceIs === 'missing') ui.model.textContent = 'Download Agent voice';
+  const line = lacks || (mute ? 'To answer aloud, it needs Agent voice, a one-time download on this Mac.' : '');
   ui.notesLine.hidden = !line;
   ui.notesLine.textContent = line;
 
@@ -1065,7 +1070,7 @@ function drawNotes() {
   ui.blankText.textContent = s?.on ? 'Transcribing. What everyone says shows here.'
     : runs() ? 'Transcription is off. Turn it on with CC in the dock.'
     : `Transcription is off. ${host?.name ?? 'The host'} can turn it on.`;
-  ui.transcript.hidden = said.size === 0;
+  drawTabCopy();
 }
 
 // The summary: what the agent wrote of the meeting so far, the last one kept on screen while the next is written.
@@ -1083,6 +1088,7 @@ function drawSummary() {
   ui.sumState.hidden = !state;
   ui.sumState.textContent = state;
   ui.sumState.classList.toggle('is-empty', !has);
+  drawTabCopy();
 }
 
 // The little markdown the note taker writes: headings, bullets, bold and paragraphs, as elements (never as HTML).
@@ -1121,6 +1127,7 @@ function drawRaised() {
   ui.things.replaceChildren(...items.map(drawItem));
   const n = ui.seg.querySelector<HTMLElement>('[data-tab="tasks"]')!;
   n.textContent = items.length > 0 ? `Tasks ${items.length}` : 'Tasks';
+  drawTabCopy();
 }
 
 function drawItem(i: Item) {
@@ -1537,12 +1544,17 @@ addEventListener('keyup', (e) => {
 // Asking the agent by typing, at the foot of the transcript: the question and its answer join the transcript.
 const drawAsk = () => { ui.askSend.disabled = !ui.askText.value.trim() || !room; };
 ui.askText.addEventListener('input', drawAsk);
-// Return sends, Shift-Return starts a new line (for both this field and Add a task).
-for (const f of [ui.askForm, ui.raise]) f.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.target as Element).matches('textarea')) { e.preventDefault(); f.requestSubmit(); }
-});
-ui.askForm.addEventListener('submit', (e) => {
-  e.preventDefault();
+// Lobby runs this page without form submission, so a form's submit never fires: Return and the button each call the
+// sender themselves. Return sends, Shift-Return starts a new line (for both this field and Add a task).
+const sends = new Map<HTMLFormElement, () => void>();
+for (const f of [ui.askForm, ui.raise]) {
+  f.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.target as Element).matches('textarea')) { e.preventDefault(); sends.get(f)?.(); }
+  });
+  f.querySelector('.ask-send')!.addEventListener('click', () => sends.get(f)?.());
+  f.addEventListener('submit', (e) => { e.preventDefault(); sends.get(f)?.(); });
+}
+sends.set(ui.askForm, () => {
   const text = ui.askText.value.trim();
   if (!text) return;
   void send({ t: 'q', text }).then((ok) => { if (ok) { ui.askText.value = ''; drawAsk(); } });
@@ -1589,27 +1601,109 @@ ui.model.addEventListener('click', async () => {
     await readSpeech();
     return syncScribe();
   }
-  // Lobby fetches a model only right after a click, so nothing may wait before this call. The model that listens
-  // comes first; the voice is asked for by the next click.
+  // Lobby asks for a download only right after a click, so nothing may wait before this call. Its own sheet says what
+  // it is and what it costs; the person may say no. Speech to text comes first; Agent voice is asked for by the next click.
   const voiceNext = speechIs === 'ready';
   const fetched = (voiceNext ? speech.prepareVoice() : speech.prepare()).catch(() => ({ ok: false as const, reason: 'Lobby could not fetch it.' }));
   if (voiceNext) voiceIs = 'downloading'; else speechIs = 'downloading';
-  ui.model.textContent = voiceNext ? 'Getting the voice…' : 'Getting the speech model…';
+  ui.model.textContent = voiceNext ? 'Downloading Agent voice…' : 'Downloading Speech to text…';
   drawNotes();
   const watch = window.setInterval(() => void readSpeech(), 500);
   const r = await fetched;
   clearInterval(watch);
   await readSpeech();
   syncScribe();
-  if (!r.ok) ui.notesNote.textContent = r.reason;
+  // "Not now" in Lobby's sheet is an answer, not a problem: the button stays for when they want it.
+  if (!r.ok && r.reason !== 'Not downloaded.') ui.notesNote.textContent = r.reason;
 });
-ui.transcript.addEventListener('click', async () => {
-  const lines = [...said.values()].sort((a, b) => a.at - b.at);
-  copied(ui.transcript, await copy(transcriptText(lines)));
+// One copy icon under the tabs, for the open tab: the transcript, the summary as written, or the tasks. Hidden when
+// the tab has nothing in it. Copied, it shows a check for a moment, then the copy icon again.
+function tabText(): string {
+  // The transcript as it reads on screen: what was said, and the questions typed or asked aloud with their answers.
+  if (tab === 'transcript') return ui.feed.hidden ? '' : ui.feed.innerText.replace(/\n{3,}/g, '\n\n').trim();
+  if (tab === 'summary') return summary?.text && summary.text.trim() !== NOTHING ? summary.text.trim() : '';
+  const items = room?.items ?? [];
+  return items.map((i) => `- ${i.text}`).join('\n');
+}
+function drawTabCopy() {
+  // The check belongs to the tab that was copied: another tab shows its own copy icon at once.
+  if (tabCopied && copiedTab === tab) return;
+  if (tabCopied) {
+    clearTimeout(tabCopied);
+    tabCopied = 0;
+    ui.tabCopy.querySelector('use')!.setAttribute('href', '#i-copy');
+    ui.tabCopy.classList.remove('is-done');
+  }
+  ui.tabCopy.hidden = tabText() === '';
+  const label = `Copy ${TAB_NAME[tab]}`;
+  ui.tabCopy.setAttribute('aria-label', label);
+  tip(ui.tabCopy, label);
+}
+ui.tabCopy.addEventListener('click', async () => {
+  const ok = await copy(tabText());
+  copiedTab = tab;
+  const use = ui.tabCopy.querySelector('use')!;
+  clearTimeout(tabCopied);
+  use.setAttribute('href', ok ? '#i-check' : '#i-copy');
+  const said_ = ok ? 'Copied' : 'Couldn’t copy';
+  ui.tabCopy.setAttribute('aria-label', said_);
+  tip(ui.tabCopy, said_);
+  ui.tabCopy.classList.remove('is-done'); void ui.tabCopy.offsetWidth; ui.tabCopy.classList.toggle('is-done', ok);
+  tabCopied = window.setTimeout(() => {
+    tabCopied = 0;
+    use.setAttribute('href', '#i-copy');
+    ui.tabCopy.classList.remove('is-done');
+    drawTabCopy();
+  }, 1500);
 });
 
-ui.raise.addEventListener('submit', (e) => {
+// Anything added to or taken from the transcript decides whether it has something to copy.
+new MutationObserver(() => drawTabCopy()).observe(ui.feed, { childList: true, subtree: true, characterData: true });
+
+// The panel's left edge: dragged, or moved with the arrow keys, it sets the panel's width, kept on this Mac.
+const INSP_MIN = 280, INSP_MAX = 640, INSP_KEY = 'standup-room.notes-width';
+function setInspWidth(w: number, keep = true) {
+  const px = Math.round(Math.min(INSP_MAX, Math.max(INSP_MIN, w)));
+  ui.insp.style.setProperty('--insp-w', `${px}px`);
+  ui.grip.setAttribute('aria-valuenow', String(px));
+  if (keep) { try { localStorage.setItem(INSP_KEY, String(px)); } catch { /* not kept: fine */ } }
+  fit();
+}
+{
+  ui.grip.setAttribute('aria-valuemin', String(INSP_MIN));
+  ui.grip.setAttribute('aria-valuemax', String(INSP_MAX));
+  let kept = NaN;
+  try { kept = Number(localStorage.getItem(INSP_KEY)); } catch { /* none */ }
+  if (kept >= INSP_MIN) setInspWidth(kept, false);
+}
+ui.grip.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  const startX = e.clientX, startW = ui.insp.getBoundingClientRect().width;
+  ui.grip.setPointerCapture(e.pointerId);
+  ui.grip.classList.add('is-dragging');
+  document.body.classList.add('is-resizing');
+  const move = (m: PointerEvent) => setInspWidth(startW + (startX - m.clientX), false);
+  const up = (u: PointerEvent) => {
+    ui.grip.removeEventListener('pointermove', move);
+    ui.grip.removeEventListener('pointerup', up);
+    ui.grip.removeEventListener('pointercancel', up);
+    ui.grip.classList.remove('is-dragging');
+    document.body.classList.remove('is-resizing');
+    setInspWidth(startW + (startX - u.clientX));
+  };
+  ui.grip.addEventListener('pointermove', move);
+  ui.grip.addEventListener('pointerup', up);
+  ui.grip.addEventListener('pointercancel', up);
+});
+ui.grip.addEventListener('keydown', (e) => {
+  const w = ui.insp.getBoundingClientRect().width;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); setInspWidth(w + 16); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); setInspWidth(w - 16); }
+});
+// A double-click puts it back to 340px.
+ui.grip.addEventListener('dblclick', () => setInspWidth(340));
+
+sends.set(ui.raise, () => {
   const text = ui.raiseText.value.trim();
   if (!text) return;
   void send({ t: 'item', kind: 'task', text, to: null }).then((ok) => { if (ok) { ui.raiseText.value = ''; drawAdd(); } });

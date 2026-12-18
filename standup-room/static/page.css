@@ -266,7 +266,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .menu button.is-pick .i { width: 14px; height: 14px; }
 
 /* Notes: there when someone wants them, for themselves. */
-.insp { width: 340px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
+.insp { position: relative; width: var(--insp-w, 340px); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
 /* The notes' head lines up with the room's: the same 14px from the top, a 44px row, the title as big as the room's name. */
 .insp-top { display: flex; align-items: center; gap: 8px; height: 44px; margin-top: 14px; padding: 0 20px; }
 .insp-title { flex: 1; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
@@ -276,6 +276,20 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .seg button:hover { color: var(--text); }
 .seg button[aria-pressed="true"] { color: var(--text); }
 .seg button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--text); }
+/* The panel's left edge drags it wider or narrower: 280 to 640px, kept for next time. */
+.insp-grip { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; z-index: 2; cursor: col-resize; touch-action: none; }
+.insp-grip::after { content: ""; position: absolute; left: 2px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .12s; }
+.insp-grip:hover::after, .insp-grip:focus-visible::after, .insp-grip.is-dragging::after { background: var(--border); }
+.insp-grip:focus-visible { outline: none; }
+body.is-resizing { cursor: col-resize; user-select: none; }
+/* Under the tabs, on the right: one copy icon for the open tab, only when it has something to copy. */
+.tab-tools { display: flex; justify-content: flex-end; padding: 6px 12px 0; }
+.tab-tools:not(:has(> :not([hidden]))) { display: none; }
+.tab-copy { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.tab-copy:hover, .tab-copy:focus-visible { color: var(--text); background: var(--icon-bg); }
+.tab-copy .i { width: 16px; height: 16px; }
+.tab-copy.is-done .i { animation: pop-in .28s cubic-bezier(.3, 1.6, .5, 1); }
+.tab-tools:has(> :not([hidden])) ~ .tab .tab-body { padding-top: 4px; }
 .tab { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tab-body { flex: 1; min-height: 0; overflow: auto; padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 14px; }
 .foot { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 20px 12px; }

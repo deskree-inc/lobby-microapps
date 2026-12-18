@@ -131,6 +131,7 @@
 </section>
 
 <aside class="insp" aria-label="Notes" hidden>
+<div class="insp-grip" role="separator" aria-orientation="vertical" aria-label="Resize notes" tabindex="0"></div>
 <div class="insp-top">
 <h2 class="insp-title">Notes</h2>
 <button type="button" class="corner-l close-notes" aria-label="Close notes" title="Close notes"><svg class="i"><use href="#i-out"/></svg></button>
@@ -139,6 +140,9 @@
 <button type="button" data-tab="transcript" aria-pressed="true">Transcript</button>
 <button type="button" data-tab="summary" aria-pressed="false">Summary</button>
 <button type="button" data-tab="tasks" aria-pressed="false">Tasks</button>
+</div>
+<div class="tab-tools">
+<button type="button" class="tab-copy" aria-label="Copy transcript" title="Copy transcript" hidden><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button>
 </div>
 
 <div class="tab" data-tab="transcript">
@@ -153,11 +157,8 @@
 </div>
 <form class="ask-form">
 <textarea class="ask-text" rows="1" maxlength="500" autocomplete="off" aria-label="Ask agent" placeholder="Ask agent"></textarea>
-<button type="submit" class="ask-send" aria-label="Send" title="Send"><svg class="i"><use href="#i-send"/></svg></button>
+<button type="button" class="ask-send" aria-label="Send" title="Send"><svg class="i"><use href="#i-send"/></svg></button>
 </form>
-<div class="foot">
-<button type="button" class="textbtn transcript" hidden>Copy transcript</button>
-</div>
 </div>
 
 <div class="tab" data-tab="summary" hidden>
@@ -174,7 +175,7 @@
 </div>
 <form class="raise ask-form">
 <textarea class="raise-text ask-text" rows="1" maxlength="500" autocomplete="off" aria-label="Add a task" placeholder="Add a task"></textarea>
-<button type="submit" class="ask-send add" aria-label="Add" title="Add"><svg class="i"><use href="#i-plus"/></svg></button>
+<button type="button" class="ask-send add" aria-label="Add" title="Add"><svg class="i"><use href="#i-plus"/></svg></button>
 </form>
 </div>
 </aside>

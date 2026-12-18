@@ -19,17 +19,6 @@ function pastOf(room2, notes = [], summary2 = "") {
     ...answered.length > 0 ? { notes: answered.map((n) => ({ by: n.fromName, asked: n.text, answer: n.answer.slice(0, KEPT_ANSWER) })) } : {}
   };
 }
-function transcriptText(lines) {
-  const out = [];
-  let last = -1;
-  for (const l of lines) {
-    if (l.live) continue;
-    if (l.p === last) out[out.length - 1] += ` ${l.text}`;
-    else out.push(`${l.name}: ${l.text}`);
-    last = l.p;
-  }
-  return out.join("\n\n");
-}
 var clock = (ms) => {
   const s = Math.max(0, Math.round(ms / 1e3));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -875,7 +864,8 @@ var ui = {
   blank: $(".blank"),
   blankText: $(".blank-text"),
   notesNote: $(".notes-note"),
-  transcript: $(".transcript"),
+  tabCopy: $(".tab-copy"),
+  grip: $(".insp-grip"),
   sumState: $(".sum-state"),
   sum: $(".sum"),
   things: $(".things"),
@@ -907,6 +897,9 @@ var fading = /* @__PURE__ */ new Map();
 var feedOf = "";
 var notesOpen = false;
 var tab = "transcript";
+var tabCopied = 0;
+var copiedTab = "transcript";
+var TAB_NAME = { transcript: "transcript", summary: "summary", tasks: "tasks" };
 var wantNotes = false;
 var since = Date.now();
 var eachSeconds = 90;
@@ -982,10 +975,10 @@ async function readSpeech() {
   }
   const s = await speech.status().catch(() => ({ state: "unavailable" }));
   speechIs = s.state;
-  if (s.state === "downloading") ui.model.textContent = `Getting the speech model\u2026 ${Math.floor(s.bytes / s.of * 100)}%`;
+  if (s.state === "downloading") ui.model.textContent = `Downloading Speech to text\u2026 ${Math.floor(s.bytes / s.of * 100)}%`;
   const v = typeof speech.voiceStatus === "function" ? await speech.voiceStatus().catch(() => ({ state: "unavailable" })) : { state: "unavailable" };
   voiceIs = v.state;
-  if (v.state === "downloading") ui.model.textContent = `Getting the voice\u2026 ${Math.floor(v.bytes / v.of * 100)}%`;
+  if (v.state === "downloading") ui.model.textContent = `Downloading Agent voice\u2026 ${Math.floor(v.bytes / v.of * 100)}%`;
 }
 var voiceIs = "";
 var speaker = new Speaker(speech, () => voice.outlet());
@@ -1834,7 +1827,7 @@ function putLine(l) {
     said.set(l.id, l);
     lineRow(l, l.id);
   });
-  ui.transcript.hidden = said.size === 0;
+  drawTabCopy();
 }
 function putNote(n) {
   const before = asked.get(n.id);
@@ -1875,16 +1868,17 @@ function drawNotes() {
   ui.insp.hidden = !notesOpen;
   for (const b of ui.seg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
   for (const t of ui.insp.querySelectorAll(".tab")) t.hidden = t.dataset.tab !== tab;
+  drawTabCopy();
   const mine2 = runs() && wantNotes && !scribe.listening;
-  const lacks = !mine2 ? "" : !speech || speechIs === "unavailable" ? "Writing down the call needs a Mac with Apple silicon and macOS 26 or later." : !voice.state.on ? `${name} writes down what it hears in the call. Turn on your microphone to start.` : speechIs === "off" ? "To write down the call, turn on speech to text." : speechIs === "missing" || speechIs === "downloading" ? "To write down the call, this Mac needs the speech model once." : scribe.problem ? `It is not writing down the call: ${scribe.problem}` : "";
+  const lacks = !mine2 ? "" : !speech || speechIs === "unavailable" ? "Transcription needs a Mac with Apple silicon and macOS 15 or later." : !voice.state.on ? `${name} writes down what it hears in the call. Turn on your microphone to start.` : speechIs === "off" ? "To write down the call, turn on speech to text." : speechIs === "missing" || speechIs === "downloading" ? "Transcription needs Speech to text, a one-time download on this Mac." : scribe.problem ? `It is not writing down the call: ${scribe.problem}` : "";
   const mute = runs() && voice.state.on && speechIs === "ready" && (voiceIs === "missing" || voiceIs === "downloading");
   const needs = mine2 && voice.state.on && (speechIs === "off" || speechIs === "missing" || speechIs === "downloading");
   ui.model.hidden = !needs && !mute;
   ui.model.disabled = needs ? speechIs === "downloading" : voiceIs === "downloading";
   if (needs && speechIs === "off") ui.model.textContent = "Turn on speech to text";
-  if (needs && speechIs === "missing") ui.model.textContent = "Get the speech model (270 MB)";
-  if (mute && voiceIs === "missing") ui.model.textContent = "Get its voice (170 MB)";
-  const line = lacks || (mute ? "To have it answer aloud, this Mac needs its voice once." : "");
+  if (needs && speechIs === "missing") ui.model.textContent = "Download Speech to text";
+  if (mute && voiceIs === "missing") ui.model.textContent = "Download Agent voice";
+  const line = lacks || (mute ? "To answer aloud, it needs Agent voice, a one-time download on this Mac." : "");
   ui.notesLine.hidden = !line;
   ui.notesLine.textContent = line;
   const empty = ui.feed.childElementCount === 0;
@@ -1892,7 +1886,7 @@ function drawNotes() {
   ui.blank.hidden = !empty;
   ui.blank.classList.toggle("is-off", !s?.on);
   ui.blankText.textContent = s?.on ? "Transcribing. What everyone says shows here." : runs() ? "Transcription is off. Turn it on with CC in the dock." : `Transcription is off. ${host?.name ?? "The host"} can turn it on.`;
-  ui.transcript.hidden = said.size === 0;
+  drawTabCopy();
 }
 function drawSummary() {
   const r = room;
@@ -1904,6 +1898,7 @@ function drawSummary() {
   ui.sumState.hidden = !state2;
   ui.sumState.textContent = state2;
   ui.sumState.classList.toggle("is-empty", !has);
+  drawTabCopy();
 }
 function markdown(text) {
   const out = [];
@@ -1937,6 +1932,7 @@ function drawRaised() {
   ui.things.replaceChildren(...items.map(drawItem));
   const n = ui.seg.querySelector('[data-tab="tasks"]');
   n.textContent = items.length > 0 ? `Tasks ${items.length}` : "Tasks";
+  drawTabCopy();
 }
 function drawItem(i) {
   const li = el("li", `thing is-${i.kind}`);
@@ -2000,13 +1996,6 @@ async function copy(text) {
   t.remove();
   return ok;
 }
-var copied = (b, ok) => {
-  const was = b.textContent;
-  b.textContent = ok ? "Copied" : "Couldn\u2019t copy";
-  window.setTimeout(() => {
-    b.textContent = was;
-  }, 1500);
-};
 var project = () => room?.scribe.project?.split("/").filter(Boolean).pop() || "Standup";
 var missing = (name, e) => `Couldn\u2019t reach ${name}: ${e instanceof Error && e.message ? e.message : `add ${name} and turn on its tools for Standup room in settings`}`;
 async function toNotes(i) {
@@ -2392,14 +2381,21 @@ var drawAsk = () => {
   ui.askSend.disabled = !ui.askText.value.trim() || !room;
 };
 ui.askText.addEventListener("input", drawAsk);
-for (const f of [ui.askForm, ui.raise]) f.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches("textarea")) {
+var sends = /* @__PURE__ */ new Map();
+for (const f of [ui.askForm, ui.raise]) {
+  f.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches("textarea")) {
+      e.preventDefault();
+      sends.get(f)?.();
+    }
+  });
+  f.querySelector(".ask-send").addEventListener("click", () => sends.get(f)?.());
+  f.addEventListener("submit", (e) => {
     e.preventDefault();
-    f.requestSubmit();
-  }
-});
-ui.askForm.addEventListener("submit", (e) => {
-  e.preventDefault();
+    sends.get(f)?.();
+  });
+}
+sends.set(ui.askForm, () => {
   const text = ui.askText.value.trim();
   if (!text) return;
   void send({ t: "q", text }).then((ok) => {
@@ -2450,21 +2446,111 @@ ui.model.addEventListener("click", async () => {
   const fetched = (voiceNext ? speech.prepareVoice() : speech.prepare()).catch(() => ({ ok: false, reason: "Lobby could not fetch it." }));
   if (voiceNext) voiceIs = "downloading";
   else speechIs = "downloading";
-  ui.model.textContent = voiceNext ? "Getting the voice\u2026" : "Getting the speech model\u2026";
+  ui.model.textContent = voiceNext ? "Downloading Agent voice\u2026" : "Downloading Speech to text\u2026";
   drawNotes();
   const watch = window.setInterval(() => void readSpeech(), 500);
   const r = await fetched;
   clearInterval(watch);
   await readSpeech();
   syncScribe();
-  if (!r.ok) ui.notesNote.textContent = r.reason;
+  if (!r.ok && r.reason !== "Not downloaded.") ui.notesNote.textContent = r.reason;
 });
-ui.transcript.addEventListener("click", async () => {
-  const lines = [...said.values()].sort((a, b) => a.at - b.at);
-  copied(ui.transcript, await copy(transcriptText(lines)));
+function tabText() {
+  if (tab === "transcript") return ui.feed.hidden ? "" : ui.feed.innerText.replace(/\n{3,}/g, "\n\n").trim();
+  if (tab === "summary") return summary?.text && summary.text.trim() !== NOTHING ? summary.text.trim() : "";
+  const items = room?.items ?? [];
+  return items.map((i) => `- ${i.text}`).join("\n");
+}
+function drawTabCopy() {
+  if (tabCopied && copiedTab === tab) return;
+  if (tabCopied) {
+    clearTimeout(tabCopied);
+    tabCopied = 0;
+    ui.tabCopy.querySelector("use").setAttribute("href", "#i-copy");
+    ui.tabCopy.classList.remove("is-done");
+  }
+  ui.tabCopy.hidden = tabText() === "";
+  const label = `Copy ${TAB_NAME[tab]}`;
+  ui.tabCopy.setAttribute("aria-label", label);
+  tip(ui.tabCopy, label);
+}
+ui.tabCopy.addEventListener("click", async () => {
+  const ok = await copy(tabText());
+  copiedTab = tab;
+  const use = ui.tabCopy.querySelector("use");
+  clearTimeout(tabCopied);
+  use.setAttribute("href", ok ? "#i-check" : "#i-copy");
+  const said_ = ok ? "Copied" : "Couldn\u2019t copy";
+  ui.tabCopy.setAttribute("aria-label", said_);
+  tip(ui.tabCopy, said_);
+  ui.tabCopy.classList.remove("is-done");
+  void ui.tabCopy.offsetWidth;
+  ui.tabCopy.classList.toggle("is-done", ok);
+  tabCopied = window.setTimeout(() => {
+    tabCopied = 0;
+    use.setAttribute("href", "#i-copy");
+    ui.tabCopy.classList.remove("is-done");
+    drawTabCopy();
+  }, 1500);
 });
-ui.raise.addEventListener("submit", (e) => {
+new MutationObserver(() => drawTabCopy()).observe(ui.feed, { childList: true, subtree: true, characterData: true });
+var INSP_MIN = 280;
+var INSP_MAX = 640;
+var INSP_KEY = "standup-room.notes-width";
+function setInspWidth(w, keep = true) {
+  const px = Math.round(Math.min(INSP_MAX, Math.max(INSP_MIN, w)));
+  ui.insp.style.setProperty("--insp-w", `${px}px`);
+  ui.grip.setAttribute("aria-valuenow", String(px));
+  if (keep) {
+    try {
+      localStorage.setItem(INSP_KEY, String(px));
+    } catch {
+    }
+  }
+  fit();
+}
+{
+  ui.grip.setAttribute("aria-valuemin", String(INSP_MIN));
+  ui.grip.setAttribute("aria-valuemax", String(INSP_MAX));
+  let kept2 = NaN;
+  try {
+    kept2 = Number(localStorage.getItem(INSP_KEY));
+  } catch {
+  }
+  if (kept2 >= INSP_MIN) setInspWidth(kept2, false);
+}
+ui.grip.addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  const startX = e.clientX, startW = ui.insp.getBoundingClientRect().width;
+  ui.grip.setPointerCapture(e.pointerId);
+  ui.grip.classList.add("is-dragging");
+  document.body.classList.add("is-resizing");
+  const move = (m) => setInspWidth(startW + (startX - m.clientX), false);
+  const up = (u) => {
+    ui.grip.removeEventListener("pointermove", move);
+    ui.grip.removeEventListener("pointerup", up);
+    ui.grip.removeEventListener("pointercancel", up);
+    ui.grip.classList.remove("is-dragging");
+    document.body.classList.remove("is-resizing");
+    setInspWidth(startW + (startX - u.clientX));
+  };
+  ui.grip.addEventListener("pointermove", move);
+  ui.grip.addEventListener("pointerup", up);
+  ui.grip.addEventListener("pointercancel", up);
+});
+ui.grip.addEventListener("keydown", (e) => {
+  const w = ui.insp.getBoundingClientRect().width;
+  if (e.key === "ArrowLeft") {
+    e.preventDefault();
+    setInspWidth(w + 16);
+  }
+  if (e.key === "ArrowRight") {
+    e.preventDefault();
+    setInspWidth(w - 16);
+  }
+});
+ui.grip.addEventListener("dblclick", () => setInspWidth(340));
+sends.set(ui.raise, () => {
   const text = ui.raiseText.value.trim();
   if (!text) return;
   void send({ t: "item", kind: "task", text, to: null }).then((ok) => {

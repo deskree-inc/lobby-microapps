@@ -179,7 +179,7 @@ const speech = {
   status: async () => ({ state: speechState }),
   prepare: async () => { if (speechState === "off") return { ok: false, reason: "Speech to text is switched off for this microapp." }; await new Promise((r) => later(r, 300)); speechState = "ready"; return { ok: true }; },
   open: async (opts) => {
-    if (speechState !== "ready") return { ok: false, reason: speechState === "off" ? "Speech to text is switched off for this microapp." : "The speech model is not on this Mac yet." };
+    if (speechState !== "ready") return { ok: false, reason: speechState === "off" ? "Speech to text is switched off for this microapp." : "Speech to text is not on this Mac yet." };
     const r = speechReal ? await post("open") : { ok: true, stream: ++streamCount };
     window.previewSpeech.opened.push(r.stream);
     if (opts?.terms) { window.previewSpeech.terms = opts.terms; if (speechReal) void post("terms", opts.terms.join(",")); }

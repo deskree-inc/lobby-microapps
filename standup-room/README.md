@@ -87,9 +87,10 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   database, let me look."), said the moment the agent writes them, about a second or two after the question, then
   the answer, in a voice everyone in the call hears: the host's page has Lobby make the speech (`window.lobby.speech.say`) and plays it into the
   call with the host's microphone. Asked aloud, it answers in a sentence or two and offers the detail; hold and say "go on"
-  to get it. Held, "thanks" and "are you there?" are answered at once, and "stop" stops it. Its voice is fetched once, about 170 MB, with **Get its voice**; without it, it answers in text.
-- It needs **Listen and speak** on the host's Mac, and the speech model once: about 270 MB, fetched when the
-  host clicks **Get the speech model**. It runs on Apple silicon with macOS 26 or later. On a Lobby without
+  to get it. Held, "thanks" and "are you there?" are answered at once, and "stop" stops it. Its voice is **Agent voice**, a one-time download the host agrees to in Lobby's own sheet after clicking **Download Agent voice**; without it, it answers in text.
+- It needs **Listen and speak** on the host's Mac, and **Speech to text**: a one-time download Lobby asks about in its
+  own sheet when the host clicks **Download Speech to text**, with its size and memory. Lobby keeps both downloads in
+  Settings › Components, where they can be deleted; a deleted one is asked for again. It runs on Apple silicon with macOS 15 or later. On a Lobby without
   `window.lobby.speech`, or a Mac that cannot run it, the call works and nothing is written down.
 - The names of the people here and the note taker's own name are given as words to spell right.
 - **Hold to ask.** Hold the ask button or Space: everything you say while it is held is for it, with no name
