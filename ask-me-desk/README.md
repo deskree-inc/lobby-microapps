@@ -8,9 +8,12 @@ without you, it asks with a `wait` and the one call returns with your answer.
 
 ## How to use it
 
-- **Share with my agents**, on the right of the page, asks Lobby to let agent sessions outside Lobby (Claude Code,
-  Codex, Cursor) use the tools. Tasks started in Lobby can use them without it. Then copy the line under it into your
-  agent's instructions, so it knows to ask here instead of stopping.
+- **Share with my agents**, on the right of the page, asks Lobby to let Claude Code sessions on this computer use the
+  tools. They also need Lobby's own switch: Settings › Agents › **Agents that can use Lobby's tools** (in Lobby releases after
+  0.1.3). A session loads its tools when it starts, so start a new one after turning both on. In Claude Code the tools
+  are named `mcp__lobby__ask-me-desk__ask_person` and so on. Codex, Cursor and cloud sessions can't reach them yet.
+  Tasks started in Lobby can use them without any of this. Then copy the line under it into your agent's instructions,
+  so it knows to ask here instead of stopping.
 - **The desk** lists every open question across projects, urgent first, then the one that has waited longest. Each
   shows who asked, what the agent is doing meanwhile (its option is outlined), and the context folded away. Click an
   option, or write an answer and press **Answer** (or ⌘↩). **Your call** leaves it to the agent. With more than one

@@ -1,7 +1,7 @@
 {
   "id": "ask-me-desk",
   "name": "Ask-me desk",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Agents leave you questions without stopping and keep working; you answer them from one list.",
   "icon": "icon.svg",
   "page": "page.html",
