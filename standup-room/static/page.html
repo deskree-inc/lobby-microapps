@@ -41,14 +41,10 @@
 <button type="button" class="go is-quiet join">Join with an invitation</button>
 </div>
 <p class="problem" role="status"></p>
-<!-- Meetings: the scheduled ones and the past ones, as text tabs like the notes'. -->
+<!-- Meetings: the past ones, under a text tab like the notes'. -->
 <section class="past" aria-label="Meetings">
-<div class="seg lists"><button type="button" data-list="soon" aria-pressed="true">Scheduled</button><button type="button" data-list="past" aria-pressed="false">Past</button></div>
-<div class="list" data-list="soon">
-<p class="past-none soon-none">Nothing scheduled.</p>
-<ol class="past-list soon-list" hidden></ol>
-</div>
-<div class="list" data-list="past" hidden>
+<div class="seg lists"><button type="button" data-list="past" aria-pressed="true">Past</button></div>
+<div class="list" data-list="past">
 <p class="past-none was-none">No standups yet.</p>
 <ol class="past-list was-list" hidden></ol>
 </div>

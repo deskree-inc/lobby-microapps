@@ -3,7 +3,7 @@
 // Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
 //   /page.html                     you host, with four made-up people who share updates and take their turns
 //   /page.html?as=guest            you joined; a made-up host runs the standup
-//   /page.html?as=none             not in a session, with two meetings scheduled and one standup kept
+//   /page.html?as=none             not in a session, with one standup kept
 //   /page.html?room=x              you host room x with nobody made up; other tabs of the same browser join it with
 //   /page.html?room=x&you=1&name=Theo    as a real second person: messages cross tabs, so the voice call is a real one
 //   &heard=no                      the made-up people say nothing, so the note taker has no transcript
@@ -114,7 +114,7 @@ const as = q.get("as") ?? "host";
 const you = roomName ? Number(q.get("you") ?? 0) : as === "guest" ? 3 : 0;
 const later = (f, ms = 0) => setTimeout(f, ms);
 const toHost = [], toPage = [], onJoin = [], onLeave = [], onChange = [];
-const kept = new Map(as === "none" ? [["scheduled", [{ name: "Daily meeting", at: Date.now() + 18 * 3600000 }, { name: "Sprint planning", at: Date.now() + 3 * 86400000 }]], ["past", [{ id: "a-1", at: Date.now() - 86400000, took: 372000,
+const kept = new Map(as === "none" ? [["past", [{ id: "a-1", at: Date.now() - 86400000, took: 372000,
   people: [{ name: "Maya", update: "Shipped the invoice export.", took: 80000 }, { name: "Theo", update: "Passkey sign-in is in review.", took: 95000 }],
   items: [{ kind: "blocker", from: "Theo", to: "", text: "Waiting on the staging database." }] }]]] : []);
 window.previewCalls = [];
@@ -246,10 +246,9 @@ const answer = (kind, req, onEvent) => {
   const pieces = summing
     ? ["## Action items\\n- **Theo:** Ask Maya about the email code screen.\\n- **Priya:** Rerun the invoice suite once staging is back.\\n", "\\n## Passkey sign-in\\n- In review. The recovery flow is next.\\n", "\\n## Staging database\\n- Down since yesterday, so the invoice suite can't run.\\n- Written " + summaries + (summaries === 1 ? " time" : " times") + " so far."]
     : ["Priya is blocked on the staging database: ", "it is down, so the invoice test cannot run. ", "Theo is waiting on an answer about the email code screen."];
-  // Asked to open with a reaction (a question asked aloud), it writes one first, a piece at a time.
-  const reacts = /Open with a reaction/.test(String(req.prompt));
-  if (reacts) later(() => onEvent({ type: "text", text: "Blockers, let me ", message: 0 }), 60);
-  later(() => onEvent({ type: "text", text: reacts ? "round them up.\\n\\nReading the standup." : "Reading the standup.", message: 0 }), 150);
+  // Far quicker than a real agent, which takes two to three seconds to write its first word: timings seen here say
+  // nothing about how long people wait in Lobby.
+  later(() => onEvent({ type: "text", text: "Reading the standup.", message: 0 }), 150);
   pieces.forEach((text, i) => later(() => onEvent({ type: "text", text, message: 1 }), 400 + i * 350));
   later(() => onEvent({ type: "done", outcome: "completed" }), 400 + pieces.length * 350);
   return { ok: true, taskId };

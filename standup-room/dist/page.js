@@ -1,3 +1,75 @@
+// src/ack.ts
+var pick = (options, last) => {
+  const fresh = options.filter((o) => o !== last);
+  const from = fresh.length ? fresh : options;
+  return from[Math.floor(Math.random() * from.length)] ?? "";
+};
+function topicOf(q) {
+  const m = /\b(?:status|update|progress|news)\s+(?:of|on|for|with)\s+(.+)$/.exec(q) ?? /\bhow(?:'s| is| are)\s+(.+?)\s+(?:going|coming along|looking|doing)$/.exec(q) ?? /\bwhat about\s+(.+)$/.exec(q) ?? /\bwhere (?:are we|do we stand|is it|are things)\s+(?:with|on)\s+(.+)$/.exec(q);
+  if (!m) return "";
+  const t = m[1].replace(/\b(?:right now|today|so far|at the moment|now|please)\b/g, "").replace(/\s+/g, " ").trim();
+  const words = t.split(" ");
+  if (!t || words.length > 4 || /\b(?:it|that|this|them|things|everything|stuff)\b/.test(t)) return "";
+  return /^(?:the|our|my|your|their)\b/.test(t) ? t : `the ${t}`;
+}
+var KINDS = [
+  // "Want the detail?" answered: more of the last answer.
+  {
+    test: /^(?:yes|yeah|yep|sure|please|go on|go ahead|say more|tell me more|more detail|the detail|expand|elaborate|keep going)\b/,
+    says: () => ["Sure, here\u2019s more.", "Okay, the longer version.", "Right, a bit more detail."]
+  },
+  {
+    test: /\b(?:summar|recap|catch me up|what did i miss|where are we|tl ?dr|minutes|notes so far)/,
+    says: (c) => c.said ? ["Pulling the recap together.", "Let me gather where we\u2019ve landed.", "Rounding up what we\u2019ve covered."] : ["Let me see what we\u2019ve got so far.", "Checking what\u2019s been covered."]
+  },
+  {
+    test: /\b(?:block|stuck|in the way|holding (?:us|things|it) up|risk|at risk|problem|issue|concern)/,
+    says: (c) => c.said ? ["Looking at what\u2019s in the way.", "Checking the blockers.", "Let me pull up what\u2019s stuck."] : ["Let me check for blockers.", "Checking what\u2019s been raised."]
+  },
+  {
+    test: /\b(?:decid|decision|agree|settled|conclu|land(?:ed)? on)/,
+    says: () => ["Going back over what we decided.", "Checking the decisions.", "Let me find where we landed."]
+  },
+  {
+    test: /\b(?:next step|action item|to ?do|follow[ -]?up|who(?:'s| is) (?:doing|on|taking|owning|handling)|owner|assigned|who takes)/,
+    says: () => ["Lining up who\u2019s doing what.", "Checking the next steps.", "Let me sort out the owners."]
+  },
+  {
+    test: /\bshould (?:we|i)\b|\bwhich (?:one|is better)\b|\bbetter\b|\brecommend|\bwhat do you think\b|\byour (?:take|view|opinion)\b/,
+    says: () => ["Let me weigh that up.", "Good one to think about.", "Hmm, let me consider that."]
+  },
+  {
+    test: /\b(?:joke|fun fact|cheer us up|something funny)\b/,
+    says: () => ["Ha, give me a second.", "Okay, one coming up.", "Oh, the pressure. One sec."]
+  },
+  {
+    test: /\b(?:when|deadline|due|eta|timeline|by (?:monday|tuesday|wednesday|thursday|friday|tomorrow|end of)|ship|release|launch)\b/,
+    says: () => ["Checking the timing.", "Let me look at the dates.", "Looking at the timeline."]
+  },
+  {
+    test: /\bhow (?:many|much|long)\b|\bnumber of\b|\bcount\b/,
+    says: () => ["Counting that up.", "Let me tally that.", "Quick count."]
+  },
+  {
+    test: /^(?:why|how come)\b|^how (?:does|do|did|would|could|should)\b|\bexplain\b|\bwhat(?:'s| is) the reason\b/,
+    says: () => ["Good question, let me think it through.", "Let me think about that.", "Worth unpacking, one moment."]
+  }
+];
+function ackFor(question, c) {
+  const q = question.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:hey|hi|ok|okay)\s+\w+\s+/, "").replace(/^note ?taker\s+/, "");
+  if (!q) return "";
+  const named = c.people.find((p) => p && p !== c.asker && new RegExp(`\\b${p.split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9']/g, "")}\\b`).test(q));
+  for (const k of KINDS) if (k.test.test(q)) return pick(k.says(c, q), c.last);
+  if (named) {
+    const first = named.split(/\s+/)[0];
+    return pick([`Checking ${first}\u2019s update.`, `Let me look at what ${first} shared.`, `Pulling up ${first}\u2019s part.`], c.last);
+  }
+  const topic = topicOf(q);
+  if (topic) return pick([`Checking on ${topic}.`, `Let me look at ${topic}.`, `Pulling up ${topic}.`], c.last);
+  if (/^(?:is|are|was|were|did|do|does|has|have|had|can|could|will|would)\b/.test(q)) return pick(["Let me check.", "Quick check.", "One sec, checking."], c.last);
+  return pick(["Let me take a look.", "One moment.", "Let me see."], c.last);
+}
+
 // src/protocol.ts
 var UPDATE_MAX = 4e3;
 var SECONDS = [60, 90, 120, 180, 300];
@@ -811,8 +883,6 @@ var ui = {
   problem: $(".problem"),
   past: $(".was-list"),
   pastNone: $(".was-none"),
-  soon: $(".soon-list"),
-  soonNone: $(".soon-none"),
   app: $(".app"),
   su: $(".su"),
   suSplit: $(".su-split"),
@@ -996,6 +1066,7 @@ var speaker = new Speaker(speech, () => voice.outlet());
 window.standupSpeaker = speaker;
 var FRESH_MS = 15e3;
 var voiced = /* @__PURE__ */ new Map();
+var lastAck = "";
 var speaks = () => runs() && voice.state.on && speechIs === "ready" && voiceIs === "ready";
 var saying = null;
 var toldSaying = null;
@@ -1012,18 +1083,21 @@ function voiceNote(n) {
   if (was === "done") return;
   if (was === void 0 && (!speaks() || Date.now() - n.at > FRESH_MS)) return void voiced.set(n.id, "done");
   if (n.status === "waiting" || n.status === "answering") {
-    if (n.react && was !== "reacted") {
-      voiced.set(n.id, "reacted");
-      void speaker.say(n.react);
-    } else if (was === void 0) voiced.set(n.id, "seen");
+    if (was === void 0) {
+      voiced.set(n.id, "seen");
+      const ack = ackFor(n.text, { people: (room?.seats ?? []).map((x) => x.name), asker: n.fromName, said: said.size + (room?.seats ?? []).filter((x) => x.update).length + (room?.items.length ?? 0), last: lastAck });
+      if (ack) {
+        lastAck = ack;
+        void speaker.say(ack);
+      }
+    }
     return;
   }
   voiced.set(n.id, "done");
   if (n.hush) speaker.hush();
   if (n.status === "answered") {
     saying = n.id;
-    if (n.react && was !== "reacted" && n.react !== n.answer) void speaker.say(n.react);
-    if (was !== "reacted" || n.react !== n.answer) void speaker.say(n.answer);
+    void speaker.say(n.answer);
   } else if (n.status === "stopped") speaker.hush();
   else if (!n.hush) void speaker.say("Sorry, I couldn\u2019t get that.");
 }
@@ -1097,8 +1171,13 @@ function onSession(next) {
   if (joined && runs()) void readSpeech().then(syncScribe);
   draw();
 }
-shared.onChange(onSession);
-shared.onMessage((data) => {
+shared.onChange((next) => void surfaced.then(() => {
+  if (!unseen) onSession(next);
+}));
+shared.onMessage((data) => void surfaced.then(() => {
+  if (!unseen) onShared(data);
+}));
+function onShared(data) {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return;
   const m = data;
   if (m.t === "room" && Array.isArray(m.seats) && Array.isArray(m.order) && Array.isArray(m.items) && typeof m.now === "number") {
@@ -1145,7 +1224,7 @@ shared.onMessage((data) => {
     voiceNote(m.note);
     popNote(m.note, fresh);
   }
-});
+}
 function onRoom(r) {
   if (feedOf && feedOf !== r.id) {
     clearFeed();
@@ -1972,25 +2051,13 @@ function meetingRow(name, at) {
   li.append(b);
   return li;
 }
-async function readSoon() {
-  const v = await lobby.state.get("scheduled").catch(() => void 0);
-  const list = Array.isArray(v) ? v.filter((x) => !!x && typeof x.name === "string" && typeof x.at === "number") : [];
-  return list.filter((x) => x.at > Date.now() - 36e5).sort((a, b) => a.at - b.at);
-}
 async function drawPast() {
-  const [past, soon] = await Promise.all([readPast(), readSoon()]);
+  const past = await readPast();
   ui.pastNone.hidden = past.length > 0;
   ui.past.hidden = past.length === 0;
   const name = $(".room-name").textContent || "Standup";
   ui.past.replaceChildren(...past.map((p) => meetingRow(name, p.at)));
-  ui.soonNone.hidden = soon.length > 0;
-  ui.soon.hidden = soon.length === 0;
-  ui.soon.replaceChildren(...soon.map((x) => meetingRow(x.name, x.at)));
 }
-for (const t of document.querySelectorAll(".seg.lists button")) t.addEventListener("click", () => {
-  for (const o of document.querySelectorAll(".seg.lists button")) o.setAttribute("aria-pressed", String(o === t));
-  for (const l of document.querySelectorAll(".past .list")) l.hidden = l.dataset.list !== t.dataset.list;
-});
 async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -2608,9 +2675,11 @@ var drawAdd = () => {
 ui.raiseText.addEventListener("input", drawAdd);
 drawAdd();
 void surfaced.then(draw);
-void shared.current().then(onSession, () => draw());
-addEventListener("pagehide", () => {
+void surfaced.then(() => unseen ? draw() : shared.current().then(onSession, () => draw()));
+var bye = () => {
   if (now) void shared.send({ t: "bye" }).catch(() => void 0);
-});
+};
+addEventListener("beforeunload", bye);
+addEventListener("pagehide", bye);
 void drawPast();
 draw();

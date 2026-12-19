@@ -62,29 +62,7 @@ export type Note = {
   reason: string | null;
   at: number;
   hush?: boolean;          // someone told it to stop: whatever it is saying aloud ends here
-  react?: string;          // asked aloud: the few words the agent says first, about this question, before the answer
 };
-
-export const REACT_WORDS = 10;
-export const REACT_MAX = 80;
-
-/**
- * A reply to a question asked aloud opens with a reaction on a line of its own ("The staging database, let me look."),
- * said at once while the answer is still being written. Gives the reaction and the rest of what was written so far.
- * Both are '' while the first line is still short enough to be one and has not ended; a first line that runs long, or
- * a reply of one line, is all answer.
- */
-export function opening(written: string, ended: boolean): { react: string; rest: string } {
-  const text = written.replace(/^\s+/, '');
-  const short = (line: string) => line.length <= REACT_MAX && line.split(/\s+/).filter(Boolean).length <= REACT_WORDS;
-  const cut = text.indexOf('\n');
-  if (cut < 0) return ended || !short(text) ? { react: '', rest: text } : { react: '', rest: '' };
-  const head = text.slice(0, cut).trim();
-  const rest = text.slice(cut + 1).replace(/^\s+/, '');
-  if (!short(head)) return { react: '', rest: text };
-  // Nothing after it and nothing more to come: that line was the whole reply.
-  return ended && !rest ? { react: '', rest: head } : { react: head, rest };
-}
 
 export type Room = {
   t: 'room';

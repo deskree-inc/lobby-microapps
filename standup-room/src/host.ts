@@ -9,8 +9,8 @@
 // What people said, wrote and asked reaches the agent only as `data`, never in the prompt.
 
 import {
-  ANSWER_MAX, HEADS_MAX, ITEMS_MAX, ITEM_MAX, LINES_MAX, LINE_MAX, NAME, NAME_MAX, NOTES_MAX, NOTHING, QUESTION_MAX, REACT_MAX, SECONDS, SIGNAL_MAX, UPDATE_MAX,
-  calledBy, cut, kindName, opening, smallTalk, transcriptText, type Item, type Kind, type Line, type Note, type Phase, type Room, type Summary,
+  ANSWER_MAX, HEADS_MAX, ITEMS_MAX, ITEM_MAX, LINES_MAX, LINE_MAX, NAME, NAME_MAX, NOTES_MAX, NOTHING, QUESTION_MAX, SECONDS, SIGNAL_MAX, UPDATE_MAX,
+  calledBy, cut, kindName, smallTalk, transcriptText, type Item, type Kind, type Line, type Note, type Phase, type Room, type Summary,
 } from './protocol';
 
 const lobby = window.lobby;
@@ -323,8 +323,7 @@ const TYPED = [
 ].join(' ');
 const SPOKEN = [
   'This question was asked aloud, and a voice says your reply to the room, so write it to be heard, not read.',
-  'Open with a reaction on a line of its own: three to eight words that show you caught what was asked, the way a quick, warm colleague says something as they turn to look. Make it about this question and name what it is about; be a little playful when the moment allows. Never a stock phrase such as "On it" or "Let me check", never the answer itself, and never the question said back. Write it before you read or look anything up, because it is said at once. Then a blank line, then the answer.',
-  'When your whole reply is only a few words, as to a greeting, thanks, or a yes or no, skip the reaction and just say it.',
+  'The room has already heard a few words that you are on it, so do not open with a reaction, a greeting or the question said back: start with the answer itself.',
   'Give the answer in one or two short sentences: about 30 words at most.',
   'Write the way a person talks to a colleague, with some life in it: contractions, everyday words, a short sentence next to a longer one, a comma or a dash where they would pause, and a question or an exclamation where their voice would lift.',
   'If something has to happen next, say the one next step and who takes it.',
@@ -441,9 +440,6 @@ function run(n: Note) {
   let keeps = false;
   // The answer is the agent's highest-numbered message; the ones before it are what it said while reading.
   let top = -1;
-  // Asked aloud, the first thing it writes opens with a reaction, which goes out the moment its line ends.
-  let first = -1;
-  let written = '';
   const finish = (status: Note['status'], reason: string | null) => {
     if (n.status !== 'answering') return;
     if (running?.id === n.id) running = null;
@@ -454,20 +450,12 @@ function run(n: Note) {
     if (n.status !== 'answering') return;
     if (e.type === 'text') {
       const m = typeof e.message === 'number' ? e.message : 0;
-      if (first < 0) first = m;
-      if (m > top) { top = m; n.answer = ''; written = ''; }
+      if (m > top) { top = m; n.answer = ''; }
       if (m < top) return;
-      if (n.spoken && m === first) {
-        written = (written + e.text).slice(0, ANSWER_MAX + REACT_MAX);
-        const o = opening(written, false);
-        n.answer = o.rest.slice(0, ANSWER_MAX);
-        if (o.react && !n.react) { n.react = o.react; return tellNote(n); }
-      } else n.answer = (n.answer + e.text).slice(0, ANSWER_MAX);
+      n.answer = (n.answer + e.text).slice(0, ANSWER_MAX);
       dirty.add(n.id);
     } else if (e.type === 'done') {
       const taskId = running?.id === n.id ? running.taskId : null;
-      // Its first message was all it wrote: a reply of one line is the answer, and so is a reaction with nothing after.
-      if (n.spoken && top === first && e.outcome === 'completed') n.answer = opening(written, true).rest.slice(0, ANSWER_MAX);
       if (e.outcome === 'completed' && n.answer.trim()) {
         if (taskId && keeps) kept = { taskId, at: Date.now(), read };
         finish('answered', null);

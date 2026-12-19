@@ -13,8 +13,7 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   when there are two or more. Denied, they leave the session but keep the invitation. Someone let in goes straight
   back in after a reload. The preview has `?door=Maya,Ravi` for knocks while you host, and `?as=guest&door=1` to wait
   yourself.
-- The start screen lists meetings under **Scheduled** and **Past**, each a name with its date. Nothing schedules a
-  meeting yet, and a row opens nothing yet.
+- The start screen lists past meetings under **Past**, each a name with its date. A row opens nothing yet.
 - **The page.** The middle shows everyone as grey squares with their colour in the face, a short last row
   centred. Click a person and their square moves to the left as a block of the grid, two squares wide and up to
   two tall, with the others in rows on its right; the squares slide to their places. The face moves to the top left
@@ -105,9 +104,10 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   speech to text fewer words. While the note taker's voice is playing, the host's microphone is not written down,
   so it does not write down itself.
 - Tested with recordings and the real programs: a recorded voice asked aloud in a two-person call, and the other
-  side of the call heard a first word and the answer (that first word was then a stock "On it."; the agent's own
-  reaction that replaced it is tested with a stand-in agent and voice, and timed on the real agent: its first words
-  came 1.1 to 1.7 seconds after it was asked). Not yet tried by people talking in a room with speakers on.
+  side of the call heard a first word and the answer. The first words are chosen on the host's Mac from the kind of
+  question (blockers, a recap, someone's update, a decision, timing, a why), and said about 0.3 seconds after the
+  button is let go: the real agent takes 2 to 3 seconds to write its first word (2.8 seconds measured in Lobby, 1.5 to
+  2.1 for Claude Code on its own, sonnet and haiku alike). Not yet tried by people talking in a room with speakers on.
 
 ## What to know about voice
 

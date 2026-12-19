@@ -7,6 +7,7 @@
 // written from them, so every piece of text goes on the page with textContent, and reaches another microapp only when
 // this person clicks.
 
+import { ackFor } from './ack';
 import { keepPast, readPast, serveTool } from './past';
 import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
 import { Scribe } from './scribe';
@@ -23,7 +24,7 @@ type Btn = HTMLButtonElement;
 
 const ui = {
   start: $('.start'), host: $<Btn>('.host'), join: $<Btn>('.join'), problem: $('.problem'),
-  past: $('.was-list'), pastNone: $('.was-none'), soon: $('.soon-list'), soonNone: $('.soon-none'),
+  past: $('.was-list'), pastNone: $('.was-none'),
   app: $('.app'), su: $<Btn>('.su'), suSplit: $('.su-split'), suPick: $<Btn>('.su-pick'), suMenu: $('.su-menu'),
   net: $('.net'), noting: $('.noting'), notingText: $('.noting-text'),
   stage: $('.stage'), screens: $('.screens'), grid: $('.grid'),
@@ -152,8 +153,9 @@ let voiceIs = '';         // what Lobby last said of speaking: off, unavailable,
 const speaker = new Speaker(speech, () => voice.outlet());
 (window as unknown as { standupSpeaker: Speaker }).standupSpeaker = speaker;
 const FRESH_MS = 15_000;  // a question older than this when the page first sees it is history, not something to answer aloud
-// Spoken questions this page has seen while it could speak, said the agent's reaction to, or finished with.
-const voiced = new Map<string, 'seen' | 'reacted' | 'done'>();
+// Spoken questions this page has acknowledged while it could speak, or finished with.
+const voiced = new Map<string, 'seen' | 'done'>();
+let lastAck = '';
 const speaks = () => runs() && voice.state.on && speechIs === 'ready' && voiceIs === 'ready';
 
 // A question asked aloud is answered aloud in two parts: the agent's own few words about it, the moment they are
@@ -176,15 +178,19 @@ function voiceNote(n: Note) {
   // A question it could not speak to when it came stays text, even if its voice arrives before the answer does.
   if (was === undefined && (!speaks() || Date.now() - n.at > FRESH_MS)) return void voiced.set(n.id, 'done');
   if (n.status === 'waiting' || n.status === 'answering') {
-    if (n.react && was !== 'reacted') { voiced.set(n.id, 'reacted'); void speaker.say(n.react); } else if (was === undefined) voiced.set(n.id, 'seen');
+    // Taken: a few words at once, chosen on this Mac from the question, while the agent starts on the answer.
+    if (was === undefined) {
+      voiced.set(n.id, 'seen');
+      const ack = ackFor(n.text, { people: (room?.seats ?? []).map((x) => x.name), asker: n.fromName, said: said.size + (room?.seats ?? []).filter((x) => x.update).length + (room?.items.length ?? 0), last: lastAck });
+      if (ack) { lastAck = ack; void speaker.say(ack); }
+    }
     return;
   }
   voiced.set(n.id, 'done');
   if (n.hush) speaker.hush();
   if (n.status === 'answered') {
     saying = n.id;
-    if (n.react && was !== 'reacted' && n.react !== n.answer) void speaker.say(n.react);
-    if (was !== 'reacted' || n.react !== n.answer) void speaker.say(n.answer);
+    void speaker.say(n.answer);
   } else if (n.status === 'stopped') speaker.hush();
   else if (!n.hush) void speaker.say('Sorry, I couldn’t get that.');
 }
@@ -240,8 +246,12 @@ function onSession(next: SharedNow | undefined) {
   draw();
 }
 
-shared.onChange(onSession);
-shared.onMessage((data) => {
+// A page Lobby loaded unseen (to answer list_standups for an agent) takes no part in the session: with no microphone
+// it would tell host.js nobody can ask aloud or be written down, over the host's real page, and its unload would
+// say goodbye for the host. Everything waits until Lobby has said where this page is.
+shared.onChange((next) => void surfaced.then(() => { if (!unseen) onSession(next); }));
+shared.onMessage((data) => void surfaced.then(() => { if (!unseen) onShared(data); }));
+function onShared(data: JsonValue) {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return;
   const m = data as Record<string, unknown>;
   if (m.t === 'room' && Array.isArray(m.seats) && Array.isArray(m.order) && Array.isArray(m.items) && typeof m.now === 'number') {
@@ -282,7 +292,7 @@ shared.onMessage((data) => {
     voiceNote(m.note);
     popNote(m.note, fresh);
   }
-});
+}
 
 function onRoom(r: Room) {
   // A new standup starts with an empty feed.
@@ -1161,27 +1171,13 @@ function meetingRow(name: string, at: number) {
   li.append(b);
   return li;
 }
-// Meetings set for later, soonest first: kept by Lobby for this microapp as [{ name, at }]. Nothing here schedules
-// one yet.
-async function readSoon(): Promise<{ name: string; at: number }[]> {
-  const v = await lobby.state.get('scheduled').catch(() => undefined);
-  const list = Array.isArray(v) ? (v as unknown[]).filter((x): x is { name: string; at: number } => !!x && typeof (x as { name?: unknown }).name === 'string' && typeof (x as { at?: unknown }).at === 'number') : [];
-  return list.filter((x) => x.at > Date.now() - 3600000).sort((a, b) => a.at - b.at);
-}
 async function drawPast() {
-  const [past, soon] = await Promise.all([readPast(), readSoon()]);
+  const past = await readPast();
   ui.pastNone.hidden = past.length > 0;
   ui.past.hidden = past.length === 0;
   const name = $('.room-name').textContent || 'Standup';
   ui.past.replaceChildren(...past.map((p: Past) => meetingRow(name, p.at)));
-  ui.soonNone.hidden = soon.length > 0;
-  ui.soon.hidden = soon.length === 0;
-  ui.soon.replaceChildren(...soon.map((x) => meetingRow(x.name, x.at)));
 }
-for (const t of document.querySelectorAll<HTMLElement>('.seg.lists button')) t.addEventListener('click', () => {
-  for (const o of document.querySelectorAll<HTMLElement>('.seg.lists button')) o.setAttribute('aria-pressed', String(o === t));
-  for (const l of document.querySelectorAll<HTMLElement>('.past .list')) l.hidden = l.dataset.list !== t.dataset.list;
-});
 
 // --- what the person does -------------------------------------------------------------------------------------
 
@@ -1739,12 +1735,13 @@ drawAdd();
 // --- start ----------------------------------------------------------------------------------------------------
 
 void surfaced.then(draw);
-void shared.current().then(onSession, () => draw());
+void surfaced.then(() => unseen ? draw() : shared.current().then(onSession, () => draw()));
 // Closing the page (its tab) leaves the session, as the red button does, and the host's ends it for everyone. A reload
-// fires this too, so host.js waits a few seconds for the page to ask for the room again before it lets anyone go.
-// Lobby closes a tab's page without running this today, so there closing the tab leaves the session running.
-addEventListener('pagehide', () => {
-  if (now) void shared.send({ t: 'bye' } as never).catch(() => undefined);
-});
+// does this too, so host.js waits a few seconds for the page to ask for the room again before it lets anyone go.
+// Lobby runs a closing tab's unload handlers only when the page has one, so beforeunload says it as well as pagehide;
+// it never asks to stay. Saying it twice is harmless.
+const bye = () => { if (now) void shared.send({ t: 'bye' } as never).catch(() => undefined); };
+addEventListener('beforeunload', bye);
+addEventListener('pagehide', bye);
 void drawPast();
 draw();

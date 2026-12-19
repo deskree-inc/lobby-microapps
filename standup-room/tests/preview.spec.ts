@@ -374,9 +374,10 @@ test("a question asked aloud is answered aloud: a word at once, then the answer,
   await expect.poll(() => page.evaluate(() => (window as unknown as S).previewSpeech.opened.length), { timeout: 10_000 }).toBe(2);
   await expect(page.locator(".model")).toBeHidden();
 
-  // Asked aloud: it says the agent's own few words about the question as soon as they are written, then the answer.
+  // Asked aloud: the host's page says a few words about the kind of question at once, then the agent's answer.
   await holdSay(page, 1, "who is blocked today?");
-  await expect.poll(() => said(page)).toEqual(["Blockers, let me round them up."]);
+  await expect.poll(() => said(page)).toHaveLength(1);
+  expect((await said(page))[0]).toMatch(/^(Looking at what’s in the way|Checking the blockers|Let me pull up what’s stuck|Let me check for blockers|Checking what’s been raised)\.$/);
   await expect.poll(() => said(page), { timeout: 10_000 }).toHaveLength(2);
   expect((await said(page))[1]).toMatch(/^Priya is blocked on the staging database/);
   await expect.poll(() => page.evaluate(() => (window as unknown as K).standupSpeaker.talking)).toBe(true);
@@ -465,7 +466,8 @@ test("holding the button asks aloud with no name, and only once it is let go", a
   expect(await said()).toEqual([]);
   await hold.dispatchEvent("pointerup", { pointerId: 1 });
   await expect(page.locator(".hold-say span:visible")).toHaveText("Hold to ask agent");
-  await expect.poll(said, { timeout: 5_000 }).toEqual(["Blockers, let me round them up."]);
+  await expect.poll(said, { timeout: 5_000 }).toHaveLength(1);
+  expect((await said())[0]).toMatch(/^(Looking at what’s in the way|Checking the blockers|Let me pull up what’s stuck|Let me check for blockers|Checking what’s been raised)\.$/);
   // (The made-up speech to text adds its own line for each second of the made-up microphone's beeps.)
   await expect(page.locator(".answer-q").last()).toHaveText(/^who is blocked today/);
   await expect.poll(said, { timeout: 10_000 }).toHaveLength(2);
@@ -539,9 +541,8 @@ test("not in a session: the two ways in, a refusal in Lobby's words, and past st
   await expect(page.getByRole("button", { name: "Join with an invitation" })).toBeVisible();
   await page.getByRole("button", { name: "Host a standup" }).click();
   await expect(page.locator(".problem")).toHaveText("Set a relay in settings first.");
-  // Scheduled first, soonest at the top; Past on the other tab.
-  await expect(page.locator(".soon-list .was-name")).toHaveText(["Daily meeting", "Sprint planning"]);
-  await page.locator('.seg.lists [data-list="past"]').click();
+  // Past is the only list.
+  await expect(page.locator('.seg.lists button')).toHaveText("Past");
   await expect(page.locator(".was-list .was-name")).toHaveText("Daily meeting");
   await expect(page.locator(".was-list .was-when")).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear" })).toHaveCount(0);

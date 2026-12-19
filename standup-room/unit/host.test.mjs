@@ -456,7 +456,7 @@ test("holding the button speaks to it: no name needed, a bare \"no\" counts, and
   s.stop();
 });
 
-test("asked aloud, the agent's own few words about the question go out the moment they are written, apart from the answer", async () => {
+test("asked aloud, the answer is all the agent writes: the room heard its few words already, from the host's page", async () => {
   const agent = agentStub();
   const s = await session(["Ana", "Ben"], { agent });
   await s.say(0, { t: "scribe", on: true, name: "Lobby" });
@@ -465,49 +465,23 @@ test("asked aloud, the agent's own few words about the question go out the momen
   const line = (p, text) => s.say(0, { t: "line", id: `l${++n}`, p, text, live: false });
   const tick = () => new Promise((r) => setTimeout(r, 0));
   const ask = async (p, text) => { await s.say(p, { t: "talk", on: true }); await line(p, text); await s.say(p, { t: "talk", on: false }); await new Promise((r) => setTimeout(r, 5)); };
-  const notes = () => s.got(1).filter((m) => m.t === "note").map((m) => m.note);
 
-  // The reaction is a short first line; it is sent as soon as its line ends, before any of the answer.
   await ask(1, "is the staging database back?");
   const first = agent.calls[0];
-  first.on({ type: "text", text: "The staging data", message: 0 });
-  await tick();
-  assert.equal(notes().some((x) => x.react || x.answer), false, "half a line is neither yet");
-  first.on({ type: "text", text: "base, let me look.\n\nNot yet. ", message: 0 });
-  await tick();
-  assert.deepEqual([note(s, 1).status, note(s, 1).react], ["answering", "The staging database, let me look."]);
+  first.on({ type: "text", text: "Not yet. ", message: 0 });
   first.on({ type: "text", text: "Ben restarts it after this.", message: 0 });
   first.on({ type: "done", outcome: "completed" });
   await tick();
-  assert.deepEqual([note(s, 1).status, note(s, 1).react, note(s, 1).answer], ["answered", "The staging database, let me look.", "Not yet. Ben restarts it after this."]);
+  assert.deepEqual([note(s, 1).status, note(s, 1).answer], ["answered", "Not yet. Ben restarts it after this."]);
 
-  // It reacts, reads, then answers in a later message: the reaction stays, and the later message is the answer.
+  // It reads, then answers in a later message: the later message is the answer.
   await ask(1, "which tests still fail?");
   const second = agent.calls[1];
-  second.on({ type: "text", text: "Failing tests, digging in.\n\nReading the code.", message: 0 });
+  second.on({ type: "text", text: "Reading the code.", message: 0 });
   second.on({ type: "text", text: "Two, both in billing.", message: 2 });
   second.on({ type: "done", outcome: "completed" });
   await tick();
-  assert.deepEqual([note(s, 1).react, note(s, 1).answer], ["Failing tests, digging in.", "Two, both in billing."]);
-
-  // A reply of one line is the answer, with no reaction; so is a long first line.
-  await ask(1, "thanks for that, can you hear me?");
-  agent.calls[2].on({ type: "text", text: "Loud and clear!", message: 0 });
-  agent.calls[2].on({ type: "done", outcome: "completed" });
-  await tick();
-  assert.deepEqual([note(s, 1).react, note(s, 1).answer], [undefined, "Loud and clear!"]);
-  await ask(1, "what is left?");
-  agent.calls[3].on({ type: "text", text: "Two things are left before the release can go out today, the tests and the notes.\nWant the detail?", message: 0 });
-  agent.calls[3].on({ type: "done", outcome: "completed" });
-  await tick();
-  assert.deepEqual([note(s, 1).react, note(s, 1).answer], [undefined, "Two things are left before the release can go out today, the tests and the notes.\nWant the detail?"]);
-
-  // A typed question is answered as before: its first line is part of the answer.
-  await s.say(1, { t: "q", text: "Who is blocked?" });
-  agent.calls[4].on({ type: "text", text: "Nobody.\n\nAll clear.", message: 0 });
-  agent.calls[4].on({ type: "done", outcome: "completed" });
-  await tick();
-  assert.deepEqual([note(s, 1).react, note(s, 1).answer], [undefined, "Nobody.\n\nAll clear."]);
+  assert.equal(note(s, 1).answer, "Two, both in billing.");
   s.stop();
 });
 
@@ -524,8 +498,7 @@ test("asked aloud, it answers to be heard: short, one next step, more when held 
   await ask(1, "what is blocking the release?");
   const spoken = agent.calls[0].req.prompt;
   assert.match(spoken, /a voice says your reply to the room/);
-  assert.match(spoken, /Open with a reaction on a line of its own: three to eight words/);
-  assert.match(spoken, /never the answer itself/);
+  assert.match(spoken, /do not open with a reaction/);
   assert.match(spoken, /about 30 words at most/);
   assert.match(spoken, /the one next step and who takes it/);
   assert.match(spoken, /No lists, markdown, code, file paths or symbols/);

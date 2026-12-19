@@ -80,7 +80,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .ways { display: grid; gap: 16px; }
 .problem { min-height: 18px; margin: -8px 0; font-size: 13px; line-height: 18px; color: var(--muted); text-align: center; }
 .past { margin-top: 16px; }
-/* Scheduled and Past: the notes panel's text tabs, with its faint line under them, the tab text lined up with the rows'. */
+/* Past: the notes panel's text tab, with its faint line under them, the tab text lined up with the rows'. */
 .seg.lists { margin: 0 0 12px; padding: 0 16px; }
 /* Each list a card: one 48px row per meeting, its name and its date dimmed on the right, a line between rows, the row
    lit under the pointer. Empty, the card holds one line in its middle. */
@@ -265,7 +265,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .menu button.is-pick .i { width: 14px; height: 14px; }
 
 /* Notes: there when someone wants them, for themselves. */
-.insp { position: relative; width: var(--insp-w, 340px); max-width: calc(100% - 40px); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
+.insp { position: relative; width: var(--insp-w, 340px); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
 /* The notes' head lines up with the room's: the same 14px from the top, a 44px row, the title as big as the room's name. */
 .insp-top { display: flex; align-items: center; gap: 8px; height: 44px; margin-top: 14px; padding: 0 20px; }
 .insp-title { flex: 1; font-size: var(--lobby-text-18); line-height: var(--lobby-leading-18); font-weight: var(--lobby-weight-550); }
@@ -352,7 +352,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .thing-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 2px; }
 .thing-acts .textbtn { font-size: 12px; line-height: 16px; }
 
-@media (max-width: 1000px) { .insp { position: absolute; right: 0; top: 0; bottom: 0; z-index: 6; background: var(--bg); box-shadow: var(--shadow); } .app { position: relative; } }
+@media (max-width: 1000px) { .insp { position: absolute; right: 0; top: 0; bottom: 0; z-index: 6; max-width: calc(100% - 40px); background: var(--bg); box-shadow: var(--shadow); } .app { position: relative; } }
 /* Narrow windows: the dock keeps to the width it has. */
 @media (max-width: 640px) { .hold kbd { display: none; } }
 @media (max-width: 760px) { .hold-say { display: none; } .hold { padding: 0 8px; } .stage { padding-inline: 24px; } }
