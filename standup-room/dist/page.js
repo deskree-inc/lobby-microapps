@@ -239,6 +239,11 @@ async function saved() {
   return out.sort((a, b) => b.at - a.at);
 }
 var dirsById = dirs;
+async function read(dir) {
+  const one = (file) => files().read(FOLDER, `${dir}/${file}`).catch(() => "");
+  const [summary2, transcript, tasks] = await Promise.all([one("summary.md"), one("transcript.md"), one("tasks.md")]);
+  return { summary: summary2, transcript, tasks };
+}
 
 // src/past.ts
 var KEY = "past";
@@ -1015,6 +1020,13 @@ var ui = {
   keep: $(".keep"),
   keepText: $(".keep-text"),
   keepPick: $(".keep-pick"),
+  view: $(".view"),
+  viewBack: $(".view-back"),
+  viewTitle: $(".view-title"),
+  viewWhen: $(".view-when"),
+  viewSeg: $(".view-seg"),
+  viewCopy: $(".view-copy"),
+  viewBody: $(".view-body"),
   app: $(".app"),
   su: $(".su"),
   suSplit: $(".su-split"),
@@ -1077,7 +1089,7 @@ var ui = {
   blank: $(".blank"),
   blankText: $(".blank-text"),
   notesNote: $(".notes-note"),
-  tabCopy: $(".tab-copy"),
+  tabCopy: $(".tab-tools .tab-copy"),
   grip: $(".insp-grip"),
   sumState: $(".sum-state"),
   sum: $(".sum"),
@@ -1456,6 +1468,9 @@ document.addEventListener("pointerdown", (e) => {
   }, { once: true });
 });
 var toasting = 0;
+var viewing = null;
+var viewDoc = "summary";
+var viewCopied = 0;
 function toast(text, ms = 4500) {
   clearTimeout(toasting);
   ui.toast.textContent = text;
@@ -1467,7 +1482,9 @@ function toast(text, ms = 4500) {
 function draw() {
   const inside = now !== void 0;
   const waits = inside && atDoor && !room;
-  ui.start.hidden = inside;
+  if (inside) viewing = null;
+  ui.start.hidden = inside || !!viewing;
+  ui.view.hidden = !viewing;
   ui.waiting.hidden = !waits;
   ui.app.hidden = !inside || waits;
   if (waits) {
@@ -2191,35 +2208,97 @@ function drawItem(i) {
   return li;
 }
 var when = (ms) => new Date(ms).toLocaleString(void 0, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-function meetingRow(name, at) {
+function meetingRow(k) {
   const li = el("li");
   const b = el("button", "was");
   b.type = "button";
-  b.append(el("span", "was-name", name), el("span", "was-when", when(at)));
+  b.append(el("span", "was-name", k.name), el("span", "was-when", when(k.at)));
+  b.addEventListener("click", () => void openPast(k));
   li.append(b);
   return li;
 }
+var DOC_NONE = { summary: "No summary was written.", transcript: "Transcription was off.", tasks: "Nothing was raised." };
+function docBody(doc) {
+  const lines = doc.split("\n");
+  if (!lines[0]?.startsWith("# ")) return { when: "", text: doc.trim() };
+  lines.shift();
+  const next = lines[0]?.trim() ?? "";
+  const dated = next !== "" && !/^([#*-]|\d+[.)])/.test(next);
+  if (dated) lines.shift();
+  return { when: dated ? next : "", text: lines.join("\n").trim() };
+}
+async function openPast(k) {
+  const docs = k.p ? docsOf(k.p, k.name) : await read(k.dir);
+  viewing = { name: k.name, at: k.at, docs };
+  viewDoc = "summary";
+  drawView();
+  draw();
+  ui.view.scrollTop = 0;
+  ui.viewBack.focus();
+}
+function closePast() {
+  if (!viewing) return false;
+  viewing = null;
+  draw();
+  return true;
+}
+function drawView() {
+  const v = viewing;
+  if (!v) return;
+  ui.viewTitle.textContent = v.name;
+  ui.viewWhen.textContent = docBody(v.docs.summary).when || when(v.at);
+  for (const b of ui.viewSeg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.doc === viewDoc));
+  const text = docBody(v.docs[viewDoc]).text.replace(/^(\s*[-*]) \[[ xX]\] /gm, "$1 ");
+  ui.viewBody.replaceChildren(...text ? markdown(text) : [el("p", "sum-p view-none", DOC_NONE[viewDoc])]);
+  clearTimeout(viewCopied);
+  viewCopied = 0;
+  ui.viewCopy.hidden = !v.docs[viewDoc].trim();
+  ui.viewCopy.querySelector("use").setAttribute("href", "#i-copy");
+  ui.viewCopy.classList.remove("is-done");
+  ui.viewCopy.setAttribute("aria-label", `Copy ${viewDoc}`);
+  tip(ui.viewCopy, `Copy ${viewDoc}`);
+}
+ui.viewBack.addEventListener("click", () => {
+  closePast();
+});
+ui.viewSeg.addEventListener("click", (e) => {
+  const doc = e.target.closest("[data-doc]")?.dataset.doc;
+  if (!doc || doc === viewDoc) return;
+  viewDoc = doc;
+  drawView();
+});
+ui.viewCopy.addEventListener("click", async () => {
+  if (!viewing) return;
+  const ok = await copy(viewing.docs[viewDoc]);
+  if (!ok) return toast("Couldn\u2019t copy. Try again.");
+  ui.viewCopy.querySelector("use").setAttribute("href", "#i-check");
+  ui.viewCopy.classList.add("is-done");
+  ui.viewCopy.setAttribute("aria-label", "Copied");
+  tip(ui.viewCopy, "Copied");
+  clearTimeout(viewCopied);
+  viewCopied = window.setTimeout(drawView, 1600);
+});
 var pastDrawn = 0;
 async function drawPast() {
   const mine2 = ++pastDrawn;
   const name = meetingName();
-  const rows2 = (await readPast()).map((p) => ({ name, at: p.at }));
+  const rows2 = (await readPast()).map((p) => ({ name, at: p.at, p }));
   if (supported()) {
     const own = new Set(Object.values(await dirsById()));
-    for (const s of await saved()) if (!own.has(s.dir)) rows2.push({ name: s.name, at: s.at });
+    for (const s of await saved()) if (!own.has(s.dir)) rows2.push({ name: s.name, at: s.at, dir: s.dir });
     rows2.sort((a, b) => b.at - a.at);
   }
   if (mine2 !== pastDrawn) return;
   ui.pastNone.hidden = rows2.length > 0;
   ui.past.hidden = rows2.length === 0;
-  ui.past.replaceChildren(...rows2.map((r) => meetingRow(r.name, r.at)));
+  ui.past.replaceChildren(...rows2.map(meetingRow));
 }
 async function drawKeep() {
   ui.keep.hidden = !supported();
   if (ui.keep.hidden) return;
   const f = await status();
-  ui.keepText.textContent = f.ready ? `Saved to the folder \u201C${f.name ?? "you picked"}\u201D.` : "Kept in Lobby only. Removing Standup room deletes them.";
-  ui.keepPick.textContent = f.ready ? "Change" : "Save to a folder";
+  ui.keepText.textContent = f.ready ? `Standups are saved to \u201C${f.name ?? "your folder"}\u201D.` : "Save your standups to a folder so nothing gets deleted.";
+  ui.keepPick.textContent = f.ready ? "Change" : "Choose folder";
 }
 ui.keepPick.addEventListener("click", async () => {
   if (!await pick2()) return;
@@ -2600,6 +2679,7 @@ for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) 
 window.addEventListener("pagehide", () => holdTalk(false));
 var typing = (t) => t instanceof HTMLElement && (t.matches("input, textarea, select") || t.isContentEditable);
 addEventListener("keydown", (e) => {
+  if (!now && e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && closePast()) return;
   if (!now || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "Escape") {
     if (closeMenus()) return;

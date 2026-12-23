@@ -26,6 +26,7 @@
 <symbol id="i-stop" viewBox="0 0 18 18"><rect x="4.75" y="4.75" width="8.5" height="8.5" rx="1.75"/></symbol>
 <symbol id="i-hang" viewBox="0 0 18 18"><path fill="currentColor" stroke="none" d="M9 6.6c2.6 0 5 .8 6.7 2.2.5.4.6 1.1.3 1.6l-.9 1.4c-.3.5-1 .7-1.5.5l-2.1-.8c-.5-.2-.8-.7-.7-1.2l.2-1.2a9 9 0 0 0-4 0l.2 1.2c.1.5-.2 1-.7 1.2l-2.1.8c-.5.2-1.2 0-1.5-.5L2 10.4c-.3-.5-.2-1.2.3-1.6C4 7.4 6.4 6.6 9 6.6z"/></symbol>
 <symbol id="i-copy" viewBox="0 0 18 18"><rect x="6.5" y="6.5" width="8.5" height="8.5" rx="2"/><path d="M11.5 4.5v-.5a1.500 1.500 0 0 0-1.500-1.500H4.500A1.500 1.500 0 0 0 3 4v5.500A1.500 1.500 0 0 0 4.500 11h.500"/></symbol>
+<symbol id="i-back" viewBox="0 0 18 18"><path d="M11 4.5 6.5 9l4.5 4.5"/></symbol>
 <symbol id="i-check" viewBox="0 0 18 18"><path d="m4 9.5 3.5 3.5L14 5.5"/></symbol>
 </svg>
 
@@ -41,6 +42,8 @@
 <button type="button" class="go is-quiet join">Join with an invitation</button>
 </div>
 <p class="problem" role="status"></p>
+<!-- Where standups are saved: in Lobby alone until the person picks a folder, then as files there too. -->
+<section class="keep" aria-label="Where standups are saved" hidden><p class="keep-text"></p><button type="button" class="go is-small is-quiet keep-pick"></button></section>
 <!-- Meetings: the past ones, under a text tab like the notes'. -->
 <section class="past" aria-label="Meetings">
 <div class="seg lists"><button type="button" data-list="past" aria-pressed="true">Past</button></div>
@@ -48,9 +51,26 @@
 <p class="past-none was-none">No standups yet.</p>
 <ol class="past-list was-list" hidden></ol>
 </div>
-<!-- Where standups are kept: in Lobby alone, or also as files in a folder the person picks. -->
-<p class="keep" hidden><span class="keep-text"></span><button type="button" class="c-btn ghost keep-pick"></button></p>
 </section>
+</div>
+</main>
+
+<!-- A past standup, read only: its summary, transcript and tasks, each with a copy button. -->
+<main class="view" aria-labelledby="view-title" hidden>
+<div class="view-in">
+<div class="view-top">
+<button type="button" class="corner-l view-back" aria-label="Back" title="Back"><svg class="i"><use href="#i-back"/></svg></button>
+<div class="view-head"><h1 id="view-title" class="view-title"></h1><p class="view-when"></p></div>
+</div>
+<div class="view-bar">
+<div class="seg view-seg" role="group" aria-label="Standup">
+<button type="button" data-doc="summary" aria-pressed="true">Summary</button>
+<button type="button" data-doc="transcript" aria-pressed="false">Transcript</button>
+<button type="button" data-doc="tasks" aria-pressed="false">Tasks</button>
+</div>
+<button type="button" class="tab-copy view-copy" aria-label="Copy summary" title="Copy summary"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button>
+</div>
+<div class="view-body"></div>
 </div>
 </main>
 

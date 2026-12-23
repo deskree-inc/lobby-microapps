@@ -678,10 +678,12 @@ test("standups are kept in Lobby alone until the person picks a folder; then eac
 
   // No folder yet: the person is told what that means, and picks one. What Lobby kept so far goes into it.
   await page.goto(`${base}?as=none`);
-  await expect(page.locator(".keep-text")).toHaveText("Kept in Lobby only. Removing Standup room deletes them.");
+  await expect(page.locator(".keep-text")).toHaveText("Save your standups to a folder so nothing gets deleted.");
+  // Its own section, above the list.
+  expect(await page.evaluate(() => document.querySelector(".keep")!.getBoundingClientRect().bottom <= document.querySelector(".past")!.getBoundingClientRect().top)).toBe(true);
   expect(await files()).toEqual([]);
-  await page.getByRole("button", { name: "Save to a folder" }).click();
-  await expect(page.locator(".keep-text")).toHaveText("Saved to the folder “Standups”.");
+  await page.getByRole("button", { name: "Choose folder" }).click();
+  await expect(page.locator(".keep-text")).toHaveText("Standups are saved to “Standups”.");
   await expect(page.getByRole("button", { name: "Change" })).toBeVisible();
   await expect.poll(files).toHaveLength(3);
   const dir = (await files())[0]!.split("/")[0]!;
@@ -695,7 +697,7 @@ test("standups are kept in Lobby alone until the person picks a folder; then eac
 
   // A folder picked before, holding a standup Lobby no longer keeps: it is listed with Lobby's own, newest first.
   await page.goto(`${base}?as=none&folder=picked`);
-  await expect(page.locator(".keep-text")).toHaveText("Saved to the folder “Standups”.");
+  await expect(page.locator(".keep-text")).toHaveText("Standups are saved to “Standups”.");
   await expect(page.locator(".was-list .was")).toHaveCount(2);
   await expect(page.locator(".was-list .was-when").last()).toHaveText(/Nov 3/);
 });
@@ -712,4 +714,43 @@ test("a meeting where nobody starts the standup is still kept when it ends, with
   const kept = await page.evaluate(async () => (await (window as unknown as W).previewTools.list_standups!.execute({ transcript: true })).standups[0]);
   expect(kept?.transcript).toMatch(/^Theo: Passkey sign-in is in review\./);
   await expect.poll(() => page.evaluate(() => [...(window as unknown as F).previewFiles.entries()].filter(([path]) => !path.startsWith("2026-11-03") && path.endsWith("/transcript.md")).map(([, text]) => text)[0] ?? "")).toContain("**Theo:** Passkey sign-in is in review.");
+});
+
+test("a past standup opens with its summary, transcript and tasks, each to copy; one found only in the folder is read from its files", async () => {
+  // What the page copies is caught here: a headless browser's clipboard cannot be read back.
+  await page.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => { (window as unknown as { copied: string }).copied = t; } } }); });
+  const copied = () => page.evaluate(() => (window as unknown as { copied: string }).copied);
+  await page.goto(`${base}?as=none&folder=picked`);
+  await expect(page.locator(".was-list .was")).toHaveCount(2);
+
+  // The one Lobby kept: written out from what it kept.
+  await page.locator(".was-list .was").first().click();
+  await expect(page.locator("main.start:not(.waiting)")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Daily meeting" })).toBeVisible();
+  await expect(page.locator(".view-when")).toHaveText(/\(6:12\)$/);
+  await expect(page.locator(".view-seg [aria-pressed=true]")).toHaveText("Summary");
+  await expect(page.locator(".view-body")).toContainText("Shipped the invoice export.");
+  await expect(page.locator(".view-body")).not.toContainText("# Daily meeting");
+  await page.getByRole("button", { name: "Copy summary" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await copied()).toMatch(/^# Daily meeting\n/);
+  await page.locator(".view-seg").getByRole("button", { name: "Tasks" }).click();
+  await expect(page.locator(".view-body li")).toHaveText("Blocker, Theo: Waiting on the staging database.");
+  await page.getByRole("button", { name: "Copy tasks" }).click();
+  expect(await copied()).toContain("- [ ] Blocker, Theo: Waiting on the staging database.");
+  await page.locator(".view-seg").getByRole("button", { name: "Transcript" }).click();
+  await expect(page.locator(".view-body")).toHaveText("Transcription was off.");
+  // Back, by its button or Escape.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Standup room" })).toBeVisible();
+  await expect(page.locator(".view")).toBeHidden();
+
+  // The one only the folder has: its three files.
+  await page.locator(".was-list .was").last().click();
+  await expect(page.locator(".view-when")).toHaveText("Tuesday, November 3, 2026, 9:30 AM (4:10)");
+  await expect(page.locator(".view-body")).toContainText("Send the invoice export for review.");
+  await page.locator(".view-seg").getByRole("button", { name: "Transcript" }).click();
+  await expect(page.locator(".view-body")).toHaveText("Maya: The invoice export is done.");
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.locator(".was-list .was")).toHaveCount(2);
 });

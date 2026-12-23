@@ -10,7 +10,7 @@
 import { ackFor } from './ack';
 import * as folder from './folder';
 import { keepPast, readPast, serveTool } from './past';
-import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
+import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, docsOf, pastOf, summaryText, transcriptText, type Ask, type Docs, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
 import { Scribe } from './scribe';
 import { Speaker } from './speaker';
 import { Voice } from './voice';
@@ -26,6 +26,8 @@ type Btn = HTMLButtonElement;
 const ui = {
   start: $('.start'), host: $<Btn>('.host'), join: $<Btn>('.join'), problem: $('.problem'),
   past: $('.was-list'), pastNone: $('.was-none'), keep: $('.keep'), keepText: $('.keep-text'), keepPick: $<Btn>('.keep-pick'),
+  view: $('.view'), viewBack: $<Btn>('.view-back'), viewTitle: $('.view-title'), viewWhen: $('.view-when'), viewSeg: $('.view-seg'),
+  viewCopy: $<Btn>('.view-copy'), viewBody: $('.view-body'),
   app: $('.app'), su: $<Btn>('.su'), suSplit: $('.su-split'), suPick: $<Btn>('.su-pick'), suMenu: $('.su-menu'),
   net: $('.net'), noting: $('.noting'), notingText: $('.noting-text'),
   stage: $('.stage'), screens: $('.screens'), grid: $('.grid'),
@@ -40,7 +42,7 @@ const ui = {
   waiting: $('.waiting'), waitLead: $('.wait-lead'), waitLeave: $<Btn>('.wait-leave'), time: $('.time'), wayOut: $<Btn>('.way-out'),
   insp: $('.insp'), seg: $('.insp .seg'), closeNotes: $<Btn>('.close-notes'),
   notesLine: $('.notes-line'), model: $<Btn>('.model'), feed: $('.feed'), blank: $('.blank'), blankText: $('.blank-text'),
-  notesNote: $('.notes-note'), tabCopy: $<Btn>('.tab-copy'), grip: $('.insp-grip'),
+  notesNote: $('.notes-note'), tabCopy: $<Btn>('.tab-tools .tab-copy'), grip: $('.insp-grip'),
   sumState: $('.sum-state'), sum: $('.sum'),
   things: $('.things'), none: $('.none'), raise: $<HTMLFormElement>('.raise'), raiseText: $<HTMLTextAreaElement>('.raise-text'),
 };
@@ -406,6 +408,11 @@ document.addEventListener('pointerdown', (e) => {
 });
 
 let toasting = 0;
+// The past standup being read, if one is open, and which of its three documents shows.
+type DocName = keyof Docs;
+let viewing: { name: string; at: number; docs: Docs } | null = null;
+let viewDoc: DocName = 'summary';
+let viewCopied = 0;
 function toast(text: string, ms = 4500) {
   clearTimeout(toasting);
   ui.toast.textContent = text;
@@ -416,7 +423,9 @@ function toast(text: string, ms = 4500) {
 function draw() {
   const inside = now !== undefined;
   const waits = inside && atDoor && !room;
-  ui.start.hidden = inside;
+  if (inside) viewing = null;
+  ui.start.hidden = inside || !!viewing;
+  ui.view.hidden = !viewing;
   ui.waiting.hidden = !waits;
   ui.app.hidden = !inside || waits;
   if (waits) {
@@ -1184,42 +1193,107 @@ function drawItem(i: Item) {
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-// One meeting in a list: its name, and its date and time dimmed on the right. A button for now with nowhere to go:
-// opening one comes later.
-function meetingRow(name: string, at: number) {
+// One meeting in a list: its name, and its date and time dimmed on the right. A click opens it.
+type Kept = { name: string; at: number; p?: Past; dir?: string };
+function meetingRow(k: Kept) {
   const li = el('li');
   const b = el('button', 'was');
   (b as HTMLButtonElement).type = 'button';
-  b.append(el('span', 'was-name', name), el('span', 'was-when', when(at)));
+  b.append(el('span', 'was-name', k.name), el('span', 'was-when', when(k.at)));
+  b.addEventListener('click', () => void openPast(k));
   li.append(b);
   return li;
 }
+
+// A past standup, read only: the three documents a folder gets, drawn here. One Lobby kept is written out from what
+// it kept; one found only in the folder is read from its files, so what the person changed there shows.
+const DOC_NONE: Record<DocName, string> = { summary: 'No summary was written.', transcript: 'Transcription was off.', tasks: 'Nothing was raised.' };
+// A document without its title and date: those are the view's own heading.
+function docBody(doc: string): { when: string; text: string } {
+  const lines = doc.split('\n');
+  if (!lines[0]?.startsWith('# ')) return { when: '', text: doc.trim() };
+  lines.shift();
+  const next = lines[0]?.trim() ?? '';
+  const dated = next !== '' && !/^([#*-]|\d+[.)])/.test(next);
+  if (dated) lines.shift();
+  return { when: dated ? next : '', text: lines.join('\n').trim() };
+}
+async function openPast(k: Kept) {
+  const docs = k.p ? docsOf(k.p, k.name) : await folder.read(k.dir!);
+  viewing = { name: k.name, at: k.at, docs };
+  viewDoc = 'summary';
+  drawView();
+  draw();
+  ui.view.scrollTop = 0;
+  ui.viewBack.focus();
+}
+function closePast() {
+  if (!viewing) return false;
+  viewing = null;
+  draw();
+  return true;
+}
+function drawView() {
+  const v = viewing;
+  if (!v) return;
+  ui.viewTitle.textContent = v.name;
+  ui.viewWhen.textContent = docBody(v.docs.summary).when || when(v.at);
+  for (const b of ui.viewSeg.querySelectorAll<HTMLElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.doc === viewDoc));
+  // A task's checkbox is for the file; here it is a plain bullet.
+  const text = docBody(v.docs[viewDoc]).text.replace(/^(\s*[-*]) \[[ xX]\] /gm, '$1 ');
+  ui.viewBody.replaceChildren(...(text ? markdown(text) : [el('p', 'sum-p view-none', DOC_NONE[viewDoc])]));
+  clearTimeout(viewCopied);
+  viewCopied = 0;
+  ui.viewCopy.hidden = !v.docs[viewDoc].trim();
+  ui.viewCopy.querySelector('use')!.setAttribute('href', '#i-copy');
+  ui.viewCopy.classList.remove('is-done');
+  ui.viewCopy.setAttribute('aria-label', `Copy ${viewDoc}`);
+  tip(ui.viewCopy, `Copy ${viewDoc}`);
+}
+ui.viewBack.addEventListener('click', () => { closePast(); });
+ui.viewSeg.addEventListener('click', (e) => {
+  const doc = (e.target as HTMLElement).closest<HTMLElement>('[data-doc]')?.dataset.doc as DocName | undefined;
+  if (!doc || doc === viewDoc) return;
+  viewDoc = doc;
+  drawView();
+});
+ui.viewCopy.addEventListener('click', async () => {
+  if (!viewing) return;
+  const ok = await copy(viewing.docs[viewDoc]);
+  if (!ok) return toast('Couldn’t copy. Try again.');
+  ui.viewCopy.querySelector('use')!.setAttribute('href', '#i-check');
+  ui.viewCopy.classList.add('is-done');
+  ui.viewCopy.setAttribute('aria-label', 'Copied');
+  tip(ui.viewCopy, 'Copied');
+  clearTimeout(viewCopied);
+  viewCopied = window.setTimeout(drawView, 1600);
+});
 let pastDrawn = 0;
 async function drawPast() {
   const mine = ++pastDrawn;
   const name = meetingName();
-  const rows = (await readPast()).map((p: Past) => ({ name, at: p.at }));
+  const rows: Kept[] = (await readPast()).map((p: Past) => ({ name, at: p.at, p }));
   // The folder may hold more: standups from before Standup room was added again, or older than the 30 Lobby keeps.
   if (folder.supported()) {
     const own = new Set(Object.values(await folder.dirsById()));
-    for (const s of await folder.saved()) if (!own.has(s.dir)) rows.push({ name: s.name, at: s.at });
+    for (const s of await folder.saved()) if (!own.has(s.dir)) rows.push({ name: s.name, at: s.at, dir: s.dir });
     rows.sort((a, b) => b.at - a.at);
   }
   // A later call that read newer data has drawn already: this one is stale.
   if (mine !== pastDrawn) return;
   ui.pastNone.hidden = rows.length > 0;
   ui.past.hidden = rows.length === 0;
-  ui.past.replaceChildren(...rows.map((r) => meetingRow(r.name, r.at)));
+  ui.past.replaceChildren(...rows.map(meetingRow));
 }
 
-// Where standups are kept, under the list: in Lobby alone, which goes with the app, or also in a folder of the
-// person's. Nothing shows on a Lobby that cannot give a page a folder.
+// Where standups are saved, its own section above the list: in Lobby alone, which goes with the app, or also in a
+// folder of the person's. Nothing shows on a Lobby that cannot give a page a folder.
 async function drawKeep() {
   ui.keep.hidden = !folder.supported();
   if (ui.keep.hidden) return;
   const f = await folder.status();
-  ui.keepText.textContent = f.ready ? `Saved to the folder “${f.name ?? 'you picked'}”.` : 'Kept in Lobby only. Removing Standup room deletes them.';
-  ui.keepPick.textContent = f.ready ? 'Change' : 'Save to a folder';
+  ui.keepText.textContent = f.ready ? `Standups are saved to “${f.name ?? 'your folder'}”.` : 'Save your standups to a folder so nothing gets deleted.';
+  ui.keepPick.textContent = f.ready ? 'Change' : 'Choose folder';
 }
 ui.keepPick.addEventListener('click', async () => {
   // Lobby opens its folder dialog only right after a click, so nothing waits before this call.
@@ -1562,6 +1636,7 @@ window.addEventListener('pagehide', () => holdTalk(false));
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches('input, textarea, select') || t.isContentEditable);
 addEventListener('keydown', (e) => {
+  if (!now && e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey && closePast()) return;
   if (!now || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape') {
     if (closeMenus()) return;
