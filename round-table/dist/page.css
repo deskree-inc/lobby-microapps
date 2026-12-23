@@ -36,7 +36,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .stamp { margin-top: 12px; padding: 5px 14px; border: 3px solid var(--ink); border-radius: 8px; font-weight: 700; font-size: 17px; transform: rotate(-2deg); transform-origin: left; }
 .side-col { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
 .nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.verdict { width: 100%; max-width: 40ch; font-size: 17px; font-weight: 500; line-height: 1.35; }
+.verdict { width: 100%; max-width: 46ch; font-size: 17px; font-weight: 500; line-height: 1.35; }
 .tally { font-weight: 700; }
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px max(20px, 3vw) 0; padding: 10px 16px; border: 2px dashed var(--ink); border-radius: 14px; }
 .offer-text { flex: 1 1 260px; font-weight: 500; }
@@ -123,7 +123,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .new-in h1 { margin: 8px 0 12px; font-size: clamp(30px, 4.6vw, 52px); }
 .from-agent { margin-bottom: 10px; font-weight: 600; }
 .q, .d, .wu { display: block; width: 100%; border: 2px solid var(--ink); border-radius: 18px; background: var(--paper); resize: none; }
-.q { padding: 14px 18px; font-size: 24px; font-weight: 500; line-height: 1.25; }
+.q { field-sizing: content; min-height: 0; padding: 14px 18px; font-size: 24px; font-weight: 500; line-height: 1.25; }
 .d { padding: 12px 16px; resize: vertical; }
 .starters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
 .starters button { min-height: 36px; padding: 5px 14px; border-radius: 99px; background: #15130014; font-size: 14px; font-weight: 500; } .starters button:hover { background: #15130028; }
@@ -134,6 +134,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .seat svg { display: block; width: min(100%, 128px); margin: 0 auto; transition: transform 0.2s; transform-origin: 50% 100%; } .seat:hover svg, .seat[aria-pressed="true"] svg { transform: scale(1.06); }
 .seat span { display: inline-block; max-width: 100%; margin: -3px 0 8px; padding: 4px 9px; position: relative; border-radius: 9px; background: var(--room); overflow-wrap: anywhere; } .seat[aria-pressed="true"] span { background: var(--ink); color: var(--room); }
 .seats.is-busy { animation: wait 1.2s infinite alternate ease-in-out; } @keyframes wait { to { opacity: 0.4; } }
+.cares { height: 54px; padding: 6px 12px; line-height: 1.3; resize: none; }
 .seat-edit { padding: 14px 0 0; }
 .roles { display: flex; flex-wrap: wrap; gap: 6px; } .roles button { min-height: 34px; padding: 4px 13px; border: 1.5px solid var(--ink); border-radius: 99px; font-size: 14px; font-weight: 500; } .roles button:hover { background: #15130018; } .roles button[aria-pressed="true"] { background: var(--ink); color: var(--room); } .roles button:disabled { opacity: 0.35; background: none; }
 .seat-fields { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 3fr); align-items: center; gap: 8px 10px; margin-top: 12px; font-size: 14px; font-weight: 600; }
@@ -155,9 +156,15 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .wu { padding: 12px 14px; font-size: 14px; line-height: 1.45; border-width: 1.5px; }
 .decide-foot { display: flex; align-items: center; gap: 14px; margin-top: 16px; } .copied { margin-right: auto; font-size: 14px; font-weight: 600; }
 
+/* On a computer the whole table is in view at once: a longer answer or more cards never push the advisers away. */
+@media (min-width: 821px) {
+  .table-view { height: 100vh; min-height: 640px; } .floor { flex: 1 1 0; min-height: 180px; } .bub-slot { flex: none; min-height: 156px; } .bub { width: min(720px, 100%); }
+  .cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(192px, 1fr); max-height: none; overflow: auto hidden; }
+}
 @media (max-height: 820px) and (min-width: 821px) {
-  .top { padding-top: 16px; } .question:not(.is-long) { font-size: clamp(26px, 2.9vw, 36px); } .side-col { gap: 10px; }
-  .bub-slot { margin-top: 10px; } .floor { flex-basis: 212px; margin-top: 12px; } .facts { padding-top: 12px; padding-bottom: 12px; } .card-in { min-height: 84px; }
+  .top { padding-top: 14px; } .question:not(.is-long) { max-width: 30ch; font-size: clamp(24px, 2.6vw, 32px); } .question.is-long { font-size: 21px; } .side-col { gap: 8px; } .verdict { font-size: 16px; } .sample, .stamp { margin-top: 6px; }
+  .bub-slot { min-height: 144px; margin-top: 8px; } .bub { padding: 10px 16px; } .bub-say { font-size: 17px; } .bub-foot { margin-top: 5px; } .floor { margin-top: 10px; }
+  .facts { padding-top: 10px; padding-bottom: 8px; } .fact-form { margin: 6px 0 6px; } .fact-form input { height: 42px; } .card-in { min-height: 78px; padding: 9px 13px; }
   .new-view { padding: 14px 20px 20px; } .new-in h1 { margin: 2px 0 8px; font-size: 38px; } .q { font-size: 21px; padding: 11px 16px; } .lab { margin-top: 14px; } .d { height: 66px; }
   .seats-head { margin-top: 14px; } .seat { padding-top: 4px; } .seat svg { width: min(100%, 100px); } .seat-edit { padding-top: 10px; } .go-row { margin-top: 14px; } .go { min-height: 50px; }
 }

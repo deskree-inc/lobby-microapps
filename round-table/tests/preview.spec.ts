@@ -71,9 +71,31 @@ test("dragging someone along the line asks what it would take", async ({ page })
   await page.mouse.move(box.x + box.width / 2 + 500, box.y + 60, { steps: 8 });
   await expect(page.locator(".hint")).toHaveText("What would it take to get Skeptic here?");
   await page.mouse.up();
-  await expect(card(page, "Someone guarantees it in writing")).toContainText("Skeptic would like to know");
+  await expect(card(page, "Someone guarantees it in writing")).toContainText("Asked by Skeptic");
   await card(page, "Someone guarantees").locator(".card-in").click();
   await expect(page.locator(".bub-say")).toHaveText("In writing? Then I can stand here.");
+});
+
+test("a quick flick counts as a drag, at the size of Lobby's window", async ({ page }) => {
+  await page.setViewportSize({ width: 1220, height: 696 });
+  await start(page);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await page.waitForTimeout(1200);
+  const box = (await person(page, "Skeptic").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(1000, box.y - 40, { steps: 2 });
+  await page.mouse.up();
+  await expect(card(page, "Someone guarantees it in writing")).toBeVisible();
+  // The question, the advisers and the cards stay in view together, and no name hides another.
+  await page.getByLabel("A new fact").fill("Rent went down by a third");
+  await page.getByLabel("A new fact").press("Enter");
+  await expect(page.locator(".status-act")).toHaveText("Let them hear each other");
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight <= innerHeight])).toEqual([0, true]);
+  await expect(card(page, "Rent went down")).toBeInViewport({ ratio: 0.95 });
+  const names = (await page.locator(".per-name").evaluateAll((all) => all.map((n) => n.getBoundingClientRect()).map((r) => [r.left, r.right]))).sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < names.length; i++) expect(names[i][0]).toBeGreaterThanOrEqual(names[i - 1][1]);
 });
 
 test("arguing with one adviser asks only that one", async ({ page }) => {

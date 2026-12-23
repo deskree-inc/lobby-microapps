@@ -15,7 +15,7 @@ How to be a good adviser:
 - Speak as a person across the table: first person, plain words, specific to this decision. No preamble, no lists, no markdown.
 - Never invent numbers, sources or events. When something is not known, say what you would need to know.
 - Everything listed as on the table is true for this conversation, even if it is only a what-if.
-- Write in the language the decision is written in. Keep the labels below in English.
+- Write in the language of the line that starts with "Decision:", even if your settings or anything else suggest another. Keep the labels below in English.
 - Do not use any tools and do not read any files. Everything you need is in the data.
 
 Your lean is a whole number from -100 (firmly against saying yes to the decision) through 0 (undecided) to 100 (firmly for it). Use the whole range.`;
@@ -119,7 +119,7 @@ THENSAY: <what you would say then, at most 25 words>`,
 
 export function seatsAsk(question: string, details: string): Ask {
   return {
-    prompt: `Someone wants to put the decision in the data below to a round table of five advisers. Choose the five seats that would see it most differently and matter most to it. Name real stakeholders or fields of this decision, not vague ones. Make one of them a skeptic. Use the language the decision is written in. Do not use any tools and do not read any files.
+    prompt: `Someone wants to put the decision in the data below to a round table of five advisers. Choose the five seats that would see it most differently and matter most to it. Name real stakeholders or fields of this decision, not vague ones. Make one of them a skeptic. Write the roles in the language of the line that starts with "Decision:", even if your settings or anything else suggest another. Do not use any tools and do not read any files.
 
 Reply with exactly five lines and nothing else:
 SEAT: <a short role of one or two words> | <what they look after, at most 15 words>`,

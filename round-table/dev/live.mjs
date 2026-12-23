@@ -19,7 +19,8 @@ fs.writeFileSync(at("claude-settings.json"), "{}");
 const port = 9333 + Math.floor(Math.random() * 500), said = [];
 const child = spawn(createRequire(path.join(lobby, "package.json"))("electron"), [".", `--remote-debugging-port=${port}`, ...(process.env.ELECTRON_DISABLE_SANDBOX ? ["--no-sandbox"] : [])], {
   cwd: lobby, stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env, LOBBY_USER_DATA: tmp, LOBBY_MICROAPPS_DIR: at("microapps"), LOBBY_CLAUDE_SETTINGS: at("claude-settings.json"), LOBBY_CODEX_HOOKS: at("codex.json"),
+  // (without what a Claude Code session around this one sets, so the agent starts as it does from Lobby)
+  env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE(?!_CONFIG_DIR$)/.test(k))), LOBBY_USER_DATA: tmp, LOBBY_MICROAPPS_DIR: at("microapps"), LOBBY_CLAUDE_SETTINGS: at("claude-settings.json"), LOBBY_CODEX_HOOKS: at("codex.json"),
     LOBBY_CURSOR_HOOKS: at("cursor.json"), LOBBY_OPENCODE_CONFIG: at("opencode"), LOBBY_ANTIGRAVITY_HOOKS: at("antigravity.json"), LOBBY_ANTIGRAVITY_MCP: at("antigravity-mcp.json") },
 });
 for (const s of [child.stdout, child.stderr]) s.on("data", (d) => said.push(String(d)));
@@ -79,7 +80,7 @@ try {
     const b = await page.locator(".per", { hasText: low.name }).first().boundingBox(), y = b.y + b.height / 2, w = await page.evaluate(() => innerWidth);
     await page.mouse.move(b.x + b.width / 2, y);
     await page.mouse.down();
-    await page.mouse.move(w * 0.85, y, { steps: 10 });
+    await page.mouse.move(w * 0.85, y, { steps: 3 });
     await page.mouse.up();
     await page.locator(".per.is-thinking").first().waitFor();
   }, () => null);

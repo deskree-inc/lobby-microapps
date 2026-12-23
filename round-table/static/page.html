@@ -65,7 +65,7 @@
 <h1>What are you deciding?</h1>
 <p class="from-agent" hidden>Your agent drafted this. Change anything you like.</p>
 <label class="sr" for="q">Your decision</label>
-<textarea id="q" class="q" rows="2" maxlength="300" placeholder="Should we…?"></textarea>
+<textarea id="q" class="q" rows="1" maxlength="300" placeholder="Should we…?"></textarea>
 <div class="starters"></div>
 <label class="lab" for="d">What should they know? <span>Numbers, dates, limits. The more they know, the less they guess.</span></label>
 <textarea id="d" class="d" rows="3" maxlength="4000"></textarea>
@@ -75,7 +75,7 @@
 <div class="roles"></div>
 <div class="seat-fields">
 <label for="sn">Role</label><input id="sn" class="field" maxlength="24" autocomplete="off">
-<label for="sc">Looks after</label><input id="sc" class="field" maxlength="200" autocomplete="off">
+<label for="sc">Looks after</label><textarea id="sc" class="field cares" rows="2" maxlength="200"></textarea>
 </div>
 </div>
 <div class="go-row"><button type="button" class="go">Hear what they think</button><p class="go-note">Your agent answers once for each adviser, so they can't copy each other.</p></div>

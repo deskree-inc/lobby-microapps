@@ -144,7 +144,7 @@ function renderBubble(t: Table, busy: boolean): void {
   why.textContent = s.why;
   const can = s.in && s.base !== null;
   $(".say-form").hidden = !can;
-  sayField.placeholder = `Ask ${s.name}, or argue back`;
+  sayField.placeholder = "Ask, or argue back";
   sayGo.disabled = busy || !sayField.value.trim();
   const change = $<HTMLButtonElement>(".reach-link"), leave = $<HTMLButtonElement>(".leave-link");
   change.hidden = !can;
@@ -179,6 +179,7 @@ function renderFacts(t: Table): void {
 
   factGo.disabled = !factField.value.trim() || !count(t).all;
   const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".card")?.dataset.id;
+  const scrolled = cards.scrollLeft;
   cards.replaceChildren(...t.facts.map((f) => {
     const card = el("div", "card"), b = button("card-in", "", () => void toggle(t, f)), left = missing(t, f).length, asking = work?.fact === f;
     card.dataset.id = f.id;
@@ -201,6 +202,7 @@ function renderFacts(t: Table): void {
     }
     return card;
   }));
+  cards.scrollLeft = scrolled;
   fresh = null;
   if (focused) cards.querySelector<HTMLElement>(`[data-id="${focused}"] .card-in`)?.focus({ preventScroll: true });
 }
@@ -214,7 +216,7 @@ function footnote(t: Table, f: Fact, waiting: boolean, left: number): string {
   const from = f.by === "agent" ? `From your agent${f.source ? `: ${f.source}` : ""}` : f.source ?? "";
   if (from) return from;
   const who = seatOf(t, f.by)?.name;
-  return who ? `${who} would like to know` : "Off the table";
+  return who ? `Asked by ${who}` : "Off the table";
 }
 
 /** After a change: the bubble goes to whoever moved most, and the others who moved have something to say. */
@@ -262,6 +264,20 @@ async function pump(): Promise<void> {
   }
 }
 
+/** Brings a card into view among the cards, without moving the page away from the advisers. */
+function reveal(f: Fact): void {
+  const c = cards.querySelector<HTMLElement>(`[data-id="${f.id}"]`);
+  if (!c) return;
+  const a = c.getBoundingClientRect(), b = cards.getBoundingClientRect();
+  cards.scrollLeft += Math.max(0, a.right - b.right + 6) || Math.min(0, a.left - b.left - 6);
+}
+// (a mouse wheel moves the row of cards sideways)
+cards.addEventListener("wheel", (e) => {
+  if (e.deltaX || e.ctrlKey || cards.scrollWidth <= cards.clientWidth) return;
+  cards.scrollLeft += e.deltaY;
+  e.preventDefault();
+}, { passive: false });
+
 function putFact(): void {
   const t = table, text = tidy(factField.value, MAX_FACT);
   if (!t || !text || !count(t).all) return;
@@ -273,7 +289,7 @@ function putFact(): void {
   // (a fact typed again that is on already stays on)
   if (!f.on) void toggle(t, f);
   else render();
-  cards.querySelector(`[data-id="${f.id}"]`)?.scrollIntoView({ block: "nearest" });
+  reveal(f);
 }
 
 async function hearEachOther(t: Table): Promise<void> {
@@ -304,7 +320,7 @@ async function askReach(s: Seat, target: number): Promise<void> {
     fresh = f.id;
     note = { text: t.facts.length > was ? `${s.name} named what it would take. Tap it to see them move.` : `${s.name} asks for something already here: “${short(f.text)}”`, bad: false };
     render();
-    cards.querySelector(`[data-id="${f.id}"]`)?.scrollIntoView({ block: "nearest" });
+    reveal(f);
   }
   await pump();
 }
@@ -425,7 +441,7 @@ $(".share").addEventListener("click", async () => {
 // --- A new decision ---
 
 const STARTERS = ["Should I take the job in another city?", "Should we raise our prices?", "Should the clinic open on Saturdays?", "Should we move Mom closer to us?"];
-const qField = $<HTMLTextAreaElement>("#q"), dField = $<HTMLTextAreaElement>("#d"), nameField = $<HTMLInputElement>("#sn"), caresField = $<HTMLInputElement>("#sc");
+const qField = $<HTMLTextAreaElement>("#q"), dField = $<HTMLTextAreaElement>("#d"), nameField = $<HTMLInputElement>("#sn"), caresField = $<HTMLTextAreaElement>("#sc");
 const go = $<HTMLButtonElement>(".go"), fit = $<HTMLButtonElement>(".fit"), seatsBox = $(".seats"), newProblem = $(".new-problem");
 let roles: Role[] = fiveRoles(), seat = 0, fitting = false;
 const heads: { b: HTMLButtonElement; f: Face; name: HTMLElement }[] = FACES.map((name, i) => {
@@ -467,6 +483,7 @@ function startNew(from?: Offer): void {
 }
 qField.addEventListener("input", () => renderNew(true));
 qField.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); dField.focus(); } });
+caresField.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
 nameField.addEventListener("input", () => { roles[seat] = { ...roles[seat], name: nameField.value }; renderNew(true); });
 caresField.addEventListener("input", () => { roles[seat] = { ...roles[seat], cares: caresField.value }; });
 fit.addEventListener("click", async () => {

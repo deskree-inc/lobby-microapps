@@ -41,14 +41,15 @@ export function stage(floor: HTMLElement, on: { pick(id: string): void; drop(id:
   }
 
   function hold(p: Person): void {
-    let from: { x: number; at: number } | null = null, moved = false;
+    let from: { x: number; at: number; id: number } | null = null, moved = false;
     p.el.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
-      from = { x: e.clientX, at: p.x };
+      from = { x: e.clientX, at: p.x, id: e.pointerId };
       moved = false;
     });
-    p.el.addEventListener("pointermove", (e) => {
-      if (!from) return;
+    // (on the window: a quick drag's first move is already past the adviser's own edge)
+    addEventListener("pointermove", (e) => {
+      if (!from || e.pointerId !== from.id || !p.el.isConnected) return;
       const seat = table?.seats.find((s) => s.id === p.id);
       if (!p.held) {
         if (Math.abs(e.clientX - from.x) < SLIP || view?.locked || !seat?.in || seat.base === null) return;
@@ -64,6 +65,7 @@ export function stage(floor: HTMLElement, on: { pick(id: string): void; drop(id:
       paint(p);
     });
     const end = (e: PointerEvent, keep: boolean) => {
+      if (!from || e.pointerId !== from.id) return;
       if (p.held) {
         const target = toLean(p.x), seat = table?.seats.find((s) => s.id === p.id);
         p.held = false;
@@ -75,8 +77,8 @@ export function stage(floor: HTMLElement, on: { pick(id: string): void; drop(id:
       }
       from = null;
     };
-    p.el.addEventListener("pointerup", (e) => end(e, true));
-    p.el.addEventListener("pointercancel", (e) => end(e, false));
+    addEventListener("pointerup", (e) => end(e, true));
+    addEventListener("pointercancel", (e) => end(e, false));
     p.el.addEventListener("click", () => {
       if (!moved) on.pick(p.id);
       moved = false;
@@ -95,11 +97,14 @@ export function stage(floor: HTMLElement, on: { pick(id: string): void; drop(id:
       const s = table!.seats[i];
       return { p, s, v: s.base === null ? 0 : lean(table!, s), x: 0 };
     });
+    for (const { p, s } of order) p.name.textContent = s.name;
+    // (room for two names side by side, as far as the line is long enough for all of them)
+    const wide = new Map(order.map(({ p }) => [p, p.name.offsetWidth])), room = (a: Person, b: Person) => Math.max(gap, narrow ? 0 : Math.min((wide.get(a)! + wide.get(b)!) / 2 + 6, (W - S) / 4));
     for (const o of order) o.x = o.s.base === null ? toX(-80 + 40 * table.seats.indexOf(o.s)) : toX(o.v);
     order.sort((a, b) => a.x - b.x);
     for (let n = 0; n < 80; n++) {
       for (let j = 1; j < order.length; j++) {
-        const d = gap - (order[j].x - order[j - 1].x);
+        const d = room(order[j - 1].p, order[j].p) - (order[j].x - order[j - 1].x);
         if (d > 0.01) { order[j].x += d / 2; order[j - 1].x -= d / 2; }
       }
       for (const o of order) o.x = clamp(o.x, S / 2, W - S / 2);
@@ -109,7 +114,6 @@ export function stage(floor: HTMLElement, on: { pick(id: string): void; drop(id:
       if (!p.held) { p.tx = o.x; p.ty = narrow && j % 2 ? -104 : 0; p.tm = s.base === null ? 0 : v / 100; }
       if (!p.placed) { p.placed = true; p.x = p.tx; p.y = p.ty; p.m = p.tm; }
       p.el.style.zIndex = chosen ? "4" : j % 2 ? "2" : "3";
-      p.name.textContent = s.name;
       p.el.classList.toggle("is-out", !s.in);
       p.el.classList.toggle("is-thinking", thinking);
       p.el.classList.toggle("is-unread", view!.unread.has(s.id) && !thinking);
@@ -168,7 +172,7 @@ export function stage(floor: HTMLElement, on: { pick(id: string): void; drop(id:
     raf = requestAnimationFrame(step);
   }
 
-  new ResizeObserver(() => { for (const p of people) p.placed = false; place(); api.onMove?.(); }).observe(floor);
+  new ResizeObserver(() => { if (floor.clientWidth !== W) for (const p of people) p.placed = false; place(); api.onMove?.(); }).observe(floor);
   const api: Stage = {
     draw(t, v) {
       const now = `${t.id}/${t.seats.length}`;

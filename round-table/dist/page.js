@@ -150,7 +150,7 @@ How to be a good adviser:
 - Speak as a person across the table: first person, plain words, specific to this decision. No preamble, no lists, no markdown.
 - Never invent numbers, sources or events. When something is not known, say what you would need to know.
 - Everything listed as on the table is true for this conversation, even if it is only a what-if.
-- Write in the language the decision is written in. Keep the labels below in English.
+- Write in the language of the line that starts with "Decision:", even if your settings or anything else suggest another. Keep the labels below in English.
 - Do not use any tools and do not read any files. Everything you need is in the data.
 
 Your lean is a whole number from -100 (firmly against saying yes to the decision) through 0 (undecided) to 100 (firmly for it). Use the whole range.`;
@@ -256,7 +256,7 @@ The place they pointed at: ${Math.round(target)}`
 }
 function seatsAsk(question, details) {
   return {
-    prompt: `Someone wants to put the decision in the data below to a round table of five advisers. Choose the five seats that would see it most differently and matter most to it. Name real stakeholders or fields of this decision, not vague ones. Make one of them a skeptic. Use the language the decision is written in. Do not use any tools and do not read any files.
+    prompt: `Someone wants to put the decision in the data below to a round table of five advisers. Choose the five seats that would see it most differently and matter most to it. Name real stakeholders or fields of this decision, not vague ones. Make one of them a skeptic. Write the roles in the language of the line that starts with "Decision:", even if your settings or anything else suggest another. Do not use any tools and do not read any files.
 
 Reply with exactly five lines and nothing else:
 SEAT: <a short role of one or two words> | <what they look after, at most 15 words>`,
@@ -534,11 +534,11 @@ function stage(floor, on) {
     let from = null, moved = false;
     p.el.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
-      from = { x: e.clientX, at: p.x };
+      from = { x: e.clientX, at: p.x, id: e.pointerId };
       moved = false;
     });
-    p.el.addEventListener("pointermove", (e) => {
-      if (!from) return;
+    addEventListener("pointermove", (e) => {
+      if (!from || e.pointerId !== from.id || !p.el.isConnected) return;
       const seat2 = table2?.seats.find((s) => s.id === p.id);
       if (!p.held) {
         if (Math.abs(e.clientX - from.x) < SLIP || view2?.locked || !seat2?.in || seat2.base === null) return;
@@ -554,6 +554,7 @@ function stage(floor, on) {
       paint(p);
     });
     const end = (e, keep) => {
+      if (!from || e.pointerId !== from.id) return;
       if (p.held) {
         const target = toLean(p.x), seat2 = table2?.seats.find((s) => s.id === p.id);
         p.held = false;
@@ -565,8 +566,8 @@ function stage(floor, on) {
       }
       from = null;
     };
-    p.el.addEventListener("pointerup", (e) => end(e, true));
-    p.el.addEventListener("pointercancel", (e) => end(e, false));
+    addEventListener("pointerup", (e) => end(e, true));
+    addEventListener("pointercancel", (e) => end(e, false));
     p.el.addEventListener("click", () => {
       if (!moved) on.pick(p.id);
       moved = false;
@@ -583,11 +584,13 @@ function stage(floor, on) {
       const s = table2.seats[i];
       return { p, s, v: s.base === null ? 0 : lean(table2, s), x: 0 };
     });
+    for (const { p, s } of order) p.name.textContent = s.name;
+    const wide = new Map(order.map(({ p }) => [p, p.name.offsetWidth])), room = (a, b) => Math.max(gap, narrow ? 0 : Math.min((wide.get(a) + wide.get(b)) / 2 + 6, (W - S) / 4));
     for (const o of order) o.x = o.s.base === null ? toX(-80 + 40 * table2.seats.indexOf(o.s)) : toX(o.v);
     order.sort((a, b) => a.x - b.x);
     for (let n = 0; n < 80; n++) {
       for (let j = 1; j < order.length; j++) {
-        const d = gap - (order[j].x - order[j - 1].x);
+        const d = room(order[j - 1].p, order[j].p) - (order[j].x - order[j - 1].x);
         if (d > 0.01) {
           order[j].x += d / 2;
           order[j - 1].x -= d / 2;
@@ -609,7 +612,6 @@ function stage(floor, on) {
         p.m = p.tm;
       }
       p.el.style.zIndex = chosen ? "4" : j % 2 ? "2" : "3";
-      p.name.textContent = s.name;
       p.el.classList.toggle("is-out", !s.in);
       p.el.classList.toggle("is-thinking", thinking);
       p.el.classList.toggle("is-unread", view2.unread.has(s.id) && !thinking);
@@ -675,7 +677,7 @@ function stage(floor, on) {
     raf = requestAnimationFrame(step);
   }
   new ResizeObserver(() => {
-    for (const p of people) p.placed = false;
+    if (floor.clientWidth !== W) for (const p of people) p.placed = false;
     place();
     api.onMove?.();
   }).observe(floor);
@@ -964,7 +966,7 @@ function renderBubble(t, busy) {
   why.textContent = s.why;
   const can = s.in && s.base !== null;
   $(".say-form").hidden = !can;
-  sayField.placeholder = `Ask ${s.name}, or argue back`;
+  sayField.placeholder = "Ask, or argue back";
   sayGo.disabled = busy || !sayField.value.trim();
   const change = $(".reach-link"), leave = $(".leave-link");
   change.hidden = !can;
@@ -999,6 +1001,7 @@ function renderFacts(t) {
   else show2("", false);
   factGo.disabled = !factField.value.trim() || !count(t).all;
   const focused = document.activeElement?.closest(".card")?.dataset.id;
+  const scrolled = cards.scrollLeft;
   cards.replaceChildren(...t.facts.map((f) => {
     const card = el("div", "card"), b = button("card-in", "", () => void toggle(t, f)), left = missing(t, f).length, asking = work?.fact === f;
     card.dataset.id = f.id;
@@ -1025,6 +1028,7 @@ function renderFacts(t) {
     }
     return card;
   }));
+  cards.scrollLeft = scrolled;
   fresh = null;
   if (focused) cards.querySelector(`[data-id="${focused}"] .card-in`)?.focus({ preventScroll: true });
 }
@@ -1036,7 +1040,7 @@ function footnote(t, f, waiting, left) {
   const from = f.by === "agent" ? `From your agent${f.source ? `: ${f.source}` : ""}` : f.source ?? "";
   if (from) return from;
   const who = seatOf(t, f.by)?.name;
-  return who ? `${who} would like to know` : "Off the table";
+  return who ? `Asked by ${who}` : "Off the table";
 }
 function follow(t, f) {
   if (table !== t) return;
@@ -1075,6 +1079,17 @@ async function pump() {
     render();
   }
 }
+function reveal(f) {
+  const c = cards.querySelector(`[data-id="${f.id}"]`);
+  if (!c) return;
+  const a = c.getBoundingClientRect(), b = cards.getBoundingClientRect();
+  cards.scrollLeft += Math.max(0, a.right - b.right + 6) || Math.min(0, a.left - b.left - 6);
+}
+cards.addEventListener("wheel", (e) => {
+  if (e.deltaX || e.ctrlKey || cards.scrollWidth <= cards.clientWidth) return;
+  cards.scrollLeft += e.deltaY;
+  e.preventDefault();
+}, { passive: false });
 function putFact() {
   const t = table, text = tidy(factField.value, MAX_FACT);
   if (!t || !text || !count(t).all) return;
@@ -1090,7 +1105,7 @@ function putFact() {
   fresh = f.id;
   if (!f.on) void toggle(t, f);
   else render();
-  cards.querySelector(`[data-id="${f.id}"]`)?.scrollIntoView({ block: "nearest" });
+  reveal(f);
 }
 async function hearEachOther(t) {
   if (advisers.work) return;
@@ -1125,7 +1140,7 @@ async function askReach(s, target) {
     fresh = f.id;
     note = { text: t.facts.length > was ? `${s.name} named what it would take. Tap it to see them move.` : `${s.name} asks for something already here: \u201C${short(f.text)}\u201D`, bad: false };
     render();
-    cards.querySelector(`[data-id="${f.id}"]`)?.scrollIntoView({ block: "nearest" });
+    reveal(f);
   }
   await pump();
 }
@@ -1325,6 +1340,9 @@ qField.addEventListener("keydown", (e) => {
     e.preventDefault();
     dField.focus();
   }
+});
+caresField.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") e.preventDefault();
 });
 nameField.addEventListener("input", () => {
   roles[seat] = { ...roles[seat], name: nameField.value };
