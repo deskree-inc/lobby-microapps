@@ -675,6 +675,7 @@ test("standups are kept in Lobby alone until the person picks a folder; then eac
   await page.goto(`${base}?as=none&folder=no`);
   await expect(page.locator(".was-list .was")).toHaveCount(1);
   await expect(page.locator(".keep")).toBeHidden();
+  await expect(page.locator(".kept")).toBeHidden();
 
   // No folder yet: the person is told what that means, and picks one. What Lobby kept so far goes into it.
   await page.goto(`${base}?as=none`);
@@ -683,8 +684,11 @@ test("standups are kept in Lobby alone until the person picks a folder; then eac
   expect(await page.evaluate(() => document.querySelector(".keep")!.getBoundingClientRect().bottom <= document.querySelector(".past")!.getBoundingClientRect().top)).toBe(true);
   expect(await files()).toEqual([]);
   await page.getByRole("button", { name: "Choose folder" }).click();
-  await expect(page.locator(".keep-text")).toHaveText("Standups are saved to “Standups”.");
+  // Picked, the offer goes; a small line under the list says where they are saved, with Change.
+  await expect(page.locator(".keep")).toBeHidden();
+  await expect(page.locator(".kept-text")).toHaveText("Standups are saved to “Standups”.");
   await expect(page.getByRole("button", { name: "Change" })).toBeVisible();
+  expect(await page.evaluate(() => document.querySelector(".kept")!.getBoundingClientRect().top >= document.querySelector(".was-list")!.getBoundingClientRect().bottom)).toBe(true);
   await expect.poll(files).toHaveLength(3);
   const dir = (await files())[0]!.split("/")[0]!;
   expect(dir).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}\.\d{2} Daily meeting$/);
@@ -697,7 +701,8 @@ test("standups are kept in Lobby alone until the person picks a folder; then eac
 
   // A folder picked before, holding a standup Lobby no longer keeps: it is listed with Lobby's own, newest first.
   await page.goto(`${base}?as=none&folder=picked`);
-  await expect(page.locator(".keep-text")).toHaveText("Standups are saved to “Standups”.");
+  await expect(page.locator(".kept-text")).toHaveText("Standups are saved to “Standups”.");
+  await expect(page.locator(".keep")).toBeHidden();
   await expect(page.locator(".was-list .was")).toHaveCount(2);
   await expect(page.locator(".was-list .was-when").last()).toHaveText(/Nov 3/);
 });

@@ -16,7 +16,8 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 - The start screen lists past meetings under **Past**, each a name with its date. A row opens that standup to read:
   **Summary**, **Transcript** and **Tasks**, each with a copy button, and Back or Escape to return.
 - **Where standups are kept.** In Lobby, the newest 30, which go when Standup room is removed. Above the list,
-  **Choose folder** has Lobby ask for a folder of yours; from then on each meeting is also a folder there, named
+  **Choose folder** has Lobby ask for a folder of yours (once picked, that offer goes and a line under the list says
+  where they are saved, with **Change**); from then on each meeting is also a folder there, named
   by its day and time (`2026-12-23 14.32 Daily meeting`), with `summary.md`, `transcript.md` and `tasks.md`. Those
   are your files: they stay when the app or Lobby goes, and picking the same folder again lists them under Past.
   What Lobby kept before the folder was picked is written there too. A Lobby that cannot give a page a folder shows

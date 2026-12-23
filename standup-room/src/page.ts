@@ -25,7 +25,7 @@ type Btn = HTMLButtonElement;
 
 const ui = {
   start: $('.start'), host: $<Btn>('.host'), join: $<Btn>('.join'), problem: $('.problem'),
-  past: $('.was-list'), pastNone: $('.was-none'), keep: $('.keep'), keepText: $('.keep-text'), keepPick: $<Btn>('.keep-pick'),
+  past: $('.was-list'), pastNone: $('.was-none'), keep: $('.keep'), keepText: $('.keep-text'), keepPick: $<Btn>('.keep-pick'), kept: $('.kept'), keptText: $('.kept-text'), keptPick: $<Btn>('.kept-pick'),
   view: $('.view'), viewBack: $<Btn>('.view-back'), viewTitle: $('.view-title'), viewWhen: $('.view-when'), viewSeg: $('.view-seg'),
   viewCopy: $<Btn>('.view-copy'), viewBody: $('.view-body'),
   app: $('.app'), su: $<Btn>('.su'), suSplit: $('.su-split'), suPick: $<Btn>('.su-pick'), suMenu: $('.su-menu'),
@@ -1137,9 +1137,12 @@ function drawSummary() {
 }
 
 // The little markdown the note taker writes: headings, bullets, bold and paragraphs, as elements (never as HTML).
-function markdown(text: string): Node[] {
+// With `joined`, a line right under another (no blank line between) stays in its paragraph, on a line of its own: a
+// name and what that person said read as one block.
+function markdown(text: string, joined = false): Node[] {
   const out: Node[] = [];
   let list: HTMLElement | null = null;
+  let para: HTMLElement | null = null;
   const inline = (s: string, into: HTMLElement) => {
     for (const [i, part] of s.split(/\*\*(.+?)\*\*/g).entries()) {
       const t = part.replace(/\*\*|__/g, '');
@@ -1154,11 +1157,14 @@ function markdown(text: string): Node[] {
     if (item) {
       if (!list) out.push(list = el('ul', 'sum-list'));
       list.append(inline(item[1]!, el('li')));
+      para = null;
       continue;
     }
     list = null;
-    if (head) out.push(inline(head[1]!, el('h3', 'sum-head')));
-    else if (line) out.push(inline(line, el('p', 'sum-p')));
+    if (head) { out.push(inline(head[1]!, el('h3', 'sum-head'))); para = null; }
+    else if (!line) para = null;
+    else if (joined && para) { para.append(el('br')); inline(line, para); }
+    else out.push(para = inline(line, el('p', 'sum-p')));
   }
   return out;
 }
@@ -1241,7 +1247,7 @@ function drawView() {
   for (const b of ui.viewSeg.querySelectorAll<HTMLElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.doc === viewDoc));
   // A task's checkbox is for the file; here it is a plain bullet.
   const text = docBody(v.docs[viewDoc]).text.replace(/^(\s*[-*]) \[[ xX]\] /gm, '$1 ');
-  ui.viewBody.replaceChildren(...(text ? markdown(text) : [el('p', 'sum-p view-none', DOC_NONE[viewDoc])]));
+  ui.viewBody.replaceChildren(...(text ? markdown(text, true) : [el('p', 'sum-p view-none', DOC_NONE[viewDoc])]));
   clearTimeout(viewCopied);
   viewCopied = 0;
   ui.viewCopy.hidden = !v.docs[viewDoc].trim();
@@ -1286,16 +1292,16 @@ async function drawPast() {
   ui.past.replaceChildren(...rows.map(meetingRow));
 }
 
-// Where standups are saved, its own section above the list: in Lobby alone, which goes with the app, or also in a
-// folder of the person's. Nothing shows on a Lobby that cannot give a page a folder.
+// Where standups are saved: in Lobby alone, which goes with the app, or also in a folder of the person's. Nothing shows on a Lobby that cannot give a page a folder.
 async function drawKeep() {
-  ui.keep.hidden = !folder.supported();
-  if (ui.keep.hidden) return;
-  const f = await folder.status();
-  ui.keepText.textContent = f.ready ? `Standups are saved to “${f.name ?? 'your folder'}”.` : 'Save your standups to a folder so nothing gets deleted.';
-  ui.keepPick.textContent = f.ready ? 'Change' : 'Choose folder';
+  const f = folder.supported() ? await folder.status() : null;
+  // No folder yet: the offer, above the list. A folder picked: only a small line under the list, with Change.
+  ui.keep.hidden = !f || f.ready;
+  ui.kept.hidden = !f?.ready;
+  ui.keepText.textContent = 'Save your standups to a folder so nothing gets deleted.';
+  ui.keptText.textContent = `Standups are saved to “${f?.name ?? 'your folder'}”.`;
 }
-ui.keepPick.addEventListener('click', async () => {
+const pickFolder = async () => {
   // Lobby opens its folder dialog only right after a click, so nothing waits before this call.
   if (!(await folder.pick())) return;
   await drawKeep();
@@ -1303,7 +1309,9 @@ ui.keepPick.addEventListener('click', async () => {
   const name = meetingName();
   for (const p of (await readPast()).reverse()) await folder.save(p, name);
   void drawPast();
-});
+};
+ui.keepPick.addEventListener('click', () => void pickFolder());
+ui.keptPick.addEventListener('click', () => void pickFolder());
 window.addEventListener('focus', () => { void drawKeep(); });
 
 // --- what the person does -------------------------------------------------------------------------------------

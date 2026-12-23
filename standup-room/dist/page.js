@@ -1020,6 +1020,9 @@ var ui = {
   keep: $(".keep"),
   keepText: $(".keep-text"),
   keepPick: $(".keep-pick"),
+  kept: $(".kept"),
+  keptText: $(".kept-text"),
+  keptPick: $(".kept-pick"),
   view: $(".view"),
   viewBack: $(".view-back"),
   viewTitle: $(".view-title"),
@@ -2158,9 +2161,10 @@ ${sm.text}` : "";
   ui.sumState.classList.toggle("is-empty", !has);
   drawTabCopy();
 }
-function markdown(text) {
+function markdown(text, joined = false) {
   const out = [];
   let list = null;
+  let para = null;
   const inline = (s, into) => {
     for (const [i, part] of s.split(/\*\*(.+?)\*\*/g).entries()) {
       const t = part.replace(/\*\*|__/g, "");
@@ -2175,11 +2179,18 @@ function markdown(text) {
     if (item) {
       if (!list) out.push(list = el("ul", "sum-list"));
       list.append(inline(item[1], el("li")));
+      para = null;
       continue;
     }
     list = null;
-    if (head) out.push(inline(head[1], el("h3", "sum-head")));
-    else if (line) out.push(inline(line, el("p", "sum-p")));
+    if (head) {
+      out.push(inline(head[1], el("h3", "sum-head")));
+      para = null;
+    } else if (!line) para = null;
+    else if (joined && para) {
+      para.append(el("br"));
+      inline(line, para);
+    } else out.push(para = inline(line, el("p", "sum-p")));
   }
   return out;
 }
@@ -2249,7 +2260,7 @@ function drawView() {
   ui.viewWhen.textContent = docBody(v.docs.summary).when || when(v.at);
   for (const b of ui.viewSeg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.doc === viewDoc));
   const text = docBody(v.docs[viewDoc]).text.replace(/^(\s*[-*]) \[[ xX]\] /gm, "$1 ");
-  ui.viewBody.replaceChildren(...text ? markdown(text) : [el("p", "sum-p view-none", DOC_NONE[viewDoc])]);
+  ui.viewBody.replaceChildren(...text ? markdown(text, true) : [el("p", "sum-p view-none", DOC_NONE[viewDoc])]);
   clearTimeout(viewCopied);
   viewCopied = 0;
   ui.viewCopy.hidden = !v.docs[viewDoc].trim();
@@ -2294,19 +2305,21 @@ async function drawPast() {
   ui.past.replaceChildren(...rows2.map(meetingRow));
 }
 async function drawKeep() {
-  ui.keep.hidden = !supported();
-  if (ui.keep.hidden) return;
-  const f = await status();
-  ui.keepText.textContent = f.ready ? `Standups are saved to \u201C${f.name ?? "your folder"}\u201D.` : "Save your standups to a folder so nothing gets deleted.";
-  ui.keepPick.textContent = f.ready ? "Change" : "Choose folder";
+  const f = supported() ? await status() : null;
+  ui.keep.hidden = !f || f.ready;
+  ui.kept.hidden = !f?.ready;
+  ui.keepText.textContent = "Save your standups to a folder so nothing gets deleted.";
+  ui.keptText.textContent = `Standups are saved to \u201C${f?.name ?? "your folder"}\u201D.`;
 }
-ui.keepPick.addEventListener("click", async () => {
+var pickFolder = async () => {
   if (!await pick2()) return;
   await drawKeep();
   const name = meetingName();
   for (const p of (await readPast()).reverse()) await save(p, name);
   void drawPast();
-});
+};
+ui.keepPick.addEventListener("click", () => void pickFolder());
+ui.keptPick.addEventListener("click", () => void pickFolder());
 window.addEventListener("focus", () => {
   void drawKeep();
 });

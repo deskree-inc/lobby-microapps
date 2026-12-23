@@ -42,8 +42,8 @@
 <button type="button" class="go is-quiet join">Join with an invitation</button>
 </div>
 <p class="problem" role="status"></p>
-<!-- Where standups are saved: in Lobby alone until the person picks a folder, then as files there too. -->
-<section class="keep" aria-label="Where standups are saved" hidden><p class="keep-text"></p><button type="button" class="go is-small is-quiet keep-pick"></button></section>
+<!-- Until a folder is picked: the offer to save standups to one, in a section of its own above the list. -->
+<section class="keep" aria-label="Where standups are saved" hidden><p class="keep-text"></p><button type="button" class="go is-small is-quiet keep-pick">Choose folder</button></section>
 <!-- Meetings: the past ones, under a text tab like the notes'. -->
 <section class="past" aria-label="Meetings">
 <div class="seg lists"><button type="button" data-list="past" aria-pressed="true">Past</button></div>
@@ -51,6 +51,8 @@
 <p class="past-none was-none">No standups yet.</p>
 <ol class="past-list was-list" hidden></ol>
 </div>
+<!-- Once a folder is picked: a small line under the list saying where standups are saved, and Change. -->
+<p class="kept" hidden><span class="kept-text"></span><button type="button" class="kept-pick">Change</button></p>
 </section>
 </div>
 </main>
