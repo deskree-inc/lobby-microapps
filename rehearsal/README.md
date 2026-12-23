@@ -52,5 +52,6 @@ npm run typecheck
 npm test             # unit tests
 npm run check        # build, then Lobby's own check with --tools (needs the Lobby app built; LOBBY_DIR is its apps/lobby)
 npm run e2e          # end-to-end tests in a preview with a stand-in for Lobby (PW_CHROMIUM names a Chromium)
+npm run live         # plays one in a real Lobby with your own agent, and times it (costs a few agent tasks)
 npm run preview      # the page at http://localhost:4412 (?off, ?fail, ?garbled and ?closed for what can go wrong)
 ```

@@ -9,6 +9,7 @@
     "preview": "node build.mjs && node dev/preview.mjs",
     "check": "node build.mjs && node \"${LOBBY_DIR:-../../lobby/apps/lobby}/out/cli/lobby.mjs\" check dist --tools",
     "test": "node --test unit/*.test.mjs",
+    "live": "node build.mjs && node dev/live.mjs",
     "e2e": "node build.mjs && playwright test"
   },
   "devDependencies": {
