@@ -107,7 +107,7 @@ export class Advisers {
 
   /** Keeps what an adviser said would move them as a fact nobody knows yet. */
   private wish(t: Table, s: Seat, f: Fields): Fact | undefined {
-    const then = readLean(f.THEN), text = f.ASK?.replace(/[?.]+$/, "");
+    const then = readLean(f.THEN), text = f.ASK?.replace(/[?.]+$/, "").replace(/^whether\s+(\S)/i, (_, c: string) => c.toUpperCase());
     if (!text || then === undefined || !f.THENSAY) return undefined;
     const was = t.facts.length;
     try {

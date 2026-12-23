@@ -108,6 +108,7 @@ test("long names, facts and answers still fit in Lobby's window", async ({ page 
     t.seats.forEach((s, i) => Object.assign(s, { name: ["Propietario", "Dental Assistant", "Patient Advocate", "Competitor Analyst", "Skeptic"][i] }));
     const say = "If the two parents themselves agree in writing to an opt-in rotation, my fairness worry disappears, and Saturday revenue from new patients clearly justifies it, though I would still want to see it tried for three months first.";
     t.facts.forEach((f, i) => Object.assign(f, { text: "Both assistants with small children confirm in writing they're fine with a fixed, opt-in Saturday rotation", on: i ? i + 1 : 0, moves: Object.fromEntries(t.seats.map((s, k) => [s.id, { shift: 5 * k, say }])) }));
+    Object.assign(t, { question: "Should our dental clinic open on Saturdays before the summer season?", decided: { choice: "yes", why: "", at: 1 } });
     await state.set(`t.${id}`, t as never);
   });
   await page.reload();

@@ -105,7 +105,7 @@ function render(): void {
   const work = advisers.work?.table === t ? advisers.work : null, busy = advisers.work !== null;
   const title = $(".question");
   title.textContent = t.question;
-  title.classList.toggle("is-long", t.question.length > 72);
+  title.classList.toggle("is-long", t.question.length > 64);
   $(".sample").hidden = !t.example;
   const stamp = $(".stamp");
   stamp.hidden = !t.decided;
@@ -194,7 +194,13 @@ function renderFacts(t: Table): void {
       fill.style.width = `${((work!.asked.length - work!.waiting.size) / work!.asked.length) * 100}%`;
       bar.append(fill);
       b.append(bar);
-    } else b.append(el("small", "", footnote(t, f, waiting.has(f.id), left)));
+    } else {
+      // (a long name is shortened, never the way it went)
+      const [who, way] = footnote(t, f, waiting.has(f.id), left).split(" → "), line = el("small");
+      line.append(el("span", "card-who", who));
+      if (way) line.append(el("span", "card-way", ` → ${way}`));
+      b.append(line);
+    }
     card.append(b);
     if (!f.on && !t.example) {
       const x = button("card-x", "×", () => { t.facts = t.facts.filter((o) => o !== f); save(t); render(); });
@@ -277,8 +283,8 @@ function reveal(f: Fact): void {
 const back = $(".cards-back"), more = $(".cards-more");
 function arrows(): void {
   back.hidden = more.hidden = cards.scrollWidth <= cards.clientWidth + 2;
-  (back as HTMLButtonElement).disabled = cards.scrollLeft < 4;
-  (more as HTMLButtonElement).disabled = cards.scrollLeft > cards.scrollWidth - cards.clientWidth - 4;
+  (back as HTMLButtonElement).disabled = cards.scrollLeft < 12;
+  (more as HTMLButtonElement).disabled = cards.scrollLeft > cards.scrollWidth - cards.clientWidth - 12;
 }
 back.addEventListener("click", () => cards.scrollBy({ left: -cards.clientWidth, behavior: "smooth" }));
 more.addEventListener("click", () => cards.scrollBy({ left: cards.clientWidth, behavior: "smooth" }));

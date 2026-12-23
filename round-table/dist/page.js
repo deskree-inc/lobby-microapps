@@ -440,7 +440,7 @@ Your last answer was in the wrong language. Answer again, in ${a.language} only.
   }
   /** Keeps what an adviser said would move them as a fact nobody knows yet. */
   wish(t, s, f) {
-    const then = readLean(f.THEN), text = f.ASK?.replace(/[?.]+$/, "");
+    const then = readLean(f.THEN), text = f.ASK?.replace(/[?.]+$/, "").replace(/^whether\s+(\S)/i, (_, c) => c.toUpperCase());
     if (!text || then === void 0 || !f.THENSAY) return void 0;
     const was = t.facts.length;
     try {
@@ -622,7 +622,7 @@ function stage(floor, on) {
     W = floor.clientWidth;
     if (!W) return;
     const narrow = W < 620;
-    S = narrow ? 86 : clamp(Math.min(W * 0.18, floor.clientHeight - 112), 84, 190);
+    S = narrow ? 86 : clamp(Math.min(W * 0.18, floor.clientHeight - 112), 76, 190);
     floor.style.setProperty("--w", `${S}px`);
     const gap = narrow ? S * 0.62 : Math.min(S * 0.78, (W - S) / 4), order = people.map((p, i) => {
       const s = table2.seats[i];
@@ -977,7 +977,7 @@ function render() {
   const work = advisers.work?.table === t ? advisers.work : null, busy = advisers.work !== null;
   const title = $(".question");
   title.textContent = t.question;
-  title.classList.toggle("is-long", t.question.length > 72);
+  title.classList.toggle("is-long", t.question.length > 64);
   $(".sample").hidden = !t.example;
   const stamp = $(".stamp");
   stamp.hidden = !t.decided;
@@ -1060,7 +1060,12 @@ function renderFacts(t) {
       fill2.style.width = `${(work.asked.length - work.waiting.size) / work.asked.length * 100}%`;
       bar.append(fill2);
       b.append(bar);
-    } else b.append(el("small", "", footnote(t, f, waiting.has(f.id), left)));
+    } else {
+      const [who, way] = footnote(t, f, waiting.has(f.id), left).split(" \u2192 "), line = el("small");
+      line.append(el("span", "card-who", who));
+      if (way) line.append(el("span", "card-way", ` \u2192 ${way}`));
+      b.append(line);
+    }
     card.append(b);
     if (!f.on && !t.example) {
       const x = button("card-x", "\xD7", () => {
@@ -1136,8 +1141,8 @@ var back = $(".cards-back");
 var more = $(".cards-more");
 function arrows() {
   back.hidden = more.hidden = cards.scrollWidth <= cards.clientWidth + 2;
-  back.disabled = cards.scrollLeft < 4;
-  more.disabled = cards.scrollLeft > cards.scrollWidth - cards.clientWidth - 4;
+  back.disabled = cards.scrollLeft < 12;
+  more.disabled = cards.scrollLeft > cards.scrollWidth - cards.clientWidth - 12;
 }
 back.addEventListener("click", () => cards.scrollBy({ left: -cards.clientWidth, behavior: "smooth" }));
 more.addEventListener("click", () => cards.scrollBy({ left: cards.clientWidth, behavior: "smooth" }));

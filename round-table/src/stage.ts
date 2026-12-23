@@ -91,7 +91,7 @@ export function stage(floor: HTMLElement, on: { pick(id: string): void; drop(id:
     W = floor.clientWidth;
     if (!W) return;
     const narrow = W < 620;
-    S = narrow ? 86 : clamp(Math.min(W * 0.18, floor.clientHeight - 112), 84, 190);
+    S = narrow ? 86 : clamp(Math.min(W * 0.18, floor.clientHeight - 112), 76, 190);
     floor.style.setProperty("--w", `${S}px`);
     const gap = narrow ? S * 0.62 : Math.min(S * 0.78, (W - S) / 4), order = people.map((p, i) => {
       const s = table!.seats[i];

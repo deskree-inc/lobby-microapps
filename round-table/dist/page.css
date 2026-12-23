@@ -160,13 +160,14 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 
 /* On a computer the whole table is in view at once: a longer answer or more cards never push the advisers away. */
 @media (min-width: 821px) {
-  .table-view { height: 100vh; min-height: 640px; } .floor { flex: 1 1 0; min-height: 176px; } .bub-slot { flex: none; min-height: 156px; } .bub { width: min(720px, 100%); }
+  .table-view { height: 100vh; min-height: 640px; } .floor { flex: 1 1 0; min-height: 150px; } .bub-slot { flex: none; min-height: 156px; } .bub { width: min(720px, 100%); }
   .cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(168px, 1fr); scroll-snap-type: x mandatory; scroll-padding: 6px; max-height: none; overflow: auto hidden; }
+  .card small { display: flex; } .card-who { overflow: hidden; text-overflow: ellipsis; } .card-way { flex: none; white-space: pre; }
   .cards.is-many { grid-auto-columns: calc((100% - 50px) / 6); } .card { scroll-snap-align: start; }
   .card-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } .card small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 @media (max-height: 820px) and (min-width: 821px) {
-  .top { padding-top: 14px; } .question:not(.is-long) { max-width: 30ch; font-size: clamp(24px, 2.6vw, 32px); } .question.is-long { font-size: 21px; } .side-col { gap: 8px; } .verdict { font-size: 16px; } .sample, .stamp { margin-top: 6px; }
+  .top { padding-top: 14px; } .question:not(.is-long) { max-width: 38ch; font-size: clamp(24px, 2.6vw, 32px); } .question.is-long { font-size: 21px; } .side-col { gap: 8px; } .verdict { font-size: 16px; } .sample, .stamp { margin-top: 6px; }
   .bub-slot { min-height: 144px; margin-top: 8px; } .bub { padding: 10px 16px; } .bub-say { font-size: 17px; } .bub-foot { margin-top: 5px; } .floor { margin-top: 10px; }
   .facts { padding-top: 10px; padding-bottom: 8px; } .fact-form { margin: 6px 0 6px; } .fact-form input { height: 42px; } .card-in { min-height: 78px; padding: 9px 13px; }
   .new-view { padding: 14px 20px 20px; } .new-in h1 { margin: 2px 0 8px; font-size: 38px; } .q { font-size: 21px; padding: 11px 16px; } .lab { margin-top: 14px; } .d { height: 66px; }
