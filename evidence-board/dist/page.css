@@ -74,6 +74,7 @@ button { font: inherit; color: inherit; }
 .fact small { display: block; margin-top: 6px; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
 .fact.note { background: var(--sticky); }
 .fact.drag { z-index: 5; cursor: grabbing; transition: box-shadow 0.2s, transform 0.2s; transform: rotate(0deg) scale(1.03); box-shadow: 0 4px 4px rgb(0 0 0 / 0.2), 0 22px 36px rgb(0 0 0 / 0.28); }
+.fact.fresh { transition: none; }
 .fact.dim { opacity: 0.2; }
 .fact.lit, .fact.target { outline: 3px solid var(--blue); outline-offset: 0; }
 .fact.lost q { text-decoration: line-through; text-decoration-thickness: 2px; }
@@ -125,7 +126,7 @@ button { font: inherit; color: inherit; }
 .ask { display: flex; gap: 8px; flex: 1 1 320px; max-width: 460px; }
 .ask .c-input { flex: 1; height: 38px; font-size: 15px; }
 .ask .c-btn { height: 38px; }
-.chips { display: flex; gap: 8px; flex: 1 1 0; overflow-x: auto; padding: 3px; scrollbar-width: none; }
+.chips { display: flex; gap: 8px; flex: 1 1 0; overflow-x: auto; padding: 3px 28px 3px 3px; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
 .chip { flex: none; max-width: 300px; height: 36px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 15px; border: 1px solid var(--lobby-color-border-strong); border-radius: 99px; background: none; font-size: 14px; font-weight: 500; cursor: pointer; }
 .chip:hover { border-color: var(--ink); }
 .chip[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: light-dark(#fff, #0b0b0b); }

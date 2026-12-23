@@ -1,7 +1,7 @@
 // The page: one board on the wall, and everything a person does to it.
 import { Agent, MAX_TEXT, NO_FOLDER, textSize, type Outcome } from "./agent";
 import {
-  connect, currentId, day as realDay, days, dayWords, deleteBoard, docOf, emptyBoard, factOf, inPlace, listBoards, loadBoard, loadTexts,
+  connect, currentId, day as realDay, days, dayWords, deleteBoard, docOf, emptyBoard, factOf, inPlace, isOffice, listBoards, loadBoard, loadTexts,
   openClashes, Reader, removeFact, report, SAMPLE_ID, saveBoard, saveTexts, setCurrent, sourceLine,
   type Added, type Board, type Fact, type Link, type Texts,
 } from "./board";
@@ -81,6 +81,10 @@ function say(text: string, wrong = false): void {
 }
 function undoButton(): void { $("undo").hidden = undos.length === 0 || agent.busy; }
 
+function docCount(): string {
+  const all = board.docs.length, read = board.docs.filter((d) => !d.problem).length;
+  return read === all ? count(all, "document") : `${read} of ${count(all, "document")}`;
+}
 function draw(): void {
   const all = days(board);
   if (step !== null && step >= all.length - 1) step = null;
@@ -88,11 +92,11 @@ function draw(): void {
   wall.show(board, { day, lit: lit?.facts ?? null });
   const open = openClashes(board).length, clashes = board.links.filter((l) => l.kind === "clash").length;
   $("title").textContent = board.title;
-  $("sub").textContent = `${board.sample ? "A made-up case to try. " : ""}${count(board.docs.length, "document")}, ${count(board.facts.length, "fact")}${clashes && !open ? ", every disagreement settled" : ""}`;
+  $("sub").textContent = `${board.sample ? "A made-up case to try. " : ""}${docCount()}, ${count(board.facts.length, "fact")}${clashes && !open ? ", every disagreement settled" : ""}`;
   $("settle").hidden = open === 0;
   $("settle").textContent = `${count(open, "disagreement")} to settle`;
   $("nothing").hidden = board.facts.length > 0 || agent.busy;
-  $("docs").textContent = board.docs.length ? count(board.docs.length, "document") : "Documents";
+  $("docs").textContent = board.docs.length ? docCount() : "Documents";
   $("chips").replaceChildren(...board.questions.map((q) => {
     const b = make("button", q.q, "chip");
     b.type = "button";
@@ -174,6 +178,7 @@ $("play").onclick = () => {
 
 function working(text: string | null): void {
   $("working").hidden = text === null;
+  wall.busy = text !== null;
   $("workingSay").textContent = text ?? "";
   $("nothing").hidden = board.facts.length > 0 || agent.busy;
   undoButton();
@@ -200,8 +205,9 @@ let reading = false;
 async function readInto(files: { name: string; text: string }[], focus: string, folder: boolean): Promise<Outcome> {
   const only = new Set<string>();
   for (const f of files) {
-    const id = `d${board.next++}`;
-    board.docs.push({ id, name: f.name });
+    // A file the agent could not open in the folder is the same document when it is dropped here.
+    const old = board.docs.find((d) => d.name === f.name && d.problem), id = old?.id ?? `d${board.next++}`;
+    if (old) delete old.problem; else board.docs.push({ id, name: f.name });
     texts[id] = f.text;
     only.add(id);
   }
@@ -236,6 +242,7 @@ async function readInto(files: { name: string; text: string }[], focus: string, 
   if (out.ok) await checkQuotes();
   working(null);
   draw();
+  if (!wall.steered) wall.fit();
   return out;
 }
 
@@ -256,13 +263,14 @@ async function checkQuotes(): Promise<void> {
 }
 
 function summary(): string {
-  const wrong = board.facts.filter((f) => f.check === "missing").length, blind = board.facts.filter((f) => f.check === "unchecked" && f.doc).length, unread = board.docs.filter((d) => d.problem).length, open = openClashes(board).length;
+  const wrong = board.facts.filter((f) => f.check === "missing").length, blind = board.facts.filter((f) => f.check === "unchecked" && f.doc).length, unread = board.docs.filter((d) => d.problem).length, office = board.docs.filter((d) => d.problem && isOffice(d.name)).length, open = openClashes(board).length;
   return [
     `Pinned ${count(board.facts.length, "fact")} from ${count(board.docs.length - unread, "document")}.`,
     open ? `${open === 1 ? "One pair disagrees" : `${open} pairs disagree`}: click a red label to compare them.` : "No two of them disagree.",
     wrong ? `${count(wrong, "quote")} could not be found word for word, so check ${wrong === 1 ? "it" : "them"} before you rely on ${wrong === 1 ? "it" : "them"}.` : "",
     blind ? `${count(blind, "quote")} could not be checked.` : "",
-    unread ? `${count(unread, "file")} could not be read: see Documents.` : "",
+    office ? `Now drop ${office === 1 ? "the Word, Excel or PowerPoint file" : `the ${office} Word, Excel and PowerPoint files`} from that folder on the board: your agent can't open ${office === 1 ? "it" : "them"}, but this app can.` : "",
+    unread > office ? `${count(unread - office, "file")} could not be read: see Documents.` : "",
     board.facts.length > 14 ? "Scroll to move over the wall, and pinch or press + to come closer." : "",
   ].filter(Boolean).join(" ");
 }
@@ -347,6 +355,8 @@ function drawFiles(): void {
   const over = size > MAX_TEXT;
   if (over) $("addSay").textContent = `That is more than your agent can read at once, by about ${Math.ceil(((size - MAX_TEXT) / size) * 100)}%. Leave out a document, or split them over two boards.`;
   else if ($("addSay").textContent?.startsWith("That is more")) $("addSay").textContent = "";
+  const ready = picked.filter((p) => p.text).length + (pasted ? 1 : 0);
+  $("addGo").textContent = ready ? `Pin the facts from ${count(ready, "document")}` : "Pin the facts";
   $<HTMLButtonElement>("addGo").disabled = over || picked.some((p) => p.text === undefined && !p.problem) || (!pasted && !picked.some((p) => p.text));
 }
 function words(t: string): string {

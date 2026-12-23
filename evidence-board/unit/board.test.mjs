@@ -65,7 +65,8 @@ test("files an agent finds in a folder become documents, and unread ones say why
   r.take({ doc: "sub/Lease.pdf", date: "2026-02-01" });
   r.take({ fact: "n1", doc: "Lease.pdf", quote: "7 days", around: "within 7 days of notice" });
   r.take({ unread: "Plan.docx", why: "binary file" });
-  assert.deepEqual(b.docs.map((d) => [d.name, d.date, d.problem]), [["Lease.pdf", "2026-02-01", undefined], ["Plan.docx", undefined, "binary file"]]);
+  r.take({ unread: "Old.xyz", why: "binary file" });
+  assert.deepEqual(b.docs.map((d) => [d.name, d.date, d.problem]), [["Lease.pdf", "2026-02-01", undefined], ["Plan.docx", undefined, "Your agent can't open this kind of file, but this app can: drop it on the board."], ["Old.xyz", undefined, "binary file"]]);
   assert.equal(b.facts[0].check, "unchecked");
 });
 test("a board holds only so many facts", () => {

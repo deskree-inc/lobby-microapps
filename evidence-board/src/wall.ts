@@ -14,6 +14,7 @@ type Hooks = {
   moved(): void;                          // after a card moved
 };
 type P = [number, number];
+type Spot = [x: number, y: number, w: number];
 type Drag = { kind: "card" | "pull"; f: Fact; el: HTMLElement; from: P; at: P; moved: boolean } | { kind: "pan"; from: P; cam: P };
 
 const svg = <K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] => {
@@ -36,6 +37,8 @@ export class Wall {
   #size: P = [0, 0];
   /** The person moved the view, so the wall stops framing the cards for them. */
   steered = false;
+  /** Something is written across the top of the wall, so the cards keep clear of it. */
+  busy = false;
 
   constructor(private readonly root: HTMLElement, private readonly on: Hooks) {
     this.#world.className = "world";
@@ -94,9 +97,10 @@ export class Wall {
     this.steered = false;
     const [l, t, r, d] = this.#bounds(b);
     // The buttons in the corner keep a strip of the wall to themselves.
-    const foot = 40, z = clamp(Math.min((w - 72) / (r - l), (h - foot - 64) / (d - t)), 0.2, 1.15);
-    this.#cam = { z, x: (w - (r - l) * z) / 2 - l * z, y: (h - foot - (d - t) * z) / 2 - t * z };
+    const foot = 40, head = this.busy ? 44 : 0, z = clamp(Math.min((w - 72) / (r - l), (h - foot - head - 64) / (d - t)), 0.2, 1.15);
+    this.#cam = { z, x: (w - (r - l) * z) / 2 - l * z, y: head + (h - foot - head - (d - t) * z) / 2 - t * z };
     this.#place(smooth);
+    this.#strings();
   }
   zoom(by: number): void {
     this.steered = true;
@@ -116,15 +120,18 @@ export class Wall {
     this.#world.classList.toggle("glide", smooth);
     this.#world.style.transform = `translate(${this.#cam.x}px, ${this.#cam.y}px) scale(${this.#cam.z})`;
     // Labels and pins keep a readable size when the wall is seen from far away.
-    this.#world.style.setProperty("--far", String(clamp(0.9 / this.#cam.z, 1, 1.6)));
+    this.#world.style.setProperty("--far", String(this.#far()));
   }
 
+  #far(): number { return clamp(0.9 / this.#cam.z, 1, 1.6); }
   #seen(f: Fact): boolean { return this.#look.day === null || !f.date || f.date <= this.#look.day; }
   #hang(c: HTMLElement, f: Fact): void { c.style.left = `${f.x}px`; c.style.top = `${f.y}px`; }
 
   #make(f: Fact): HTMLElement {
     const c = document.createElement("div");
-    c.className = "fact";
+    // It is hung in its place before it is first painted, not slid there from the corner.
+    c.className = "fact fresh";
+    setTimeout(() => c.classList.remove("fresh"), 80);
     c.dataset["id"] = f.id;
     c.tabIndex = 0;
     c.setAttribute("role", "button");
@@ -154,8 +161,10 @@ export class Wall {
   #pin(f: Fact): P { return [f.x + CARD_W / 2, f.y + 13]; }
 
   #strings(loose?: [P, P]): void {
-    const b = this.#board!, { lit } = this.#look, lines: SVGElement[] = [], tags: SVGElement[] = [], put: P[] = [];
-    for (const l of b.links) {
+    const b = this.#board!, { lit } = this.#look, lines: SVGElement[] = [], tags: SVGElement[] = [], put: Spot[] = [];
+    const near = (l: Link) => (lit !== null && lit.has(l.a) && lit.has(l.b) ? 0 : l.kind === "clash" ? 1 : 2);
+    // The labels being read choose their places first.
+    for (const l of [...b.links].sort((x, y) => near(x) - near(y))) {
       const a = factOf(b, l.a), z = factOf(b, l.b);
       if (!a || !z || !this.#seen(a) || !this.#seen(z)) continue;
       const p = this.#pin(a), q = this.#pin(z), long = Math.hypot(p[0] - q[0], p[1] - q[1]);
@@ -171,9 +180,10 @@ export class Wall {
       // A plain string says what it means while the pointer or a question is on it; a disagreement always does.
       if (l.kind === "link" && !say) continue;
       const w = Math.min(230, say.length * 7.6 + 28);
-      const [x, y] = this.#clear(b, on, w, put);
-      put.push([x, y]);
-      const g = svg("g", { class: `tag ${l.kind}${red ? " red" : ""}${off ? " off" : ""}${lit !== null && !off ? " on" : ""}`, transform: `translate(${x} ${y})` });
+      const { at: [x, y], hidden } = this.#clear(b, on, w, put);
+      const shy = l.kind === "link" && hidden > 0.12;   // it would cover a card or a label: shown only under the pointer
+      if (l.kind === "clash" || (near(l) === 0 && !shy)) put.push([x, y, w]);
+      const g = svg("g", { class: `tag ${l.kind}${red ? " red" : ""}${off ? " off" : ""}${lit !== null && !off && !shy ? " on" : ""}`, transform: `translate(${x} ${y})` });
       g.dataset["link"] = l.id;
       if (l.kind === "clash") { g.setAttribute("role", "button"); g.setAttribute("tabindex", "0"); g.setAttribute("aria-label", `${say}: ${l.text}`); }
       const body = svg("g", { class: "tag-body" }), text = svg("text", { "text-anchor": "middle", y: 5 });
@@ -181,7 +191,7 @@ export class Wall {
       body.append(svg("rect", { x: -w / 2, y: -17, width: w, height: 34, rx: 17 }), text);
       g.append(body);
       hit.addEventListener("pointerenter", () => g.classList.add("on"));
-      hit.addEventListener("pointerleave", () => { if (lit === null || off) g.classList.remove("on"); });
+      hit.addEventListener("pointerleave", () => { if (lit === null || off || shy) g.classList.remove("on"); });
       tags.push(g);
     }
     if (loose) lines.push(svg("path", { d: `M${loose[0]}L${loose[1]}`, class: "loose" }));
@@ -192,20 +202,19 @@ export class Wall {
     if (had) (this.#over.querySelector(`[data-link="${had}"]`) as SVGElement | null)?.focus();
   }
 
-  // The place along a string where a label hides the least: other labels first, then the cards.
-  #clear(b: Board, on: (t: number) => P, w: number, put: P[]): P {
-    let best = on(0.5), least = Infinity;
-    for (const t of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82]) {
-      const [x, y] = on(t);
-      let cost = put.reduce((s, o) => s + (Math.abs(o[0] - x) < w + 10 && Math.abs(o[1] - y) < 42 ? 1e5 : 0), 0);
-      for (const f of b.facts) {
-        if (!this.#seen(f)) continue;
-        cost += Math.max(0, Math.min(x + w / 2, f.x + CARD_W) - Math.max(x - w / 2, f.x)) * Math.max(0, Math.min(y + 17, f.y + this.height(f.id)) - Math.max(y - 17, f.y));
-      }
-      if (cost < least) { least = cost; best = [x, y]; }
-      if (cost === 0) break;
+  // The place on or just beside a string where a label hides the least, and how much of the label is over something.
+  #clear(b: Board, on: (t: number) => P, wide: number, put: Spot[]): { at: P; hidden: number } {
+    const far = this.#far(), w = wide * far, h = 36 * far;
+    const over = (x: number, y: number, l: number, t: number, r: number, d: number) => Math.max(0, Math.min(x + w / 2, r) - Math.max(x - w / 2, l)) * Math.max(0, Math.min(y + h / 2, d) - Math.max(y - h / 2, t));
+    let best = on(0.5), least = Infinity, hidden = 0;
+    for (const side of [0, -20, 20]) for (const t of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82]) {
+      const p = on(t), x = p[0], y = p[1] + side;
+      let area = put.reduce((s, o) => s + 4 * over(x, y, o[0] - (o[2] * far) / 2 - 4, o[1] - h / 2 - 4, o[0] + (o[2] * far) / 2 + 4, o[1] + h / 2 + 4), 0);
+      for (const f of b.facts) if (this.#seen(f)) area += over(x, y, f.x - 4, f.y - 4, f.x + CARD_W + 4, f.y + this.height(f.id) + 4);
+      const cost = area + Math.abs(side) + Math.abs(t - 0.5);
+      if (cost < least) { least = cost; best = [x, y]; hidden = area / (w * h); }
     }
-    return best;
+    return { at: best, hidden };
   }
 
   // ---- hands -------------------------------------------------------------------------------------------------------

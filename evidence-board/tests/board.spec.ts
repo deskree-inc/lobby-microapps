@@ -1,5 +1,6 @@
 // The page and the widget as a person uses them, against the preview's stand-in for Lobby. Any error the page logs
 // fails its test, which is how a break of Lobby's content security policy shows.
+import { readFileSync } from "node:fs";
 import { expect, test as base, type Page } from "@playwright/test";
 
 type Preview = Window & { tasks: { req: { prompt: string; data?: string; after?: string } }[]; asked: string[]; tools: Record<string, (i: unknown) => Promise<unknown>>; script: unknown; refuse?: boolean; pace?: number; opened?: boolean; settingsOpened: number };
@@ -175,8 +176,15 @@ test("a folder's quotes are checked by a second run, and no folder is explained"
   const { ids, data } = await page.evaluate(() => { const t = (window as unknown as Preview).tasks; return { ids: t.length, data: t[2]!.req.data! }; });
   expect(ids).toBe(3);
   expect(data).toContain('"file":"Claim form.png","quote":"No sign of a leak"');
+  await expect(page.locator("#say")).toContainText("Now drop the Word, Excel or PowerPoint file");
+  await expect(page.locator("#sub")).toContainText("2 of 3 documents");
   await page.click("#docs");
-  await expect(page.locator("#docList")).toContainText("Not a kind it can open");
+  await expect(page.locator("#docList")).toContainText("this app can: drop it on the board");
+  await answers(page, [[], [], [], [{ fact: "n1", doc: "d6", quote: "rust was easy to see" }]]);
+  await page.click("#more");
+  await page.setInputFiles("#pick", { name: "Report.docx", mimeType: "application/octet-stream", buffer: readFileSync(`${DOCS}/Plumber's report.docx`) });
+  await page.click("#addGo");
+  await expect(page.locator("#sub")).toContainText("3 documents");
 });
 
 test("a typed question goes to the agent, which may pin what it finds", async ({ page }) => {

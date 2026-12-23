@@ -12,7 +12,11 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 let bad = 0;
 const check = (name, ok, more = "") => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? `: ${more}` : ""}`); };
 const show = async (page) => console.log(JSON.stringify(await page.evaluate(() => window.tools.get_board({})), null, 1));
-const done = (page) => page.waitForFunction(() => document.querySelector("#working").hidden, null, { timeout: 280_000 });
+// (it starts a moment after the click, so wait for it to begin before waiting for it to end)
+const done = async (page) => {
+  await page.waitForFunction(() => !document.querySelector("#working").hidden, null, { timeout: 30_000 });
+  await page.waitForFunction(() => document.querySelector("#working").hidden, null, { timeout: 280_000 });
+};
 const shot = async (page, name) => { if (process.env.SHOTS) { await page.waitForTimeout(700); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
 const time = async (name, f) => { const t = Date.now(); await f(); console.log(`     ${name} took ${Math.round((Date.now() - t) / 1000)} s`); };
 
@@ -33,7 +37,6 @@ async function files() {
   check("the log and the plumber are said to disagree", b.disagreements.length >= 1, b.disagreements.map((d) => d.question).join(" | "));
   await page.fill("#question", "Was the landlord late?");
   await page.click("#ask button");
-  await page.waitForFunction(() => window.tasks.length === 2);
   await time("the question", () => done(page));
   console.log(await page.textContent("#say"));
   check("the answer lights cards", (await page.locator(".fact.lit").count()) > 0);

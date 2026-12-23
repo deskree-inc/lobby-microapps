@@ -173,7 +173,7 @@ export class Reader {
     if (typeof row["unread"] === "string") {
       const doc = this.#doc(row["unread"]);
       if (!doc || b.facts.some((f) => f.doc === doc.id)) return none;
-      doc.problem = clip(row["why"], 160) || "Your agent could not read it.";
+      doc.problem = isOffice(doc.name) ? "Your agent can't open this kind of file, but this app can: drop it on the board." : clip(row["why"], 160) || "Your agent could not read it.";
       return { ...none, changed: true };
     }
     if ("fact" in row) return this.#fact(row) ?? none;
@@ -236,6 +236,9 @@ export class Reader {
     return link ? { facts: [], links: [link], changed: true } : undefined;
   }
 }
+
+/** Files an agent refuses to open, and this app reads by itself. */
+export const isOffice = (name: string): boolean => /\.(docx|xlsx|xlsm|pptx)$/i.test(name);
 
 /** Ties a string between two facts, or gives undefined when they are the same, unknown, or already tied. */
 export function connect(b: Board, from: string, to: string, kind: Link["kind"], text: string): Link | undefined {
