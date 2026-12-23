@@ -25,6 +25,7 @@ Microapps for Lobby.
 | [City siege](city-siege/) | Your real problems as monsters on your city: failing checks, blockers, open questions and colliding agents. Each falls only when the real thing is fixed, and the oldest grows into a boss. |
 | [Lost in the city](lost-in-the-city/) | A guessing game on your own code: the camera flies to an unnamed building of your project, your agent writes a clue, and you name the file. |
 | [Day bingo](day-bingo/) | A bingo card for your workday that ticks itself from real work: agents answered fast, notes closed, checks green, a day under budget. Race a crew on the same card. |
+| [What-if lab](what-if-lab/) | A decision as hundreds of possible futures: drag your doubts, move the goal, throw in a surprise, and watch the odds change. |
 
 ## Install
 

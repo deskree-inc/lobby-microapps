@@ -1,0 +1,475 @@
+{
+  "id": "what-if-lab",
+  "name": "What-if lab",
+  "version": "1.0.0",
+  "description": "A decision as hundreds of possible futures: drag your doubts, move the goal, throw in a surprise, and watch the odds change.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": [
+      "small",
+      "medium",
+      "large"
+    ]
+  },
+  "permissions": [
+    "agent-read",
+    "outside-tools"
+  ],
+  "events": [
+    "decision-changed"
+  ],
+  "tools": [
+    {
+      "name": "create_decision",
+      "description": "Puts a decision the person is weighing in What-if lab, which plays it out as 400 possible futures they can drag. Give a model: an outcome worked out step by step over time, a goal, 3 to 5 doubts with honest ranges, 4 to 6 surprises that could happen, and choices when they weigh ways to go. Gives back the odds, what matters most, and its id. If ok is false, fix the problem and call again.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "The decision in the person's own voice."
+          },
+          "time": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "day",
+                  "week",
+                  "month",
+                  "quarter",
+                  "year"
+                ]
+              },
+              "steps": {
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "unit",
+              "steps"
+            ],
+            "additionalProperties": false
+          },
+          "outcome": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "before": {
+                "type": "string",
+                "maxLength": 6,
+                "description": "The unit before a number, such as $."
+              },
+              "after": {
+                "type": "string",
+                "maxLength": 16,
+                "description": "The unit after a number, such as % or pages."
+              },
+              "better": {
+                "type": "string",
+                "enum": [
+                  "more",
+                  "less"
+                ]
+              },
+              "start": {
+                "type": "string",
+                "maxLength": 600,
+                "description": "Its formula before step 1."
+              },
+              "formula": {
+                "type": "string",
+                "maxLength": 600,
+                "description": "Formulas hold numbers, ids, outcome (the step before), t, steps, luck (random each step, mean 0, spread 1), + - * / % ^, comparisons, && || ?:, and min max abs round floor ceil sqrt exp ln pow ramp(n) (0 up to 1 over n steps) chance(p)."
+              }
+            },
+            "required": [
+              "label",
+              "better",
+              "start",
+              "formula"
+            ],
+            "additionalProperties": false,
+            "description": "The one number the goal is about, such as money made so far or pages written."
+          },
+          "goal": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 28,
+                "description": "Its label on the chart, such as Break even."
+              },
+              "words": {
+                "type": "string",
+                "maxLength": 60,
+                "description": "Finishes: 44 in 100 futures ... Such as: have earned it all back."
+              }
+            },
+            "required": [
+              "value",
+              "name",
+              "words"
+            ],
+            "additionalProperties": false
+          },
+          "doubts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "before": {
+                  "type": "string",
+                  "maxLength": 6,
+                  "description": "The unit before a number, such as $."
+                },
+                "after": {
+                  "type": "string",
+                  "maxLength": 16,
+                  "description": "The unit after a number, such as % or pages."
+                },
+                "min": {
+                  "type": "number",
+                  "description": "The slider's low end."
+                },
+                "max": {
+                  "type": "number",
+                  "description": "The slider's high end."
+                },
+                "low": {
+                  "type": "number",
+                  "description": "The least it is likely to be."
+                },
+                "high": {
+                  "type": "number",
+                  "description": "The most it is likely to be."
+                },
+                "whole": {
+                  "type": "boolean",
+                  "description": "True when it is counted in whole numbers."
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "Where the range comes from."
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "min",
+                "max",
+                "low",
+                "high"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8,
+            "description": "What the person cannot know yet."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "set": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 48
+                      },
+                      "before": {
+                        "type": "string",
+                        "maxLength": 6,
+                        "description": "The unit before a number, such as $."
+                      },
+                      "after": {
+                        "type": "string",
+                        "maxLength": 16,
+                        "description": "The unit after a number, such as % or pages."
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 12
+                }
+              },
+              "required": [
+                "label",
+                "set"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 4,
+            "description": "Two to four ways to go. Each sets the same ids to its own values."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "start": {
+                  "type": "string",
+                  "maxLength": 600
+                },
+                "formula": {
+                  "type": "string",
+                  "maxLength": 600
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "formula"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 16,
+            "description": "Named steps in the sums, worked out in order before the outcome."
+          },
+          "surprises": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Short, such as A rival opens next door."
+                },
+                "effects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "The id of a doubt, a setting or a part, or outcome."
+                      },
+                      "times": {
+                        "type": "number",
+                        "description": "Multiplies it while it lasts."
+                      },
+                      "plus": {
+                        "type": "number",
+                        "description": "Adds to it while it lasts."
+                      },
+                      "from": {
+                        "type": "number",
+                        "description": "The first step it holds, from 1."
+                      },
+                      "to": {
+                        "type": "number",
+                        "description": "The last step. Left out: to the end; for outcome, once."
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 6
+                }
+              },
+              "required": [
+                "label",
+                "effects"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 12
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 240
+            },
+            "maxItems": 8,
+            "description": "What the model takes for granted."
+          }
+        },
+        "required": [
+          "title",
+          "question",
+          "time",
+          "outcome",
+          "goal",
+          "doubts",
+          "surprises"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_decisions",
+      "description": "Lists the decisions the person has in What-if lab, each with its id, question, and odds in 100 of reaching its goal.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_decision",
+      "description": "Gives one decision as the person has it set now: the odds in 100, the odds of each way to go, which doubt matters most and what each does to the odds, the surprises thrown in, and the whole model.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The decision's id, from list_decisions or create_decision."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_surprise",
+      "description": "Throws something that could happen into a decision, such as a rival opening or a grant, and gives the odds before and after. A surprise with the same label is replaced. Call get_decision first for the ids it can act on.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The decision's id, from list_decisions or create_decision."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 48
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "description": "The id of a doubt, a setting or a part, or outcome."
+                },
+                "times": {
+                  "type": "number",
+                  "description": "Multiplies it while it lasts."
+                },
+                "plus": {
+                  "type": "number",
+                  "description": "Adds to it while it lasts."
+                },
+                "from": {
+                  "type": "number",
+                  "description": "The first step it holds, from 1."
+                },
+                "to": {
+                  "type": "number",
+                  "description": "The last step. Left out: to the end; for outcome, once."
+                }
+              },
+              "required": [
+                "on"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 6
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "effects"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_doubt",
+      "description": "Sets the range of one doubt when you or the person learned more, such as a real quote for the rent. Give low and high the same value when it is certain. Gives the odds before and after.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The decision's id, from list_decisions or create_decision."
+          },
+          "doubt": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The doubt's id, from get_decision."
+          },
+          "low": {
+            "type": "number"
+          },
+          "high": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "doubt",
+          "low",
+          "high"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

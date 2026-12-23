@@ -39,4 +39,17 @@ export const SCENARIOS = {
   "agent-standup": async ({ page, check }) => {
     check("lists today's sessions from Lobby", (await page.evaluate(() => document.body.innerText)).includes("Add the shop pages"));
   },
+  // Opens on an example; a surprise thrown in moves the odds, and the decision is kept in the real state.
+  "what-if-lab": async ({ page, check, sleep }) => {
+    await page.waitForSelector(".surprises .chip");
+    await sleep(1500);
+    const odds = async () => { await sleep(700); return Number(await page.textContent(".number")); };
+    const before = await odds();
+    await page.locator(".surprises .chip").first().click();
+    const after = await odds();
+    check("a surprise lowers the odds", after < before, `${before} to ${after}`);
+    check("the surprise is a flag on the chart", (await page.locator(".flag").count()) === 1);
+    const saved = await page.evaluate(async () => (await window.lobby.state.get("d:example-cafe"))?.now?.on?.length);
+    check("the decision is kept", saved === 1, String(saved));
+  },
 };

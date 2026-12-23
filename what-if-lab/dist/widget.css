@@ -1,0 +1,26 @@
+@font-face { font-family: "Space Grotesk"; src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2"); font-weight: 300 700; font-display: block; }
+:root { --up: #7d9bff; --down: #ff8461; }
+@media (prefers-color-scheme: light) { :root { --up: #2450f0; --down: #e2461f; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+p { margin: 0; }
+
+/* The futures behind, the question on top and the odds at the bottom. */
+.widget { position: relative; width: 100%; height: 100%; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; outline: none; overflow: hidden; }
+.widget:focus-visible { box-shadow: inset 0 0 0 2px var(--up); }
+.chart { position: absolute; left: 0; top: 40px; width: 100%; height: calc(100% - 92px); font-family: inherit; }
+.title { position: relative; font-size: 13px; line-height: 16px; color: var(--lobby-color-text-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.odds { position: relative; display: flex; align-items: baseline; gap: 6px; font-size: 13px; line-height: 16px; }
+.odds b { font-size: 34px; line-height: 34px; font-weight: 600; letter-spacing: -0.03em; }
+@media (min-width: 250px) and (max-height: 200px) {
+  .widget { padding-right: 172px; }
+  .chart { left: auto; right: 0; top: 0; width: 164px; height: 100%; }
+  .title { font-size: 14px; line-height: 18px; -webkit-line-clamp: 3; color: var(--lobby-color-text); }
+  .odds { display: block; } .odds b { display: block; }
+}
+@media (min-width: 250px) and (min-height: 250px) {
+  .widget { padding: 16px; }
+  .chart { top: 64px; height: calc(100% - 150px); }
+  .title { font-size: 17px; line-height: 21px; color: var(--lobby-color-text); }
+  .odds { font-size: 15px; line-height: 19px; align-items: center; gap: 12px; } .odds b { font-size: 60px; line-height: 56px; }
+}
