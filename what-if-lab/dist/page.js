@@ -957,11 +957,13 @@ ${d2.talk.slice(-6).map((l) => `${l.who === "you" ? "They" : "You"}: ${l.text}`)
     `What they just wrote:
 ${words2}`
   ].join("\n\n");
+  let first = "";
   const language = languageFor(words2, d2.model.question), a = inLanguage(CHANGE, data, language);
   return ask(a.prompt, a.data, (v) => {
     const r = v;
-    const say2 = typeof r?.say === "string" ? r.say.trim().slice(0, 900) : "";
+    let say2 = typeof r?.say === "string" ? r.say.trim().slice(0, 900) : "";
     inRight([say2], language);
+    say2 = first ||= say2;
     if (r?.model) {
       const changed2 = readModel(r.model);
       if (JSON.stringify([changed2.parts, changed2.outcome]) !== JSON.stringify([model.parts, model.outcome])) inTime(changed2);

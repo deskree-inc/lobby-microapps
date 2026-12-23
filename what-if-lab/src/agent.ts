@@ -153,11 +153,14 @@ export function askAbout(d: Decision, words: string, onText: (soFar: string) => 
     ...(d.talk.length ? [`The last things said:\n${d.talk.slice(-6).map((l) => `${l.who === "you" ? "They" : "You"}: ${l.text}`).join("\n")}`] : []),
     `What they just wrote:\n${words}`,
   ].join("\n\n");
+  // What it first said to the person stays, since an answer sent back for its sums comes with words about the correction.
+  let first = "";
   const language = languageFor(words, d.model.question), a = inLanguage(CHANGE, data, language);
   return ask(a.prompt, a.data, (v) => {
     const r = v as { say?: unknown; model?: unknown; surprise?: unknown };
-    const say = typeof r?.say === "string" ? r.say.trim().slice(0, 900) : "";
+    let say = typeof r?.say === "string" ? r.say.trim().slice(0, 900) : "";
     inRight([say], language);
+    say = first ||= say;
     if (r?.model) {
       const changed = readModel(r.model);
       // (only what this answer wrote: a formula that was there before is not its doing)

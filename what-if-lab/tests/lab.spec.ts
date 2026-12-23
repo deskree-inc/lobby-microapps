@@ -142,6 +142,16 @@ test("the agent turns words into a decision, and an answer that cannot be used g
   expect(await page.evaluate(() => (window as unknown as W).ended)).toEqual(["t1"]);
 });
 
+test("an answer sent back for its sums keeps what it first said to the person", async ({ page }) => {
+  const model = (await call(page, "get_decision", { id: "example-cafe" })).model;
+  const sales = (ramp: string) => ({ ...model, parts: model.parts.map((p: { id: string }) => (p.id === "sales" ? { ...p, formula: `customers * size / 100 * ${ramp} * (t <= 3 ? 0.5 : 1) * 26 * spend` } : p)) });
+  await answer(page, { say: "I made the first three months slower.", model: sales("ramp(fill)") }, { say: "I corrected the sum.", model: sales("ramp(fill, 3)") });
+  const tell = page.getByLabel("Tell your agent something about this decision");
+  await tell.fill("we open with half the tables for three months"); await tell.press("Enter");
+  await expect(page.locator(".said .agent")).toHaveText("I made the first three months slower.");
+  expect((await tasks(page))[1].data).toContain("write ramp(n, from)");
+});
+
 test("an answer in another language than the person's goes back", async ({ page }) => {
   await page.locator(".new").click();
   await page.getByLabel("What are you deciding?").fill("Should I buy the food truck or should I not?");
