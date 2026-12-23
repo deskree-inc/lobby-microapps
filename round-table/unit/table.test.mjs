@@ -86,6 +86,11 @@ test("five seats are read", () => {
   assert.deepEqual(P.readSeats("Sure:\nSEAT: Nurses | The night shift\n- **SEAT:** Budget | Costs"), [{ name: "Nurses", cares: "The night shift" }, { name: "Budget", cares: "Costs" }]);
 });
 
+test("an agent that corrects its list is taken at its last word", () => {
+  const six = ["Dueño", "Owner", "Assistant", "Patient", "Analyst", "Skeptic"].map((n) => `SEAT: ${n} | x`).join("\n");
+  assert.deepEqual(P.readSeats(six).map((s) => s.name), ["Owner", "Assistant", "Patient", "Analyst", "Skeptic"]);
+});
+
 test("the person's words go in the data, never in the prompt, and nobody hears the others before they are meant to", () => {
   const t = fresh(), f = T.addFact(t, { text: "ZEBRA", by: "you" });
   t.question = "ZEBRA?";

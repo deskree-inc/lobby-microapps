@@ -98,6 +98,27 @@ test("a quick flick counts as a drag, at the size of Lobby's window", async ({ p
   for (let i = 1; i < names.length; i++) expect(names[i][0]).toBeGreaterThanOrEqual(names[i - 1][1]);
 });
 
+test("long names, facts and answers still fit in Lobby's window", async ({ page }) => {
+  await page.setViewportSize({ width: 1220, height: 696 });
+  await start(page);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    const { state } = window.lobby, id = await state.get("current") as string, t = await state.get(`t.${id}`) as never as { seats: Record<string, unknown>[]; facts: Record<string, unknown>[] };
+    t.seats.forEach((s, i) => Object.assign(s, { name: ["Clinic Owner", "Dental Assistant", "Patient Advocate", "Competitor Analyst", "Skeptic"][i] }));
+    const say = "If the two parents themselves agree in writing to an opt-in rotation, my fairness worry disappears, and Saturday revenue from new patients clearly justifies it, though I would still want to see it tried for three months first.";
+    t.facts.forEach((f, i) => Object.assign(f, { text: "Both assistants with small children confirm in writing they're fine with a fixed, opt-in Saturday rotation", on: i + 1, moves: Object.fromEntries(t.seats.map((s, k) => [s.id, { shift: 5 * k, say }])) }));
+    await state.set(`t.${id}`, t as never);
+  });
+  await page.reload();
+  await person(page, "Dental Assistant").click();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "test-results/long.png" });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  const edges = await page.locator(".bub-head > *").evaluateAll((all) => all.map((n) => n.getBoundingClientRect()).map((r) => [r.left, r.right]));
+  for (let i = 1; i < edges.length; i++) expect(edges[i][0]).toBeGreaterThanOrEqual(edges[i - 1][1]);
+});
+
 test("arguing with one adviser asks only that one", async ({ page }) => {
   await start(page);
   await expect(page.locator(".card")).toHaveCount(5);

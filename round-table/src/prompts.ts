@@ -147,6 +147,7 @@ export function readLean(v: string | undefined): number | undefined {
   if (!m) return undefined;
   return clamp(Math.round(Number(m[2]) * (/[-−–]/.test(m[1]) ? -1 : 1)), -100, 100);
 }
+/** The last five seats named: an agent that corrects itself writes the right list last. */
 export function readSeats(text: string): Role[] {
-  return [...text.matchAll(/^[\s>*_\d.-]*SEAT[\s*_\d]*:\s*([^|\n]+?)\s*\|\s*(.+)$/gim)].map((m) => ({ name: m[1].replace(/[*_"]/g, "").trim(), cares: m[2].replace(/\*\*/g, "").trim() })).slice(0, 5);
+  return [...text.matchAll(/^[\s>*_\d.-]*SEAT[\s*_\d]*:\s*([^|\n]+?)\s*\|\s*(.+)$/gim)].map((m) => ({ name: m[1].replace(/[*_"]/g, "").trim(), cares: m[2].replace(/\*\*/g, "").trim() })).slice(-5);
 }

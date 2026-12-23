@@ -188,6 +188,7 @@ function renderFacts(t: Table): void {
     card.classList.toggle("is-round", f.by === "round");
     if (fresh === f.id) card.classList.add("is-new");
     b.append(el("span", "card-text", f.text));
+    b.title = f.text;
     if (asking) {
       const bar = el("span", "card-bar"), fill = el("i");
       fill.style.width = `${((work!.asked.length - work!.waiting.size) / work!.asked.length) * 100}%`;

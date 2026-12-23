@@ -47,6 +47,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .tail { position: absolute; bottom: -13px; left: 0; margin-left: -12px; border: 12px solid transparent; border-top: 14px solid var(--paper); border-bottom: 0; }
 .bub-head { display: flex; align-items: baseline; gap: 8px; font-size: 14px; white-space: nowrap; }
 .bub-name { font-size: 15px; }
+.bub-name, .bub-stand { flex: none; }
 .bub-stand, .bub-about { color: #5f5b45; }
 .bub-about { overflow: hidden; text-overflow: ellipsis; }
 .bub-say { margin-top: 3px; font-size: 19px; line-height: 1.32; font-weight: 500; overflow-wrap: anywhere; }
@@ -158,8 +159,9 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 
 /* On a computer the whole table is in view at once: a longer answer or more cards never push the advisers away. */
 @media (min-width: 821px) {
-  .table-view { height: 100vh; min-height: 640px; } .floor { flex: 1 1 0; min-height: 180px; } .bub-slot { flex: none; min-height: 156px; } .bub { width: min(720px, 100%); }
+  .table-view { height: 100vh; min-height: 640px; } .floor { flex: 1 1 0; min-height: 176px; } .bub-slot { flex: none; min-height: 156px; } .bub { width: min(720px, 100%); }
   .cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(192px, 1fr); max-height: none; overflow: auto hidden; }
+  .card-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } .card small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 @media (max-height: 820px) and (min-width: 821px) {
   .top { padding-top: 14px; } .question:not(.is-long) { max-width: 30ch; font-size: clamp(24px, 2.6vw, 32px); } .question.is-long { font-size: 21px; } .side-col { gap: 8px; } .verdict { font-size: 16px; } .sample, .stamp { margin-top: 6px; }

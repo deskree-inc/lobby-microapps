@@ -287,7 +287,7 @@ function readLean(v) {
   return clamp(Math.round(Number(m[2]) * (/[-−–]/.test(m[1]) ? -1 : 1)), -100, 100);
 }
 function readSeats(text) {
-  return [...text.matchAll(/^[\s>*_\d.-]*SEAT[\s*_\d]*:\s*([^|\n]+?)\s*\|\s*(.+)$/gim)].map((m) => ({ name: m[1].replace(/[*_"]/g, "").trim(), cares: m[2].replace(/\*\*/g, "").trim() })).slice(0, 5);
+  return [...text.matchAll(/^[\s>*_\d.-]*SEAT[\s*_\d]*:\s*([^|\n]+?)\s*\|\s*(.+)$/gim)].map((m) => ({ name: m[1].replace(/[*_"]/g, "").trim(), cares: m[2].replace(/\*\*/g, "").trim() })).slice(-5);
 }
 
 // src/advisers.ts
@@ -578,7 +578,7 @@ function stage(floor, on) {
     W = floor.clientWidth;
     if (!W) return;
     const narrow = W < 620;
-    S = narrow ? 86 : clamp(Math.min(W * 0.18, floor.clientHeight - 100), 104, 190);
+    S = narrow ? 86 : clamp(Math.min(W * 0.18, floor.clientHeight - 112), 84, 190);
     floor.style.setProperty("--w", `${S}px`);
     const gap = narrow ? S * 0.62 : Math.min(S * 0.78, (W - S) / 4), order = people.map((p, i) => {
       const s = table2.seats[i];
@@ -1010,6 +1010,7 @@ function renderFacts(t) {
     card.classList.toggle("is-round", f.by === "round");
     if (fresh === f.id) card.classList.add("is-new");
     b.append(el("span", "card-text", f.text));
+    b.title = f.text;
     if (asking) {
       const bar = el("span", "card-bar"), fill2 = el("i");
       fill2.style.width = `${(work.asked.length - work.waiting.size) / work.asked.length * 100}%`;
