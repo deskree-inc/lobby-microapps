@@ -61,5 +61,6 @@ npm run unit         # the rules for who stands where, and how answers are read
 npm run e2e          # the page and the widget in a preview with a stand-in for Lobby (PW_CHROMIUM names a Chromium)
 npm run check        # build, then Lobby's own check with --tools (needs the Lobby app built; LOBBY_DIR is its apps/lobby)
 npm run preview      # http://localhost:4424 (?slow, ?fail, ?off and ?garbled change how the made-up agent answers)
+node dev/live.mjs    # plays a whole table in a real Lobby with your own agent (about 22 tasks), on a profile of its own
 node dev/shots.mjs   # the pictures in screens/, from the preview
 ```
