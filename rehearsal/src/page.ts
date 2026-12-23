@@ -135,7 +135,10 @@ function drawTree(): void {
   box.replaceChildren(svg("svg", { width: Math.max(16 + (deep + 1) * gap, 200), height: Math.max(1, rows) * H + 6 }, ...lines, ...dots));
   const n = tries(scene).length, x = X(scene.at), y = Y(scene.at);
   if (x + gap > box.scrollLeft + box.clientWidth || x < box.scrollLeft + 30) box.scrollLeft = x - box.clientWidth + gap + 20;
-  if (y + 20 > box.scrollTop + box.clientHeight || y - 20 < box.scrollTop) box.scrollTop = Math.round((y - box.clientHeight / 2) / H) * H;
+  // The whole path in view when it can be, else the moment the person is at.
+  const ys = [...on].map(Y), top = Math.min(...ys), low = Math.max(...ys), whole = low - top + H <= box.clientHeight;
+  const [a, b] = whole ? [top, low] : [y, y];
+  if (b + 20 > box.scrollTop + box.clientHeight || a - 19 < box.scrollTop) box.scrollTop = whole ? a - 19 : Math.round((y - box.clientHeight / 2) / H) * H;
   $("treeText").textContent = n ? `${n} so far. Tap any moment to go back there and say something else.${box.scrollHeight > box.clientHeight + 4 ? " Scroll for more." : ""}` : "Each line you say lands here, so you can always go back.";
   const score = $<HTMLButtonElement>("score");
   score.disabled = !n || busy === "answer";

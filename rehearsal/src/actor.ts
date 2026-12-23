@@ -43,13 +43,13 @@ ${FIELDS}
 ${OPTIONS}; an empty list when over is true.`;
 const NEXT_PROMPT = `The person says their next line, in the data. Answer as the same person, with the same JSON object and nothing else.`;
 
-const REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene and every try from its start to its end: each moment has its id, what they said, what they heard and the other person's mood from -100 to 100. Tries that begin with the same moments part where the person went back, so what one try says never happened in the other: judge each on its own, and never tell them as one story or call a later try a recovery from an earlier one. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general. Never mention ids, scores or numbers for the mood: say how the other person felt. ${PEOPLE}
+const REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene and every try from its start to its end: each moment has its id, what they said, what they heard and the other person's mood from -100 to 100. Tries that begin with the same moments part where the person went back, so what one try says never happened in the other: judge each on its own, and never tell them as one story or call a later try a recovery from an earlier one. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general. Never mention ids, try numbers, scores or numbers for the mood: say how the other person felt. ${PEOPLE}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
 "compare": one sentence on how the tries differ from each other, or what the only try did,
 "headline": the lesson of the rehearsal, in at most 12 words, that is true without telling the tries in an order: never "then", "after", "recovered" or "the rest",
-"worked": one to three things they did that worked, each at most 20 words,
+"worked": one to three things they did that helped, and nothing that hurt, each at most 20 words,
 "turn": {"id": the id of the moment that hurt most or missed the biggest chance, "why": at most 25 words, "better": the words to say there instead, at most 35}, or null when there is none,
-"say": two or three lines to take into the real conversation, in the person's own way of speaking, each at most 30 words.`;
+"say": two or three lines to say out loud in the real conversation, the very words from the person to the other as "I" and "you", never advice about them, each at most 30 words.`;
 
 /** Every whole top-level {...} in a text, braces inside strings left alone. */
 function objects(t: string): string[] {

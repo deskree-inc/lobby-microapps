@@ -25,7 +25,9 @@ test("an answer is found inside a fence or chatter, and nonsense is refused", ()
 });
 test("straight quotes open and close the right way", () => {
   assert.equal(quotes(`"Yes," they said ("really").`), "“Yes,” they said (“really”).");
-  assert.equal(quotes("Blaming 'every project' isn't Sam's way"), "Blaming ‘every project' isn't Sam's way");
+  assert.equal(quotes("Blaming 'every project' isn't Sam's way"), "Blaming ‘every project’ isn't Sam's way");
+  assert.equal(quotes("I can't say 'it's late' twice."), "I can't say ‘it's late’ twice.");
+  assert.equal(quotes("Sam's and Ana's"), "Sam's and Ana's");
 });
 test("the slips agents make are mended", () => {
   // Both seen from a real agent: a stray quote after each line, and an object written again after a correction.
