@@ -195,6 +195,15 @@
       ]
     },
     {
+      "path": "round-table/dist",
+      "about": "Put a decision to five advisers with different jobs, such as Money, Law, Parents and a Skeptic, and see where each one stands between against and for. Then put a fact on the table, a real one or a what-if, and watch who changes their mind. Take it off again and they walk back.\n\nEach adviser is a separate run of your own agent, so they can't copy each other. Every one names what would move them most, and the table tells you which unknown is most worth finding out. Drag an adviser to where you want them, and they say what it would take. Argue with one, let them hear each other, then keep what you decided and copy the whole table as text.\n\nIt opens on a sample you can play with right away. For your own decision, type it as a question and pick who sits there.",
+      "screens": [
+        "round-table/screens/1.jpg",
+        "round-table/screens/2.jpg",
+        "round-table/screens/3.jpg"
+      ]
+    },
+    {
       "path": "what-if-lab/dist",
       "about": "A decision as hundreds of possible futures. Say what you are deciding in your own words, such as opening a second café, buying a flat or finishing a thesis, and your agent works out what you cannot know yet. Each line on the chart is one way it could go: blue ones reach your goal, orange ones do not.\n\nThen play with it. Drag your doubts, move the goal line, compare ways to go, or throw in a surprise and drag it to when it happens, and the odds follow your hand. It marks the doubt that matters most, so you know what to find out first. Tell your agent what it got wrong and it changes the model. It opens on four examples, and your agent sessions can build and change decisions with its tools.",
       "screens": [

@@ -1,0 +1,11 @@
+@font-face { font-family: "Space Grotesk"; src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2"); font-weight: 300 700; font-display: block; }
+html, body { height: 100%; margin: 0; background: #ffd02e; color: #151300; font-family: var(--lobby-font-ui, "Space Grotesk", sans-serif); -webkit-font-smoothing: antialiased; }
+.widget { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; padding: 11px 12px 10px; cursor: pointer; outline: none; }
+.widget:focus-visible { box-shadow: inset 0 0 0 3px #151300; border-radius: 14px; }
+p { margin: 0; }
+.q { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; line-height: 16px; font-weight: 600; text-wrap: pretty; overflow-wrap: anywhere; }
+/* The five on their line, from against to for. */
+.line { position: relative; flex: 1; margin-top: 4px; border-bottom: 3px solid #151300; overflow: hidden; }
+.line svg { position: absolute; bottom: 0; width: var(--w); height: var(--w); margin-left: calc(var(--w) / -2); transition: left 0.6s; }
+.sum { overflow: hidden; margin-top: 5px; font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+@media (min-width: 250px) { .q { font-size: 15px; line-height: 18px; } }
