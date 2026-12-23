@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What-if lab</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<nav class="shelf" aria-label="Decisions">
+<button type="button" class="btn solid new">New decision</button>
+<div class="tabs"></div>
+</nav>
+<main>
+
+<section class="ask-view" hidden>
+<canvas class="dream" aria-hidden="true"></canvas>
+<div class="ask-card">
+<div class="telling">
+<h1><label for="words">What are you deciding?</label></h1>
+<p class="soft">Tell it like you would tell a friend. Add any numbers you know; your agent guesses the rest, and you can drag every guess.</p>
+<textarea id="words" rows="5" maxlength="6000" placeholder="Should I leave my job to freelance? I earn $4,800 a month now, I have $15,000 saved, and two people already asked me for work."></textarea>
+<div class="starters" aria-label="Or start from one of these"></div>
+<div class="row"><button type="button" class="btn solid big go">Show me the futures</button><span class="hint">⌘ Return</span></div>
+</div>
+<div class="working" hidden>
+<h1 class="working-title">Finding what you can't know yet</h1>
+<p class="soft working-words"></p>
+<ul class="found"></ul>
+<div class="row"><button type="button" class="btn stop">Stop</button><span class="hint working-time"></span></div>
+</div>
+<div class="trouble" role="alert"><p></p><button type="button" class="btn allow" hidden>Allow</button></div>
+<p class="share soft"><span>Your agent sessions can build decisions here too.</span> <button type="button" class="link share-go">Share with my agents</button></p>
+</div>
+</section>
+
+<section class="lab" hidden>
+<div class="stage">
+<header>
+<h1 class="question"></h1>
+<div class="tools"><button type="button" class="link copy">Copy</button><button type="button" class="link delete">Delete</button></div>
+</header>
+<div class="choices" role="radiogroup" aria-label="Ways to go" hidden></div>
+<p class="settings soft" hidden></p>
+<div class="odds">
+<b class="number"></b>
+<div class="odds-words"><p class="says"></p><p class="soft under"></p></div>
+<div class="change"><b class="delta"></b><button type="button" class="link reset" hidden>Reset</button></div>
+</div>
+<div class="plot">
+<canvas class="chart" role="img"></canvas>
+<div class="flags"></div>
+<div class="goal" role="slider" tabindex="0" aria-label="Your goal" aria-orientation="vertical"><i></i></div>
+</div>
+<p class="story"></p>
+<details class="sums"><summary>How this is worked out</summary><div class="sums-body"></div></details>
+<p class="live visually-hidden" role="status"></p>
+<textarea class="copy-box visually-hidden" aria-hidden="true" tabindex="-1" readonly></textarea>
+</div>
+
+<aside>
+<div class="controls">
+<h2>What you're not sure about</h2>
+<div class="doubts"></div>
+<h2>Throw something at it</h2>
+<div class="surprises"></div>
+</div>
+<div class="talk">
+<div class="said" aria-live="polite"></div>
+<button type="button" class="link undo" hidden>Undo your agent's last change</button>
+<div class="talk-row">
+<label for="tell" class="visually-hidden">Tell your agent something about this decision</label>
+<textarea id="tell" rows="1" maxlength="2000"></textarea>
+<button type="button" class="btn solid tell-go">Tell</button>
+</div>
+</div>
+</aside>
+</section>
+</main>
+</body>
+</html>
