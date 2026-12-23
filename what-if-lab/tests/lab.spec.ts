@@ -142,6 +142,28 @@ test("the agent turns words into a decision, and an answer that cannot be used g
   expect(await page.evaluate(() => (window as unknown as W).ended)).toEqual(["t1"]);
 });
 
+test("an answer in another language than the person's goes back", async ({ page }) => {
+  await page.locator(".new").click();
+  await page.getByLabel("What are you deciding?").fill("Should I buy the food truck or should I not?");
+  await answer(page, { ...MODEL, question: "¿Debería comprar el camión de comida para la calle?", goal: { ...MODEL.goal, words: "han pagado el camión con lo que ganan" } }, MODEL);
+  await page.locator(".go").click();
+  await expect(page.locator(".question")).toHaveText("Should I buy the food truck?");
+  const t = await tasks(page);
+  expect(t[0].prompt).toMatch(/Write every text in the JSON in English\. Keep its keys and ids in English\.$/);
+  expect(t[1].data).toContain("wrong language");
+});
+
+test("at the size Lobby gives the page, nothing is cut off", async ({ page }) => {
+  await page.setViewportSize({ width: 1220, height: 696 });
+  for (let i = 0; i < 4; i++) {
+    await page.locator(".tab").nth(i).click();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1220);
+    expect((await page.locator(".plot").boundingBox())!.height).toBeGreaterThanOrEqual(280);
+    expect((await page.locator(".tell-go").boundingBox())!.y).toBeLessThan(660);
+  }
+});
+
 test("while the agent works its doubts turn up, and Stop keeps the words", async ({ page }) => {
   await page.goto("/page.html?slow");
   await page.locator(".new").click();

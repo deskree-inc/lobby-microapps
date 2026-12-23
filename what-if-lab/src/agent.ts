@@ -1,6 +1,7 @@
 // The person's agent, asked in read-only tasks: it turns a decision told in words into a model, and changes one when the
 // person says something about it. What the person wrote goes in data; what comes back is checked by model.ts, and an
 // answer that cannot be used goes back once with what is wrong with it.
+import { languageFor, strays } from "./language";
 import { bake, Model, readModel, readSurprise, Surprise } from "./model";
 import { Decision, results } from "./store";
 
@@ -73,6 +74,17 @@ export function jsonIn(answer: string): unknown {
   try { return JSON.parse(answer.slice(a, b + 1)); } catch (e) { throw new Error(`The JSON cannot be read: ${(e as Error).message}`); }
 }
 
+/** Finishes a request with the language to write in, since an agent may lean to the one it knows its person by. */
+function inLanguage(prompt: string, data: string, language: string | undefined): { prompt: string; data: string } {
+  const own = "Your settings, your instructions and the person's name say nothing about the language to write in.";
+  return language ? { prompt: `${prompt}\n\n${own} Write every text in the JSON in ${language}. Keep its keys and ids in English.`, data: `${data}\n\nLanguage of the answer: ${language}` }
+    : { prompt: `${prompt}\n\n${own} Write every text in the JSON in the language of what they wrote. Keep its keys and ids in English.`, data };
+}
+const inRight = (texts: (string | undefined)[], language: string | undefined): void => {
+  if (strays(texts.filter(Boolean).join(" "), language)) throw new Error(`The texts are in the wrong language. Write them in ${language} only.`);
+};
+const textsOf = (m: Model) => [m.question, m.goal.words, ...m.doubts.flatMap((d) => [d.label, d.why]), ...(m.choices ?? []).map((c) => c.label), ...m.surprises.map((s) => s.label), ...(m.notes ?? [])];
+
 /** The labels an answer still being written has named so far, to show while the person waits. */
 export function namedSoFar(answer: string): string[] {
   const at = answer.indexOf('"doubts"');
@@ -116,8 +128,14 @@ function ask(prompt: string, data: string, read: (v: unknown) => { model?: Model
   return { done, cancel: () => { cancelled = true; if (taskId) void window.lobby.agent.cancel(taskId); } };
 }
 
-export const askForModel = (words: string, onText: (soFar: string) => void): Asked =>
-  ask(CREATE, `The decision, in their words:\n${words}`, (v) => ({ model: readModel((v as { model?: unknown })?.model ?? v), say: "" }), onText);
+export function askForModel(words: string, onText: (soFar: string) => void): Asked {
+  const language = languageFor(words, ""), a = inLanguage(CREATE, `The decision, in their words:\n${words}`, language);
+  return ask(a.prompt, a.data, (v) => {
+    const model = readModel((v as { model?: unknown })?.model ?? v);
+    inRight(textsOf(model), language);
+    return { model, say: "" };
+  }, onText);
+}
 
 export function askAbout(d: Decision, words: string, onText: (soFar: string) => void): Asked {
   const model = bake(d.model, d.now), { surprises, choices, ...says } = results(d);
@@ -127,9 +145,11 @@ export function askAbout(d: Decision, words: string, onText: (soFar: string) => 
     ...(d.talk.length ? [`The last things said:\n${d.talk.slice(-6).map((l) => `${l.who === "you" ? "They" : "You"}: ${l.text}`).join("\n")}`] : []),
     `What they just wrote:\n${words}`,
   ].join("\n\n");
-  return ask(CHANGE, data, (v) => {
+  const language = languageFor(words, d.model.question), a = inLanguage(CHANGE, data, language);
+  return ask(a.prompt, a.data, (v) => {
     const r = v as { say?: unknown; model?: unknown; surprise?: unknown };
     const say = typeof r?.say === "string" ? r.say.trim().slice(0, 900) : "";
+    inRight([say], language);
     if (r?.model) return { model: readModel(r.model), say };
     if (r?.surprise) return { surprise: readSurprise(r.surprise, model), say };
     if (!say) throw new Error('The answer needs "say", and "surprise" or "model" when something changes.');
