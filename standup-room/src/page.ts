@@ -320,7 +320,13 @@ function onRoom(r: Room) {
 
 // A finished standup is kept with what the note taker answered, and kept again when it answers after the end.
 function keepDone(r: Room) {
-  void keepPast(pastOf(r, [...asked.values()], summary?.text)).then(() => { if (!kept.has(r.id)) { kept.add(r.id); void drawPast(); } });
+  void keepPast(pastOf(r, [...asked.values()], summary?.text, [...said.values()])).then(() => { if (!kept.has(r.id)) { kept.add(r.id); void drawPast(); } });
+}
+
+let keeping = 0;
+function keepSoon() {
+  clearTimeout(keeping);
+  keeping = window.setTimeout(() => { if (room?.phase === 'done') keepDone(room); }, 2000);
 }
 
 // When the standup starts, each person's Crew radio says whether agents are working in the same place. A missing or
@@ -1004,6 +1010,8 @@ function putLine(l: Line) {
     dropLive(l.p);
     said.set(l.id, l);
     lineRow(l, l.id);
+    // People keep talking after the last turn: what they say is kept with the standup too, a moment after each line.
+    if (room?.phase === 'done') keepSoon();
   });
 }
 

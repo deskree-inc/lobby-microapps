@@ -144,13 +144,16 @@ export type Past = {
   items: { kind: Kind; from: string; to: string; text: string }[];
   notes?: { by: string; asked: string; answer: string }[];   // what the note taker was asked and answered
   summary?: string;        // the summary it kept as the meeting went, in its little markdown
+  lines?: { name: string; text: string; at: number }[];      // what was said, in order, where it was written down
 };
 
 /** What the note taker writes when there is nothing to summarise. */
 export const NOTHING = 'NOTHING';
 
-export function pastOf(room: Room, notes: Note[] = [], summary = ''): Past {
+export function pastOf(room: Room, notes: Note[] = [], summary = '', heard: Line[] = []): Past {
   const answered = notes.filter((n) => n.status === 'answered' && n.answer).slice(-KEPT_NOTES);
+  // What was said, without the half-said lines and without words that were only a question to the note taker.
+  const lines = heard.filter((l) => !l.live && !l.aside).sort((a, b) => a.at - b.at).slice(-LINES_MAX).map((l) => ({ name: l.name, text: l.text, at: l.at }));
   return {
     id: room.id,
     at: room.ended ?? room.now,
@@ -159,7 +162,20 @@ export function pastOf(room: Room, notes: Note[] = [], summary = ''): Past {
     items: room.items.map((i) => ({ kind: i.kind, from: i.fromName, to: i.toName, text: i.text })),
     ...(summary.trim() && summary.trim() !== NOTHING ? { summary: summary.trim() } : {}),
     ...(answered.length > 0 ? { notes: answered.map((n) => ({ by: n.fromName, asked: n.text, answer: n.answer.slice(0, KEPT_ANSWER) })) } : {}),
+    ...(lines.length > 0 ? { lines } : {}),
   };
+}
+
+/** A kept standup's transcript as text: one paragraph for each stretch one person spoke. */
+export function pastTranscript(p: Past): string {
+  const out: string[] = [];
+  let last = '';
+  for (const l of p.lines ?? []) {
+    if (l.name === last && out.length > 0) out[out.length - 1] += ` ${l.text}`;
+    else out.push(`${l.name}: ${l.text}`);
+    last = l.name;
+  }
+  return out.join('\n\n');
 }
 
 /**

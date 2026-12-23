@@ -639,7 +639,7 @@ test("a guest with transcription off sees why; with the agent's switch off, a qu
 });
 
 test("the summary is written on its own as the meeting goes, and is kept with the standup for agents to read", async () => {
-  type W = { previewTools: Record<string, { execute: (input: unknown) => Promise<{ standups: { summary?: string; note_taker?: { asked_by: string; asked: string; answer: string }[] }[] }> }> };
+  type W = { previewTools: Record<string, { execute: (input: unknown) => Promise<{ standups: { summary?: string; has_transcript: boolean; transcript?: string; note_taker?: { asked_by: string; asked: string; answer: string }[] }[] }> }> };
   await page.goto(`${base}?hold=200`);
   await expect(page.locator(".feed .answer .answer-text")).toHaveText(/email code screen\.$/, { timeout: 10_000 });
   await page.getByRole("button", { name: "Start standup" }).click();
@@ -656,4 +656,11 @@ test("the summary is written on its own as the meeting goes, and is kept with th
   await expect.poll(async () => (await kept())?.summary ?? "", { timeout: 10_000 }).toContain("Action items");
   // What the note taker was asked is kept with it.
   expect((await kept())?.note_taker?.map((n) => [n.asked_by, n.asked])).toEqual([["Theo", "what is blocking us right now?"]]);
+  // So is what was said. An agent gets it only when it asks: it is long.
+  expect((await kept())?.has_transcript).toBe(true);
+  expect((await kept())?.transcript).toBeUndefined();
+  const words = (await page.evaluate(async () => (await (window as unknown as W).previewTools.list_standups!.execute({ transcript: true })).standups[0]))?.transcript ?? "";
+  expect(words).toMatch(/^Theo: Passkey sign-in is in review\./);
+  expect(words).toContain("\n\nPriya: ");
+  expect(words).not.toMatch(/\n\nTheo: [^\n]*\n\nTheo: /);
 });

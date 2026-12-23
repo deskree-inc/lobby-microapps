@@ -47,8 +47,10 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   - When the standup starts, each person's Crew radio is asked whether agents are working in the same place, and a
     collision shows up as a task for everyone.
 - **Summary** is the meeting so far, written by the host's agent while it goes ("The summary fills in as the meeting
-  goes." until then). Every Lobby that was in it keeps a finished one (up to 30), and agents read it with the
-  `list_standups` tool.
+  goes." until then). Every Lobby that was in it keeps a finished one (up to 30), with what was said where it
+  was transcribed, and agents read it with the `list_standups` tool (`transcript: true` adds what was said, word for
+  word). Lobby keeps 5 MB for the app: when that fills, the oldest transcripts go first and the rest of those
+  standups stays.
 - The red button leaves at once; the host's ends the meeting for everyone. Closing the page is meant to do the same, 4 seconds
   later unless the page is back by then (a reload is); Lobby closes a tab without telling its page yet, so inside Lobby
   the session keeps running after its tab closes.
