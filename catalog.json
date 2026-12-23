@@ -193,6 +193,15 @@
         "evidence-board/screens/2.jpg",
         "evidence-board/screens/3.jpg"
       ]
+    },
+    {
+      "path": "round-table/dist",
+      "about": "Put a decision to five advisers with different jobs, such as Money, Law, Parents and a Skeptic, and see where each one stands between against and for. Then put a fact on the table, a real one or a what-if, and watch who changes their mind. Take it off again and they walk back.\n\nEach adviser is a separate run of your own agent, so they can't copy each other. Every one names what would move them most, and the table tells you which unknown is most worth finding out. Drag an adviser to where you want them, and they say what it would take. Argue with one, let them hear each other, then keep what you decided and copy the whole table as text.\n\nIt opens on a sample you can play with right away. For your own decision, type it as a question and pick who sits there.",
+      "screens": [
+        "round-table/screens/1.jpg",
+        "round-table/screens/2.jpg",
+        "round-table/screens/3.jpg"
+      ]
     }
   ]
 }
