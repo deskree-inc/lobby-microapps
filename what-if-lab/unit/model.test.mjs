@@ -35,6 +35,9 @@ test("a formula can reach nothing but its names", () => {
 
 test("a formula reads as words", () => {
   assert.equal(F.readable("max(0, a - 2) * b", (n) => ({ a: "Customers", b: "They spend" })[n] ?? n), "max(0, Customers − 2) × They spend");
+  const say = (s) => F.readable(s, (n) => ({ t: "month", stay: "Months I stay", pay: "Pay" })[n] ?? n);
+  assert.equal(say("t <= stay ? pay : 0"), "if month ≤ Months I stay, then Pay, otherwise 0");
+  assert.equal(say("2 * (t <= stay ? pay : t > 9 ? 1 : 0)"), "2 × (if month ≤ Months I stay, then Pay, otherwise if month > 9, then 1, otherwise 0)");
 });
 
 test("a model adds up step by step", () => {
@@ -92,6 +95,16 @@ test("what matters most is the doubt that moves the end furthest, and a sure one
   const s = M.swings(cafe, 0, M.futures(cafe, sure));
   assert.equal(s[0].moves, 0);
   assert.notEqual(M.mattersMost(s), 0);
+  // By the odds while any doubt sways them; by the end only when none does.
+  assert.equal(M.mattersMost([{ low: 40, high: 60, moves: 9 }, { low: 50, high: 51, moves: 99 }]), 0);
+  assert.equal(M.mattersMost([{ low: 100, high: 100, moves: 9 }, { low: 100, high: 100, moves: 99 }]), 1);
+});
+
+test("a new decision opens on the way to go most in doubt", () => {
+  const m = M.readModel(plain({ goal: { value: 100, name: "G", words: "get there" }, doubts: [{ id: "rate", label: "Rate", min: 0, max: 20, low: 5, high: 15 }],
+    outcome: { label: "x", start: "bonus", formula: "outcome + rate" },
+    choices: [["Sure", 500], ["Open", 0], ["Never", -500]].map(([label, value]) => ({ label, set: [{ id: "bonus", label: "Bonus", value }] })) }));
+  assert.equal(M.openChoice(m), 1);
 });
 
 test("every example is worth opening: neither hopeless nor certain, and each surprise and choice moves it", () => {

@@ -4,7 +4,7 @@ import { askAbout, askForModel, Asked, namedSoFar } from "./agent";
 import { Chart, rangeOf } from "./chart";
 import { readable } from "./formula";
 import {
-  clamp, Doubt, Future, futures, goalWords, length, mattersMost, middle, niceStep, odds, readSurprise, show, snap, span, startOf, stepOf, story, swings,
+  clamp, Doubt, Future, futures, goalWords, length, mattersMost, middle, niceStep, odds, openChoice, readSurprise, show, snap, span, startOf, stepOf, story, sways, swings,
 } from "./model";
 import * as store from "./store";
 import type { Decision } from "./store";
@@ -85,7 +85,7 @@ function drawOdds(): void {
   document.querySelectorAll<HTMLElement>(".doubt").forEach((row, k) => {
     row.classList.toggle("most", k === most);
     const { low, high, moves } = s[k];
-    row.querySelector(".swing")!.textContent = moves === 0 ? (now.ranges[m.doubts[k].id][0] === now.ranges[m.doubts[k].id][1] ? "You're sure of this one." : "It hardly changes a thing.") : low === high ? "It hardly changes the odds." : `If it lands low, ${low} in 100. If high, ${high}.`;
+    row.querySelector(".swing")!.textContent = moves === 0 ? (now.ranges[m.doubts[k].id][0] === now.ranges[m.doubts[k].id][1] ? "You're sure of this one." : "It hardly changes a thing.") : !sways(s[k]) ? `It hardly changes the odds, but moves the end by about ${show(moves, m.outcome)}.` : `If it lands low, ${low} in 100. If high, ${high}.`;
   });
   const tab = tabs.querySelector(`[data-id="${d!.id}"] small`);
   if (tab) tab.textContent = String(n);
@@ -356,7 +356,7 @@ function drawSums(): void {
   const say = (s: string) => readable(s, (n) => names.get(n) ?? n);
   const terms = el("dl");
   const add = (a: string, b: string) => terms.append(el("dt", "", a), el("dd", "", b));
-  for (const p of m.parts ?? []) add(p.label, say(p.formula));
+  for (const p of m.parts ?? []) if (say(p.formula) !== p.label) add(p.label, say(p.formula));
   add(m.outcome.label, `${say(m.outcome.formula)}. It starts at ${say(m.outcome.start)}.`);
   for (const x of m.doubts) if (x.why) add(x.label, x.why);
   for (const s of m.surprises) add(s.label, s.effects.map((e) => {
@@ -490,7 +490,7 @@ function drawTalk(): void {
     out.push(el("p", "bad", bad.text));
     if (bad.allow) out.push(allowButton(() => { notes.delete(d!.id); say(bad.words); }));
   } else if (d!.before && lines.length) {
-    const undo = el("button", "link", "Undo this change"), row = el("div");
+    const undo = el("button", "link", "Undo your agent's last change"), row = el("div");
     undo.addEventListener("click", () => {
       hold();
       Object.assign(d!, { model: d!.before!.model, now: d!.before!.now });
@@ -529,9 +529,11 @@ function say(text: string): void {
         // What the person had set stays set: the same way to go, and the same surprises, wherever they are now.
         const label = of.model.choices?.[of.now.choice]?.label, on = of.now.on.map((o) => ({ label: of.model.surprises[o.i].label, shift: o.shift }));
         of.model = a.model;
-        of.now = { ...startOf(a.model), choice: Math.max(0, a.model.choices?.findIndex((c) => c.label === label) ?? 0), on: on.map((o) => ({ i: a.model!.surprises.findIndex((s) => s.label === o.label), shift: o.shift })).filter((o) => o.i >= 0) };
+        // A way to go the agent just added is the one to look at.
+        const added = a.model.choices && !before.model.choices ? openChoice(a.model) : a.model.choices?.findIndex((c) => !before.model.choices?.some((x) => x.label === c.label)) ?? -1;
+        of.now = { ...startOf(a.model), choice: added >= 0 ? added : Math.max(0, a.model.choices?.findIndex((c) => c.label === label) ?? 0), on: on.map((o) => ({ i: a.model!.surprises.findIndex((s) => s.label === o.label), shift: o.shift })).filter((o) => o.i >= 0) };
       } else if (a.surprise) store.putSurprise(of, readSurprise(a.surprise, of.model));
-      if (a.model || a.surprise) of.before = before; else delete of.before;
+      if (a.model || a.surprise) of.before = before;
     } catch (e) { notes.set(of.id, { text: message(e), allow: false, words: text }); }
     of.talk.push({ who: "you", text, at: Date.now() }, { who: "agent", text: a.say || "Done.", at: Date.now() });
     if (d === of && !lab.hidden) { drawAll("move"); await write(of); }

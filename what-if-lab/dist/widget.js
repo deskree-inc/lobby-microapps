@@ -232,7 +232,7 @@ function readModel(v) {
     const set = list(c.set, `"set" of "${label}"`, 12, 1).map((y) => {
       const s = obj(y, `A setting of "${label}"`);
       const sid = keys ? String(s.id) : id(s.id, `A setting of "${label}"`);
-      return { id: sid, label: text(s.label ?? sid, "A setting's label", 48), value: num(s.value, `The value of "${sid}"`), ...units(s) };
+      return { id: sid, label: text(s.label ?? sid, "A setting's label", 72), value: num(s.value, `The value of "${sid}"`), ...units(s) };
     });
     const mine = set.map((s) => s.id);
     if (!keys) keys = mine;
@@ -411,9 +411,15 @@ function swings(m, goal, fs) {
     return { low: odds(m, goal, lo), high: odds(m, goal, hi), moves: Math.abs(mean(hi) - mean(lo)) };
   });
 }
+var sways = (s) => Math.abs(s.high - s.low) >= 4;
 function mattersMost(s) {
-  const most = Math.max(...s.map((x) => x.moves));
-  return most > 0 ? s.findIndex((x) => x.moves === most) : -1;
+  const by = s.some(sways) ? (x) => Math.abs(x.high - x.low) : (x) => x.moves, most = Math.max(...s.map(by));
+  return most > 0 ? s.findIndex((x) => by(x) === most) : -1;
+}
+function openChoice(m) {
+  if (!m.choices) return 0;
+  const now = startOf(m), far = m.choices.map((_, i) => Math.abs(odds(m, now.goal, futures(m, now, i)) - 50));
+  return far.indexOf(Math.min(...far));
 }
 var clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function show(v, unit = {}) {
@@ -447,6 +453,11 @@ var still = matchMedia("(prefers-reduced-motion: reduce)");
 function rangeOf(fs, goal) {
   const lows = fs.map((f) => Math.min(...f.path)).sort((a, b) => a - b), highs = fs.map((f) => Math.max(...f.path)).sort((a, b) => a - b), cut = Math.floor(fs.length * 0.012);
   let lo = Math.min(lows[cut], goal), hi = Math.max(highs[highs.length - 1 - cut], goal);
+  const allLo = Math.min(lo, lows[0]), allHi = Math.max(hi, highs[highs.length - 1]);
+  if (allHi - allLo < (hi - lo) * 1.35) {
+    lo = allLo;
+    hi = allHi;
+  }
   if (hi - lo < 1e-9) {
     lo -= 1;
     hi += 1;
@@ -821,7 +832,7 @@ async function save(d, from) {
 }
 async function add(model, from, talk = []) {
   if ((await state().keys()).filter((k) => k.startsWith(KEY)).length >= MAX) throw new Error(`The lab holds ${MAX} decisions. Delete one first.`);
-  const at = Date.now(), d = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: startOf(model), talk };
+  const at = Date.now(), d = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: { ...startOf(model), choice: openChoice(model) }, talk };
   await save(d, from);
   return d;
 }

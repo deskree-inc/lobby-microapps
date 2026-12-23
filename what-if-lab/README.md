@@ -18,7 +18,7 @@ you cannot know yet. Then drag your doubts, move the goal line or throw in a sur
 - **Drag the dashed goal line** up or down to ask for more or less. A double click puts it back.
 - **Throw something at it**: a surprise lands on the chart as a flag, and dragging the flag makes it happen sooner or later.
 - **Tell your agent** what it got wrong or missed, such as "my rent is fixed at $3,200" or "what if my best client leaves?".
-  It changes the model, adds the surprise or answers, and **Undo this change** takes that back.
+  It changes the model, adds the surprise or answers, and **Undo your agent's last change** takes that back.
 - **How this is worked out** shows every sum in words. **Copy** puts a summary on the clipboard.
 - **The widget** shows the decision you last opened, its futures and its odds.
 

@@ -133,7 +133,24 @@ export function compile(source: string, names: Map<string, number>, site: () => 
 export function readable(source: string, label: (name: string) => string): string {
   const signs: Record<string, string> = { "*": "×", "/": "÷", "-": "−", ">=": "≥", "<=": "≤", "!=": "≠", "==": "=", "&&": "and", "||": "or" };
   let out = "";
-  for (const t of tokens(source)) {
+  const ts = tokens(source);
+  // "a ? b : c" reads as "if a, then b, otherwise c": the "if" goes where its condition starts.
+  const ifs = new Set<number>();
+  ts.forEach((t, i) => {
+    if (t.k !== "op" || t.s !== "?") return;
+    let depth = 0, k = i - 1;
+    for (; k >= 0; k--) {
+      const o = ts[k];
+      if (o.k !== "op") continue;
+      if (o.s === ")") depth++;
+      else if (o.s === "(") { if (depth-- === 0) break; }
+      else if (depth === 0 && (o.s === "," || o.s === "?" || o.s === ":")) break;
+    }
+    ifs.add(k + 1);
+  });
+  for (const [i, t] of ts.entries()) {
+    if (ifs.has(i)) out += `${out === "" || out.endsWith("(") ? "" : " "}if`;
+    if (t.k === "op" && (t.s === "?" || t.s === ":")) { out += t.s === "?" ? ", then" : ", otherwise"; continue; }
     const s = t.k === "num" ? t.n.toLocaleString("en-US") : t.k === "id" ? label(t.s) : signs[t.s] ?? t.s;
     const tight = s === ")" || s === "," || out.endsWith("(") || out === "" || (s === "(" && /[a-z]$/.test(out) && t.k === "op" && /\b(min|max|abs|round|floor|ceil|sqrt|exp|ln|pow|ramp|chance)$/.test(out));
     out += (tight ? "" : " ") + s;

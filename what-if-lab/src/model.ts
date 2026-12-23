@@ -114,7 +114,7 @@ export function readModel(v: unknown): Model {
     const set = list(c.set, `"set" of "${label}"`, 12, 1).map((y): Setting => {
       const s = obj(y, `A setting of "${label}"`);
       const sid = keys ? String(s.id) : id(s.id, `A setting of "${label}"`);
-      return { id: sid, label: text(s.label ?? sid, "A setting's label", 48), value: num(s.value, `The value of "${sid}"`), ...units(s) };
+      return { id: sid, label: text(s.label ?? sid, "A setting's label", 72), value: num(s.value, `The value of "${sid}"`), ...units(s) };
     });
     const mine = set.map((s) => s.id);
     if (!keys) keys = mine;
@@ -299,10 +299,19 @@ export function swings(m: Model, goal: number, fs: Future[]): { low: number; hig
     return { low: odds(m, goal, lo), high: odds(m, goal, hi), moves: Math.abs(mean(hi) - mean(lo)) };
   });
 }
-/** Which doubt matters most: the one that moves the end furthest. -1 when none is unsure. */
-export function mattersMost(s: { moves: number }[]): number {
-  const most = Math.max(...s.map((x) => x.moves));
-  return most > 0 ? s.findIndex((x) => x.moves === most) : -1;
+/** Whether a doubt changes the odds enough to say so. */
+export const sways = (s: { low: number; high: number }) => Math.abs(s.high - s.low) >= 4;
+/** Which doubt matters most: the one that changes the odds most, or, where none does (a goal met or missed in every
+ *  future), the one that moves the end furthest. -1 when none is unsure. */
+export function mattersMost(s: { low: number; high: number; moves: number }[]): number {
+  const by = s.some(sways) ? (x: (typeof s)[number]) => Math.abs(x.high - x.low) : (x: (typeof s)[number]) => x.moves, most = Math.max(...s.map(by));
+  return most > 0 ? s.findIndex((x) => by(x) === most) : -1;
+}
+/** The way to go to show first: the one most in doubt, since one that always or never works leaves nothing to try. */
+export function openChoice(m: Model): number {
+  if (!m.choices) return 0;
+  const now = startOf(m), far = m.choices.map((_, i) => Math.abs(odds(m, now.goal, futures(m, now, i)) - 50));
+  return far.indexOf(Math.min(...far));
 }
 
 // --- Words ---

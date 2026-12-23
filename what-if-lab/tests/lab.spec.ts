@@ -170,7 +170,7 @@ test("telling the agent adds a surprise, changes the model, answers, and can be 
   await expect(page.locator(".said .agent")).toHaveText("I added the fire.");
   await expect(page.locator(".flag")).toContainText("A kitchen fire");
   expect(await odds(page)).toBeLessThan(before);
-  await page.getByRole("button", { name: "Undo this change" }).click();
+  await page.getByRole("button", { name: "Undo your agent's last change" }).click();
   await expect(page.locator(".flag")).toHaveCount(0);
   expect(await odds(page)).toBe(before);
 
@@ -183,7 +183,16 @@ test("telling the agent adds a surprise, changes the model, answers, and can be 
   await answer(page, { say: "Customers a day matters most." });
   await tell.fill("what should I find out first?"); await tell.press("Enter");
   await expect(page.locator(".said .agent")).toHaveText("Customers a day matters most.");
-  await expect(page.getByRole("button", { name: "Undo this change" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo your agent's last change" })).toBeVisible();
+
+  // A way to go the agent adds is the one shown, and an answer in between leaves the change undoable.
+  const now = (await call(page, "get_decision", { id: "example-cafe" })).model;
+  const third = { label: "Market stall", set: now.choices[1].set.map((s: { id: string; value: number }) => ({ ...s, value: s.id === "upfront" ? 4000 : 0.2 })) };
+  await answer(page, { say: "Added a stall.", model: { ...now, choices: [...now.choices, third] } });
+  await tell.fill("or just a market stall"); await tell.press("Enter");
+  await expect(page.getByRole("radio", { name: /^Market stall/ })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Undo your agent's last change" }).click();
+  await expect(page.locator(".choice")).toHaveCount(2);
 });
 
 test("agents make, read and change decisions with the tools", async ({ page }) => {

@@ -9,6 +9,9 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 export function rangeOf(fs: Future[], goal: number): [number, number] {
   const lows = fs.map((f) => Math.min(...f.path)).sort((a, b) => a - b), highs = fs.map((f) => Math.max(...f.path)).sort((a, b) => a - b), cut = Math.floor(fs.length * 0.012);
   let lo = Math.min(lows[cut], goal), hi = Math.max(highs[highs.length - 1 - cut], goal);
+  // (they are all shown when that costs little)
+  const allLo = Math.min(lo, lows[0]), allHi = Math.max(hi, highs[highs.length - 1]);
+  if (allHi - allLo < (hi - lo) * 1.35) { lo = allLo; hi = allHi; }
   if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
   const room = (hi - lo) * 0.06;
   return [lo - room, hi + room];

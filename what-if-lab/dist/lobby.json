@@ -211,7 +211,7 @@
                       },
                       "label": {
                         "type": "string",
-                        "maxLength": 48
+                        "maxLength": 72
                       },
                       "before": {
                         "type": "string",

@@ -153,7 +153,27 @@ function compile(source, names, site) {
 function readable(source, label) {
   const signs = { "*": "\xD7", "/": "\xF7", "-": "\u2212", ">=": "\u2265", "<=": "\u2264", "!=": "\u2260", "==": "=", "&&": "and", "||": "or" };
   let out = "";
-  for (const t of tokens(source)) {
+  const ts = tokens(source);
+  const ifs = /* @__PURE__ */ new Set();
+  ts.forEach((t, i) => {
+    if (t.k !== "op" || t.s !== "?") return;
+    let depth = 0, k = i - 1;
+    for (; k >= 0; k--) {
+      const o = ts[k];
+      if (o.k !== "op") continue;
+      if (o.s === ")") depth++;
+      else if (o.s === "(") {
+        if (depth-- === 0) break;
+      } else if (depth === 0 && (o.s === "," || o.s === "?" || o.s === ":")) break;
+    }
+    ifs.add(k + 1);
+  });
+  for (const [i, t] of ts.entries()) {
+    if (ifs.has(i)) out += `${out === "" || out.endsWith("(") ? "" : " "}if`;
+    if (t.k === "op" && (t.s === "?" || t.s === ":")) {
+      out += t.s === "?" ? ", then" : ", otherwise";
+      continue;
+    }
     const s = t.k === "num" ? t.n.toLocaleString("en-US") : t.k === "id" ? label(t.s) : signs[t.s] ?? t.s;
     const tight = s === ")" || s === "," || out.endsWith("(") || out === "" || s === "(" && /[a-z]$/.test(out) && t.k === "op" && /\b(min|max|abs|round|floor|ceil|sqrt|exp|ln|pow|ramp|chance)$/.test(out);
     out += (tight ? "" : " ") + s;
@@ -242,7 +262,7 @@ function readModel(v) {
     const set = list(c.set, `"set" of "${label}"`, 12, 1).map((y) => {
       const s = obj(y, `A setting of "${label}"`);
       const sid = keys ? String(s.id) : id(s.id, `A setting of "${label}"`);
-      return { id: sid, label: text(s.label ?? sid, "A setting's label", 48), value: num(s.value, `The value of "${sid}"`), ...units(s) };
+      return { id: sid, label: text(s.label ?? sid, "A setting's label", 72), value: num(s.value, `The value of "${sid}"`), ...units(s) };
     });
     const mine = set.map((s) => s.id);
     if (!keys) keys = mine;
@@ -421,9 +441,15 @@ function swings(m, goal, fs2) {
     return { low: odds(m, goal, lo), high: odds(m, goal, hi), moves: Math.abs(mean(hi) - mean(lo)) };
   });
 }
+var sways = (s) => Math.abs(s.high - s.low) >= 4;
 function mattersMost(s) {
-  const most = Math.max(...s.map((x) => x.moves));
-  return most > 0 ? s.findIndex((x) => x.moves === most) : -1;
+  const by = s.some(sways) ? (x) => Math.abs(x.high - x.low) : (x) => x.moves, most = Math.max(...s.map(by));
+  return most > 0 ? s.findIndex((x) => by(x) === most) : -1;
+}
+function openChoice(m) {
+  if (!m.choices) return 0;
+  const now = startOf(m), far = m.choices.map((_, i) => Math.abs(odds(m, now.goal, futures(m, now, i)) - 50));
+  return far.indexOf(Math.min(...far));
 }
 var clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function show(v, unit = {}) {
@@ -623,7 +649,7 @@ async function save(d2, from) {
 }
 async function add(model, from, talk = []) {
   if ((await state().keys()).filter((k) => k.startsWith(KEY)).length >= MAX) throw new Error(`The lab holds ${MAX} decisions. Delete one first.`);
-  const at = Date.now(), d2 = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: startOf(model), talk };
+  const at = Date.now(), d2 = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: { ...startOf(model), choice: openChoice(model) }, talk };
   await save(d2, from);
   return d2;
 }
@@ -764,13 +790,13 @@ var SHAPE = `A model is JSON of this shape:
 }
 How it is worked out: 400 futures are drawn. In each, every doubt falls somewhere between its low and high and stays there. Then, for each step t from 1 to steps, each part's formula is worked out in order, and then the outcome's.
 - outcome: the one number the goal is about, whatever fits the decision: money, pages, kilos, days, members, points. "better" is "more" or "less". "start" is its formula before step 1. In a formula, "outcome" is its value at the step before, so a running total is "outcome + ...".
-- goal.words finishes the sentence "44 in 100 futures ...", with a plural verb, and names no length of time. goal.name is a label of at most 28 characters for the line on the chart.
+- goal.words finishes the sentence "44 in 100 futures ...", with a plural verb, and names no length of time. Choose a goal the ways to go can really differ on: one that doing nothing always meets, such as "keep the savings I have", tells them nothing. goal.name is a label of at most 28 characters for the line on the chart.
 - doubts: 3 to 5 things the person cannot know yet and that really decide it. low and high are an honest range, wide when little is known; min and max are the ends of its slider, well past them. "why" is one short sentence on where the range comes from. "before" and "after" are the unit ("$", "%", "kg"). A percentage is a number from 0 to 100, so divide it by 100 in the formula.
-- choices: 2 to 4 ways to go, only when the person is weighing ways that differ in numbers; doing nothing may be one. Every choice sets the same ids. Leave choices out otherwise.
+- choices: 2 to 4 ways to go, only when the person is weighing ways that differ in numbers; doing nothing may be one. The first is the change they are weighing. Every choice sets the same ids. Leave choices out otherwise.
 - parts: named steps on the way, so the sums can be read. A part may have a "start" formula; its own name, or a later part's, means the value at the step before.
-- surprises: 4 to 6 things that could really happen, good and bad, each on a doubt, a setting, a part or "outcome": times and/or plus, from a step, to a step (left out: to the end; for "outcome", once).
+- surprises: 4 to 6 things that could really happen, good and bad, each on a doubt, a setting, a part or "outcome": times and/or plus, from a step, to a step (left out: to the end; for "outcome", once). The effect must be the size of what the label says: one hard song out of twelve does not make all twelve harder, and an extra rehearsal a week is a whole one.
 - Formulas hold numbers, the ids above, t (the step), steps, luck (a new random number each step, mean 0, spread 1), + - * / % ^, comparisons, && || and ? :, and min, max, abs, round, floor, ceil, sqrt, exp, ln, pow, ramp(n) (from 0 up to 1 over n steps) and chance(p) (1 with probability p in this step, else 0). Nothing else.
-- Every label is short and in plain words the person would use, in the language they wrote in. No jargon.
+- Every label is short, at most 40 characters, and in plain words the person would use, in the language they wrote in. No jargon.
 - Check the units: a cost per month in a model with weekly steps must be divided.`;
 var CREATE = `Someone is weighing a decision, told in their own words in the data below. Turn it into a model that a tool called What-if lab can play out as hundreds of possible futures.
 
@@ -881,6 +907,11 @@ var still = matchMedia("(prefers-reduced-motion: reduce)");
 function rangeOf(fs2, goal) {
   const lows = fs2.map((f) => Math.min(...f.path)).sort((a, b) => a - b), highs = fs2.map((f) => Math.max(...f.path)).sort((a, b) => a - b), cut = Math.floor(fs2.length * 0.012);
   let lo = Math.min(lows[cut], goal), hi = Math.max(highs[highs.length - 1 - cut], goal);
+  const allLo = Math.min(lo, lows[0]), allHi = Math.max(hi, highs[highs.length - 1]);
+  if (allHi - allLo < (hi - lo) * 1.35) {
+    lo = allLo;
+    hi = allHi;
+  }
   if (hi - lo < 1e-9) {
     lo -= 1;
     hi += 1;
@@ -1180,7 +1211,7 @@ function drawOdds() {
   document.querySelectorAll(".doubt").forEach((row, k) => {
     row.classList.toggle("most", k === most);
     const { low, high, moves } = s[k];
-    row.querySelector(".swing").textContent = moves === 0 ? now.ranges[m.doubts[k].id][0] === now.ranges[m.doubts[k].id][1] ? "You're sure of this one." : "It hardly changes a thing." : low === high ? "It hardly changes the odds." : `If it lands low, ${low} in 100. If high, ${high}.`;
+    row.querySelector(".swing").textContent = moves === 0 ? now.ranges[m.doubts[k].id][0] === now.ranges[m.doubts[k].id][1] ? "You're sure of this one." : "It hardly changes a thing." : !sways(s[k]) ? `It hardly changes the odds, but moves the end by about ${show(moves, m.outcome)}.` : `If it lands low, ${low} in 100. If high, ${high}.`;
   });
   const tab = tabs.querySelector(`[data-id="${d.id}"] small`);
   if (tab) tab.textContent = String(n);
@@ -1531,7 +1562,7 @@ function drawSums() {
   const say2 = (s) => readable(s, (n) => names.get(n) ?? n);
   const terms = el("dl");
   const add2 = (a, b) => terms.append(el("dt", "", a), el("dd", "", b));
-  for (const p of m.parts ?? []) add2(p.label, say2(p.formula));
+  for (const p of m.parts ?? []) if (say2(p.formula) !== p.label) add2(p.label, say2(p.formula));
   add2(m.outcome.label, `${say2(m.outcome.formula)}. It starts at ${say2(m.outcome.start)}.`);
   for (const x of m.doubts) if (x.why) add2(x.label, x.why);
   for (const s of m.surprises) add2(s.label, s.effects.map((e) => {
@@ -1715,7 +1746,7 @@ function drawTalk() {
       say(bad.words);
     }));
   } else if (d.before && lines.length) {
-    const undo = el("button", "link", "Undo this change"), row = el("div");
+    const undo = el("button", "link", "Undo your agent's last change"), row = el("div");
     undo.addEventListener("click", () => {
       hold();
       Object.assign(d, { model: d.before.model, now: d.before.now });
@@ -1759,10 +1790,10 @@ function say(text2) {
       if (a.model) {
         const label = of.model.choices?.[of.now.choice]?.label, on = of.now.on.map((o) => ({ label: of.model.surprises[o.i].label, shift: o.shift }));
         of.model = a.model;
-        of.now = { ...startOf(a.model), choice: Math.max(0, a.model.choices?.findIndex((c) => c.label === label) ?? 0), on: on.map((o) => ({ i: a.model.surprises.findIndex((s) => s.label === o.label), shift: o.shift })).filter((o) => o.i >= 0) };
+        const added = a.model.choices && !before.model.choices ? openChoice(a.model) : a.model.choices?.findIndex((c) => !before.model.choices?.some((x) => x.label === c.label)) ?? -1;
+        of.now = { ...startOf(a.model), choice: added >= 0 ? added : Math.max(0, a.model.choices?.findIndex((c) => c.label === label) ?? 0), on: on.map((o) => ({ i: a.model.surprises.findIndex((s) => s.label === o.label), shift: o.shift })).filter((o) => o.i >= 0) };
       } else if (a.surprise) putSurprise(of, readSurprise(a.surprise, of.model));
       if (a.model || a.surprise) of.before = before;
-      else delete of.before;
     } catch (e) {
       notes.set(of.id, { text: message(e), allow: false, words: text2 });
     }
