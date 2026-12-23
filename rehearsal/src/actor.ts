@@ -1,0 +1,172 @@
+// The person's agent, playing the character: the prompts, and reading its answers while they are still being written.
+// Everything the person typed goes in data, as Lobby asks; the prompts hold only this app's own words.
+import { CUTS, FEELINGS, clamp, type Feeling } from "./face";
+import { here, pathTo, readFeeling, readMood, readOptions, sceneFrom, text, tries, type Moment, type Review, type Scene, type Toughness } from "./scenes";
+
+const JSON_ONLY = "Answer with one JSON object and nothing else: no code fence, no words before or after it. Do not use any tools or read any files; everything you need is in the data.";
+const LANGUAGE = "Write every value the person reads in the language the person writes in.";
+const SAFE = "If what the person writes suggests that they or someone else may be in real danger or may be thinking of self-harm, step out of the scene: make reply one kind, plain sentence, say in coach that they deserve real help now and to contact local emergency services or a helpline, and set over to true.";
+const TOUGH: Record<Toughness, string> = {
+  gentle: "They want this to go well and forgive clumsy words.",
+  realistic: "They react as a real person in their place would: good points move them, vague or pushy ones do not.",
+  tough: "They are hard to move: they interrupt, push back and test every weak point. Only a really good line opens them up, and it is never hopeless.",
+};
+const FIELDS = `"feeling": one of ${FEELINGS.join(", ")}: what shows on their face now,
+"mood": a whole number from -100 (closed, leaving) to 100 (fully on the person's side),`;
+const OPTIONS = `"options": three quite different things the person could say next, each {"label": 2 to 4 words naming the approach, "line": the words to say, at most 30}. Mix them: at least one should be a tempting mistake, in no fixed place, and never say which is which`;
+
+const SCENE_PROMPT = (t: Toughness) => `A person wants to rehearse a hard conversation before having it for real. The data says what it is about and who it is with. Invent the other person so the rehearsal feels real, and open the scene. ${TOUGH[t]}
+${JSON_ONLY} ${LANGUAGE} The keys, in this order:
+"title": the conversation in 2 to 5 words, such as "Ask for a raise",
+"name": the other person's first name; use the one the person gave, else invent one that fits,
+"role": who they are to the person, such as "your manager",
+"goal": what the person should leave with, in at most 9 words, as an instruction,
+"secret": one or two sentences on what the other person really wants or fears and will not say unless asked well,
+"lang": the language as a code, such as "en" or "pt-BR",
+"look": {"skin": 0 (lightest) to 5 (darkest), "hair": 0 black, 1 dark brown, 2 brown, 3 red, 4 blond, 5 grey, 6 white, "cut": one of ${CUTS.join(", ")}, "top": 0 blue, 1 green, 2 crimson, 3 purple, 4 black, 5 orange, 6 teal, "beard": true or false, "glasses": true or false},
+${FIELDS}
+"opener": the first thing they say, 1 or 2 short spoken sentences that start in the middle of the moment,
+"thought": what they think and do not say, at most 14 words,
+"coach": one short sentence that helps the person begin,
+${OPTIONS}.`;
+
+const TURN_PROMPT = (t: Toughness) => `You play the other person in a rehearsal of a hard conversation, so that someone can practise it before having it for real. The data holds the scene, including a secret only you know, the conversation so far, and what the person says now. Stay that person: answer as they would, out loud, in 1 to 3 short spoken sentences. ${TOUGH[t]} Never be easier than they would be just to be nice, and never give the secret away unless the person asks or listens well enough to earn it. Mood moves by at most 45 in one turn. ${SAFE}
+${JSON_ONLY} ${LANGUAGE} The keys, in this order:
+${FIELDS}
+"reply": what they say,
+"thought": what they think and do not say, at most 14 words,
+"coach": you as a coach, in one sentence of at most 22 words: why that line worked or did not,
+"over": true only when the conversation has really ended, for good or bad,
+${OPTIONS}; an empty list when over is true.`;
+const NEXT_PROMPT = `The person says their next line, in the data. Answer as the same person, with the same JSON object and nothing else.`;
+
+const REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene and every moment they tried: each has an id, the id it came after, what they said, what they heard and the other person's mood from -100 to 100. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general.
+${JSON_ONLY} ${LANGUAGE} The keys, in this order:
+"headline": how it went, in at most 12 words,
+"worked": one to three things they did that worked, each at most 20 words,
+"turn": {"id": the id of the moment that hurt most or missed the biggest chance, "why": at most 25 words, "better": the words to say there instead, at most 35}, or null when there is none,
+"say": two or three lines to take into the real conversation, in the person's own way of speaking, each at most 30 words.`;
+
+/** The JSON object in an agent's answer, or null. */
+export function readObject(answer: string): Record<string, unknown> | null {
+  const a = answer.indexOf("{"), b = answer.lastIndexOf("}");
+  if (a < 0 || b < a) return null;
+  try {
+    const v: unknown = JSON.parse(answer.slice(a, b + 1));
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+export type Partial = { feeling?: Feeling; mood?: number; reply: string; said: boolean };
+/** What can be shown of a turn's answer while it is still being written: the face first, then the words as they come. */
+export function readPartial(answer: string): Partial {
+  const feeling = /"feeling"\s*:\s*"(\w+)"/.exec(answer)?.[1], mood = /"mood"\s*:\s*(-?\d+)\s*[,}]/.exec(answer)?.[1];
+  const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)("?)/s.exec(answer);
+  let reply = "";
+  // (an escape cut in half, such as \u00e, waits for its other half)
+  for (let raw = (m?.[1] ?? "").replace(/\\u[0-9a-fA-F]{0,3}$/, ""); raw; raw = raw.slice(0, -1)) {
+    try {
+      reply = JSON.parse(`"${raw.replace(/\n/g, "\\n")}"`) as string;
+      break;
+    } catch { /* one character fewer */ }
+  }
+  return { ...(mood !== undefined && { mood: clamp(Number(mood) / 100, -1, 1) }), ...(FEELINGS.find((f) => f === feeling) && { feeling: feeling as Feeling }), reply, said: m?.[2] === '"' };
+}
+
+export type Failure = { ok: false; reason: string; off?: boolean; stopped?: boolean };
+type Answer = { ok: true; answer: string; taskId: string } | Failure;
+let running: string | null = null, stopping = false;
+/** The session that already knows the conversation up to one moment, so the next line there is answered sooner. */
+let kept: { taskId: string; scene: string; at: number } | null = null;
+
+const OFF = /switched off/;
+/** Runs one task to its end and gives back its last message. */
+async function ask(req: { prompt: string; data: string; keep?: boolean }, onText: (soFar: string) => void, after?: string): Promise<Answer> {
+  let answer = "", message = -1, finish!: (a: Answer) => void, taskId = "";
+  const done = new Promise<Answer>((r) => (finish = r));
+  stopping = false;
+  const hear = (e: MicroappTaskEvent) => {
+    if (e.type === "text") {
+      const n = e.message ?? 0;
+      if (n > message) [answer, message] = ["", n];
+      if (n === message) onText((answer += e.text));
+    } else {
+      running = null;
+      finish(e.outcome === "completed" ? { ok: true, answer, taskId } : { ok: false, reason: e.reason ?? "Your agent stopped before it finished.", stopped: e.outcome === "cancelled" });
+    }
+  };
+  const started = after ? await window.lobby.agent.followUp(after, { prompt: req.prompt, data: req.data }, hear) : await window.lobby.agent.run(req, hear);
+  if (!started.ok) return { ok: false, reason: started.reason, off: OFF.test(started.reason) };
+  taskId = running = started.taskId;
+  // (stopped while it was starting)
+  if (stopping) void window.lobby.agent.cancel(taskId);
+  return done;
+}
+export function stop(): void {
+  stopping = true;
+  if (running) void window.lobby.agent.cancel(running);
+}
+export function letGo(): void {
+  if (kept) void window.lobby.agent.end(kept.taskId);
+  kept = null;
+}
+const LOST = "Your agent's answer could not be read. Try again.";
+
+export async function castScene(base: { id: string; situation: string; who: string; toughness: Toughness }): Promise<{ ok: true; scene: Scene } | Failure> {
+  const { who, ...rest } = base;
+  const a = await ask({ prompt: SCENE_PROMPT(base.toughness), data: JSON.stringify({ conversation: base.situation, otherPerson: who }) }, () => {});
+  if (!a.ok) return a;
+  const scene = sceneFrom(readObject(a.answer), rest);
+  return scene ? { ok: true, scene } : { ok: false, reason: LOST };
+}
+
+/** Says a line to the character from the moment the person is at. onPartial hears the answer as it is written. */
+export async function sayLine(s: Scene, line: string, onPartial: (p: Partial) => void): Promise<{ ok: true; moment: Omit<Moment, "id" | "parent">; keep: (at: number) => void } | Failure> {
+  const at = s.at, from = here(s), hear = (t: string) => onPartial(readPartial(t));
+  let a: Answer | null = null;
+  if (kept && kept.scene === s.id && kept.at === at) {
+    const after = kept.taskId;
+    kept = null;
+    a = await ask({ prompt: NEXT_PROMPT, data: JSON.stringify({ personSays: line }) }, hear, after);
+    // (a session that closed meanwhile, or lost its place: start again with the whole conversation)
+    if (!a.ok && !a.off && !a.stopped) a = null;
+    else if (a.ok && !readObject(a.answer)) {
+      void window.lobby.agent.end(a.taskId);
+      a = null;
+    }
+    if (!a && stopping) return { ok: false, reason: "", stopped: true };
+  } else letGo();
+  if (!a) {
+    const { name, role, goal, situation, secret } = s;
+    const conversation = pathTo(s, at).slice(-30).map((m) => ({ ...(m.line && { person: m.line }), [name]: m.reply, mood: Math.round(m.mood * 100) }));
+    a = await ask({ prompt: TURN_PROMPT(s.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, conversation, personSays: line }), keep: true }, hear);
+  }
+  if (!a.ok) return a;
+  const o = readObject(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
+  if (!o || !reply) {
+    void window.lobby.agent.end(taskId);
+    return { ok: false, reason: LOST };
+  }
+  const mood = readMood(o.mood, from.mood), over = o.over === true;
+  return {
+    ok: true,
+    moment: { label: "", line, reply, thought: text(o.thought, 200), coach: text(o.coach, 400), mood, feeling: readFeeling(o.feeling, mood), options: over ? [] : readOptions(o.options), over },
+    keep: (now) => {
+      letGo();
+      kept = { taskId, scene: s.id, at: now };
+    },
+  };
+}
+
+export async function reviewScene(s: Scene): Promise<{ ok: true; review: Review } | Failure> {
+  const { name, role, goal, situation, secret } = s;
+  const moments = s.moments.slice(-80).map((m) => ({ id: m.id, after: m.parent, person: m.line, [name]: m.reply, mood: Math.round(m.mood * 100) }));
+  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: tries(s).length, moments }) }, () => {});
+  if (!a.ok) return a;
+  const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : []);
+  if (!o || !headline) return { ok: false, reason: LOST };
+  const t = o.turn as { id?: unknown; why?: unknown; better?: unknown } | null | undefined, on = s.moments.find((m) => m.id === t?.id && m.parent >= 0);
+  const turn = on && text(t!.better, 400) ? { at: on.id, why: text(t!.why, 300), better: text(t!.better, 400) } : null;
+  return { ok: true, review: { headline, worked: list(o.worked, 3), turn, say: list(o.say, 3), secret } };
+}

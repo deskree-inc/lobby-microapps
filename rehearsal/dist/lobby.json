@@ -1,0 +1,64 @@
+{
+  "id": "rehearsal",
+  "name": "Rehearsal",
+  "version": "1.0.0",
+  "description": "Practise a hard conversation with someone who reacts to what you say. Went badly? Go back and try another line.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["agent-read", "outside-tools"],
+  "tools": [
+    {
+      "name": "create_rehearsal",
+      "description": "Sets up a hard conversation for the person to practise in Rehearsal, with a character who reacts to what they say: asking for something, giving bad news, saying no, negotiating. Use it when the person dreads or prepares for a talk. You write the character and their first words; the person practises in Lobby.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "maxLength": 44, "description": "The conversation in a few words, such as Ask for a raise." },
+          "name": { "type": "string", "maxLength": 40, "description": "The other person's first name, real or made up." },
+          "role": { "type": "string", "maxLength": 60, "description": "Who they are to the person, such as your manager." },
+          "goal": { "type": "string", "maxLength": 120, "description": "What the person should leave with, as a short instruction, such as Leave with a date and a number." },
+          "situation": { "type": "string", "maxLength": 2000, "description": "What it is about and how the other person tends to react." },
+          "opener": { "type": "string", "maxLength": 600, "description": "The first thing the other person says, one or two spoken sentences." },
+          "hidden_motive": { "type": "string", "maxLength": 400, "description": "What the other person really wants or fears and does not say. Shown to the person only in the review." },
+          "toughness": { "type": "string", "enum": ["gentle", "realistic", "tough"], "description": "How hard they are to move. realistic when left out." },
+          "mood": { "type": "integer", "minimum": -100, "maximum": 100, "description": "How open they are at the start, from -100 closed to 100 on the person's side." },
+          "suggested_lines": {
+            "type": "array",
+            "maxItems": 3,
+            "description": "Up to three different first lines the person could try.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": { "type": "string", "maxLength": 40, "description": "The approach in 2 to 4 words, such as Lead with proof." },
+                "line": { "type": "string", "maxLength": 400, "description": "The words to say." }
+              },
+              "required": ["label", "line"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["title", "name", "role", "goal", "situation", "opener"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_rehearsals",
+      "description": "Lists the conversations the person set up to practise in Rehearsal: each one's id, title, who it is with, the goal, how many tries they made and whether it was reviewed.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "get_rehearsal",
+      "description": "Gives one rehearsal by its id: the goal, the conversation in the try the person is on with the other person's mood after each line, and the review with the lines to take into the real conversation. Use it to help the person prepare further, such as writing the follow-up message.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "maxLength": 40, "description": "The rehearsal's id, from list_rehearsals." } },
+        "required": ["id"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

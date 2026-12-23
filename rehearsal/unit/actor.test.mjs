@@ -1,0 +1,53 @@
+// The parts that read what an agent wrote, run in Node: `npm test`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { build } from "esbuild";
+
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+const { outputFiles } = await build({ stdin: { contents: 'export * from "./src/actor"; export * from "./src/scenes"; export * from "./src/samples";', resolveDir: new URL("..", import.meta.url).pathname, loader: "ts" }, bundle: true, format: "esm", write: false });
+const { readObject, readPartial, sceneFrom, sampleScene, addMoment, pathTo, tries, SAMPLES, MAX_MOMENTS } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`);
+
+test("a reply can be read at every point while it is written", () => {
+  const whole = JSON.stringify({ feeling: "sad", mood: -35, reply: 'She said "no" \\ twice.\nThen: olá', thought: "x" }).replace("á", "\\u00e1");
+  let before = "";
+  for (let i = 0; i <= whole.length; i++) {
+    const p = readPartial(whole.slice(0, i));
+    assert.ok('She said "no" \\ twice.\nThen: olá'.startsWith(p.reply), p.reply);
+    assert.ok(p.reply.length >= before.length);
+    if (p.mood !== undefined) assert.equal(p.mood, -0.35);
+    before = p.reply;
+  }
+  assert.deepEqual(readPartial(whole), { feeling: "sad", mood: -0.35, reply: 'She said "no" \\ twice.\nThen: olá', said: true });
+});
+test("an answer is found inside a fence or chatter, and nonsense is refused", () => {
+  assert.deepEqual(readObject('Sure!\n```json\n{"a": 1}\n```'), { a: 1 });
+  for (const bad of ["", "no", "{", '{"a":', "[1]", "} {"]) assert.equal(readObject(bad), null);
+});
+test("a scene with odd values still makes a whole character", () => {
+  const base = { id: "r1", situation: "s", toughness: "tough" };
+  assert.equal(sceneFrom({ name: "Sam" }, base), null);
+  const s = sceneFrom({ name: "Sam", opener: "Hi", mood: 900, feeling: "hungry", look: { skin: 99, cut: "mohawk" }, options: [{ line: "" }, 3, { line: "Yes" }], lang: "<b>" }, base);
+  assert.equal(s.moments[0].mood, 1);
+  assert.equal(s.moments[0].feeling, "warm");
+  assert.equal(s.lang, "en");
+  assert.ok(s.look.skin >= 0 && s.look.skin < 6);
+  assert.deepEqual(s.moments[0].options, [{ label: "", line: "Yes" }]);
+});
+test("every sample opens with three moments tried, and each prepared line fits", () => {
+  for (const p of SAMPLES) {
+    const s = sampleScene(p);
+    assert.equal(s.moments.length, 4);
+    assert.equal(tries(s).length, 2);
+    for (const l of p.turns.flat()) assert.ok(l.thought && l.reply && l.coach && Math.abs(l.shift) <= 0.5);
+  }
+});
+test("a full rehearsal forgets an old try, never the one the person is on", () => {
+  const s = sampleScene(SAMPLES[0]);
+  for (let i = 0; i < MAX_MOMENTS + 20; i++) {
+    if (i % 3 === 0 && i < 120) s.at = 0;
+    addMoment(s, { label: "", line: `l${i}`, reply: "r", thought: "", coach: "", mood: 0, feeling: "calm", options: [], over: false });
+    assert.equal(pathTo(s, s.at)[0].id, 0);
+  }
+  assert.ok(s.moments.length <= MAX_MOMENTS);
+  for (const m of s.moments) assert.ok(m.parent < 0 || s.moments.some((x) => x.id === m.parent));
+});

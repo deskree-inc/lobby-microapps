@@ -1,0 +1,22 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+/* The last conversation's character in their room; on a medium widget, what it is about beside them. */
+html, body { height: 100%; margin: 0; }
+button { position: relative; display: block; box-sizing: border-box; width: 100%; height: 100%; padding: 0; border: 0; overflow: hidden; background: var(--room, #b9aee8); color: #14131a; font: 500 13px/1.25 var(--lobby-font-ui), "Space Grotesk", system-ui, sans-serif; text-align: left; cursor: pointer; -webkit-font-smoothing: antialiased; }
+button:focus-visible { outline: 3px solid #14131a; outline-offset: -4px; }
+.face { position: absolute; left: 0; right: 0; bottom: 0; height: 104px; }
+.face svg { width: 100%; height: 100%; display: block; }
+.words { position: absolute; inset: 11px 12px auto; display: flex; flex-direction: column; }
+b { font-weight: 600; font-size: 14px; }
+#status { display: none; }
+.words b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (min-width: 250px) {
+  .face { right: auto; width: 146px; height: 138px; }
+  .words { inset: 0 16px 0 152px; justify-content: center; gap: 6px; }
+  .words b { font-size: 17px; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  #status { display: block; }
+}
