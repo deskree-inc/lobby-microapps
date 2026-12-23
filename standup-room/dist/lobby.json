@@ -18,6 +18,12 @@
     "agent-read",
     "outside-tools"
   ],
+  "folders": [
+    {
+      "purpose": "where your standups are saved: a summary, a transcript and the tasks for each",
+      "write": true
+    }
+  ],
   "tools": [
     {
       "name": "list_standups",

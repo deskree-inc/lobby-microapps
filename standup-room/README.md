@@ -14,6 +14,14 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   back in after a reload. The preview has `?door=Maya,Ravi` for knocks while you host, and `?as=guest&door=1` to wait
   yourself.
 - The start screen lists past meetings under **Past**, each a name with its date. A row opens nothing yet.
+- **Where standups are kept.** In Lobby, the newest 30, which go when Standup room is removed. Under the list,
+  **Save to a folder** has Lobby ask for a folder of yours; from then on each meeting is also a folder there, named
+  by its day and time (`2026-12-23 14.32 Daily meeting`), with `summary.md`, `transcript.md` and `tasks.md`. Those
+  are your files: they stay when the app or Lobby goes, and picking the same folder again lists them under Past.
+  What Lobby kept before the folder was picked is written there too. A Lobby that cannot give a page a folder shows
+  no such line. The preview has `?folder=picked` and `?folder=no`.
+- **A meeting with no timed standup is kept too**, once something said was written down or a summary exists: every
+  half minute while it goes, and as it ends.
 - **The page.** The middle shows everyone as grey squares with their colour in the face, a short last row
   centred. Click a person and their square moves to the left as a block of the grid, two squares wide and up to
   two tall, with the others in rows on its right; the squares slide to their places. The face moves to the top left

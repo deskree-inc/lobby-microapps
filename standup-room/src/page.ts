@@ -8,6 +8,7 @@
 // this person clicks.
 
 import { ackFor } from './ack';
+import * as folder from './folder';
 import { keepPast, readPast, serveTool } from './past';
 import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, pastOf, summaryText, transcriptText, type Ask, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
 import { Scribe } from './scribe';
@@ -24,7 +25,7 @@ type Btn = HTMLButtonElement;
 
 const ui = {
   start: $('.start'), host: $<Btn>('.host'), join: $<Btn>('.join'), problem: $('.problem'),
-  past: $('.was-list'), pastNone: $('.was-none'),
+  past: $('.was-list'), pastNone: $('.was-none'), keep: $('.keep'), keepText: $('.keep-text'), keepPick: $<Btn>('.keep-pick'),
   app: $('.app'), su: $<Btn>('.su'), suSplit: $('.su-split'), suPick: $<Btn>('.su-pick'), suMenu: $('.su-menu'),
   net: $('.net'), noting: $('.noting'), notingText: $('.noting-text'),
   stage: $('.stage'), screens: $('.screens'), grid: $('.grid'),
@@ -230,6 +231,8 @@ function onSession(next: SharedNow | undefined) {
   const joined = next !== undefined && now === undefined;
   now = next;
   if (!now) {
+    // A meeting that never ran its turns is kept as it ends, when anything was said or summed up.
+    if (room && room.phase !== 'done' && worth()) keepDone(room);
     room = null; summary = null; handed.clear(); clearFeed(); feedOf = '';
     door = []; atDoor = false; ui.doorMenu.hidden = true;
     if (voice.state.on) voice.leave();
@@ -285,7 +288,7 @@ function onShared(data: JsonValue) {
   } else if (m.t === 'summary' && typeof m.text === 'string') {
     summary = { t: 'summary', text: m.text.slice(0, 6000), at: Number(m.at) || 0, writing: m.writing === true, reason: typeof m.reason === 'string' ? m.reason : null };
     drawSummary();
-    if (room?.phase === 'done') keepDone(room);
+    if (room?.phase === 'done') keepDone(room); else keepSoon();
   } else if (m.t === 'note' && isNote(m.note)) {
     const fresh = !asked.has(m.note.id);
     putNote(m.note);
@@ -318,15 +321,27 @@ function onRoom(r: Room) {
   if (r.phase === 'running' && radioed !== r.id) { radioed = r.id; void askCrewRadio(); }
 }
 
-// A finished standup is kept with what the note taker answered, and kept again when it answers after the end.
+// A finished standup is kept with what the note taker answered, and kept again when it answers after the end: in
+// Lobby's state, and as three files in the folder the person picked, if they picked one.
+const meetingName = () => $('.room-name').textContent || 'Standup';
 function keepDone(r: Room) {
-  void keepPast(pastOf(r, [...asked.values()], summary?.text, [...said.values()])).then(() => { if (!kept.has(r.id)) { kept.add(r.id); void drawPast(); } });
+  const p = pastOf(r, [...asked.values()], summary?.text, [...said.values()]);
+  // With no timed standup, the meeting is as long as this person was in it.
+  if (r.ended === null) p.took = Date.now() - since;
+  void keepPast(p).then(async () => {
+    await folder.save(p, meetingName());
+    if (!kept.has(r.id)) { kept.add(r.id); void drawPast(); }
+  });
 }
+// A meeting is worth keeping once its turns are done, something said was written down, or a summary exists.
+const worth = () => room?.phase === 'done' || [...said.values()].some((l) => !l.live) || (!!summary?.text && summary.text.trim() !== NOTHING);
 
+// Kept a moment after a line once the turns are done; before that, while people just talk, every half minute, so a
+// meeting that ends without warning (a closed tab, a lost connection) is still there.
 let keeping = 0;
 function keepSoon() {
-  clearTimeout(keeping);
-  keeping = window.setTimeout(() => { if (room?.phase === 'done') keepDone(room); }, 2000);
+  if (keeping) return;
+  keeping = window.setTimeout(() => { keeping = 0; if (room && worth()) keepDone(room); }, room?.phase === 'done' ? 2000 : 30_000);
 }
 
 // When the standup starts, each person's Crew radio says whether agents are working in the same place. A missing or
@@ -1010,8 +1025,8 @@ function putLine(l: Line) {
     dropLive(l.p);
     said.set(l.id, l);
     lineRow(l, l.id);
-    // People keep talking after the last turn: what they say is kept with the standup too, a moment after each line.
-    if (room?.phase === 'done') keepSoon();
+    // What is said is kept with the meeting as it goes, after the last turn too.
+    keepSoon();
   });
 }
 
@@ -1179,13 +1194,43 @@ function meetingRow(name: string, at: number) {
   li.append(b);
   return li;
 }
+let pastDrawn = 0;
 async function drawPast() {
-  const past = await readPast();
-  ui.pastNone.hidden = past.length > 0;
-  ui.past.hidden = past.length === 0;
-  const name = $('.room-name').textContent || 'Standup';
-  ui.past.replaceChildren(...past.map((p: Past) => meetingRow(name, p.at)));
+  const mine = ++pastDrawn;
+  const name = meetingName();
+  const rows = (await readPast()).map((p: Past) => ({ name, at: p.at }));
+  // The folder may hold more: standups from before Standup room was added again, or older than the 30 Lobby keeps.
+  if (folder.supported()) {
+    const own = new Set(Object.values(await folder.dirsById()));
+    for (const s of await folder.saved()) if (!own.has(s.dir)) rows.push({ name: s.name, at: s.at });
+    rows.sort((a, b) => b.at - a.at);
+  }
+  // A later call that read newer data has drawn already: this one is stale.
+  if (mine !== pastDrawn) return;
+  ui.pastNone.hidden = rows.length > 0;
+  ui.past.hidden = rows.length === 0;
+  ui.past.replaceChildren(...rows.map((r) => meetingRow(r.name, r.at)));
 }
+
+// Where standups are kept, under the list: in Lobby alone, which goes with the app, or also in a folder of the
+// person's. Nothing shows on a Lobby that cannot give a page a folder.
+async function drawKeep() {
+  ui.keep.hidden = !folder.supported();
+  if (ui.keep.hidden) return;
+  const f = await folder.status();
+  ui.keepText.textContent = f.ready ? `Saved to the folder “${f.name ?? 'you picked'}”.` : 'Kept in Lobby only. Removing Standup room deletes them.';
+  ui.keepPick.textContent = f.ready ? 'Change' : 'Save to a folder';
+}
+ui.keepPick.addEventListener('click', async () => {
+  // Lobby opens its folder dialog only right after a click, so nothing waits before this call.
+  if (!(await folder.pick())) return;
+  await drawKeep();
+  // What Lobby kept so far goes into the folder too.
+  const name = meetingName();
+  for (const p of (await readPast()).reverse()) await folder.save(p, name);
+  void drawPast();
+});
+window.addEventListener('focus', () => { void drawKeep(); });
 
 // --- what the person does -------------------------------------------------------------------------------------
 
@@ -1752,4 +1797,5 @@ const bye = () => { if (now) void shared.send({ t: 'bye' } as never).catch(() =>
 addEventListener('beforeunload', bye);
 addEventListener('pagehide', bye);
 void drawPast();
+void drawKeep();
 draw();

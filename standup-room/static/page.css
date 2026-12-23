@@ -89,6 +89,9 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .past-list > li + li { border-top: 1px solid var(--border); }
 .was { width: 100%; height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 16px; font-size: 14px; line-height: 20px; text-align: left; transition: background .12s; }
 .was:hover, .was:focus-visible { background: var(--hover); }
+.keep { margin: 12px 0 0; padding: 0 16px; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.keep-text { flex: 1; min-width: 0; }
+.keep-pick { flex: none; }
 .was-name { flex: 1; min-width: 0; color: color-mix(in oklab, var(--text) 82%, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .was-when { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 

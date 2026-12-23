@@ -94,6 +94,40 @@ function pastOf(room2, notes = [], summary2 = "", heard = []) {
     ...lines.length > 0 ? { lines } : {}
   };
 }
+function docsOf(p, name) {
+  const d = new Date(p.at);
+  const day = d.toLocaleDateString(void 0, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  const time = d.toLocaleTimeString(void 0, { hour: "numeric", minute: "2-digit" });
+  const when2 = `${day}, ${time}${p.took ? ` (${clock(p.took)})` : ""}`;
+  const sum = [`# ${name}`, when2];
+  if (p.summary) sum.push("", p.summary);
+  if (p.people.length > 0) {
+    sum.push("", "## Updates");
+    for (const x of p.people) {
+      sum.push("", `**${x.name}**${x.took === null ? "" : ` (${clock(x.took)})`}`);
+      sum.push(...x.update ? x.update.split("\n").map((l) => l.trimEnd()).filter(Boolean) : ["Spoke, with no written update."]);
+    }
+  }
+  if (p.notes?.length) {
+    sum.push("", "## Asked of the agent");
+    for (const n of p.notes) sum.push("", `**${n.by}:** ${n.asked}`, ...n.answer.split("\n").map((l) => l.trimEnd()));
+  }
+  const tasks = [`# Tasks: ${name}`, when2, ""];
+  if (p.items.length === 0) tasks.push("Nothing was raised.");
+  for (const i of p.items) tasks.push(`- [ ] ${kindName(i.kind)}, ${i.from}${i.kind === "question" && i.to ? ` to ${i.to}` : ""}: ${i.text}`);
+  const said2 = [];
+  let last = "";
+  for (const l of p.lines ?? []) {
+    if (l.name === last && said2.length > 0) said2[said2.length - 1] += ` ${l.text}`;
+    else said2.push(`**${l.name}:** ${l.text}`);
+    last = l.name;
+  }
+  const words = [`# Transcript: ${name}`, when2, "", said2.length > 0 ? said2.join("\n\n") : "Transcription was off."];
+  return { summary: `${sum.join("\n")}
+`, transcript: `${words.join("\n")}
+`, tasks: `${tasks.join("\n")}
+` };
+}
 function pastTranscript(p) {
   const out = [];
   let last = "";
@@ -136,17 +170,87 @@ function summaryText(p) {
   return lines.join("\n");
 }
 
+// src/folder.ts
+var FOLDER = 0;
+var DIRS = "dirs";
+var DIRS_MAX = 60;
+var files = () => window.lobby.folders;
+var state = () => window.lobby.state;
+var supported = () => typeof window.lobby.folders?.pick === "function";
+async function status() {
+  if (!supported()) return { ready: false, name: null };
+  try {
+    const [f] = await files().list();
+    return { ready: f?.ready === true, name: f?.name ?? null };
+  } catch {
+    return { ready: false, name: null };
+  }
+}
+async function pick2() {
+  if (!supported()) return false;
+  return (await files().pick(FOLDER).catch(() => ({ ok: false }))).ok === true;
+}
+var two = (n) => String(n).padStart(2, "0");
+function dirOf(at, name) {
+  const d = new Date(at);
+  const safe = name.replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, "-").replace(/^[.\s]+/, "").trim().slice(0, 60).trim() || "Standup";
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())} ${safe}`;
+}
+var DIR = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2}) (.+)$/;
+async function dirs() {
+  const v = await state().get(DIRS).catch(() => void 0);
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+var written = /* @__PURE__ */ new Map();
+var queue = Promise.resolve();
+function save(p, name) {
+  const next = queue.then(async () => {
+    if (!(await status()).ready) return false;
+    const docs = docsOf(p, name);
+    const now2 = JSON.stringify(docs);
+    if (written.get(p.id) === now2) return true;
+    const map = await dirs();
+    const dir = map[p.id] ?? dirOf(p.at, name);
+    if (map[p.id] !== dir) {
+      const kept2 = Object.entries({ ...map, [p.id]: dir }).slice(-DIRS_MAX);
+      await state().set(DIRS, Object.fromEntries(kept2)).catch(() => void 0);
+    }
+    try {
+      await files().write(FOLDER, `${dir}/summary.md`, docs.summary);
+      await files().write(FOLDER, `${dir}/transcript.md`, docs.transcript);
+      await files().write(FOLDER, `${dir}/tasks.md`, docs.tasks);
+    } catch {
+      return false;
+    }
+    written.set(p.id, now2);
+    return true;
+  });
+  queue = next.catch(() => void 0);
+  return next;
+}
+async function saved() {
+  if (!(await status()).ready) return [];
+  const all = await files().entries(FOLDER, "").catch(() => []);
+  const out = [];
+  for (const e of all) {
+    const m = e.kind === "folder" ? DIR.exec(e.name) : null;
+    if (m) out.push({ dir: e.name, name: m[6], at: new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+var dirsById = dirs;
+
 // src/past.ts
 var KEY = "past";
-var state = () => window.lobby.state;
+var state2 = () => window.lobby.state;
 async function readPast() {
-  const v = await state().get(KEY).catch(() => void 0);
+  const v = await state2().get(KEY).catch(() => void 0);
   return Array.isArray(v) ? v.filter((x) => x && typeof x.id === "string" && Array.isArray(x.people) && Array.isArray(x.items)) : [];
 }
 async function keepPast(p) {
   const list = [p, ...(await readPast()).filter((x) => x.id !== p.id)].slice(0, PAST_MAX);
   for (; ; ) {
-    if (await state().set(KEY, list).then(() => true, () => false)) return;
+    if (await state2().set(KEY, list).then(() => true, () => false)) return;
     let i = list.length - 1;
     while (i >= 0 && list[i].lines === void 0) i--;
     if (i < 0) return;
@@ -908,6 +1012,9 @@ var ui = {
   problem: $(".problem"),
   past: $(".was-list"),
   pastNone: $(".was-none"),
+  keep: $(".keep"),
+  keepText: $(".keep-text"),
+  keepPick: $(".keep-pick"),
   app: $(".app"),
   su: $(".su"),
   suSplit: $(".su-split"),
@@ -1167,6 +1274,7 @@ function onSession(next) {
   const joined = next !== void 0 && now === void 0;
   now = next;
   if (!now) {
+    if (room && room.phase !== "done" && worth()) keepDone(room);
     room = null;
     summary = null;
     handed.clear();
@@ -1243,6 +1351,7 @@ function onShared(data) {
     summary = { t: "summary", text: m.text.slice(0, 6e3), at: Number(m.at) || 0, writing: m.writing === true, reason: typeof m.reason === "string" ? m.reason : null };
     drawSummary();
     if (room?.phase === "done") keepDone(room);
+    else keepSoon();
   } else if (m.t === "note" && isNote(m.note)) {
     const fresh = !asked.has(m.note.id);
     putNote(m.note);
@@ -1272,20 +1381,26 @@ function onRoom(r) {
     void askCrewRadio();
   }
 }
+var meetingName = () => $(".room-name").textContent || "Standup";
 function keepDone(r) {
-  void keepPast(pastOf(r, [...asked.values()], summary?.text, [...said.values()])).then(() => {
+  const p = pastOf(r, [...asked.values()], summary?.text, [...said.values()]);
+  if (r.ended === null) p.took = Date.now() - since;
+  void keepPast(p).then(async () => {
+    await save(p, meetingName());
     if (!kept.has(r.id)) {
       kept.add(r.id);
       void drawPast();
     }
   });
 }
+var worth = () => room?.phase === "done" || [...said.values()].some((l) => !l.live) || !!summary?.text && summary.text.trim() !== NOTHING;
 var keeping = 0;
 function keepSoon() {
-  clearTimeout(keeping);
+  if (keeping) return;
   keeping = window.setTimeout(() => {
-    if (room?.phase === "done") keepDone(room);
-  }, 2e3);
+    keeping = 0;
+    if (room && worth()) keepDone(room);
+  }, room?.phase === "done" ? 2e3 : 3e4);
 }
 async function askCrewRadio() {
   try {
@@ -1948,7 +2063,7 @@ function putLine(l) {
     dropLive(l.p);
     said.set(l.id, l);
     lineRow(l, l.id);
-    if (room?.phase === "done") keepSoon();
+    keepSoon();
   });
 }
 function putNote(n) {
@@ -1973,8 +2088,8 @@ function putNote(n) {
     row.children[3].hidden = !(open && !n.answer);
     row.children[4].textContent = n.answer;
     const foot = row.children[5];
-    const status = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "stopped" ? "Stopped." : "";
-    foot.replaceChildren(el("span", "answer-status", status));
+    const status2 = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "stopped" ? "Stopped." : "";
+    foot.replaceChildren(el("span", "answer-status", status2));
     if (open && (n.from === now?.you || runs())) foot.append(button("Stop", "", () => void send({ t: "stopq", id: n.id })));
   });
   if (n.status === "answered" && before?.status !== "answered" && room?.phase === "done") keepDone(room);
@@ -2020,9 +2135,9 @@ ${sm.text}` : "";
     sumShown = shown;
     ui.sum.replaceChildren(...has ? [el("span", "sum-day", head), ...markdown(sm.text)] : []);
   }
-  const state2 = has ? sm.writing ? "Updating\u2026" : sm.reason ? `Couldn\u2019t update: ${sm.reason}` : "" : sm?.writing ? "Writing the summary\u2026" : sm?.reason ? sm.reason : "The summary fills in as the meeting goes.";
-  ui.sumState.hidden = !state2;
-  ui.sumState.textContent = state2;
+  const state3 = has ? sm.writing ? "Updating\u2026" : sm.reason ? `Couldn\u2019t update: ${sm.reason}` : "" : sm?.writing ? "Writing the summary\u2026" : sm?.reason ? sm.reason : "The summary fills in as the meeting goes.";
+  ui.sumState.hidden = !state3;
+  ui.sumState.textContent = state3;
   ui.sumState.classList.toggle("is-empty", !has);
   drawTabCopy();
 }
@@ -2084,13 +2199,38 @@ function meetingRow(name, at) {
   li.append(b);
   return li;
 }
+var pastDrawn = 0;
 async function drawPast() {
-  const past = await readPast();
-  ui.pastNone.hidden = past.length > 0;
-  ui.past.hidden = past.length === 0;
-  const name = $(".room-name").textContent || "Standup";
-  ui.past.replaceChildren(...past.map((p) => meetingRow(name, p.at)));
+  const mine2 = ++pastDrawn;
+  const name = meetingName();
+  const rows2 = (await readPast()).map((p) => ({ name, at: p.at }));
+  if (supported()) {
+    const own = new Set(Object.values(await dirsById()));
+    for (const s of await saved()) if (!own.has(s.dir)) rows2.push({ name: s.name, at: s.at });
+    rows2.sort((a, b) => b.at - a.at);
+  }
+  if (mine2 !== pastDrawn) return;
+  ui.pastNone.hidden = rows2.length > 0;
+  ui.past.hidden = rows2.length === 0;
+  ui.past.replaceChildren(...rows2.map((r) => meetingRow(r.name, r.at)));
 }
+async function drawKeep() {
+  ui.keep.hidden = !supported();
+  if (ui.keep.hidden) return;
+  const f = await status();
+  ui.keepText.textContent = f.ready ? `Saved to the folder \u201C${f.name ?? "you picked"}\u201D.` : "Kept in Lobby only. Removing Standup room deletes them.";
+  ui.keepPick.textContent = f.ready ? "Change" : "Save to a folder";
+}
+ui.keepPick.addEventListener("click", async () => {
+  if (!await pick2()) return;
+  await drawKeep();
+  const name = meetingName();
+  for (const p of (await readPast()).reverse()) await save(p, name);
+  void drawPast();
+});
+window.addEventListener("focus", () => {
+  void drawKeep();
+});
 async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -2715,4 +2855,5 @@ var bye = () => {
 addEventListener("beforeunload", bye);
 addEventListener("pagehide", bye);
 void drawPast();
+void drawKeep();
 draw();

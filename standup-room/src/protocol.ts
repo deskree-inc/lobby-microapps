@@ -166,6 +166,40 @@ export function pastOf(room: Room, notes: Note[] = [], summary = '', heard: Line
   };
 }
 
+/** A kept standup as the three files a person keeps: each is Markdown, readable as plain text. */
+export type Docs = { summary: string; transcript: string; tasks: string };
+export function docsOf(p: Past, name: string): Docs {
+  const d = new Date(p.at);
+  const day = d.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const when = `${day}, ${time}${p.took ? ` (${clock(p.took)})` : ''}`;
+  const sum = [`# ${name}`, when];
+  if (p.summary) sum.push('', p.summary);
+  if (p.people.length > 0) {
+    sum.push('', '## Updates');
+    for (const x of p.people) {
+      sum.push('', `**${x.name}**${x.took === null ? '' : ` (${clock(x.took)})`}`);
+      sum.push(...(x.update ? x.update.split('\n').map((l) => l.trimEnd()).filter(Boolean) : ['Spoke, with no written update.']));
+    }
+  }
+  if (p.notes?.length) {
+    sum.push('', '## Asked of the agent');
+    for (const n of p.notes) sum.push('', `**${n.by}:** ${n.asked}`, ...n.answer.split('\n').map((l) => l.trimEnd()));
+  }
+  const tasks = [`# Tasks: ${name}`, when, ''];
+  if (p.items.length === 0) tasks.push('Nothing was raised.');
+  for (const i of p.items) tasks.push(`- [ ] ${kindName(i.kind)}, ${i.from}${i.kind === 'question' && i.to ? ` to ${i.to}` : ''}: ${i.text}`);
+  const said: string[] = [];
+  let last = '';
+  for (const l of p.lines ?? []) {
+    if (l.name === last && said.length > 0) said[said.length - 1] += ` ${l.text}`;
+    else said.push(`**${l.name}:** ${l.text}`);
+    last = l.name;
+  }
+  const words = [`# Transcript: ${name}`, when, '', said.length > 0 ? said.join('\n\n') : 'Transcription was off.'];
+  return { summary: `${sum.join('\n')}\n`, transcript: `${words.join('\n')}\n`, tasks: `${tasks.join('\n')}\n` };
+}
+
 /** A kept standup's transcript as text: one paragraph for each stretch one person spoke. */
 export function pastTranscript(p: Past): string {
   const out: string[] = [];

@@ -259,6 +259,14 @@ interface LobbyLibrary {
     openPage(): Promise<boolean>;
     /** Opens a folder in a Finder window: an absolute path, or one starting with "~/" for the person's home folder. Only right after the person clicks or presses a key in this frame, and only a folder: resolves to false for a file, a path that does not exist, or no click just before. A folder macOS treats as an app or a package is only selected in its parent, never opened. */
     showFolder(path: string): Promise<boolean>;
+    /** Files in the folder this microapp's lobby.json declares under "folders". The person picks it, and has a switch for it; a call on a folder not picked or switched off rejects. Absent on a Lobby from before folders. */
+    folders?: {
+        list(): Promise<{ index: number; purpose: string; write: boolean; ready: boolean; name: string | null }[]>;
+        pick(index: number): Promise<{ ok: true } | { ok: false; reason: string }>;
+        entries(index: number, dir?: string): Promise<{ name: string; kind: "file" | "folder"; size: number; modified: number }[]>;
+        read(index: number, path: string): Promise<string>;
+        write(index: number, path: string, data: string): Promise<void>;
+    };
     /** Opens the system's folder dialog and resolves to the folder the person picked: "~/..." inside their home folder, an absolute path anywhere else, or null when they cancel. Only right after the person clicks or presses a key in this frame; resolves to null without a dialog otherwise. */
     chooseFolder(): Promise<string | null>;
     /** Opens an https web page in the person's default browser. Only right after the person clicks or presses a key in this frame; resolves to false without opening anything otherwise, or for any other kind of address (http, file:, an app's own scheme, one with a name or password in it). */

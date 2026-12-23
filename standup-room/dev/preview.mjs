@@ -13,6 +13,8 @@
 //   &screens=1,2                   the made-up people 1 and 2 (Theo, Priya) show their screens, once you are in the call
 //   &door=Maya,Ravi                these people knock while you host; with as=guest, &door=1 has you wait at the door
 //                                  until the made-up host lets you in, 4 seconds later
+//   &folder=no | picked            a Lobby that cannot give a page a folder, or a folder already picked with one
+//                                  standup in it; otherwise no folder is picked yet and picking one works
 //   &display=blocked               showing your own screen is refused, as Lobby does today; otherwise you show a made-up one
 // Its voice is a stand-in too: a tone as long as the words would take. With SPEECH_VOICE (the voice's folder) set
 // beside SPEECH_PROGRAM, the real program speaks.
@@ -118,6 +120,31 @@ const kept = new Map(as === "none" ? [["past", [{ id: "a-1", at: Date.now() - 86
   people: [{ name: "Maya", update: "Shipped the invoice export.", took: 80000 }, { name: "Theo", update: "Passkey sign-in is in review.", took: 95000 }],
   items: [{ kind: "blocker", from: "Theo", to: "", text: "Waiting on the staging database." }] }]]] : []);
 window.previewCalls = [];
+// A stand-in for the folder the person picks: its files in a Map the tests can read, by path inside the folder.
+const folderIs = q.get("folder");
+window.previewFiles = new Map(folderIs === "picked" ? [
+  ["2026-11-03 09.30 Daily meeting/summary.md", "# Daily meeting\\nTuesday, November 3, 2026, 9:30 AM (4:10)\\n\\n## Action items\\n- **Maya:** Send the invoice export for review.\\n"],
+  ["2026-11-03 09.30 Daily meeting/transcript.md", "# Transcript: Daily meeting\\nTuesday, November 3, 2026, 9:30 AM (4:10)\\n\\n**Maya:** The invoice export is done.\\n"],
+  ["2026-11-03 09.30 Daily meeting/tasks.md", "# Tasks: Daily meeting\\nTuesday, November 3, 2026, 9:30 AM (4:10)\\n\\n- [ ] Blocker, Theo: Waiting on the staging database.\\n"],
+] : []);
+let folderReady = folderIs === "picked";
+const needFolder = () => { if (!folderReady) throw new Error("This folder is not picked yet."); };
+const folders = folderIs === "no" ? undefined : {
+  list: async () => [{ index: 0, purpose: "where your standups are saved", write: true, ready: folderReady, name: folderReady ? "Standups" : null }],
+  pick: async () => { folderReady = true; return { ok: true }; },
+  entries: async (_i, dir = "") => {
+    needFolder();
+    const under = dir ? dir + "/" : "", seen = new Map();
+    for (const [path, text] of window.previewFiles) {
+      if (!path.startsWith(under)) continue;
+      const [first, ...more] = path.slice(under.length).split("/");
+      if (!seen.has(first)) seen.set(first, { name: first, kind: more.length ? "folder" : "file", size: more.length ? 0 : text.length, modified: Date.now() });
+    }
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  },
+  read: async (_i, path) => { needFolder(); if (!window.previewFiles.has(path)) throw new Error("There is no such file."); return window.previewFiles.get(path); },
+  write: async (_i, path, data) => { needFolder(); window.previewFiles.set(path, String(data)); },
+};
 let people = roomName
   ? [{ participant: you, name: q.get("name") ?? (you === 0 ? "Alex" : "Guest " + you) }]
   : [{ participant: 0, name: as === "guest" ? "Maya" : "Alex" }, { participant: 1, name: "Theo" }, { participant: 2, name: "Priya" }, { participant: 3, name: as === "guest" ? "Alex" : "Sam" }, { participant: 4, name: "Jun" }];
@@ -192,7 +219,12 @@ const speech = {
     window.previewSpeech.samples[stream] = (window.previewSpeech.samples[stream] ?? 0) + samples.length;
     if (speechReal) return void post("audio?stream=" + stream, samples.buffer.slice(samples.byteOffset, samples.byteOffset + samples.byteLength));
     // Made up: a line for every second of sound, shown half-said first (none while a test sets deaf).
-    if (window.previewSpeech.deaf) return;
+    if (window.previewSpeech.deaf) {
+      // A line half said when the test went deaf is finished at once, so it is not still open when the test speaks:
+      // left half-said, it would become the start of whatever the test says next on this stream.
+      if (h.loud > 0) { const line = { stream, line: h.line, startMs: h.line * 1000, durationMs: 1000 }; h.loud = 0; h.line++; onLine.forEach((cb) => cb({ ...line, text: "I heard a whole second of sound.", final: true })); }
+      return;
+    }
     let sum = 0;
     for (const v of samples) sum += v * v;
     if (Math.sqrt(sum / samples.length) < 0.01) return;
@@ -262,6 +294,7 @@ window.lobby = {
     followUp: async (taskId, req, onEvent) => answer("followUp", { ...req, after: taskId }, onEvent),
     cancel: async () => {}, end: async () => {},
   },
+  ...(folders ? { folders } : {}),
   state: { get: async (k) => kept.get(k), set: async (k, v) => { kept.set(k, JSON.parse(JSON.stringify(v))); }, remove: async (k) => { kept.delete(k); }, keys: async () => [...kept.keys()] },
   openPage: async () => true,
   permissions: { request: async (names) => { if (names.includes("speech") && speechState === "off") speechState = "ready"; return true; } },

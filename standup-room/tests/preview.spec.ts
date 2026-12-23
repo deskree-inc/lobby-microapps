@@ -67,6 +67,8 @@ const holdSay = async (p: Page, stream: number, text: string) => {
   type H = { previewSpeech: { deaf?: boolean; hear(stream: number, text: string): boolean } };
   // Only these words: the made-up microphone's beeps would add lines of their own.
   await p.evaluate(() => { (window as unknown as H).previewSpeech.deaf = true; });
+  // (Long enough for the next piece of sound to arrive and close a line the beeps had half said.)
+  await p.waitForTimeout(400);
   await p.locator(".hold").dispatchEvent("pointerdown", { pointerId: 7 });
   await expect(p.locator(".hold-say span:visible")).toHaveText("Listening");
   await p.evaluate(([s, t]) => (window as unknown as H).previewSpeech.hear(s as number, t as string), [stream, text]);
@@ -663,4 +665,51 @@ test("the summary is written on its own as the meeting goes, and is kept with th
   expect(words).toMatch(/^Theo: Passkey sign-in is in review\./);
   expect(words).toContain("\n\nPriya: ");
   expect(words).not.toMatch(/\n\nTheo: [^\n]*\n\nTheo: /);
+});
+
+test("standups are kept in Lobby alone until the person picks a folder; then each is three files there, and the list reads the folder too", async () => {
+  type F = { previewFiles: Map<string, string> };
+  const files = () => page.evaluate(() => [...(window as unknown as F).previewFiles.keys()].sort());
+  const file = (path: string) => page.evaluate((p) => (window as unknown as F).previewFiles.get(p) ?? "", path);
+  // A Lobby from before folders: nothing is offered, and the list is as it was.
+  await page.goto(`${base}?as=none&folder=no`);
+  await expect(page.locator(".was-list .was")).toHaveCount(1);
+  await expect(page.locator(".keep")).toBeHidden();
+
+  // No folder yet: the person is told what that means, and picks one. What Lobby kept so far goes into it.
+  await page.goto(`${base}?as=none`);
+  await expect(page.locator(".keep-text")).toHaveText("Kept in Lobby only. Removing Standup room deletes them.");
+  expect(await files()).toEqual([]);
+  await page.getByRole("button", { name: "Save to a folder" }).click();
+  await expect(page.locator(".keep-text")).toHaveText("Saved to the folder “Standups”.");
+  await expect(page.getByRole("button", { name: "Change" })).toBeVisible();
+  await expect.poll(files).toHaveLength(3);
+  const dir = (await files())[0]!.split("/")[0]!;
+  expect(dir).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}\.\d{2} Daily meeting$/);
+  expect(await files()).toEqual([`${dir}/summary.md`, `${dir}/tasks.md`, `${dir}/transcript.md`]);
+  expect(await file(`${dir}/summary.md`)).toMatch(/^# Daily meeting\n.+ \(6:12\)\n\n## Updates\n\n\*\*Maya\*\* \(1:20\)\nShipped the invoice export\./);
+  expect(await file(`${dir}/tasks.md`)).toContain("- [ ] Blocker, Theo: Waiting on the staging database.");
+  expect(await file(`${dir}/transcript.md`)).toContain("Transcription was off.");
+  // Saved, it is still one row: the folder's copy is the same standup.
+  await expect(page.locator(".was-list .was")).toHaveCount(1);
+
+  // A folder picked before, holding a standup Lobby no longer keeps: it is listed with Lobby's own, newest first.
+  await page.goto(`${base}?as=none&folder=picked`);
+  await expect(page.locator(".keep-text")).toHaveText("Saved to the folder “Standups”.");
+  await expect(page.locator(".was-list .was")).toHaveCount(2);
+  await expect(page.locator(".was-list .was-when").last()).toHaveText(/Nov 3/);
+});
+
+test("a meeting where nobody starts the standup is still kept when it ends, with what was said, and saved to the folder", async () => {
+  type F = { previewFiles: Map<string, string> };
+  type W = { previewTools: Record<string, { execute: (input: unknown) => Promise<{ standups: { has_transcript: boolean; transcript?: string }[] }> }> };
+  await page.goto(`${base}?hold=600000&folder=picked`);
+  await expect(page.locator(".feed .line")).toHaveCount(5, { timeout: 10_000 });
+  // Nobody presses Start standup; the host hangs up.
+  await page.getByRole("button", { name: "End meeting" }).click();
+  await expect(page.getByRole("heading", { name: "Standup room" })).toBeVisible();
+  await expect(page.locator(".was-list .was")).toHaveCount(2);
+  const kept = await page.evaluate(async () => (await (window as unknown as W).previewTools.list_standups!.execute({ transcript: true })).standups[0]);
+  expect(kept?.transcript).toMatch(/^Theo: Passkey sign-in is in review\./);
+  await expect.poll(() => page.evaluate(() => [...(window as unknown as F).previewFiles.entries()].filter(([path]) => !path.startsWith("2026-11-03") && path.endsWith("/transcript.md")).map(([, text]) => text)[0] ?? "")).toContain("**Theo:** Passkey sign-in is in review.");
 });
