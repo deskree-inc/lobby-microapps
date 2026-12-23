@@ -36,7 +36,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .stamp { margin-top: 12px; padding: 5px 14px; border: 3px solid var(--ink); border-radius: 8px; font-weight: 700; font-size: 17px; transform: rotate(-2deg); transform-origin: left; }
 .side-col { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
 .nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.verdict { width: 100%; max-width: 46ch; font-size: 17px; font-weight: 500; line-height: 1.35; }
+.verdict { width: 100%; max-width: 52ch; font-size: 17px; font-weight: 500; line-height: 1.35; }
 .tally { font-weight: 700; }
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px max(20px, 3vw) 0; padding: 10px 16px; border: 2px dashed var(--ink); border-radius: 14px; }
 .offer-text { flex: 1 1 260px; font-weight: 500; }
@@ -73,7 +73,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .per svg { display: block; width: 100%; transform-origin: 50% 100%; transition: transform 0.2s; pointer-events: none; }
 .per:hover svg, .per[aria-pressed="true"] svg { transform: scale(1.05); }
 .per.is-held { cursor: grabbing; z-index: 6 !important; } .per.is-held svg { transform: scale(1.1) rotate(-3deg); }
-.per-name { position: relative; display: inline-block; max-width: 100%; margin-top: -4px; padding: 4px 9px; border-radius: 9px; background: var(--room); overflow-wrap: anywhere; }
+.per-name { position: relative; display: inline-block; max-width: calc(var(--w) + 40px); margin: -4px -20px 0; padding: 4px 9px; border-radius: 9px; background: var(--room); overflow-wrap: anywhere; }
 .per[aria-pressed="true"] .per-name { background: var(--ink); color: var(--room); }
 .per:focus-visible { outline: none; } .per:focus-visible .per-name { outline: 3px solid var(--ink); outline-offset: 2px; }
 .per.is-out { opacity: 0.28; } .per.is-waiting svg { opacity: 0.55; }
@@ -98,6 +98,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .status { font-size: 14px; color: var(--night-soft); }
 .status.is-bad { color: #ffb59e; }
 .status-act { min-height: 32px; padding: 0 14px; border-radius: 99px; background: var(--room); color: var(--ink); font-size: 14px; font-weight: 600; }
+.arrow { width: 32px; height: 32px; border-radius: 50%; background: #2c2810; color: #fff; font-size: 20px; line-height: 1; text-align: center; } .arrow:hover:not(:disabled) { background: #45401c; } .arrow:disabled { opacity: 0.35; }
 .fact-form { display: flex; gap: 8px; margin: 8px 0 12px; }
 .fact-form input { flex: 1; height: 46px; padding: 0 16px; border: 2px solid var(--night-line); border-radius: 14px; background: #24210a; color: #fff; font-size: 16px; }
 .fact-form input::placeholder { color: #aaa588; } .fact-form input:focus { border-color: var(--room); outline: none; }
@@ -160,7 +161,8 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 /* On a computer the whole table is in view at once: a longer answer or more cards never push the advisers away. */
 @media (min-width: 821px) {
   .table-view { height: 100vh; min-height: 640px; } .floor { flex: 1 1 0; min-height: 176px; } .bub-slot { flex: none; min-height: 156px; } .bub { width: min(720px, 100%); }
-  .cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(192px, 1fr); max-height: none; overflow: auto hidden; }
+  .cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(168px, 1fr); scroll-snap-type: x mandatory; scroll-padding: 6px; max-height: none; overflow: auto hidden; }
+  .cards.is-many { grid-auto-columns: calc((100% - 50px) / 6); } .card { scroll-snap-align: start; }
   .card-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } .card small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 @media (max-height: 820px) and (min-width: 821px) {

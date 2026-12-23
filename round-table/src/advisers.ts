@@ -1,6 +1,7 @@
 // Asks the advisers. Each question is an agent task of its own, all five side by side, so no adviser hears another
 // before they answer. One piece of work runs at a time; facts put on the table meanwhile wait their turn.
 import { Ask, factAsk, Fields, openAsk, reachAsk, readFields, readLean, readSeats, roundAsk, seatsAsk, talkAsk } from "./prompts";
+import { strays } from "./language";
 import { addFact, answered, Fact, lean, missing, Role, Seat, Table, tidy, took } from "./table";
 
 export interface Work { kind: "open" | "fact" | "talk" | "reach"; table: Table; fact?: Fact; asked: string[]; waiting: Set<string> }
@@ -18,8 +19,16 @@ export class Advisers {
 
   constructor(private changed: (t: Table) => void) {}
 
-  /** One question to the agent. `live` gets the lines read so far; resolves with all of them, or rejects with a sentence. */
-  private ask(a: Ask, live?: (f: Fields) => void): Promise<string> {
+  /** One question to the agent, asked once more when the answer came in another language than the decision. */
+  private async ask(a: Ask, live?: (f: Fields) => void): Promise<string> {
+    const said = (text: string) => text.replace(/^[\s>*_#-]*[A-Z]+[\s*_]*:/gm, "");
+    const first = await this.once(a, live && ((f) => { if (!strays(Object.values(f).join(" "), a.language)) live(f); }));
+    if (!strays(said(first), a.language) || this.stopping) return first;
+    return this.once({ ...a, prompt: `${a.prompt}\n\nYour last answer was in the wrong language. Answer again, in ${a.language} only.` });
+  }
+
+  /** One agent task. `live` gets the lines read so far; resolves with all of them, or rejects with a sentence. */
+  private once(a: Ask, live?: (f: Fields) => void): Promise<string> {
     return new Promise((resolve, reject) => {
       const me: { id: string | null } = { id: null };
       let message = -1, text = "", over = false;

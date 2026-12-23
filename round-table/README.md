@@ -23,7 +23,8 @@ The widget shows your current decision, the five on their line and the count. A 
 Each adviser is an agent task of its own, on the agent you chose in Lobby. All five run side by side and none sees
 what the others said, so they can't copy each other; only Let them hear each other shows them. An opening takes five
 tasks, a new fact one for each adviser who has not already said how they would take it, and a question to one adviser
-takes one. Nothing runs unless you press something.
+takes one. Nothing runs unless you press something. The
+advisers answer in the language of your question; one that answers in another is asked once more.
 
 An adviser's place is where they say they stand, from -100 to 100. When a fact comes off the table, its part of the
 move is taken back; nobody is asked again. With several facts on, that is a good estimate of what they would say, not

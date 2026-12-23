@@ -113,7 +113,7 @@ function render(): void {
 
   const c = count(t), next = nextToCheck(t);
   $(".tally").textContent = work?.kind === "open" && !c.all ? "They are thinking it over." : c.all ? verdict(t) : "Nobody has answered yet.";
-  $(".next").textContent = next ? `Find out whether “${lower(next.fact.text)}”. That would move ${next.most.name} the most.` : "";
+  $(".next").textContent = next ? `Find out whether “${lower(short(next.fact.text))}”. That would move ${next.most.name} the most.` : "";
   $<HTMLButtonElement>(".open-decide").disabled = !c.all;
 
   $(".offer").hidden = !offer;
@@ -186,9 +186,9 @@ function renderFacts(t: Table): void {
     b.setAttribute("aria-pressed", String(f.on > 0));
     card.classList.toggle("is-on", f.on > 0);
     card.classList.toggle("is-round", f.by === "round");
-    if (fresh === f.id) card.classList.add("is-new");
     b.append(el("span", "card-text", f.text));
     b.title = f.text;
+    card.classList.toggle("is-new", fresh === f.id);
     if (asking) {
       const bar = el("span", "card-bar"), fill = el("i");
       fill.style.width = `${((work!.asked.length - work!.waiting.size) / work!.asked.length) * 100}%`;
@@ -203,7 +203,9 @@ function renderFacts(t: Table): void {
     }
     return card;
   }));
+  cards.classList.toggle("is-many", t.facts.length > 6);
   cards.scrollLeft = scrolled;
+  arrows();
   fresh = null;
   if (focused) cards.querySelector<HTMLElement>(`[data-id="${focused}"] .card-in`)?.focus({ preventScroll: true });
 }
@@ -213,7 +215,7 @@ const short = (s: string) => (s.length > 50 ? `${s.slice(0, 48).trimEnd()}…` :
 function footnote(t: Table, f: Fact, waiting: boolean, left: number): string {
   if (waiting) return "Up next";
   const { most, shift } = reach(t, f), moved = most && Math.abs(shift) >= 5;
-  if (f.on) return f.by === "round" || !moved ? (moved ? `Moved ${most.name} most` : left ? "On the table" : "Changed nobody's mind") : `Moved ${most.name} ${shift > 0 ? "towards yes" : "towards no"}`;
+  if (f.on) return f.by === "round" || !moved ? (moved ? `Moved ${most.name} most` : left ? "On the table" : "Changed nobody's mind") : `${most.name} → ${shift > 0 ? "yes" : "no"}`;
   const from = f.by === "agent" ? `From your agent${f.source ? `: ${f.source}` : ""}` : f.source ?? "";
   if (from) return from;
   const who = seatOf(t, f.by)?.name;
@@ -272,6 +274,16 @@ function reveal(f: Fact): void {
   const a = c.getBoundingClientRect(), b = cards.getBoundingClientRect();
   cards.scrollLeft += Math.max(0, a.right - b.right + 6) || Math.min(0, a.left - b.left - 6);
 }
+const back = $(".cards-back"), more = $(".cards-more");
+function arrows(): void {
+  back.hidden = more.hidden = cards.scrollWidth <= cards.clientWidth + 2;
+  (back as HTMLButtonElement).disabled = cards.scrollLeft < 4;
+  (more as HTMLButtonElement).disabled = cards.scrollLeft > cards.scrollWidth - cards.clientWidth - 4;
+}
+back.addEventListener("click", () => cards.scrollBy({ left: -cards.clientWidth, behavior: "smooth" }));
+more.addEventListener("click", () => cards.scrollBy({ left: cards.clientWidth, behavior: "smooth" }));
+cards.addEventListener("scroll", arrows);
+new ResizeObserver(arrows).observe(cards);
 // (a mouse wheel moves the row of cards sideways)
 cards.addEventListener("wheel", (e) => {
   if (e.deltaX || e.ctrlKey || cards.scrollWidth <= cards.clientWidth) return;
@@ -316,6 +328,7 @@ async function askReach(s: Seat, target: number): Promise<void> {
   if (!t || advisers.work) return;
   note = null;
   selected = s.id;
+  unread.delete(s.id);
   const was = t.facts.length, f = await advisers.reach(t, s, target);
   if (f && table === t) {
     fresh = f.id;

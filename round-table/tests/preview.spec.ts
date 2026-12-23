@@ -105,9 +105,9 @@ test("long names, facts and answers still fit in Lobby's window", async ({ page 
   await page.waitForTimeout(500);
   await page.evaluate(async () => {
     const { state } = window.lobby, id = await state.get("current") as string, t = await state.get(`t.${id}`) as never as { seats: Record<string, unknown>[]; facts: Record<string, unknown>[] };
-    t.seats.forEach((s, i) => Object.assign(s, { name: ["Clinic Owner", "Dental Assistant", "Patient Advocate", "Competitor Analyst", "Skeptic"][i] }));
+    t.seats.forEach((s, i) => Object.assign(s, { name: ["Propietario", "Dental Assistant", "Patient Advocate", "Competitor Analyst", "Skeptic"][i] }));
     const say = "If the two parents themselves agree in writing to an opt-in rotation, my fairness worry disappears, and Saturday revenue from new patients clearly justifies it, though I would still want to see it tried for three months first.";
-    t.facts.forEach((f, i) => Object.assign(f, { text: "Both assistants with small children confirm in writing they're fine with a fixed, opt-in Saturday rotation", on: i + 1, moves: Object.fromEntries(t.seats.map((s, k) => [s.id, { shift: 5 * k, say }])) }));
+    t.facts.forEach((f, i) => Object.assign(f, { text: "Both assistants with small children confirm in writing they're fine with a fixed, opt-in Saturday rotation", on: i ? i + 1 : 0, moves: Object.fromEntries(t.seats.map((s, k) => [s.id, { shift: 5 * k, say }])) }));
     await state.set(`t.${id}`, t as never);
   });
   await page.reload();
@@ -115,6 +115,8 @@ test("long names, facts and answers still fit in Lobby's window", async ({ page 
   await page.waitForTimeout(1500);
   await page.screenshot({ path: "test-results/long.png" });
   expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  // (a one-word name stays on one line)
+  expect((await person(page, "Propietario").locator(".per-name").boundingBox())!.height).toBeLessThan(28);
   const edges = await page.locator(".bub-head > *").evaluateAll((all) => all.map((n) => n.getBoundingClientRect()).map((r) => [r.left, r.right]));
   for (let i = 1; i < edges.length; i++) expect(edges[i][0]).toBeGreaterThanOrEqual(edges[i - 1][1]);
 });
@@ -154,6 +156,16 @@ test("an answer in the wrong form is a failure, not a made-up position", async (
   await start(page, "?garbled");
   await expect(page.locator(".status")).toHaveText("The answer did not come back in the expected form.");
   await expect(page.locator(".tally")).toHaveText("Nobody has answered yet.");
+});
+
+test("an answer in another language than the question is asked for again", async ({ page }) => {
+  await page.goto("/page.html?stray");
+  await page.getByRole("button", { name: "New decision" }).click();
+  await page.getByLabel("Your decision").fill("Should we open on the first of May?");
+  await page.getByRole("button", { name: "Hear what they think" }).click();
+  await expect(page.locator(".tally")).toHaveText("2 of 5 are for it.");
+  await expect(page.locator(".bub-say")).toHaveText("We said the same thing last time, and look.");
+  expect(await tasks(page)).toBe(10);
 });
 
 test("with agent tasks off, one button turns them on and carries on", async ({ page }) => {

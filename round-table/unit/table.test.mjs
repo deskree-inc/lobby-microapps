@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "./load.mjs";
 
-const T = await load("table.ts"), P = await load("prompts.ts"), { example } = await load("example.ts");
+const T = await load("table.ts"), P = await load("prompts.ts"), L = await load("language.ts"), { example } = await load("example.ts");
 const fresh = () => {
   const t = T.newTable("Should we?", "", T.fiveRoles());
   t.seats.forEach((s, i) => { s.base = [-50, 0, 40, 90, -90][i]; s.say = `opening ${i}`; });
@@ -101,4 +101,22 @@ test("the person's words go in the data, never in the prompt, and nobody hears t
     assert.doesNotMatch(a.data, /OTHERSAID/);
   }
   assert.match(P.roundAsk(t, t.seats[0], f).data, /OTHERSAID/);
+});
+
+test("the language is named when it is clear, and an answer that strays is noticed", () => {
+  assert.equal(L.languageFor("Should our dental clinic open on Saturdays?", ""), "English");
+  assert.equal(L.languageFor("¿Deberíamos abrir la clínica los sábados?", ""), "Spanish");
+  assert.equal(L.languageFor("Devemos abrir a clínica aos sábados para os clientes?", ""), "Portuguese");
+  assert.equal(L.languageFor("Devrions-nous ouvrir la clinique le samedi ?", ""), "French");
+  assert.equal(L.languageFor("Sollten wir die Klinik am Samstag öffnen?", ""), "German");
+  assert.equal(L.languageFor("Saturdays?", "We are six people and the rent is due."), "English");
+  assert.equal(L.languageFor("Tokyo?", ""), undefined);
+  const es = "Con 25 pacientes contra $900 de sueldos, la cuenta parece favorable. Abriría los sábados.";
+  assert.ok(L.strays(es, "English"));
+  assert.ok(!L.strays(es, "Spanish"));
+  assert.ok(!L.strays("Yes.", "English"));
+  assert.ok(!L.strays(es, undefined));
+  const t = { ...fresh(), question: "Tokyo?" }, a = P.openAsk(t, t.seats[0]);
+  assert.match(a.prompt, /in the language of the line/);
+  assert.match(P.seatsAsk("Should we open on the weekend?", "").prompt, /Write everything after them in English\.$/);
 });

@@ -4,7 +4,8 @@
 // ../../lobby/apps/lobby). /page.html is the page and /widget.html the widget.
 // The stand-in keeps the state in sessionStorage and serves the tools as window.tools[name](input). Its agent gives
 // made-up answers in the form the real one is asked for. ?fail makes every task fail, ?off starts with agent tasks
-// switched off, ?garbled answers without the labels, and ?slow takes seconds, as a real agent does.
+// switched off, ?garbled answers without the labels, ?stray answers in Spanish the first time,
+// and ?slow takes seconds, as a real agent does.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -51,7 +52,7 @@ window.lobby = {
       const n = window.tasks.length, task = { id: "t" + n, req, over: false };
       task.end = (e) => { if (!task.over) { task.over = true; onEvent({ type: "done", ...e }); } };
       window.tasks.push(task);
-      const lag = (q.has("slow") ? 1500 : 60) + (n % 5) * (q.has("slow") ? 900 : 40), text = q.has("garbled") ? "I would say it depends." : answer(req);
+      const lag = (q.has("slow") ? 1500 : 60) + (n % 5) * (q.has("slow") ? 900 : 40), text = q.has("stray") && !req.prompt.includes("wrong language") ? "LEAN: 90\\nSAY: Abriría los sábados si la cuenta sale, pero no por menos.\\nWHY: x\\nASK: x\\nTHEN: 1\\nTHENSAY: x" : q.has("garbled") ? "I would say it depends." : answer(req);
       const later = (ms, f) => setTimeout(() => { if (!task.over) f(); }, ms);
       later(lag / 2, () => onEvent({ type: "text", text: "Let me think.\\n", message: 0 }));
       if (q.has("fail") || window.failNext > 0) { window.failNext--; later(lag, () => task.end({ outcome: "failed", reason: "Your Claude usage limit is reached. Try again once it resets." })); }

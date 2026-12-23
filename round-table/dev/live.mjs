@@ -9,6 +9,9 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
+import { load } from "../unit/load.mjs";
+
+const { strays } = await load("language.ts");
 
 const here = path.dirname(new URL(import.meta.url).pathname), shots = process.argv[2];
 const lobby = path.resolve(process.env.LOBBY_DIR ?? path.join(here, "../../../lobby/apps/lobby"));
@@ -39,6 +42,8 @@ try {
   if (!opened?.ok) throw new Error(`Lobby did not open it: ${opened?.reason}`);
   const page = await until("the page", () => pages().find((p) => p.url().startsWith("lobby-app://m-round-table/page.html")));
   const errors = [];
+  // (the question is in English, so every answer should be)
+  const inEnglish = (what) => { if (strays(what, "English")) { failed = true; console.log(`  NOT IN ENGLISH: ${what}`); } };
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.waitForFunction(() => document.querySelectorAll(".per").length === 5);
@@ -57,6 +62,8 @@ try {
     console.log(`\n== ${name}: ${((Date.now() - from) / 1000).toFixed(1)} s${status ? ` [${status}]` : ""}`);
     if (await page.locator(".status.is-bad").count()) failed = true;
     for (const s of t.seats) console.log(`  ${s.name} ${lean(t, s)}: ${words(t, s) ?? "-"}`);
+    for (const s of t.seats) { inEnglish(`${s.name}. ${s.cares}`); inEnglish(words(t, s) ?? ""); }
+    for (const f of t.facts) inEnglish(f.text);
     await shot(name.replace(/\W+/g, "-"));
     if (failed) throw new Error(`${name} did not finish`);
     return t;

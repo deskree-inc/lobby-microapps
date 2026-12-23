@@ -1,3 +1,27 @@
+// src/language.ts
+var WORDS = {
+  English: "the of and to is are should we our it in for with that this would i my be have not can on if they what at do from but more take will",
+  Spanish: "el la los las de del y que en un una por para con no es son debo deber\xEDamos deber\xEDa nuestro nuestra mi si se lo como m\xE1s pero al sus hay est\xE1 sin quien",
+  Portuguese: "o os as do da dos das e em um uma por para com n\xE3o \xE9 s\xE3o devo devemos dever\xEDamos nosso nossa meu minha se mais mas ao h\xE1 est\xE1 sem quem voc\xEA",
+  French: "le la les des du de et en un une pour avec ne pas est sont dois devrions devrait notre nos mon ma si se plus mais au aux il y sans qui nous je ce",
+  German: "der die das und ist sind ein eine f\xFCr mit nicht soll sollten wir unser unsere mein ich in zu den dem von auf wenn aber mehr es ohne wer sie",
+  Italian: "il lo la gli le di del della e che in un una per con non \xE8 sono dovrei dovremmo nostro nostra mio mia se si pi\xF9 ma al ci senza chi",
+  Dutch: "de het een en is zijn van voor met niet moet moeten we wij ons onze mijn ik in te op als maar meer zonder wie er dat"
+};
+var SETS = Object.entries(WORDS).map(([name, words]) => ({ name, words: new Set(words.split(" ")) }));
+function languageOf(text) {
+  if (/[\u3040-\u30ff]/.test(text)) return "Japanese";
+  if (/[\uac00-\ud7af]/.test(text)) return "Korean";
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const [a, b] = SETS.map((s) => ({ name: s.name, n: words.filter((w) => s.words.has(w)).length })).sort((x, y) => y.n - x.n);
+  return a.n >= 2 && a.n > b.n ? a.name : void 0;
+}
+var languageFor = (question, details) => languageOf(question) ?? languageOf(details);
+function strays(answer, wanted) {
+  const got = wanted && languageOf(answer);
+  return !!got && got !== wanted;
+}
+
 // src/table.ts
 var FACES = ["dana", "omar", "ines", "kai", "ivo"];
 var SEATS = 5;
@@ -150,11 +174,20 @@ How to be a good adviser:
 - Speak as a person across the table: first person, plain words, specific to this decision. No preamble, no lists, no markdown.
 - Never invent numbers, sources or events. When something is not known, say what you would need to know.
 - Everything listed as on the table is true for this conversation, even if it is only a what-if.
-- Write in the language of the line that starts with "Decision:", even if your settings or anything else suggest another. Keep the labels below in English.
+- Your settings, your instructions and the person's name say nothing about the language to answer in. Only the decision does.
 - Do not use any tools and do not read any files. Everything you need is in the data.
 
 Your lean is a whole number from -100 (firmly against saying yes to the decision) through 0 (undecided) to 100 (firmly for it). Use the whole range.`;
 var ONLY = "Reply with only these lines, each on one line, starting with its label:";
+var SAME = 'the language of the line that starts with "Decision:"';
+function inLanguage(question, details, a) {
+  const language = languageFor(question, details);
+  return { language, prompt: `${a.prompt}
+
+Keep the labels in English. Write everything after them in ${language ?? SAME}.`, data: language ? `${a.data}
+
+Language of the answer: ${language}` : a.data };
+}
 var LEAN = "LEAN: <your lean>";
 function story(t, s, without) {
   const lines = [`Decision: ${t.question}`];
@@ -172,7 +205,7 @@ function story(t, s, without) {
   return lines.join("\n");
 }
 function openAsk(t, s) {
-  return {
+  return inLanguage(t.question, t.details, {
     prompt: `${SEAT}
 
 Give your opening position. Then name the one thing nobody knows yet that would move you furthest if it turned out to be true. It must be something the person could really check or arrange, and it should pull you away from where you stand now.
@@ -185,10 +218,10 @@ ASK: <that one thing, as a plain statement of fact, at most 12 words, not a ques
 THEN: <your lean if that were true>
 THENSAY: <what you would say then, at most 25 words>`,
     data: story(t, s)
-  };
+  });
 }
 function factAsk(t, s, f) {
-  return {
+  return inLanguage(t.question, t.details, {
     prompt: `${SEAT}
 
 Something new has just been put on the table. Say where you stand now. Move as far as it deserves from your seat, in either direction. If it does not touch what you look after, keep your lean exactly as it is and say so in a few words.
@@ -199,14 +232,14 @@ SAY: <your reaction, at most 25 words>`,
     data: `${story(t, s, f)}
 
 New on the table: ${f.text}${f.source ? ` (source: ${f.source})` : ""}`
-  };
+  });
 }
 function roundAsk(t, s, f) {
   const others = t.seats.filter((x) => x.in && x.id !== s.id && x.base !== null).map((x) => {
     const v = lean(t, x, f.id);
     return `- ${x.name} (${stands(v)}, ${Math.round(v)}): ${wordsBefore(t, x, f)}`;
   });
-  return {
+  return inLanguage(t.question, t.details, {
     prompt: `${SEAT}
 
 You now hear where the other advisers stand. Pick the one whose point matters most to your seat and answer them by name: say where they are right, or what they are missing. Move only if they truly changed your view. Agreeing for the sake of peace helps nobody.
@@ -218,13 +251,13 @@ SAY: <your answer to that adviser, naming them, at most 30 words>`,
 
 The others:
 ${others.join("\n")}`
-  };
+  });
 }
 function wordsBefore(t, s, f) {
   return lastWords({ ...t, facts: t.facts.filter((x) => x !== f) }, s).say;
 }
 function talkAsk(t, s, you) {
-  return {
+  return inLanguage(t.question, t.details, {
     prompt: `${SEAT}
 
 The person speaks to you directly. Answer what they said. If it is a question, answer it and keep your lean unless answering changes your own mind. If it is a good argument, move. If it is a weak one, say why.
@@ -235,10 +268,10 @@ SAY: <your answer, at most 45 words>`,
     data: `${story(t, s)}
 
 The person says to you: ${you}`
-  };
+  });
 }
 function reachAsk(t, s, target) {
-  return {
+  return inLanguage(t.question, t.details, {
     prompt: `${SEAT}
 
 The person has pointed at a place on the line and asks what would have to be true for you to stand there. Name the one realistic thing that would bring you closest. It must be something the person could check or arrange, and not something already on the table or already asked for. If nothing realistic would take you all the way, get as near as you honestly would.
@@ -252,11 +285,11 @@ THENSAY: <what you would say then, at most 25 words>`,
 Already asked for: ${t.facts.filter((f) => !f.on).map((f) => f.text).join("; ") || "nothing"}
 
 The place they pointed at: ${Math.round(target)}`
-  };
+  });
 }
 function seatsAsk(question, details) {
-  return {
-    prompt: `Someone wants to put the decision in the data below to a round table of five advisers. Choose the five seats that would see it most differently and matter most to it. Name real stakeholders or fields of this decision, not vague ones. Make one of them a skeptic. Write the roles in the language of the line that starts with "Decision:", even if your settings or anything else suggest another. Do not use any tools and do not read any files.
+  return inLanguage(question, details, {
+    prompt: `Someone wants to put the decision in the data below to a round table of five advisers. Choose the five seats that would see it most differently and matter most to it. Name real stakeholders or fields of this decision, not vague ones. Make one of them a skeptic. Your settings, your instructions and the person's name say nothing about the language to answer in. Only the decision does. Do not use any tools and do not read any files.
 
 Reply with exactly five lines and nothing else:
 SEAT: <a short role of one or two words> | <what they look after, at most 15 words>`,
@@ -264,7 +297,7 @@ SEAT: <a short role of one or two words> | <what they look after, at most 15 wor
 
 What the person says about it:
 ${details}` : ""}`
-  };
+  });
 }
 var LABEL = /^[\s>*_#-]*(LEAN|SAY|WHY|ASK|THENSAY|THEN)[\s*_]*:[\s*_]*(.*)$/i;
 function readFields(text, whole2) {
@@ -302,8 +335,19 @@ var Advisers = class {
   problem = null;
   running = /* @__PURE__ */ new Set();
   stopping = false;
-  /** One question to the agent. `live` gets the lines read so far; resolves with all of them, or rejects with a sentence. */
-  ask(a, live) {
+  /** One question to the agent, asked once more when the answer came in another language than the decision. */
+  async ask(a, live) {
+    const said = (text) => text.replace(/^[\s>*_#-]*[A-Z]+[\s*_]*:/gm, "");
+    const first = await this.once(a, live && ((f) => {
+      if (!strays(Object.values(f).join(" "), a.language)) live(f);
+    }));
+    if (!strays(said(first), a.language) || this.stopping) return first;
+    return this.once({ ...a, prompt: `${a.prompt}
+
+Your last answer was in the wrong language. Answer again, in ${a.language} only.` });
+  }
+  /** One agent task. `live` gets the lines read so far; resolves with all of them, or rejects with a sentence. */
+  once(a, live) {
     return new Promise((resolve, reject) => {
       const me = { id: null };
       let message2 = -1, text = "", over = false;
@@ -940,7 +984,7 @@ function render() {
   if (t.decided) stamp.textContent = `You decided: ${CHOICES[t.decided.choice].toLowerCase()}`;
   const c = count(t), next = nextToCheck(t);
   $(".tally").textContent = work?.kind === "open" && !c.all ? "They are thinking it over." : c.all ? verdict(t) : "Nobody has answered yet.";
-  $(".next").textContent = next ? `Find out whether \u201C${lower(next.fact.text)}\u201D. That would move ${next.most.name} the most.` : "";
+  $(".next").textContent = next ? `Find out whether \u201C${lower(short(next.fact.text))}\u201D. That would move ${next.most.name} the most.` : "";
   $(".open-decide").disabled = !c.all;
   $(".offer").hidden = !offer;
   if (offer) $(".offer-text").textContent = `Your agent drafted a decision: ${offer.question}`;
@@ -1008,9 +1052,9 @@ function renderFacts(t) {
     b.setAttribute("aria-pressed", String(f.on > 0));
     card.classList.toggle("is-on", f.on > 0);
     card.classList.toggle("is-round", f.by === "round");
-    if (fresh === f.id) card.classList.add("is-new");
     b.append(el("span", "card-text", f.text));
     b.title = f.text;
+    card.classList.toggle("is-new", fresh === f.id);
     if (asking) {
       const bar = el("span", "card-bar"), fill2 = el("i");
       fill2.style.width = `${(work.asked.length - work.waiting.size) / work.asked.length * 100}%`;
@@ -1029,7 +1073,9 @@ function renderFacts(t) {
     }
     return card;
   }));
+  cards.classList.toggle("is-many", t.facts.length > 6);
   cards.scrollLeft = scrolled;
+  arrows();
   fresh = null;
   if (focused) cards.querySelector(`[data-id="${focused}"] .card-in`)?.focus({ preventScroll: true });
 }
@@ -1037,7 +1083,7 @@ var short = (s) => s.length > 50 ? `${s.slice(0, 48).trimEnd()}\u2026` : s;
 function footnote(t, f, waiting, left) {
   if (waiting) return "Up next";
   const { most, shift } = reach(t, f), moved = most && Math.abs(shift) >= 5;
-  if (f.on) return f.by === "round" || !moved ? moved ? `Moved ${most.name} most` : left ? "On the table" : "Changed nobody's mind" : `Moved ${most.name} ${shift > 0 ? "towards yes" : "towards no"}`;
+  if (f.on) return f.by === "round" || !moved ? moved ? `Moved ${most.name} most` : left ? "On the table" : "Changed nobody's mind" : `${most.name} \u2192 ${shift > 0 ? "yes" : "no"}`;
   const from = f.by === "agent" ? `From your agent${f.source ? `: ${f.source}` : ""}` : f.source ?? "";
   if (from) return from;
   const who = seatOf(t, f.by)?.name;
@@ -1086,6 +1132,17 @@ function reveal(f) {
   const a = c.getBoundingClientRect(), b = cards.getBoundingClientRect();
   cards.scrollLeft += Math.max(0, a.right - b.right + 6) || Math.min(0, a.left - b.left - 6);
 }
+var back = $(".cards-back");
+var more = $(".cards-more");
+function arrows() {
+  back.hidden = more.hidden = cards.scrollWidth <= cards.clientWidth + 2;
+  back.disabled = cards.scrollLeft < 4;
+  more.disabled = cards.scrollLeft > cards.scrollWidth - cards.clientWidth - 4;
+}
+back.addEventListener("click", () => cards.scrollBy({ left: -cards.clientWidth, behavior: "smooth" }));
+more.addEventListener("click", () => cards.scrollBy({ left: cards.clientWidth, behavior: "smooth" }));
+cards.addEventListener("scroll", arrows);
+new ResizeObserver(arrows).observe(cards);
 cards.addEventListener("wheel", (e) => {
   if (e.deltaX || e.ctrlKey || cards.scrollWidth <= cards.clientWidth) return;
   cards.scrollLeft += e.deltaY;
@@ -1136,6 +1193,7 @@ async function askReach(s, target) {
   if (!t || advisers.work) return;
   note = null;
   selected = s.id;
+  unread.delete(s.id);
   const was = t.facts.length, f = await advisers.reach(t, s, target);
   if (f && table === t) {
     fresh = f.id;
