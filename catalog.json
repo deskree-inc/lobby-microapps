@@ -202,6 +202,16 @@
         "round-table/screens/2.jpg",
         "round-table/screens/3.jpg"
       ]
+    },
+    {
+      "path": "what-if-lab/dist",
+      "about": "A decision as hundreds of possible futures. Say what you are deciding in your own words, such as opening a second café, buying a flat or finishing a thesis, and your agent works out what you cannot know yet. Each line on the chart is one way it could go: blue ones reach your goal, orange ones do not.\n\nThen play with it. Drag your doubts, move the goal line, compare ways to go, or throw in a surprise and drag it to when it happens, and the odds follow your hand. It marks the doubt that matters most, so you know what to find out first. Tell your agent what it got wrong and it changes the model. It opens on four examples, and your agent sessions can build and change decisions with its tools.",
+      "screens": [
+        "what-if-lab/screens/1.jpg",
+        "what-if-lab/screens/2.jpg",
+        "what-if-lab/screens/3.jpg",
+        "what-if-lab/screens/4.jpg"
+      ]
     }
   ]
 }
