@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rehearsal</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<header class="top">
+<button type="button" class="chip new" id="new">New conversation</button>
+<nav class="scenes" id="scenes" aria-label="Conversations"></nav>
+</header>
+<main class="stage">
+<section class="who">
+<div class="halo" id="halo"></div>
+<p class="thought" id="thought" hidden></p>
+<button type="button" class="face" id="face" aria-describedby="mindHint"></button>
+<button type="button" class="chip mind" id="mind" aria-pressed="false">Read their mind</button>
+<span class="unseen" id="mindHint">Shows what they think and do not say</span>
+</section>
+<section class="talk" id="talk">
+<h1 id="goal"></h1>
+<div class="mood"><span id="moodText"></span><i id="moodBar"></i>
+<div class="tools">
+<button type="button" class="link" id="voice" aria-pressed="false" hidden>Read aloud</button>
+<button type="button" class="link" id="edit"></button>
+</div>
+</div>
+<p class="you" id="you" hidden></p>
+<div class="say" id="say" aria-live="polite"></div>
+<p class="coach" id="coach"></p>
+<div class="problem" id="problem" role="alert" hidden><p id="problemText"></p><button type="button" class="chip" id="again"></button></div>
+<div class="opts" id="opts"></div>
+<div class="own" id="own">
+<input id="line" type="text" maxlength="600" aria-label="Say it your way" autocomplete="off">
+<button type="button" id="sayIt">Say</button>
+</div>
+</section>
+<section class="talk review" id="review" hidden tabindex="-1" aria-label="Review"></section>
+<section class="casting" id="casting" hidden><h1>Finding the right person for the part</h1><p>Your agent is writing the character. This takes a few seconds.</p><button type="button" class="chip" id="castStop">Stop</button></section>
+</main>
+<footer class="tree" id="treeBox">
+<div class="tree-head"><h2>Every try</h2><p id="treeText"></p><button type="button" class="chip" id="score">How did I do?</button></div>
+<div class="scroll" id="tree"></div>
+</footer>
+<dialog id="setup" aria-labelledby="setupTitle">
+<h2 id="setupTitle">Which conversation do you want to practise?</h2>
+<label for="about">What it is about, and what makes it hard</label>
+<textarea id="about" rows="4" maxlength="2000" placeholder="I have to tell Sam that the project is late, and Sam already promised the date to a customer."></textarea>
+<div class="ideas" id="ideas"></div>
+<label for="with">Who they are and how they usually react <span>(optional)</span></label>
+<input id="with" type="text" maxlength="300" autocomplete="off" placeholder="Sam, my boss. Goes quiet, then asks for details.">
+<fieldset><legend>How tough should they be?</legend><div class="tough" id="tough"></div></fieldset>
+<p class="note">Saved only in Lobby on this computer. Your own agent reads it to play the part.</p>
+<p class="problem-line" id="setupProblem" role="alert"></p>
+<div class="foot">
+<button type="button" class="link danger" id="remove" hidden>Delete</button>
+<button type="button" class="chip" id="cancel">Cancel</button>
+<button type="button" class="chip dark" id="start">Set the scene</button>
+</div>
+</dialog>
+<textarea class="unseen" id="clip" tabindex="-1" aria-hidden="true" readonly></textarea>
+</body>
+</html>
