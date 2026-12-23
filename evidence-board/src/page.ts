@@ -217,7 +217,7 @@ async function readInto(files: { name: string; text: string }[], focus: string, 
   step = null;
   lit = null;
   const before = board.facts.length, what = folder ? "the folder" : count(files.length, "document");
-  const status = () => working(`Reading ${what}… ${board.facts.length > before ? `${count(board.facts.length - before, "fact")} pinned` : "this can take a minute"}`);
+  const status = () => working(`Reading ${what}… ${board.facts.length > before ? `${count(board.facts.length - before, "fact")} pinned` : folder ? "your agent opens the files first, so the first cards can take half a minute" : "this can take a minute"}`);
   const reader = new Reader(board, texts, board.facts.map((f) => f.id));
   let out: Outcome;
   try {
@@ -339,6 +339,7 @@ function openAdd(where: "new" | "here"): void {
   into = where;
   $("addTitle").textContent = where === "new" ? "Pin a new board" : `Add to “${board.title}”`;
   $("addSay").textContent = "";
+  if (!add.open) $<HTMLDetailsElement>("folder").open = false;
   drawFiles();
   if (!add.open) add.showModal();
 }

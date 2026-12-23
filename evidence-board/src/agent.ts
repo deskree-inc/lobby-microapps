@@ -18,7 +18,7 @@ Reply only with JSON objects, one per line, each line whole. No other words, no 
 {"doc":"d1","date":"2026-03-03"} for each document: its id or file name, and the day it was written if it says so.
 {"fact":"n1","doc":"d1","quote":"...","where":"page 2","date":"2026-03-03"} for each fact. ${EXACT} "where" is the page, slide, sheet or clause, left out if there is none. "date" is the day the thing happened or was said, as YYYY-MM-DD, left out if the documents do not give it.
 {"link":["n1","n2"],"why":"starts the 7 days"} when one fact causes, answers, proves or limits another. "why" is at most 5 words.
-{"clash":["n1","n5"],"ask":"Was there a leak before the flood?"} when two facts cannot both be true, or give different numbers for the same thing. "ask" is the question they disagree on. Compare every document with every other one for these: they matter most. Do not call it a clash when the two only differ in detail.
+{"clash":["n1","n5"],"ask":"Was there a leak before the flood?"} when two facts cannot both be true, or give different numbers for the same thing. "ask" is the question they disagree on. Compare every document with every other one for these: they matter most. It is not a clash when the two only differ in detail, nor when one is a duty or a rule and the other something that breaks it: both are true, so use a link.
 {"question":"...","answer":"...","facts":["n1","n2"]} last, three of these: the questions someone who must decide something would ask, each answered in at most 45 words from the facts it lists.
 {"unread":"file name","why":"..."} for a document you could not read.
 
