@@ -439,7 +439,7 @@ var TOUGH = {
 };
 var FIELDS = `"feeling": one of ${FEELINGS.join(", ")}: what shows on their face now,
 "mood": a whole number from -100 (closed, leaving) to 100 (fully on the person's side),`;
-var OPTIONS = `"options": three quite different things the person could say next, each {"label": 2 to 4 words naming the approach, "line": the words to say, at most 16}. Mix them: at least one should be a tempting mistake, in no fixed place, and never say which is which`;
+var OPTIONS = `"options": three quite different things the person could say next, each {"label": 2 to 4 words naming the approach, "line": the words to say, at most 16}. Mix them: at least one should be a tempting mistake, in no fixed place, and never say which is which. Each is spoken by the person who rehearses, about themself as "I", to the other person as "you", and uses only facts the data holds: where a fact is missing, the line does without it`;
 var SCENE_PROMPT = (t) => `A person wants to rehearse a hard conversation before having it for real. The data says what it is about and who it is with. Invent the other person so the rehearsal feels real, and open the scene. ${TOUGH[t]}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
 "title": the conversation in 2 to 5 words, such as "Ask for a raise",
@@ -454,12 +454,13 @@ ${FIELDS}
 "thought": what they think and do not say, at most 14 words,
 "coach": one short sentence that helps the person begin,
 ${OPTIONS}.`;
-var TURN_PROMPT = (t) => `You play the other person in a rehearsal of a hard conversation, so that someone can practise it before having it for real. The data holds the scene, including a secret only you know, the conversation so far, and what the person says now. Stay that person: answer as they would, out loud, in 1 to 3 short spoken sentences, at most 40 words. You are that person: say "I", never your own name. The scene's background is the person's private briefing, not something you heard: you know only what the conversation in the data holds and what this person would know anyway, so be surprised by news when it comes and never bring it up first. Take the person's line for exactly what it says: "you" in it means you, and a question is a question, not a claim. Never correct or blame them for something they did not say, as the character or as the coach. ${TOUGH[t]} Never be easier than they would be just to be nice, and never give the secret away unless the person asks or listens well enough to earn it. Mood moves by at most 45 in one turn. ${PEOPLE} ${SAFE}
+var TURN_PROMPT = (t) => `You play the other person in a rehearsal of a hard conversation, so that someone can practise it before having it for real. The data holds the scene, including a secret only you know, the conversation so far, and what the person says now. Stay that person: answer as they would, out loud, in 1 to 3 short spoken sentences, at most 40 words. You are that person: say "I", never your own name. The scene's background is the person's private briefing, not something you heard: you know only what the conversation in the data holds and what this person would know anyway, so be surprised by news when it comes and never bring it up first. ${TOUGH[t]} Never be easier than they would be just to be nice, and never give the secret away unless the person asks or listens well enough to earn it. Mood moves by at most 45 in one turn. ${PEOPLE} ${SAFE}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
+"heard": what the person asks, offers or tells you in this line, all of it, in your words, at most 20 words, such as "They ask what I promised and offer to call the customer",
 ${FIELDS}
-"reply": what they say,
+"reply": what they say, answering what was heard: a question gets its answer, an offer gets a reaction,
 "thought": what they think and do not say, at most 14 words,
-"coach": you as a coach, in one sentence of at most 16 words: why that line worked or did not,
+"coach": you as a coach speaking to the person as "you", in one sentence of at most 16 words: how what was heard moved the other person, and why,
 "over": true only when the conversation has really ended, for good or bad,
 ${OPTIONS}; an empty list when over is true.`;
 var NEXT_PROMPT = `The person says their next line, in the data. Answer as the same person, with the same JSON object and nothing else.`;
