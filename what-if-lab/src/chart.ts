@@ -101,7 +101,7 @@ export class Chart {
       for (let n = Math.ceil(v.lo / step) * step; n <= v.hi; n += step) {
         const y = Math.round(this.y(n)) + 0.5;
         g.strokeStyle = line; g.beginPath(); g.moveTo(v.left, y); g.lineTo(w, y); g.stroke();
-        g.fillStyle = quiet; g.fillText(show(Math.abs(n) < step / 1e6 ? 0 : n, { before: m.outcome.before, after: m.outcome.after === "%" ? "%" : "" }), v.left - 8, y);
+        g.fillStyle = quiet; g.fillText(show(Math.abs(n) < step / 1e6 ? 0 : n, { before: m.outcome.before, after: (m.outcome.after ?? "").length <= 2 ? m.outcome.after : "" }), v.left - 8, y);
       }
       g.textBaseline = "alphabetic";
       const half = Math.round(T / 2);

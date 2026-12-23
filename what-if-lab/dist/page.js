@@ -1,27 +1,3 @@
-// src/language.ts
-var WORDS = {
-  English: "the of and to is are should we our it in for with that this would i my be have not can on if they what at do from but more take will",
-  Spanish: "el la los las de del y que en un una por para con no es son debo deber\xEDamos deber\xEDa nuestro nuestra mi si se lo como m\xE1s pero al sus hay est\xE1 sin quien",
-  Portuguese: "o os as do da dos das e em um uma por para com n\xE3o \xE9 s\xE3o devo devemos dever\xEDamos nosso nossa meu minha se mais mas ao h\xE1 est\xE1 sem quem voc\xEA",
-  French: "le la les des du de et en un une pour avec ne pas est sont dois devrions devrait notre nos mon ma si se plus mais au aux il y sans qui nous je ce",
-  German: "der die das und ist sind ein eine f\xFCr mit nicht soll sollten wir unser unsere mein ich in zu den dem von auf wenn aber mehr es ohne wer sie",
-  Italian: "il lo la gli le di del della e che in un una per con non \xE8 sono dovrei dovremmo nostro nostra mio mia se si pi\xF9 ma al ci senza chi",
-  Dutch: "de het een en is zijn van voor met niet moet moeten we wij ons onze mijn ik in te op als maar meer zonder wie er dat"
-};
-var SETS = Object.entries(WORDS).map(([name, words2]) => ({ name, words: new Set(words2.split(" ")) }));
-function languageOf(text2) {
-  if (/[\u3040-\u30ff]/.test(text2)) return "Japanese";
-  if (/[\uac00-\ud7af]/.test(text2)) return "Korean";
-  const words2 = text2.toLowerCase().match(/\p{L}+/gu) ?? [];
-  const [a, b] = SETS.map((s) => ({ name: s.name, n: words2.filter((w) => s.words.has(w)).length })).sort((x, y) => y.n - x.n);
-  return a.n >= 2 && a.n > b.n ? a.name : void 0;
-}
-var languageFor = (question, details) => languageOf(question) ?? languageOf(details);
-function strays(answer, wanted) {
-  const got = wanted && languageOf(answer);
-  return !!got && got !== wanted;
-}
-
 // src/formula.ts
 var FUNCTIONS = {
   min: [2, 8],
@@ -174,6 +150,20 @@ function compile(source, names, site) {
   if (i < ts.length) throw new Error(`"${ts[i].s ?? ts[i].n}" is in the wrong place`);
   return fn;
 }
+function rampUnsaid(source) {
+  const ts = tokens(source), is = (i, s) => ts[i]?.k === "op" && ts[i].s === s;
+  const turns = ts.some((x, i) => x.k === "id" && x.s === "t" && ["<", "<=", ">", ">="].some((s) => is(i + 1, s) || is(i - 1, s)));
+  return turns && ts.some((x, i) => {
+    if (x.k !== "id" || x.s !== "ramp") return false;
+    for (let k = i + 1, depth = 0; k < ts.length; k++) {
+      if (is(k, "(")) depth++;
+      else if (is(k, ")")) {
+        if (--depth === 0) return true;
+      } else if (depth === 1 && is(k, ",")) return false;
+    }
+    return false;
+  });
+}
 function readable(source, label) {
   const signs = { "*": "\xD7", "/": "\xF7", "-": "\u2212", ">=": "\u2265", "<=": "\u2264", "!=": "\u2260", "==": "=", "&&": "and", "||": "or" };
   let out = "";
@@ -203,6 +193,30 @@ function readable(source, label) {
     out += (tight ? "" : " ") + s;
   }
   return out;
+}
+
+// src/language.ts
+var WORDS = {
+  English: "the of and to is are should we our it in for with that this would i my be have not can on if they what at do from but more take will",
+  Spanish: "el la los las de del y que en un una por para con no es son debo deber\xEDamos deber\xEDa nuestro nuestra mi si se lo como m\xE1s pero al sus hay est\xE1 sin quien",
+  Portuguese: "o os as do da dos das e em um uma por para com n\xE3o \xE9 s\xE3o devo devemos dever\xEDamos nosso nossa meu minha se mais mas ao h\xE1 est\xE1 sem quem voc\xEA",
+  French: "le la les des du de et en un une pour avec ne pas est sont dois devrions devrait notre nos mon ma si se plus mais au aux il y sans qui nous je ce",
+  German: "der die das und ist sind ein eine f\xFCr mit nicht soll sollten wir unser unsere mein ich in zu den dem von auf wenn aber mehr es ohne wer sie",
+  Italian: "il lo la gli le di del della e che in un una per con non \xE8 sono dovrei dovremmo nostro nostra mio mia se si pi\xF9 ma al ci senza chi",
+  Dutch: "de het een en is zijn van voor met niet moet moeten we wij ons onze mijn ik in te op als maar meer zonder wie er dat"
+};
+var SETS = Object.entries(WORDS).map(([name, words2]) => ({ name, words: new Set(words2.split(" ")) }));
+function languageOf(text2) {
+  if (/[\u3040-\u30ff]/.test(text2)) return "Japanese";
+  if (/[\uac00-\ud7af]/.test(text2)) return "Korean";
+  const words2 = text2.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const [a, b] = SETS.map((s) => ({ name: s.name, n: words2.filter((w) => s.words.has(w)).length })).sort((x, y) => y.n - x.n);
+  return a.n >= 2 && a.n > b.n ? a.name : void 0;
+}
+var languageFor = (question, details) => languageOf(question) ?? languageOf(details);
+function strays(answer, wanted) {
+  const got = wanted && languageOf(answer);
+  return !!got && got !== wanted;
 }
 
 // src/model.ts
@@ -498,7 +512,11 @@ function length(m, steps = m.time.steps) {
   }
   return `${COUNT[n] ?? n} ${unit}${n === 1 ? "" : "s"}`;
 }
-var goalWords = (m, goal) => `${goal === m.goal.value ? m.goal.words : `end ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(goal, m.outcome)}`} after ${length(m)}`;
+function goalWords(m, goal) {
+  if (goal !== m.goal.value) return ` end ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(goal, m.outcome)} after ${length(m)}`;
+  const other = (languageOf(m.question) ?? languageOf(m.goal.words) ?? "English") !== "English";
+  return other ? `, after ${length(m)}: \u201C${m.goal.words}\u201D` : ` ${m.goal.words} after ${length(m)}`;
+}
 function story(m, now, f) {
   const lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
   const facts = m.doubts.map((d2, k) => `${lower(d2.label)} ${show(f.x[k], d2)}`).join(", ");
@@ -858,6 +876,10 @@ ${own} Write every text in the JSON in the language of what they wrote. Keep its
 var inRight = (texts, language) => {
   if (strays(texts.filter(Boolean).join(" "), language)) throw new Error(`The texts are in the wrong language. Write them in ${language} only.`);
 };
+var inTime = (m) => {
+  const at = [...m.parts ?? [], { id: "outcome", formula: m.outcome.formula }].find((p) => rampUnsaid(p.formula));
+  if (at) throw new Error(`In the formula of "${at.id}" something changes at a step, but its ramp(n) counts from step 1. If the build-up starts at that change, write ramp(n, from) with the step it starts, for each way to go, and keep what already runs before it apart: for example (t <= keep ? side : side + (1 - side) * ramp(fill, keep)). If it really does start at step 1, write ramp(n, 0).`);
+};
 var textsOf = (m) => [m.question, m.goal.words, ...m.doubts.flatMap((d2) => [d2.label, d2.why]), ...(m.choices ?? []).map((c) => c.label), ...m.surprises.map((s) => s.label), ...m.notes ?? []];
 function namedSoFar(answer) {
   const at = answer.indexOf('"doubts"');
@@ -919,6 +941,7 @@ ${words2}`, language);
   return ask(a.prompt, a.data, (v) => {
     const model = readModel(v?.model ?? v);
     inRight(textsOf(model), language);
+    inTime(model);
     return { model, say: "" };
   }, onText);
 }
@@ -939,7 +962,11 @@ ${words2}`
     const r = v;
     const say2 = typeof r?.say === "string" ? r.say.trim().slice(0, 900) : "";
     inRight([say2], language);
-    if (r?.model) return { model: readModel(r.model), say: say2 };
+    if (r?.model) {
+      const changed2 = readModel(r.model);
+      if (JSON.stringify([changed2.parts, changed2.outcome]) !== JSON.stringify([model.parts, model.outcome])) inTime(changed2);
+      return { model: changed2, say: say2 };
+    }
     if (r?.surprise) return { surprise: readSurprise(r.surprise, model), say: say2 };
     if (!say2) throw new Error('The answer needs "say", and "surprise" or "model" when something changes.');
     return { say: say2 };
@@ -1080,7 +1107,7 @@ var Chart = class {
         g.lineTo(w, y);
         g.stroke();
         g.fillStyle = quiet;
-        g.fillText(show(Math.abs(n) < step / 1e6 ? 0 : n, { before: m.outcome.before, after: m.outcome.after === "%" ? "%" : "" }), v.left - 8, y);
+        g.fillText(show(Math.abs(n) < step / 1e6 ? 0 : n, { before: m.outcome.before, after: (m.outcome.after ?? "").length <= 2 ? m.outcome.after : "" }), v.left - 8, y);
       }
       g.textBaseline = "alphabetic";
       const half = Math.round(T / 2);
@@ -1230,7 +1257,7 @@ function drawOdds() {
   const m = d.model, now = d.now, n = odds(m, now.goal, fs), mid = middle(fs), base = startOf(m);
   countTo(n);
   number.classList.toggle("likely", n >= 50);
-  $(".says").textContent = `in 100 futures ${goalWords(m, now.goal)}`;
+  $(".says").textContent = `in 100 futures${goalWords(m, now.goal)}`;
   $(".under").textContent = `Half of them end between ${show(mid.low, m.outcome)} and ${show(mid.high, m.outcome)}.`;
   if (was !== null) {
     const by = n - was, says = by === 0 ? "" : `${by > 0 ? "\u25B2" : "\u25BC"} ${Math.abs(by)}`;
@@ -1255,7 +1282,7 @@ function drawOdds() {
   drawSwings();
   const tab = tabs.querySelector(`[data-id="${d.id}"] small`);
   if (tab) tab.textContent = String(n);
-  announce(`${n} in 100 futures ${goalWords(m, now.goal)}.`);
+  announce(`${n} in 100 futures${goalWords(m, now.goal)}.`);
 }
 var holds = null;
 var holding = 0;

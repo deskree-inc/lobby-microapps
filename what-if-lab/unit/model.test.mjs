@@ -34,6 +34,11 @@ test("a formula can reach nothing but its names", () => {
   assert.throws(() => value("(".repeat(60) + "1" + ")".repeat(60)));
 });
 
+test("a build-up beside a change in time has to say when it starts", () => {
+  for (const s of ["pay * ramp(fill) * (t <= keep ? 0.3 : 1)", "(keep < t ? 1 : 0) * ramp(max(1, fill))"]) assert.equal(F.rampUnsaid(s), true, s);
+  for (const s of ["pay * ramp(fill)", "ramp(fill, keep) * (t <= keep ? 0.3 : 1)", "ramp(max(1, 2), 0) + (t > 3 ? 1 : 0)", "t > 3 ? 1 : 0"]) assert.equal(F.rampUnsaid(s), false, s);
+});
+
 test("a formula reads as words", () => {
   assert.equal(F.readable("max(0, a - 2) * b", (n) => ({ a: "Customers", b: "They spend" })[n] ?? n), "max(0, Customers − 2) × They spend");
   const say = (s) => F.readable(s, (n) => ({ t: "month", stay: "Months I stay", pay: "Pay" })[n] ?? n);
@@ -156,5 +161,7 @@ test("numbers and lengths read well", () => {
   assert.equal(M.show(999_900, { before: "$" }), "$1M");
   assert.equal(M.show(-0.0001), "0");
   assert.equal(M.length(cafe), "two years");
+  assert.equal(M.goalWords(cafe, 0), " have earned it all back after two years");
+  assert.equal(M.goalWords({ ...cafe, question: "¿Debería abrir una segunda cafetería en el centro?", goal: { ...cafe.goal, words: "recuperan el dinero" } }, 0), ", after two years: “recuperan el dinero”");
   assert.equal(M.length(EXAMPLES[1].model), "26 weeks");
 });

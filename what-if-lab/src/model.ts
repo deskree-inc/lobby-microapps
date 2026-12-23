@@ -1,6 +1,7 @@
 // A decision as a model: what is unsure, what could happen, and the sums that turn both into an outcome over time.
 // The person's agent writes it, so everything about it is checked here before it is used, and hundreds of futures are
 // drawn from it with the same random numbers every time: a change on screen is the change made, never a new roll.
+import { languageOf } from "./language";
 import { BUILT_INS, compile, Fn, Frame, FUNCTIONS } from "./formula";
 
 export interface Doubt { id: string; label: string; before?: string; after?: string; min: number; max: number; low: number; high: number; whole?: boolean; why?: string }
@@ -339,8 +340,12 @@ export function length(m: Model, steps = m.time.steps): string {
   return `${COUNT[n] ?? n} ${unit}${n === 1 ? "" : "s"}`;
 }
 /** The odds as a sentence after the number: "in 100 futures earn it all back after two years". */
-export const goalWords = (m: Model, goal: number) =>
-  `${goal === m.goal.value ? m.goal.words : `end ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(goal, m.outcome)}`} after ${length(m)}`;
+export function goalWords(m: Model, goal: number): string {
+  if (goal !== m.goal.value) return ` end ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(goal, m.outcome)} after ${length(m)}`;
+  // The app speaks English: words in another language stand on their own, as a quote, and not inside its sentence.
+  const other = (languageOf(m.question) ?? languageOf(m.goal.words) ?? "English") !== "English";
+  return other ? `, after ${length(m)}: “${m.goal.words}”` : ` ${m.goal.words} after ${length(m)}`;
+}
 
 /** What one future was, as a short story. */
 export function story(m: Model, now: Now, f: Future): string {

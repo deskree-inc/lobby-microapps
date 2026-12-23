@@ -15,8 +15,8 @@ async function draw(): Promise<void> {
   const fs = futures(d.model, d.now), n = odds(d.model, d.now.goal, fs);
   title.textContent = d.model.question;
   number.textContent = String(n);
-  says.textContent = innerWidth > 250 ? `in 100 ${goalWords(d.model, d.now.goal)}` : "in 100";
-  box.setAttribute("aria-label", `${d.model.question} ${n} in 100 futures ${goalWords(d.model, d.now.goal)}. Open What-if lab`);
+  says.textContent = innerWidth > 250 ? `in 100${goalWords(d.model, d.now.goal)}` : "in 100";
+  box.setAttribute("aria-label", `${d.model.question} ${n} in 100 futures${goalWords(d.model, d.now.goal)}. Open What-if lab`);
   chart.set(d.model, d.now.goal, fs, rangeOf(fs, d.now.goal), shown === d.id ? "move" : "grow");
   shown = d.id;
 }

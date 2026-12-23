@@ -65,7 +65,7 @@ function drawOdds(): void {
   const m = d!.model, now = d!.now, n = odds(m, now.goal, fs), mid = middle(fs), base = startOf(m);
   countTo(n);
   number.classList.toggle("likely", n >= 50);
-  $(".says").textContent = `in 100 futures ${goalWords(m, now.goal)}`;
+  $(".says").textContent = `in 100 futures${goalWords(m, now.goal)}`;
   $(".under").textContent = `Half of them end between ${show(mid.low, m.outcome)} and ${show(mid.high, m.outcome)}.`;
   if (was !== null) {
     const by = n - was, says = by === 0 ? "" : `${by > 0 ? "▲" : "▼"} ${Math.abs(by)}`;
@@ -85,7 +85,7 @@ function drawOdds(): void {
   drawSwings();
   const tab = tabs.querySelector(`[data-id="${d!.id}"] small`);
   if (tab) tab.textContent = String(n);
-  announce(`${n} in 100 futures ${goalWords(m, now.goal)}.`);
+  announce(`${n} in 100 futures${goalWords(m, now.goal)}.`);
 }
 /** What each doubt does to the odds. Working it out takes two runs a doubt, so while a hand drags it follows a moment
  *  behind the rest. */

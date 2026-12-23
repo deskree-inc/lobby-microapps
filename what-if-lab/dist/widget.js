@@ -1,3 +1,22 @@
+// src/language.ts
+var WORDS = {
+  English: "the of and to is are should we our it in for with that this would i my be have not can on if they what at do from but more take will",
+  Spanish: "el la los las de del y que en un una por para con no es son debo deber\xEDamos deber\xEDa nuestro nuestra mi si se lo como m\xE1s pero al sus hay est\xE1 sin quien",
+  Portuguese: "o os as do da dos das e em um uma por para com n\xE3o \xE9 s\xE3o devo devemos dever\xEDamos nosso nossa meu minha se mais mas ao h\xE1 est\xE1 sem quem voc\xEA",
+  French: "le la les des du de et en un une pour avec ne pas est sont dois devrions devrait notre nos mon ma si se plus mais au aux il y sans qui nous je ce",
+  German: "der die das und ist sind ein eine f\xFCr mit nicht soll sollten wir unser unsere mein ich in zu den dem von auf wenn aber mehr es ohne wer sie",
+  Italian: "il lo la gli le di del della e che in un una per con non \xE8 sono dovrei dovremmo nostro nostra mio mia se si pi\xF9 ma al ci senza chi",
+  Dutch: "de het een en is zijn van voor met niet moet moeten we wij ons onze mijn ik in te op als maar meer zonder wie er dat"
+};
+var SETS = Object.entries(WORDS).map(([name, words]) => ({ name, words: new Set(words.split(" ")) }));
+function languageOf(text2) {
+  if (/[\u3040-\u30ff]/.test(text2)) return "Japanese";
+  if (/[\uac00-\ud7af]/.test(text2)) return "Korean";
+  const words = text2.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const [a, b] = SETS.map((s) => ({ name: s.name, n: words.filter((w) => s.words.has(w)).length })).sort((x, y) => y.n - x.n);
+  return a.n >= 2 && a.n > b.n ? a.name : void 0;
+}
+
 // src/formula.ts
 var FUNCTIONS = {
   min: [2, 8],
@@ -442,7 +461,11 @@ function length(m, steps = m.time.steps) {
   }
   return `${COUNT[n] ?? n} ${unit}${n === 1 ? "" : "s"}`;
 }
-var goalWords = (m, goal) => `${goal === m.goal.value ? m.goal.words : `end ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(goal, m.outcome)}`} after ${length(m)}`;
+function goalWords(m, goal) {
+  if (goal !== m.goal.value) return ` end ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(goal, m.outcome)} after ${length(m)}`;
+  const other = (languageOf(m.question) ?? languageOf(m.goal.words) ?? "English") !== "English";
+  return other ? `, after ${length(m)}: \u201C${m.goal.words}\u201D` : ` ${m.goal.words} after ${length(m)}`;
+}
 
 // src/chart.ts
 var still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -578,7 +601,7 @@ var Chart = class {
         g.lineTo(w, y);
         g.stroke();
         g.fillStyle = quiet;
-        g.fillText(show(Math.abs(n) < step / 1e6 ? 0 : n, { before: m.outcome.before, after: m.outcome.after === "%" ? "%" : "" }), v.left - 8, y);
+        g.fillText(show(Math.abs(n) < step / 1e6 ? 0 : n, { before: m.outcome.before, after: (m.outcome.after ?? "").length <= 2 ? m.outcome.after : "" }), v.left - 8, y);
       }
       g.textBaseline = "alphabetic";
       const half = Math.round(T / 2);
@@ -940,8 +963,8 @@ async function draw() {
   const fs = futures(d.model, d.now), n = odds(d.model, d.now.goal, fs);
   title.textContent = d.model.question;
   number.textContent = String(n);
-  says.textContent = innerWidth > 250 ? `in 100 ${goalWords(d.model, d.now.goal)}` : "in 100";
-  box.setAttribute("aria-label", `${d.model.question} ${n} in 100 futures ${goalWords(d.model, d.now.goal)}. Open What-if lab`);
+  says.textContent = innerWidth > 250 ? `in 100${goalWords(d.model, d.now.goal)}` : "in 100";
+  box.setAttribute("aria-label", `${d.model.question} ${n} in 100 futures${goalWords(d.model, d.now.goal)}. Open What-if lab`);
   chart.set(d.model, d.now.goal, fs, rangeOf(fs, d.now.goal), shown === d.id ? "move" : "grow");
   shown = d.id;
 }

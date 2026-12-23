@@ -1,6 +1,7 @@
 // The person's agent, asked in read-only tasks: it turns a decision told in words into a model, and changes one when the
 // person says something about it. What the person wrote goes in data; what comes back is checked by model.ts, and an
 // answer that cannot be used goes back once with what is wrong with it.
+import { rampUnsaid } from "./formula";
 import { languageFor, strays } from "./language";
 import { bake, Model, readModel, readSurprise, Surprise } from "./model";
 import { Decision, results } from "./store";
@@ -83,6 +84,12 @@ function inLanguage(prompt: string, data: string, language: string | undefined):
 const inRight = (texts: (string | undefined)[], language: string | undefined): void => {
   if (strays(texts.filter(Boolean).join(" "), language)) throw new Error(`The texts are in the wrong language. Write them in ${language} only.`);
 };
+/** Has the agent say when a build-up starts, where a formula changes at some step: it is easy to miss, and it can double
+ *  the odds of a way to go that starts later. */
+const inTime = (m: Model): void => {
+  const at = [...(m.parts ?? []), { id: "outcome", formula: m.outcome.formula }].find((p) => rampUnsaid(p.formula));
+  if (at) throw new Error(`In the formula of "${at.id}" something changes at a step, but its ramp(n) counts from step 1. If the build-up starts at that change, write ramp(n, from) with the step it starts, for each way to go, and keep what already runs before it apart: for example (t <= keep ? side : side + (1 - side) * ramp(fill, keep)). If it really does start at step 1, write ramp(n, 0).`);
+};
 const textsOf = (m: Model) => [m.question, m.goal.words, ...m.doubts.flatMap((d) => [d.label, d.why]), ...(m.choices ?? []).map((c) => c.label), ...m.surprises.map((s) => s.label), ...(m.notes ?? [])];
 
 /** The labels an answer still being written has named so far, to show while the person waits. */
@@ -133,6 +140,7 @@ export function askForModel(words: string, onText: (soFar: string) => void): Ask
   return ask(a.prompt, a.data, (v) => {
     const model = readModel((v as { model?: unknown })?.model ?? v);
     inRight(textsOf(model), language);
+    inTime(model);
     return { model, say: "" };
   }, onText);
 }
@@ -150,7 +158,12 @@ export function askAbout(d: Decision, words: string, onText: (soFar: string) => 
     const r = v as { say?: unknown; model?: unknown; surprise?: unknown };
     const say = typeof r?.say === "string" ? r.say.trim().slice(0, 900) : "";
     inRight([say], language);
-    if (r?.model) return { model: readModel(r.model), say };
+    if (r?.model) {
+      const changed = readModel(r.model);
+      // (only what this answer wrote: a formula that was there before is not its doing)
+      if (JSON.stringify([changed.parts, changed.outcome]) !== JSON.stringify([model.parts, model.outcome])) inTime(changed);
+      return { model: changed, say };
+    }
     if (r?.surprise) return { surprise: readSurprise(r.surprise, model), say };
     if (!say) throw new Error('The answer needs "say", and "surprise" or "model" when something changes.');
     return { say };

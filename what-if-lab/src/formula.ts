@@ -129,6 +129,22 @@ export function compile(source: string, names: Map<string, number>, site: () => 
   return fn;
 }
 
+/** Whether a formula changes at some step and yet lets a ramp count from the first one without saying so: likely a
+ *  build-up that should start later, such as work that grows only once a job is left. */
+export function rampUnsaid(source: string): boolean {
+  const ts = tokens(source), is = (i: number, s: string) => ts[i]?.k === "op" && (ts[i] as { s: string }).s === s;
+  const turns = ts.some((x, i) => x.k === "id" && x.s === "t" && ["<", "<=", ">", ">="].some((s) => is(i + 1, s) || is(i - 1, s)));
+  return turns && ts.some((x, i) => {
+    if (x.k !== "id" || x.s !== "ramp") return false;
+    for (let k = i + 1, depth = 0; k < ts.length; k++) {
+      if (is(k, "(")) depth++;
+      else if (is(k, ")")) { if (--depth === 0) return true; }
+      else if (depth === 1 && is(k, ",")) return false;
+    }
+    return false;
+  });
+}
+
 /** The formula as a person reads it: each name as its label, × and ÷ for the signs. */
 export function readable(source: string, label: (name: string) => string): string {
   const signs: Record<string, string> = { "*": "×", "/": "÷", "-": "−", ">=": "≥", "<=": "≤", "!=": "≠", "==": "=", "&&": "and", "||": "or" };
