@@ -2,7 +2,7 @@
 import { Face, randomLook, svg, tone } from "./face";
 import { castScene, letGo, reviewScene, sayLine, stop, type Failure, type Partial } from "./actor";
 import {
-  MAX_SCENES, addMoment, childWith, here, isSample, moment, moodWords, newId, pathTo, playScript, readScene, readScenes, removeScene, saveScene, serveTools, tries,
+  MAX_SCENES, addMoment, childWith, here, isSample, moment, moodWords, newId, pathTo, playScript, quotes, readScene, readScenes, removeScene, saveScene, serveTools, tries,
   type Moment, type Option, type Scene, type Toughness,
 } from "./scenes";
 
@@ -78,7 +78,7 @@ function drawOptions(m: Moment): void {
     const been = childWith(scene, m.id, o.line);
     const label = h("small", { textContent: o.label });
     if (been) label.append(h("span", { className: "been", textContent: `${o.label ? ", " : ""}already tried` }));
-    return h("button", { type: "button", onclick: () => void say(o) }, label, o.line);
+    return h("button", { type: "button", onclick: () => void say(o) }, label, " ", o.line);
   });
   $("opts").replaceChildren(...lines, ...(!lines.length && m.parent >= 0 ? [quiet("Go back one step", () => goTo(m.parent)), quiet("Start over and keep this try", () => goTo(0))] : []));
 }
@@ -176,6 +176,11 @@ function copy(words: string): boolean {
   back?.focus();
   return done;
 }
+
+/** Fades the last line shown while there is more below it. */
+const more = () => $("talk").classList.toggle("more", $("talk").scrollHeight - $("talk").scrollTop - $("talk").clientHeight > 4);
+$("talk").addEventListener("scroll", more);
+new ResizeObserver(more).observe($("opts"));
 
 /* ---------- playing ---------- */
 const save = (s: Scene) => {
@@ -276,7 +281,7 @@ async function say(o: Option): Promise<void> {
       face.feel(p.feeling, mood);
       meter(mood);
     }
-    if (p.reply) $("say").textContent = p.reply;
+    if (p.reply) $("say").textContent = quotes(p.reply);
     face.talk(!!p.reply && !p.said);
   });
   if (mine !== turn) return;
@@ -480,7 +485,7 @@ $("castStop").addEventListener("click", () => {
 });
 
 addEventListener("pagehide", () => { stop(); letGo(); });
-addEventListener("resize", () => { if (scene && !busy) drawTree(); });
+addEventListener("resize", () => { more(); if (scene && !busy) drawTree(); });
 
 const known = scenes; // (added by a tool call while the page was reading)
 scenes = await readScenes().catch(() => []);

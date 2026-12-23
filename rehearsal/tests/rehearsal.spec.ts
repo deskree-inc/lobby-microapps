@@ -53,7 +53,7 @@ test("the agent plays a character of the person's own, and keeps the thread", as
   await page.getByLabel("Say it your way").fill("Not my fault <b>really</b>");
   await page.getByLabel("Say it your way").press("Enter");
   await expect(page.locator("#you")).toHaveText("Not my fault <b>really</b>");
-  await expect(page.locator("#say")).toHaveText('So it\'s nobody\'s fault. "Great." What do I tell the customer?');
+  await expect(page.locator("#say")).toHaveText('So it\'s nobody\'s fault. “Great.” What do I tell the customer?');
   await expect(page.locator("#moodText")).toHaveText("Sam is closing up");
   await page.getByRole("button", { name: /The date has moved/ }).click();
   await expect(page.locator("#coach")).toHaveText("The news came first, so Sam could start solving it.");
@@ -168,4 +168,14 @@ test("an agent sets up a rehearsal, and the widget shows its character", async (
   await expect(page.locator("#status")).toHaveText("Ana is listening. 0 tries so far.");
   await page.locator("#open").click();
   expect(await page.evaluate("window.opened")).toBe(true);
+});
+
+test("every line fits in Lobby's window, with answers as long as an agent gives", async ({ page }) => {
+  await page.setViewportSize({ width: 1220, height: 696 });
+  await page.goto("/?long");
+  await page.getByLabel("Say it your way").fill("What did you tell the press exactly? I'd like to draft the correction for you today.");
+  await page.getByRole("button", { name: "Say", exact: true }).click();
+  await expect(page.locator("#coach")).toContainText("real fear");
+  const box = await page.evaluate("(() => { const t = document.querySelector('#talk'); return [t.scrollHeight, t.clientHeight]; })()") as [number, number];
+  expect(box[0]).toBeLessThanOrEqual(box[1] + 1);
 });

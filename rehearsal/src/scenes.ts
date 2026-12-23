@@ -17,7 +17,9 @@ export type Scene = {
 };
 
 export const MAX_SCENES = 60, MAX_MOMENTS = 150;
-export const text = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+/** Straight double quotes as curly ones: in Lobby's font a straight one looks like a closing quote. */
+export const quotes = (s: string) => s.replace(/(^|[\s([{—–-])"/g, "$1“").replace(/"/g, "”");
+export const text = (v: unknown, max: number): string => (typeof v === "string" ? quotes(v.replace(/\s+/g, " ").trim()).slice(0, max) : "");
 
 /** Reads what an agent, a tool call or an older version gave as a look, filling in what is missing or odd. */
 export function readLook(v: unknown): Look {

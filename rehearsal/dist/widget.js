@@ -294,7 +294,8 @@ var SAMPLES = [
 // src/scenes.ts
 var MAX_SCENES = 60;
 var MAX_MOMENTS = 150;
-var text = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+var quotes = (s2) => s2.replace(/(^|[\s([{—–-])"/g, "$1\u201C").replace(/"/g, "\u201D");
+var text = (v, max) => typeof v === "string" ? quotes(v.replace(/\s+/g, " ").trim()).slice(0, max) : "";
 function readLook(v) {
   const o = v ?? {}, any = randomLook();
   const n = (x, len, or) => Number.isInteger(x) && x >= 0 && x < len ? x : or;
