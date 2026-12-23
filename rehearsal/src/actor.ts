@@ -1,10 +1,11 @@
 // The person's agent, playing the character: the prompts, and reading its answers while they are still being written.
 // Everything the person typed goes in data, as Lobby asks; the prompts hold only this app's own words.
+import { languageFor, strays } from "./language";
 import { CUTS, FEELINGS, clamp, type Feeling } from "./face";
 import { here, pathTo, readFeeling, readMood, readOptions, sceneFrom, text, tries, type Moment, type Review, type Scene, type Toughness } from "./scenes";
 
 const JSON_ONLY = "Answer with one JSON object and nothing else: no code fence, no words before or after it. Do not use any tools or read any files; everything you need is in the data.";
-const LANGUAGE = "Write every value the person reads in the language the person writes in.";
+const LANGUAGE = "Your settings, your instructions and the person's name say nothing about the language to answer in. Only the words of the rehearsal do.";
 const PEOPLE = "Never guess the gender of the person who rehearses: write \"they\", or \"you\" when speaking to them.";
 const SAFE = "If what the person writes suggests that they or someone else may be in real danger or may be thinking of self-harm, step out of the scene: make reply one kind, plain sentence, say in coach that they deserve real help now and to contact local emergency services or a helpline, and set over to true.";
 const TOUGH: Record<Toughness, string> = {
@@ -132,6 +133,15 @@ async function ask(req: { prompt: string; data: string; keep?: boolean }, onText
   if (stopping) void window.lobby.agent.cancel(taskId);
   return done;
 }
+/** Asks in a language: named last in the prompt and in the data, since an agent may lean to the one it knows its person by, and asked once more when the answer came in another. */
+async function askIn(language: string | undefined, req: { prompt: string; data: Record<string, unknown>; keep?: boolean }, onText: (soFar: string) => void, after?: string): Promise<Answer> {
+  const last = `Keep the keys and the feeling in English. Write every other value in ${language ?? "the language the person rehearses in"}.`;
+  const data = JSON.stringify({ ...req.data, ...(language && { languageOfTheAnswer: language }) }), hear = (t: string) => { if (!strays(t, language)) onText(t); };
+  const a = await ask({ ...req, prompt: `${req.prompt}\n\n${last}`, data }, hear, after);
+  if (!a.ok || stopping || !strays(a.answer, language)) return a;
+  const again = { ...req, prompt: `${req.prompt}\n\nYour last answer was in the wrong language. Answer again, in ${language} only. ${last}`, data };
+  return ask(again, hear, req.keep || after ? a.taskId : undefined);
+}
 export function stop(): void {
   stopping = true;
   if (running) void window.lobby.agent.cancel(running);
@@ -144,7 +154,7 @@ const LOST = "Your agent's answer could not be read. Try again.";
 
 export async function castScene(base: { id: string; situation: string; who: string; toughness: Toughness }, again = false): Promise<{ ok: true; scene: Scene } | Failure> {
   const { who, ...rest } = base;
-  const a = await ask({ prompt: SCENE_PROMPT(base.toughness), data: JSON.stringify({ conversation: base.situation, otherPerson: who }) }, () => {});
+  const a = await askIn(languageFor(base.situation, who), { prompt: SCENE_PROMPT(base.toughness), data: { conversation: base.situation, otherPerson: who } }, () => {});
   if (!a.ok) return a;
   const scene = sceneFrom(readObject(a.answer), rest);
   if (!scene && !again) return castScene(base, true);
@@ -153,12 +163,12 @@ export async function castScene(base: { id: string; situation: string; who: stri
 
 /** Says a line to the character from the moment the person is at. onPartial hears the answer as it is written. */
 export async function sayLine(s: Scene, line: string, onPartial: (p: Partial) => void): Promise<{ ok: true; moment: Omit<Moment, "id" | "parent">; keep: (at: number) => void } | Failure> {
-  const at = s.at, from = here(s), hear = (t: string) => onPartial(readPartial(t));
+  const at = s.at, from = here(s), language = languageFor(line, from.reply, s.situation), hear = (t: string) => onPartial(readPartial(t));
   let a: Answer | null = null;
   if (kept && kept.scene === s.id && kept.at === at) {
     const after = kept.taskId;
     kept = null;
-    a = await ask({ prompt: NEXT_PROMPT, data: JSON.stringify({ personSays: line }) }, hear, after);
+    a = await askIn(language, { prompt: NEXT_PROMPT, data: { personSays: line } }, hear, after);
     // (a session that closed meanwhile, or lost its place: start again with the whole conversation)
     if (!a.ok && !a.off && !a.stopped) a = null;
     else if (a.ok && !readTurn(a.answer)) {
@@ -170,7 +180,7 @@ export async function sayLine(s: Scene, line: string, onPartial: (p: Partial) =>
   if (!a) {
     const { name, role, goal, situation, secret } = s;
     const conversation = pathTo(s, at).slice(-30).map((m) => ({ ...(m.line && { person: m.line }), [name]: m.reply, mood: Math.round(m.mood * 100) }));
-    a = await ask({ prompt: TURN_PROMPT(s.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }), keep: true }, hear);
+    a = await askIn(language, { prompt: TURN_PROMPT(s.toughness), data: { scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }, keep: true }, hear);
   }
   if (!a.ok) return a;
   const o = readTurn(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
@@ -193,7 +203,7 @@ export async function reviewScene(s: Scene, again = false): Promise<{ ok: true; 
   const { name, role, goal, situation, secret } = s;
   // (each try whole, though they share their beginnings: told as one list, an agent takes them for one conversation)
   const all = tries(s).slice(-10).map((end) => pathTo(s, end.id).slice(-16).map((m) => ({ id: m.id, ...(m.line && { person: m.line }), [name]: m.reply, mood: Math.round(m.mood * 100) })));
-  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: Object.fromEntries(all.map((t, i) => [`try ${i + 1}, ${all.length > 1 ? "a separate conversation" : "the only one"}`, t])) }) }, () => {});
+  const a = await askIn(languageFor(s.moments.map((m) => m.line).join(" "), situation), { prompt: REVIEW_PROMPT, data: { scene: { name, role, personsGoal: goal, situation, secret }, tries: Object.fromEntries(all.map((t, i) => [`try ${i + 1}, ${all.length > 1 ? "a separate conversation" : "the only one"}`, t])) } }, () => {});
   if (!a.ok) return a;
   const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : []);
   if ((!o || !headline) && !again) return reviewScene(s, true);

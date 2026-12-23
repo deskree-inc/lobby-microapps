@@ -184,3 +184,16 @@ test("every line fits in Lobby's window, with answers as long as an agent gives"
   await page.keyboard.type("the 24th");
   await expect(page.getByLabel("Say it your way")).toHaveValue("It's the 24th, and you'll have that in writing from me this afternoon.");
 });
+
+test("an answer in another language is asked for once more, and never shown", async ({ page }) => {
+  await page.goto("/?spanish&ms=40");
+  await page.getByLabel("Say it your way").fill("The date has moved and I want to tell you why.");
+  await page.getByRole("button", { name: "Say", exact: true }).click();
+  await page.waitForTimeout(500);
+  await expect(page.locator("#say")).not.toContainText("fecha");
+  await expect(page.locator("#coach")).toContainText("The news came first");
+  const t = await tasks(page);
+  expect(t).toHaveLength(2);
+  expect(t[0]!.prompt).toMatch(/Write every other value in English\.$/);
+  expect(t[1]!.of).toBe("t0");
+});

@@ -4,7 +4,8 @@
 // ../../lobby/apps/lobby). /page.html is the page and /widget.html the widget.
 // The stand-in keeps the state in sessionStorage and serves the tools as window.tools[name](input), for the end-to-end
 // tests. Its agent answers every line the same made-up way, a few characters at a time. ?off starts with agent tasks
-// switched off, ?fail makes every task fail, ?garbled makes answers that are not JSON, ?closed closes kept sessions, ?long gives long answers.
+// switched off, ?fail makes every task fail, ?garbled makes answers that are not JSON, ?closed closes kept sessions, ?long gives long answers,
+// ?spanish answers in Spanish until told not to.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -47,7 +48,8 @@ function answer(req) {
 function start(req, onEvent, of) {
   const task = { id: "t" + window.tasks.length, req, of, cancelled: false, over: false, cancel: () => { if (!task.over) { task.over = task.cancelled = true; onEvent({ type: "done", outcome: "cancelled" }); } } };
   window.tasks.push(task);
-  const all = q.has("garbled") ? "I would rather not." : "Here it is: " + JSON.stringify(answer(req)), step = 9, ms = Number(q.get("ms") ?? 12);
+  const spanish = q.has("spanish") && !/wrong language/.test(req.prompt);
+  const all = spanish ? JSON.stringify({ feeling: "warm", mood: 50, reply: "No es la fecha que le di a la prensa, pero me gusta que lo digas.", thought: "", coach: "", over: false, options: [] }) : q.has("garbled") ? "I would rather not." : "Here it is: " + JSON.stringify(answer(req)), step = 9, ms = Number(q.get("ms") ?? 12);
   let at = 0;
   const wait = Number(q.get("wait") ?? 150);
   setTimeout(function next() {

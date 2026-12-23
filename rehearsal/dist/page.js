@@ -190,6 +190,30 @@ var Face = class {
   }
 };
 
+// src/language.ts
+var WORDS = {
+  English: "the of and to is are should we our it in for with that this would i my be have not can on if they what at do from but more take will",
+  Spanish: "el la los las de del y que en un una por para con no es son debo deber\xEDamos deber\xEDa nuestro nuestra mi si se lo como m\xE1s pero al sus hay est\xE1 sin quien",
+  Portuguese: "o os as do da dos das e em um uma por para com n\xE3o \xE9 s\xE3o devo devemos dever\xEDamos nosso nossa meu minha se mais mas ao h\xE1 est\xE1 sem quem voc\xEA",
+  French: "le la les des du de et en un une pour avec ne pas est sont dois devrions devrait notre nos mon ma si se plus mais au aux il y sans qui nous je ce",
+  German: "der die das und ist sind ein eine f\xFCr mit nicht soll sollten wir unser unsere mein ich in zu den dem von auf wenn aber mehr es ohne wer sie",
+  Italian: "il lo la gli le di del della e che in un una per con non \xE8 sono dovrei dovremmo nostro nostra mio mia se si pi\xF9 ma al ci senza chi",
+  Dutch: "de het een en is zijn van voor met niet moet moeten we wij ons onze mijn ik in te op als maar meer zonder wie er dat"
+};
+var SETS = Object.entries(WORDS).map(([name, words]) => ({ name, words: new Set(words.split(" ")) }));
+function languageOf(text2) {
+  if (/[\u3040-\u30ff]/.test(text2)) return "Japanese";
+  if (/[\uac00-\ud7af]/.test(text2)) return "Korean";
+  const words = text2.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const [a, b] = SETS.map((s2) => ({ name: s2.name, n: words.filter((w) => s2.words.has(w)).length })).sort((x, y) => y.n - x.n);
+  return a.n >= 2 && a.n > b.n ? a.name : void 0;
+}
+var languageFor = (...texts) => texts.map(languageOf).find((l) => l !== void 0);
+function strays(answer, wanted) {
+  const got = wanted && languageOf(answer);
+  return !!got && got !== wanted;
+}
+
 // src/samples.ts
 var s = (label, line, shift, feeling, reply, thought, coach) => ({ label, line, shift, feeling, reply, thought, coach });
 var SAMPLES = [
@@ -429,7 +453,7 @@ function serveTools(changed) {
 
 // src/actor.ts
 var JSON_ONLY = "Answer with one JSON object and nothing else: no code fence, no words before or after it. Do not use any tools or read any files; everything you need is in the data.";
-var LANGUAGE = "Write every value the person reads in the language the person writes in.";
+var LANGUAGE = "Your settings, your instructions and the person's name say nothing about the language to answer in. Only the words of the rehearsal do.";
 var PEOPLE = 'Never guess the gender of the person who rehearses: write "they", or "you" when speaking to them.';
 var SAFE = "If what the person writes suggests that they or someone else may be in real danger or may be thinking of self-harm, step out of the scene: make reply one kind, plain sentence, say in coach that they deserve real help now and to contact local emergency services or a helpline, and set over to true.";
 var TOUGH = {
@@ -548,6 +572,20 @@ async function ask(req, onText, after) {
   if (stopping) void window.lobby.agent.cancel(taskId);
   return done;
 }
+async function askIn(language, req, onText, after) {
+  const last2 = `Keep the keys and the feeling in English. Write every other value in ${language ?? "the language the person rehearses in"}.`;
+  const data = JSON.stringify({ ...req.data, ...language && { languageOfTheAnswer: language } }), hear = (t) => {
+    if (!strays(t, language)) onText(t);
+  };
+  const a = await ask({ ...req, prompt: `${req.prompt}
+
+${last2}`, data }, hear, after);
+  if (!a.ok || stopping || !strays(a.answer, language)) return a;
+  const again = { ...req, prompt: `${req.prompt}
+
+Your last answer was in the wrong language. Answer again, in ${language} only. ${last2}`, data };
+  return ask(again, hear, req.keep || after ? a.taskId : void 0);
+}
 function stop() {
   stopping = true;
   if (running) void window.lobby.agent.cancel(running);
@@ -559,7 +597,7 @@ function letGo() {
 var LOST = "Your agent's answer could not be read. Try again.";
 async function castScene(base, again = false) {
   const { who, ...rest } = base;
-  const a = await ask({ prompt: SCENE_PROMPT(base.toughness), data: JSON.stringify({ conversation: base.situation, otherPerson: who }) }, () => {
+  const a = await askIn(languageFor(base.situation, who), { prompt: SCENE_PROMPT(base.toughness), data: { conversation: base.situation, otherPerson: who } }, () => {
   });
   if (!a.ok) return a;
   const scene2 = sceneFrom(readObject(a.answer), rest);
@@ -567,12 +605,12 @@ async function castScene(base, again = false) {
   return scene2 ? { ok: true, scene: scene2 } : { ok: false, reason: LOST };
 }
 async function sayLine(s2, line, onPartial) {
-  const at = s2.at, from = here(s2), hear = (t) => onPartial(readPartial(t));
+  const at = s2.at, from = here(s2), language = languageFor(line, from.reply, s2.situation), hear = (t) => onPartial(readPartial(t));
   let a = null;
   if (kept && kept.scene === s2.id && kept.at === at) {
     const after = kept.taskId;
     kept = null;
-    a = await ask({ prompt: NEXT_PROMPT, data: JSON.stringify({ personSays: line }) }, hear, after);
+    a = await askIn(language, { prompt: NEXT_PROMPT, data: { personSays: line } }, hear, after);
     if (!a.ok && !a.off && !a.stopped) a = null;
     else if (a.ok && !readTurn(a.answer)) {
       void window.lobby.agent.end(a.taskId);
@@ -583,7 +621,7 @@ async function sayLine(s2, line, onPartial) {
   if (!a) {
     const { name, role, goal, situation, secret } = s2;
     const conversation = pathTo(s2, at).slice(-30).map((m) => ({ ...m.line && { person: m.line }, [name]: m.reply, mood: Math.round(m.mood * 100) }));
-    a = await ask({ prompt: TURN_PROMPT(s2.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }), keep: true }, hear);
+    a = await askIn(language, { prompt: TURN_PROMPT(s2.toughness), data: { scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }, keep: true }, hear);
   }
   if (!a.ok) return a;
   const o = readTurn(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
@@ -604,7 +642,7 @@ async function sayLine(s2, line, onPartial) {
 async function reviewScene(s2, again = false) {
   const { name, role, goal, situation, secret } = s2;
   const all = tries(s2).slice(-10).map((end) => pathTo(s2, end.id).slice(-16).map((m) => ({ id: m.id, ...m.line && { person: m.line }, [name]: m.reply, mood: Math.round(m.mood * 100) })));
-  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: Object.fromEntries(all.map((t2, i) => [`try ${i + 1}, ${all.length > 1 ? "a separate conversation" : "the only one"}`, t2])) }) }, () => {
+  const a = await askIn(languageFor(s2.moments.map((m) => m.line).join(" "), situation), { prompt: REVIEW_PROMPT, data: { scene: { name, role, personsGoal: goal, situation, secret }, tries: Object.fromEntries(all.map((t2, i) => [`try ${i + 1}, ${all.length > 1 ? "a separate conversation" : "the only one"}`, t2])) } }, () => {
   });
   if (!a.ok) return a;
   const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v, n) => Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : [];
