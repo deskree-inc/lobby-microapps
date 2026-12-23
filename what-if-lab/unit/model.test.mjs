@@ -35,8 +35,9 @@ test("a formula can reach nothing but its names", () => {
 });
 
 test("a build-up beside a change in time has to say when it starts", () => {
-  for (const s of ["pay * ramp(fill) * (t <= keep ? 0.3 : 1)", "(keep < t ? 1 : 0) * ramp(max(1, fill))"]) assert.equal(F.rampUnsaid(s), true, s);
-  for (const s of ["pay * ramp(fill)", "ramp(fill, keep) * (t <= keep ? 0.3 : 1)", "ramp(max(1, 2), 0) + (t > 3 ? 1 : 0)", "t > 3 ? 1 : 0"]) assert.equal(F.rampUnsaid(s), false, s);
+  for (const s of ["pay * ramp(fill) * (t <= keep ? 0.3 : 1)", "(keep < t ? 1 : 0) * ramp(max(1, fill))"]) assert.equal(F.rampUnsaid([s]), true, s);
+  for (const s of ["pay * ramp(fill)", "ramp(fill, keep) * (t <= keep ? 0.3 : 1)", "ramp(max(1, 2), 0) + (t > 3 ? 1 : 0)", "t > 3 ? 1 : 0"]) assert.equal(F.rampUnsaid([s]), false, s);
+  assert.equal(F.rampUnsaid(["t <= keep ? salary : 0", "share * ramp(fill)"]), true, "across the sums of a model");
 });
 
 test("a formula reads as words", () => {

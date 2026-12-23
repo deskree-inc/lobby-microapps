@@ -150,19 +150,19 @@ function compile(source, names, site) {
   if (i < ts.length) throw new Error(`"${ts[i].s ?? ts[i].n}" is in the wrong place`);
   return fn;
 }
-function rampUnsaid(source) {
-  const ts = tokens(source), is = (i, s) => ts[i]?.k === "op" && ts[i].s === s;
-  const turns = ts.some((x, i) => x.k === "id" && x.s === "t" && ["<", "<=", ">", ">="].some((s) => is(i + 1, s) || is(i - 1, s)));
-  return turns && ts.some((x, i) => {
+function rampUnsaid(sources) {
+  const all2 = sources.map(tokens), is = (t, s) => t?.k === "op" && t.s === s;
+  const turns = all2.some((ts) => ts.some((x, i) => x.k === "id" && x.s === "t" && ["<", "<=", ">", ">="].some((s) => is(ts[i + 1], s) || is(ts[i - 1], s))));
+  return turns && all2.some((ts) => ts.some((x, i) => {
     if (x.k !== "id" || x.s !== "ramp") return false;
     for (let k = i + 1, depth = 0; k < ts.length; k++) {
-      if (is(k, "(")) depth++;
-      else if (is(k, ")")) {
+      if (is(ts[k], "(")) depth++;
+      else if (is(ts[k], ")")) {
         if (--depth === 0) return true;
-      } else if (depth === 1 && is(k, ",")) return false;
+      } else if (depth === 1 && is(ts[k], ",")) return false;
     }
     return false;
-  });
+  }));
 }
 function readable(source, label) {
   const signs = { "*": "\xD7", "/": "\xF7", "-": "\u2212", ">=": "\u2265", "<=": "\u2264", "!=": "\u2260", "==": "=", "&&": "and", "||": "or" };
@@ -876,10 +876,14 @@ ${own} Write every text in the JSON in the language of what they wrote. Keep its
 var inRight = (texts, language) => {
   if (strays(texts.filter(Boolean).join(" "), language)) throw new Error(`The texts are in the wrong language. Write them in ${language} only.`);
 };
-var inTime = (m) => {
-  const at = [...m.parts ?? [], { id: "outcome", formula: m.outcome.formula }].find((p) => rampUnsaid(p.formula));
-  if (at) throw new Error(`In the formula of "${at.id}" something changes at a step, but its ramp(n) counts from step 1. If the build-up starts at that change, write ramp(n, from) with the step it starts, for each way to go, and keep what already runs before it apart: for example (t <= keep ? side : side + (1 - side) * ramp(fill, keep)). If it really does start at step 1, write ramp(n, 0).`);
-};
+function inTime() {
+  let asked = false;
+  return (m) => {
+    if (asked || !rampUnsaid([...(m.parts ?? []).map((p) => p.formula), m.outcome.formula])) return;
+    asked = true;
+    throw new Error("Something in the sums changes at a step (a comparison with t), but a ramp(n) counts from step 1. Go through every way to go, before and after that step. Does each formula that should change there change there? Someone who still has a job, say, has only a part of their time for other work until they leave. And where a build-up starts at that step, write ramp(n, from) and keep what already ran before it apart, for example (t <= keep ? side : side + (1 - side) * ramp(fill, keep)). Where it really does start at step 1, write ramp(n, 0).");
+  };
+}
 var textsOf = (m) => [m.question, m.goal.words, ...m.doubts.flatMap((d2) => [d2.label, d2.why]), ...(m.choices ?? []).map((c) => c.label), ...m.surprises.map((s) => s.label), ...m.notes ?? []];
 function namedSoFar(answer) {
   const at = answer.indexOf('"doubts"');
@@ -936,12 +940,12 @@ function ask(prompt, data, read2, onText) {
   } };
 }
 function askForModel(words2, onText) {
-  const language = languageFor(words2, ""), a = inLanguage(CREATE, `The decision, in their words:
+  const language = languageFor(words2, ""), timed = inTime(), a = inLanguage(CREATE, `The decision, in their words:
 ${words2}`, language);
   return ask(a.prompt, a.data, (v) => {
     const model = readModel(v?.model ?? v);
     inRight(textsOf(model), language);
-    inTime(model);
+    timed(model);
     return { model, say: "" };
   }, onText);
 }
@@ -958,7 +962,7 @@ ${d2.talk.slice(-6).map((l) => `${l.who === "you" ? "They" : "You"}: ${l.text}`)
 ${words2}`
   ].join("\n\n");
   let first = "";
-  const language = languageFor(words2, d2.model.question), a = inLanguage(CHANGE, data, language);
+  const language = languageFor(words2, d2.model.question), timed = inTime(), a = inLanguage(CHANGE, data, language);
   return ask(a.prompt, a.data, (v) => {
     const r = v;
     let say2 = typeof r?.say === "string" ? r.say.trim().slice(0, 900) : "";
@@ -966,7 +970,7 @@ ${words2}`
     say2 = first ||= say2;
     if (r?.model) {
       const changed2 = readModel(r.model);
-      if (JSON.stringify([changed2.parts, changed2.outcome]) !== JSON.stringify([model.parts, model.outcome])) inTime(changed2);
+      if (JSON.stringify([changed2.parts, changed2.outcome]) !== JSON.stringify([model.parts, model.outcome])) timed(changed2);
       return { model: changed2, say: say2 };
     }
     if (r?.surprise) return { surprise: readSurprise(r.surprise, model), say: say2 };
