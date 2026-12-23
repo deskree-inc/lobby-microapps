@@ -99,7 +99,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .kept-pick:hover, .kept-pick:focus-visible { color: var(--text); }
 /* A past standup, read only. Wider than the start screen: a transcript is read here. */
 .view { height: 100%; overflow: auto; display: grid; justify-items: center; align-content: start; padding: 32px 40px 40px; }
-.view-in { width: min(640px, 100%); display: grid; gap: 20px; }
+.view-in { width: min(640px, 100%); display: grid; gap: 20px; padding-bottom: 24px; }
 .view-top { display: flex; align-items: center; gap: 12px; }
 .view-head { min-width: 0; }
 .view-title { font-size: 20px; line-height: 26px; font-weight: var(--lobby-weight-550); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -111,7 +111,6 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .view-body > :first-child, .view-body > .sum-head:first-child { margin-top: 0; }
 .view-body .sum-p { margin: 12px 0; }
 .view-body .sum-list { margin: 8px 0; }
-.view-in { padding-bottom: 24px; }
 .view-body strong { font-weight: var(--lobby-weight-550); }
 .view-none { color: var(--muted); }
 .was-name { flex: 1; min-width: 0; color: color-mix(in oklab, var(--text) 82%, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

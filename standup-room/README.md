@@ -61,12 +61,12 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   was transcribed, and agents read it with the `list_standups` tool (`transcript: true` adds what was said, word for
   word). Lobby keeps 5 MB for the app: when that fills, the oldest transcripts go first and the rest of those
   standups stays.
-- The red button leaves at once; the host's ends the meeting for everyone. Closing the page is meant to do the same, 4 seconds
-  later unless the page is back by then (a reload is); Lobby closes a tab without telling its page yet, so inside Lobby
-  the session keeps running after its tab closes.
+- The red button leaves at once; the host's ends the meeting for everyone. Closing the page does the same, 4 seconds
+  later unless the page is back by then (a reload is). That needs a Lobby that tells a page its tab is closing; in
+  Lobby 0.1.12 and earlier the session keeps running after its tab closes.
 - Space holds the ask button, M mutes, Esc goes back to everyone.
 - The widget on Home says whether a standup is on and how many people are in it: **Live · 4 people**, or **No
-  standup**. It has no buttons; a click opens the page.
+  standup**. Its picture says the same: a table, green while a standup is on, with a circle for each person (up to 16). It has no buttons; a click opens the page.
 
 ## The note taker
 
@@ -100,7 +100,7 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   the answer, in a voice everyone in the call hears: the host's page has Lobby make the speech (`window.lobby.speech.say`) and plays it into the
   call with the host's microphone. Asked aloud, it answers in a sentence or two and offers the detail; hold and say "go on"
   to get it. Held, "thanks" and "are you there?" are answered at once, and "stop" stops it. Its voice is **Agent voice**, a one-time download the host agrees to in Lobby's own sheet after clicking **Download Agent voice**; without it, it answers in text.
-- It needs **Listen and speak** on the host's Mac, and **Speech to text**: a one-time download Lobby asks about in its
+- It needs **Transcribe and speak** on the host's Mac, and **Speech to text**: a one-time download Lobby asks about in its
   own sheet when the host clicks **Download Speech to text**, with its size and memory. Lobby keeps both downloads in
   Settings › Components, where they can be deleted; a deleted one is asked for again. It runs on Apple silicon with macOS 15 or later. On a Lobby without
   `window.lobby.speech`, or a Mac that cannot run it, the call works and nothing is written down.
@@ -139,8 +139,12 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 ## Install
 
 In Lobby, open **+ › Community apps** and add Standup room. It asks for Shared sessions (hosting and joining), the
-microphone (voice), your screen (showing it in the call), speech to text (the host's note taker), your agent (the note taker, read-only), and the tools of Agent standup, Handoff notes, Ask-me
+microphone (voice), your screen (showing it in the call), speech to text (the host's note taker), your agent (the note taker, read-only), a folder of yours (saving your
+standups as files; optional, and you pick which), and the tools of Agent standup, Handoff notes, Ask-me
 desk and Crew radio. Each of those four is optional: without one, its button says what is missing and the rest works.
+
+Transcription, the agent's voice, showing a screen and saving to a folder need a Lobby newer than 0.1.12. On 0.1.12
+the standup, the call and the tasks work, and those four do nothing.
 
 **Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `list_standups` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
@@ -154,4 +158,5 @@ npm test            # build, then play standups through dist/host.js with a stan
 npm run check       # build, then validate dist/ with Lobby's CLI (--tools)
 npm run e2e         # build, then the browser tests, with a real voice call between two tabs
 node dev/preview.mjs   # the page in a browser at http://localhost:4397/page.html, with made-up people
+node dev/shots.mjs     # retakes the Community pictures in screens/ from that preview
 ```

@@ -765,8 +765,14 @@ test("the widget says whether a standup is on and how many people are in it, wit
   await page.goto(`${widget}?as=none`);
   await expect(page.locator(".state")).toHaveText("No standup");
   await expect(page.locator(".dot")).toBeHidden();
+  // The picture: the table alone and faint, with nobody around it.
+  await expect(page.locator(".mark .table")).toHaveAttribute("fill-opacity", ".1");
+  await expect(page.locator(".mark .seat")).toHaveCount(0);
   await page.goto(widget);
   await expect(page.locator(".state")).toHaveText("Live · 5 people");
   await expect(page.locator(".dot")).toBeVisible();
+  // Live, the table is green and each person is a circle around it.
+  await expect(page.locator(".mark .table.is-live")).toHaveCSS("fill", /rgb\((52, 211, 153|5, 150, 105)\)/);   // Lobby's green, dark or light
+  await expect(page.locator(".mark .seat")).toHaveCount(5);
   await expect(page.locator("button")).toHaveCount(0);
 });

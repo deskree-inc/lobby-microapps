@@ -425,7 +425,7 @@ ${n.text}`);
     n.reason = reason;
     tellNote(n);
   }
-  async function begin(n, read, onEvent) {
+  async function begin(n, onEvent) {
     const agent = lobby.agent;
     if (!agent || typeof agent.run !== "function") return { ok: false, reason: "This Lobby cannot run agent tasks for microapps." };
     const canKeep = typeof agent.followUp === "function";
@@ -478,7 +478,7 @@ ${n.text}`);
         else finish2("failed", e.reason ?? "The agent task failed.");
       }
     };
-    void begin(n, read, onEvent).then((r) => {
+    void begin(n, onEvent).then((r) => {
       if (!r.ok) return finish2("failed", r.reason);
       keeps = r.kept;
       if (running?.id !== n.id) return;

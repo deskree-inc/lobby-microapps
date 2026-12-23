@@ -25,7 +25,7 @@ type Btn = HTMLButtonElement;
 
 const ui = {
   start: $('.start'), host: $<Btn>('.host'), join: $<Btn>('.join'), problem: $('.problem'),
-  past: $('.was-list'), pastNone: $('.was-none'), keep: $('.keep'), keepText: $('.keep-text'), keepPick: $<Btn>('.keep-pick'), kept: $('.kept'), keptText: $('.kept-text'), keptPick: $<Btn>('.kept-pick'),
+  past: $('.was-list'), pastNone: $('.was-none'), keep: $('.keep'), keepPick: $<Btn>('.keep-pick'), kept: $('.kept'), keptText: $('.kept-text'), keptPick: $<Btn>('.kept-pick'),
   view: $('.view'), viewBack: $<Btn>('.view-back'), viewTitle: $('.view-title'), viewWhen: $('.view-when'), viewSeg: $('.view-seg'),
   viewCopy: $<Btn>('.view-copy'), viewBody: $('.view-body'),
   app: $('.app'), su: $<Btn>('.su'), suSplit: $('.su-split'), suPick: $<Btn>('.su-pick'), suMenu: $('.su-menu'),
@@ -1298,7 +1298,6 @@ async function drawKeep() {
   // No folder yet: the offer, above the list. A folder picked: only a small line under the list, with Change.
   ui.keep.hidden = !f || f.ready;
   ui.kept.hidden = !f?.ready;
-  ui.keepText.textContent = 'Save your standups to a folder so nothing gets deleted.';
   ui.keptText.textContent = `Standups are saved to “${f?.name ?? 'your folder'}”.`;
 }
 const pickFolder = async () => {

@@ -1,4 +1,4 @@
-// The board widget: the mark and one line saying whether a standup is on and how many people are in it. It has no
+// The board widget: the table, green with a circle for each person while a standup is on, and one line saying so. It has no
 // buttons: a click opens the page, where the meeting is run and left.
 
 import { serveTool } from './past';
@@ -12,7 +12,7 @@ const shared = window.lobby.shared;
 const line = document.querySelector('.line')!;
 const dot = document.querySelector<HTMLElement>('.dot')!;
 const state = document.querySelector('.state')!;
-document.querySelector('.mark')!.append(mark(40));
+const pic = document.querySelector('.mark')!;
 
 // In the session, and how many are in it: those the host let in once the standup says so, else everyone connected.
 let inside = false;
@@ -21,6 +21,9 @@ let room: Room | null = null;
 
 function show() {
   const n = room ? room.seats.length : here;
+  // The picture says the same: the table green with a circle for each person, or the table alone.
+  const drawn = `${inside ? n : -1}`;
+  if (pic.getAttribute('data-drawn') !== drawn) { pic.setAttribute('data-drawn', drawn); pic.replaceChildren(mark(56, inside ? n : 0, inside)); }
   dot.hidden = !inside;
   line.classList.toggle('is-live', inside);
   state.textContent = inside ? `Live · ${n} ${n === 1 ? 'person' : 'people'}` : 'No standup';

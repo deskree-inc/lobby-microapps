@@ -197,7 +197,7 @@ function dirOf(at, name) {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())} ${safe}`;
 }
 var DIR = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2}) (.+)$/;
-async function dirs() {
+async function dirsById() {
   const v = await state().get(DIRS).catch(() => void 0);
   return v && typeof v === "object" && !Array.isArray(v) ? v : {};
 }
@@ -209,7 +209,7 @@ function save(p, name) {
     const docs = docsOf(p, name);
     const now2 = JSON.stringify(docs);
     if (written.get(p.id) === now2) return true;
-    const map = await dirs();
+    const map = await dirsById();
     const dir = map[p.id] ?? dirOf(p.at, name);
     if (map[p.id] !== dir) {
       const kept2 = Object.entries({ ...map, [p.id]: dir }).slice(-DIRS_MAX);
@@ -238,7 +238,6 @@ async function saved() {
   }
   return out.sort((a, b) => b.at - a.at);
 }
-var dirsById = dirs;
 async function read(dir) {
   const one = (file) => files().read(FOLDER, `${dir}/${file}`).catch(() => "");
   const [summary2, transcript, tasks] = await Promise.all([one("summary.md"), one("transcript.md"), one("tasks.md")]);
@@ -1018,7 +1017,6 @@ var ui = {
   past: $(".was-list"),
   pastNone: $(".was-none"),
   keep: $(".keep"),
-  keepText: $(".keep-text"),
   keepPick: $(".keep-pick"),
   kept: $(".kept"),
   keptText: $(".kept-text"),
@@ -2308,7 +2306,6 @@ async function drawKeep() {
   const f = supported() ? await status() : null;
   ui.keep.hidden = !f || f.ready;
   ui.kept.hidden = !f?.ready;
-  ui.keepText.textContent = "Save your standups to a folder so nothing gets deleted.";
   ui.keptText.textContent = `Standups are saved to \u201C${f?.name ?? "your folder"}\u201D.`;
 }
 var pickFolder = async () => {

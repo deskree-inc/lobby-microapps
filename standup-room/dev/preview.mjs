@@ -4,6 +4,7 @@
 //   /page.html                     you host, with four made-up people who share updates and take their turns
 //   /page.html?as=guest            you joined; a made-up host runs the standup
 //   /page.html?as=none             not in a session, with one standup kept
+//   /widget.html                   the board widget, with the same choices (?as=none for no standup)
 //   /page.html?room=x              you host room x with nobody made up; other tabs of the same browser join it with
 //   /page.html?room=x&you=1&name=Theo    as a real second person: messages cross tabs, so the voice call is a real one
 //   &heard=no                      the made-up people say nothing, so the note taker has no transcript

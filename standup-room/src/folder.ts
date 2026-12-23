@@ -31,15 +31,15 @@ export async function pick(): Promise<boolean> {
 
 const two = (n: number) => String(n).padStart(2, '0');
 /** A standup's folder: "2026-12-23 14.32 Daily meeting", so they sort by day in Finder. */
-export function dirOf(at: number, name: string): string {
+function dirOf(at: number, name: string): string {
   const d = new Date(at);
-  // eslint-disable-next-line no-control-regex
   const safe = name.replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, '-').replace(/^[.\s]+/, '').trim().slice(0, 60).trim() || 'Standup';
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())} ${safe}`;
 }
 const DIR = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2}) (.+)$/;
 
-async function dirs(): Promise<Record<string, string>> {
+/** Which folder each standup kept in state was saved to. */
+export async function dirsById(): Promise<Record<string, string>> {
   const v = await state().get(DIRS).catch(() => undefined);
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : {};
 }
@@ -54,7 +54,7 @@ export function save(p: Past, name: string): Promise<boolean> {
     const docs = docsOf(p, name);
     const now = JSON.stringify(docs);
     if (written.get(p.id) === now) return true;
-    const map = await dirs();
+    const map = await dirsById();
     const dir = map[p.id] ?? dirOf(p.at, name);
     // Which folder is this standup's is noted first, so the list never shows a standup and its own files as two.
     if (map[p.id] !== dir) {
@@ -84,9 +84,6 @@ export async function saved(): Promise<{ dir: string; name: string; at: number }
   }
   return out.sort((a, b) => b.at - a.at);
 }
-
-/** Which folder each standup kept in state was saved to. */
-export const dirsById = dirs;
 
 /** A saved standup's three files as text; a file that is gone reads as nothing. */
 export async function read(dir: string): Promise<Docs> {

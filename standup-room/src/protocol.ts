@@ -247,9 +247,6 @@ export function smallTalk(text: string): { say: string; stop: boolean } | null {
   return null;
 }
 
-/** About how long a voice takes to say a text, in milliseconds: people hear about 160 words a minute. */
-export const speakMs = (text: string) => Math.round((text.split(/\s+/).filter(Boolean).length / 160) * 60_000);
-
 /** What was said, as text to paste: one paragraph for each stretch one person spoke. */
 export function transcriptText(lines: Line[]): string {
   const out: string[] = [];

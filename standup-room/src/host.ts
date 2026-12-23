@@ -410,7 +410,7 @@ function end(n: Note, status: Note['status'], reason: string | null = null) {
 
 type Started = { ok: true; taskId: string; kept: boolean } | { ok: false; reason: string };
 
-async function begin(n: Note, read: number, onEvent: (e: MicroappTaskEvent) => void): Promise<Started> {
+async function begin(n: Note, onEvent: (e: MicroappTaskEvent) => void): Promise<Started> {
   const agent = lobby.agent;
   if (!agent || typeof agent.run !== 'function') return { ok: false, reason: 'This Lobby cannot run agent tasks for microapps.' };
   const canKeep = typeof agent.followUp === 'function';
@@ -464,7 +464,7 @@ function run(n: Note) {
       else finish('failed', e.reason ?? 'The agent task failed.');
     }
   };
-  void begin(n, read, onEvent).then((r) => {
+  void begin(n, onEvent).then((r) => {
     if (!r.ok) return finish('failed', r.reason);
     keeps = r.kept;
     if (running?.id !== n.id) return;

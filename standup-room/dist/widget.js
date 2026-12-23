@@ -48,19 +48,21 @@ function serveTool() {
 
 // src/mark.ts
 var NS = "http://www.w3.org/2000/svg";
-function mark(size) {
+var SEATS_MAX = 16;
+function mark(size, people = 0, live = false) {
   const svg = document.createElementNS(NS, "svg");
-  for (const [k, v] of Object.entries({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, String(v));
-  for (const [tag, attrs] of [
-    ["circle", { cx: 12, cy: 12, r: 9 }],
-    ["path", { d: "M12 7v5l3 2" }],
-    ["circle", { cx: 12, cy: 3, r: 1.25 }],
-    ["circle", { cx: 4.2, cy: 16.5, r: 1.25 }],
-    ["circle", { cx: 19.8, cy: 16.5, r: 1.25 }]
-  ]) {
-    const e = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  for (const [k, v] of Object.entries({ width: size, height: size, viewBox: "0 0 64 64", fill: "currentColor", "aria-hidden": "true" })) svg.setAttribute(k, String(v));
+  const dot2 = (cx, cy, r2, attrs = {}) => {
+    const e = document.createElementNS(NS, "circle");
+    for (const [k, v] of Object.entries({ cx: cx.toFixed(2), cy: cy.toFixed(2), r: r2.toFixed(2), ...attrs })) e.setAttribute(k, v);
     svg.append(e);
+  };
+  dot2(32, 32, 11, live ? { class: "table is-live" } : { class: "table", "fill-opacity": ".1" });
+  const n = Math.min(Math.max(0, Math.floor(people)), SEATS_MAX);
+  const r = n > 1 ? Math.min(5.5, 2 * 22 * Math.sin(Math.PI / n) * 0.36) : 5.5;
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + i * 2 * Math.PI / n;
+    dot2(32 + 22 * Math.cos(a), 32 + 22 * Math.sin(a), r, { class: "seat" });
   }
   return svg;
 }
@@ -71,12 +73,17 @@ var shared = window.lobby.shared;
 var line = document.querySelector(".line");
 var dot = document.querySelector(".dot");
 var state2 = document.querySelector(".state");
-document.querySelector(".mark").append(mark(40));
+var pic = document.querySelector(".mark");
 var inside = false;
 var here = 0;
 var room = null;
 function show() {
   const n = room ? room.seats.length : here;
+  const drawn = `${inside ? n : -1}`;
+  if (pic.getAttribute("data-drawn") !== drawn) {
+    pic.setAttribute("data-drawn", drawn);
+    pic.replaceChildren(mark(56, inside ? n : 0, inside));
+  }
   dot.hidden = !inside;
   line.classList.toggle("is-live", inside);
   state2.textContent = inside ? `Live \xB7 ${n} ${n === 1 ? "person" : "people"}` : "No standup";
