@@ -1,0 +1,60 @@
+{
+  "id": "round-table",
+  "name": "Round table",
+  "version": "1.0.0",
+  "description": "Put a decision to five advisers. Add a fact and watch who changes their mind.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium"]
+  },
+  "permissions": ["agent-read", "outside-tools"],
+  "tools": [
+    {
+      "name": "read_table",
+      "description": "Reads the decision the person has on their Round table: the question, where each of the advisers stands from -100 (against) to 100 (for) and why, the facts on the table, and the facts that are still unknown but would move someone. Call it before helping the person with that decision, or to find out which unknown is worth checking.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "offer_fact",
+      "description": "Hands the person a fact for the decision on their Round table, such as something you just looked up. It appears as a card beside the table. The advisers hear it only when the person puts it on the table. Offer facts you can back up, one at a time, and name the source.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fact": { "type": "string", "maxLength": 300, "description": "The fact as one plain statement, such as: Buses would cost 18% less." },
+          "source": { "type": "string", "maxLength": 200, "description": "Where it comes from: a document, a page or a person." }
+        },
+        "required": ["fact"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "offer_decision",
+      "description": "Drafts a new decision for the person's Round table, with what the advisers should know and who should sit there. The person reads the draft, changes it and starts it themselves. Use it when the person is weighing a real choice and would gain from hearing several sides.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "question": { "type": "string", "maxLength": 300, "description": "The decision as a question with a yes or a no, such as: Should we open on Saturdays?" },
+          "details": { "type": "string", "maxLength": 4000, "description": "What the advisers should know: the situation, numbers, limits, dates." },
+          "seats": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "Up to five advisers. Leave it out for the usual five.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "maxLength": 24, "description": "A short role, such as Money, Parents or Skeptic." },
+                "cares": { "type": "string", "maxLength": 200, "description": "What this adviser looks after, in one line." }
+              },
+              "required": ["name"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["question"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

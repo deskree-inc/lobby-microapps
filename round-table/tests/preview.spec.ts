@@ -1,0 +1,176 @@
+import { expect, Page, test } from "@playwright/test";
+
+const errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+const tasks = (page: Page) => page.evaluate(() => (window as never as { tasks: unknown[] }).tasks.length);
+const card = (page: Page, text: string) => page.locator(".card", { hasText: text });
+const person = (page: Page, name: string) => page.locator(".per", { hasText: name });
+async function start(page: Page, query = ""): Promise<void> {
+  await page.goto(`/page.html${query}`);
+  await page.getByRole("button", { name: "New decision" }).click();
+  await page.getByLabel("Your decision").fill("Should we open a second shop?");
+  await page.getByRole("button", { name: "Hear what they think" }).click();
+}
+
+test("the sample works at once, with no agent", async ({ page }) => {
+  await page.goto("/page.html");
+  await expect(page.locator(".tally")).toHaveText("1 of 5 is for it.");
+  await expect(page.locator(".bub-name")).toHaveText("Parents");
+  await card(page, "Friday childcare is free").locator(".card-in").click();
+  await expect(page.locator(".bub-say")).toHaveText("If Fridays are covered, I'm happy to try it.");
+  await expect(page.locator(".tally")).toHaveText("2 of 5 are for it.");
+  await expect(person(page, "Money")).toHaveClass(/is-unread/);
+  await card(page, "Friday childcare is free").locator(".card-in").click();
+  await expect(page.locator(".tally")).toHaveText("1 of 5 is for it.");
+  expect(await tasks(page)).toBe(0);
+});
+
+test("a new decision seats five, each asked on their own, and their wishes become cards", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".tally")).toHaveText("2 of 5 are for it.");
+  expect(await tasks(page)).toBe(5);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await expect(page.locator(".bub-name")).toHaveText("Skeptic");
+  // The skeptic asked for this one, so only the other four are asked.
+  await card(page, "A similar place").locator(".card-in").click();
+  await expect(page.locator(".bub-say")).toHaveText("All right. That is more than a good start.");
+  await expect(page.locator(".status-act")).toHaveText("Let them hear each other");
+  expect(await tasks(page)).toBe(9);
+  await page.reload();
+  await expect(page.locator(".question")).toHaveText("Should we open a second shop?");
+  await expect(card(page, "A similar place").locator(".card-in")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("facts put on together are judged one after the other", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await page.getByLabel("A new fact").fill("Rent went down by a third");
+  await page.getByLabel("A new fact").press("Enter");
+  await page.getByLabel("A new fact").fill("The baker next door is closing");
+  await page.getByLabel("A new fact").press("Enter");
+  await expect(card(page, "The baker")).toContainText("Up next");
+  await expect.poll(() => tasks(page)).toBe(15);
+  await expect(page.locator(".status-act")).toHaveText("Let them hear each other");
+  const last = await page.evaluate(() => (window as never as { tasks: { req: { data: string } }[] }).tasks.at(-1)!.req.data);
+  expect(last).toContain("On the table, in order:\n- Rent went down by a third");
+});
+
+test("dragging someone along the line asks what it would take", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await page.waitForTimeout(1200);
+  const box = (await person(page, "Skeptic").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 500, box.y + 60, { steps: 8 });
+  await expect(page.locator(".hint")).toHaveText("What would it take to get Skeptic here?");
+  await page.mouse.up();
+  await expect(card(page, "Someone guarantees it in writing")).toContainText("Skeptic would like to know");
+  await card(page, "Someone guarantees").locator(".card-in").click();
+  await expect(page.locator(".bub-say")).toHaveText("In writing? Then I can stand here.");
+});
+
+test("arguing with one adviser asks only that one", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await person(page, "Money").click();
+  await page.locator("#say").fill("We saved for this for ten years");
+  await page.locator("#say").press("Enter");
+  await expect(page.locator(".bub-say")).toHaveText("That is fair. It moves me a little, not all the way.");
+  await expect(page.locator(".bub-about")).toContainText("We saved for this");
+  expect(await tasks(page)).toBe(6);
+});
+
+test("hearing each other is a card that comes off like any other", async ({ page }) => {
+  await start(page);
+  await page.getByRole("button", { name: "Let them hear each other" }).click();
+  await expect(page.locator(".card.is-round .card-in")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".bub-say")).toHaveText("People has a point, but nobody has answered my question.");
+  await expect.poll(() => tasks(page)).toBe(10);
+});
+
+test("a failure says why and asks only those who did not answer", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await page.evaluate(() => { (window as never as { failNext: number }).failNext = 2; });
+  await page.getByLabel("A new fact").fill("Rent went down");
+  await page.getByLabel("A new fact").press("Enter");
+  await expect(page.locator(".status")).toHaveText("Your Claude usage limit is reached. Try again once it resets.");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator(".status-act")).toHaveText("Let them hear each other");
+  expect(await tasks(page)).toBe(12);
+});
+
+test("an answer in the wrong form is a failure, not a made-up position", async ({ page }) => {
+  await start(page, "?garbled");
+  await expect(page.locator(".status")).toHaveText("The answer did not come back in the expected form.");
+  await expect(page.locator(".tally")).toHaveText("Nobody has answered yet.");
+});
+
+test("with agent tasks off, one button turns them on and carries on", async ({ page }) => {
+  await start(page, "?off");
+  await page.getByRole("button", { name: "Turn it on" }).click();
+  await expect(page.locator(".tally")).toHaveText("2 of 5 are for it.");
+});
+
+test("stop leaves the table as it was", async ({ page }) => {
+  await page.goto("/page.html?slow");
+  await page.getByLabel("A new fact").fill("The roof needs work");
+  await page.getByLabel("A new fact").press("Enter");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(card(page, "The roof needs work").locator(".card-in")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".tally")).toHaveText("1 of 5 is for it.");
+});
+
+test("seats that fit, a decision on record, and the list of decisions", async ({ page }) => {
+  await page.goto("/page.html");
+  await page.getByRole("button", { name: "New decision" }).click();
+  await page.getByRole("button", { name: "Should the clinic open on Saturdays?" }).click();
+  await page.getByRole("button", { name: "Pick five for this decision" }).click();
+  await expect(page.locator(".seat").first()).toHaveText("Nurses");
+  await page.getByRole("button", { name: "Hear what they think" }).click();
+  await expect(person(page, "Nurses")).toBeVisible();
+  await expect(page.locator(".status-act")).toHaveText("Let them hear each other");
+  await page.getByRole("button", { name: "Decide", exact: true }).click();
+  await page.getByRole("button", { name: "Not yet" }).click();
+  await page.getByLabel("Why, in a line").fill("After the summer");
+  await expect(page.locator("#wu")).toHaveValue(/Decision: Not yet\. After the summer/);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.locator(".stamp")).toHaveText("You decided: not yet");
+  await page.getByRole("button", { name: "Your decisions" }).click();
+  await expect(page.locator(".list li")).toHaveCount(2);
+  await page.getByRole("button", { name: /^Delete:/ }).click();
+  await page.getByText("Delete it").click();
+  await expect(page.locator(".list li")).toHaveCount(1);
+  await expect(page.locator(".question")).toHaveText("Should our school move to a four-day week?");
+});
+
+test("agents read the table and hand things over, and nothing starts by itself", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".card")).toHaveCount(5);
+  await page.waitForTimeout(400);
+  const call = (name: string, input: object) => page.evaluate(([n, i]) => (window as never as { tools: Record<string, (i: unknown) => Promise<Record<string, unknown>>> }).tools[n as string](i), [name, input]);
+  expect(await call("offer_fact", { fact: "Rents fell 12% this year.", source: "City report" })).toMatchObject({ ok: true, onTheTable: false });
+  await expect(card(page, "Rents fell 12%")).toContainText("From your agent: City report");
+  expect(await call("read_table", {})).toMatchObject({ verdict: "2 of 5 are for it." });
+  await call("offer_decision", { question: "Should we hire a baker?", seats: [{ name: "Bakers" }] });
+  await page.getByRole("button", { name: "Look at it" }).click();
+  await expect(page.getByLabel("Your decision")).toHaveValue("Should we hire a baker?");
+  await expect(page.locator(".seat").first()).toHaveText("Bakers");
+  expect(await tasks(page)).toBe(5);
+});
+
+test("the widget shows the table and opens the page", async ({ page }) => {
+  await page.setViewportSize({ width: 150, height: 150 });
+  await page.goto("/widget.html");
+  await expect(page.locator(".sum")).toHaveText("1 of 5 is for it.");
+  await expect(page.locator(".line svg")).toHaveCount(5);
+  await page.locator(".widget").click();
+  expect(await page.evaluate(() => (window as never as { opened: boolean }).opened)).toBe(true);
+});

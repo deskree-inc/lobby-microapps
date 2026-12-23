@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Round table</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main class="app">
+<section class="view table-view">
+<header class="top">
+<div class="ask-col">
+<h1 class="question"></h1>
+<p class="sample" hidden>A sample to play with. Tap a fact below, or drag anyone along the line.</p>
+<button type="button" class="stamp" hidden></button>
+</div>
+<div class="side-col">
+<nav class="nav" aria-label="Round table">
+<button type="button" class="pill open-list" aria-expanded="false">Your decisions</button>
+<button type="button" class="pill open-decide">Decide</button>
+<button type="button" class="pill solid open-new">New decision</button>
+</nav>
+<p class="verdict" aria-live="polite"><b class="tally"></b> <span class="next"></span></p>
+</div>
+</header>
+<div class="offer" hidden><p class="offer-text"></p><button type="button" class="pill solid offer-look">Look at it</button><button type="button" class="link offer-no">No thanks</button></div>
+<div class="bub-slot">
+<article class="bub">
+<i class="tail" aria-hidden="true"></i>
+<header class="bub-head"><b class="bub-name"></b><span class="bub-stand"></span><span class="bub-about"></span></header>
+<p class="bub-say" aria-live="polite"></p>
+<p class="bub-why" hidden></p>
+<div class="bub-foot">
+<form class="say-form"><label class="sr" for="say">Say something to this adviser</label><input id="say" class="field" maxlength="600" autocomplete="off"><button type="button" class="say-go">Say</button></form>
+<button type="button" class="link why-link">Why?</button>
+<button type="button" class="link reach-link">What would change your mind?</button>
+<button type="button" class="link leave-link"></button>
+</div>
+</article>
+</div>
+<div class="floor">
+<div class="axis"></div>
+<div class="trail" hidden></div>
+<span class="began" hidden>started here</span>
+<em class="end-no">Against</em><em class="end-yes">For</em>
+<span class="hint" aria-hidden="true"></span>
+</div>
+<section class="facts" aria-label="Facts">
+<div class="facts-head">
+<h2>What if this turned out to be true?</h2>
+<p class="status" role="status"></p>
+<button type="button" class="status-act" hidden></button>
+</div>
+<form class="fact-form"><label class="sr" for="fact">A new fact</label><input id="fact" maxlength="300" autocomplete="off" placeholder="Type anything you know, or wonder about"><button type="button" class="fact-go">Put it on the table</button></form>
+<div class="cards"></div>
+</section>
+</section>
+
+<section class="view new-view" hidden>
+<div class="new-in">
+<button type="button" class="link back">Back to the table</button>
+<h1>What are you deciding?</h1>
+<p class="from-agent" hidden>Your agent drafted this. Change anything you like.</p>
+<label class="sr" for="q">Your decision</label>
+<textarea id="q" class="q" rows="2" maxlength="300" placeholder="Should we…?"></textarea>
+<div class="starters"></div>
+<label class="lab" for="d">What should they know? <span>Numbers, dates, limits. The more they know, the less they guess.</span></label>
+<textarea id="d" class="d" rows="3" maxlength="4000"></textarea>
+<div class="seats-head"><h2>Who sits at the table?</h2><button type="button" class="pill fit">Pick five for this decision</button></div>
+<div class="seats" role="group" aria-label="The five seats"></div>
+<div class="seat-edit">
+<div class="roles"></div>
+<div class="seat-fields">
+<label for="sn">Role</label><input id="sn" class="field" maxlength="24" autocomplete="off">
+<label for="sc">Looks after</label><input id="sc" class="field" maxlength="200" autocomplete="off">
+</div>
+</div>
+<div class="go-row"><button type="button" class="go">Hear what they think</button><p class="go-note">Your agent answers once for each adviser, so they can't copy each other.</p></div>
+<p class="new-problem" role="status"></p>
+</div>
+</section>
+</main>
+
+<div class="list" hidden>
+<ul class="list-items"></ul>
+<div class="list-foot"><p class="share-text">Your other agents can bring facts and drafts to this table.</p><button type="button" class="link share">Let them</button></div>
+</div>
+
+<dialog class="decide" aria-labelledby="dh">
+<h2 id="dh">What did you decide?</h2>
+<div class="choices" role="group" aria-labelledby="dh"></div>
+<label class="lab" for="dw">Why, in a line</label>
+<input id="dw" class="field" maxlength="300" autocomplete="off" placeholder="So you remember it later">
+<label class="lab" for="wu">The whole table, ready to paste</label>
+<textarea id="wu" class="wu" rows="9" readonly></textarea>
+<div class="decide-foot"><button type="button" class="pill copy">Copy</button><span class="copied" role="status"></span><button type="button" class="link reopen">Still open</button><button type="button" class="pill solid close">Done</button></div>
+</dialog>
+</body>
+</html>
