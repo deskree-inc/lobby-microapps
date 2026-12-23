@@ -2,7 +2,7 @@
 // other. The tools other agents call are here too, since they change the same things.
 import { EXAMPLES } from "./examples";
 import {
-  bake, clamp, fitNow, futures, length, mattersMost, middle, Model, Now, odds, openChoice, readModel, readSurprise, show, startOf, Surprise, swings,
+  bake, clamp, fitNow, futures, held, length, mattersMost, middle, Model, Now, odds, readModel, readSurprise, show, startOf, Surprise, swings,
 } from "./model";
 
 export interface Line { who: "you" | "agent"; text: string; at: number }
@@ -60,7 +60,7 @@ export async function save(d: Decision, from: string): Promise<void> {
 }
 export async function add(model: Model, from: string, talk: Line[] = []): Promise<Decision> {
   if ((await state().keys()).filter((k) => k.startsWith(KEY)).length >= MAX) throw new Error(`The lab holds ${MAX} decisions. Delete one first.`);
-  const at = Date.now(), d: Decision = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: { ...startOf(model), choice: openChoice(model) }, talk };
+  const at = Date.now(), d: Decision = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: startOf(model), talk };
   await save(d, from);
   return d;
 }
@@ -77,7 +77,7 @@ export function onChanged(cb: (id: string, from: string) => void): void {
 // --- What a decision says, for an agent ---
 
 export function results(d: Decision) {
-  const { model: m, now } = d, fs = futures(m, now), s = swings(m, now.goal, fs), mid = middle(fs), most = mattersMost(s);
+  const { model: m, now } = d, fs = futures(m, now), s = swings(m, now.goal, held(m, now)), mid = middle(fs), most = mattersMost(s);
   return {
     odds_in_100: odds(m, now.goal, fs),
     goal: `${m.outcome.label} ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(now.goal, m.outcome)} after ${length(m)}`,

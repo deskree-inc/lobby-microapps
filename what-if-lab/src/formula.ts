@@ -151,8 +151,8 @@ export function readable(source: string, label: (name: string) => string): strin
   for (const [i, t] of ts.entries()) {
     if (ifs.has(i)) out += `${out === "" || out.endsWith("(") ? "" : " "}if`;
     if (t.k === "op" && (t.s === "?" || t.s === ":")) { out += t.s === "?" ? ", then" : ", otherwise"; continue; }
-    const s = t.k === "num" ? t.n.toLocaleString("en-US") : t.k === "id" ? label(t.s) : signs[t.s] ?? t.s;
-    const tight = s === ")" || s === "," || out.endsWith("(") || out === "" || (s === "(" && /[a-z]$/.test(out) && t.k === "op" && /\b(min|max|abs|round|floor|ceil|sqrt|exp|ln|pow|ramp|chance)$/.test(out));
+    const s = t.k === "num" ? t.n.toLocaleString("en-US") : t.k === "id" ? (t.s === "ramp" ? "build-up over" : t.s === "chance" ? "a chance of" : label(t.s)) : signs[t.s] ?? t.s;
+    const tight = s === ")" || s === "," || out.endsWith("(") || out === "" || (s === "(" && /[a-z]$/.test(out) && t.k === "op" && /\b(min|max|abs|round|floor|ceil|sqrt|exp|ln|pow)$/.test(out));
     out += (tight ? "" : " ") + s;
   }
   return out;

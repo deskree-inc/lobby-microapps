@@ -128,7 +128,7 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 .chip[aria-pressed="true"] { background: var(--lobby-color-primary); border-color: var(--lobby-color-primary); color: var(--lobby-color-on-primary); }
 
 .talk { flex: none; padding: 14px 22px 18px; border-top: 1px solid var(--lobby-color-border); display: grid; gap: 10px; }
-.said { display: grid; gap: 8px; max-height: 150px; overflow-y: auto; font-size: 14px; }
+.said { position: relative; display: grid; gap: 8px; max-height: 150px; overflow-y: auto; font-size: 14px; }
 .said:empty { display: none; }
 .said .you { justify-self: end; max-width: 88%; padding: 7px 12px; border-radius: 14px 14px 4px 14px; background: var(--lobby-color-selected); overflow-wrap: anywhere; }
 .said .agent { overflow-wrap: anywhere; }

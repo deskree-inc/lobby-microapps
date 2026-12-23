@@ -110,7 +110,7 @@ export function readModel(v: unknown): Model {
   if (rawChoices.length === 1) throw new Error("choices needs at least two, or leave it out.");
   let keys: string[] | undefined;
   const choices = rawChoices.map((x): Choice => {
-    const c = obj(x, "A choice"), label = text(c.label, "A choice's label", 32);
+    const c = obj(x, "A choice"), label = text(c.label, "A choice's label", 44);
     const set = list(c.set, `"set" of "${label}"`, 12, 1).map((y): Setting => {
       const s = obj(y, `A setting of "${label}"`);
       const sid = keys ? String(s.id) : id(s.id, `A setting of "${label}"`);
@@ -280,8 +280,9 @@ const sane = (n: number, instead: number) => (Number.isFinite(n) ? n : instead);
 export const end = (f: Future) => f.path[f.path.length - 1];
 export const good = (m: Model, goal: number, v: number) => (m.outcome.better === "less" ? v <= goal : v >= goal);
 /** Out of 100 futures, how many reach the goal. A few that do or do not are never rounded away to none or all. */
-export function odds(m: Model, goal: number, fs: Future[]): number {
-  const n = fs.filter((f) => good(m, goal, end(f))).length / fs.length * 100;
+export const odds = (m: Model, goal: number, fs: Future[]): number => share(m, goal, fs.map(end));
+function share(m: Model, goal: number, ends: number[]): number {
+  const n = ends.filter((v) => good(m, goal, v)).length / ends.length * 100;
   return n > 0 && n < 1 ? 1 : n > 99 && n < 100 ? 99 : Math.round(n);
 }
 /** The middle half of where futures end, and the middle one. */
@@ -289,15 +290,17 @@ export function middle(fs: Future[]): { low: number; mid: number; high: number }
   const e = fs.map(end).sort((a, b) => a - b), at = (q: number) => e[Math.min(e.length - 1, Math.floor(q * e.length))];
   return { low: at(0.25), mid: at(0.5), high: at(0.75) };
 }
-/** For each doubt: the odds in the third of futures where it fell lowest and highest, and how far it moves the end. */
-export function swings(m: Model, goal: number, fs: Future[]): { low: number; high: number; moves: number }[] {
-  const third = Math.floor(fs.length / 3);
-  return m.doubts.map((_, k) => {
-    const s = [...fs].sort((a, b) => a.u[k] - b.u[k]), lo = s.slice(0, third), hi = s.slice(-third);
-    if (fs.every((f) => f.x[k] === fs[0].x[k])) return { low: 0, high: 0, moves: 0 };
-    const mean = (q: Future[]) => q.reduce((t, f) => t + end(f), 0) / q.length;
-    return { low: odds(m, goal, lo), high: odds(m, goal, hi), moves: Math.abs(mean(hi) - mean(lo)) };
-  });
+/** Where every future ends with one doubt held at the low end of its range, and at the high end, for each doubt. All
+ *  else stays as it was in each future, so the difference is that doubt's own doing: none at all when nothing uses it. */
+export type Held = { low: number[]; high: number[] }[];
+export function held(m: Model, now: Now): Held {
+  const at = (id: string, v: number) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end);
+  return m.doubts.map((d) => { const [a, b] = now.ranges[d.id], low = at(d.id, a); return { low, high: a === b ? low : at(d.id, b) }; });
+}
+/** For each doubt: the odds if it is at its low end and at its high end, and how far that moves the middle of the ends. */
+export function swings(m: Model, goal: number, h: Held): { low: number; high: number; moves: number }[] {
+  const mean = (e: number[]) => e.reduce((t, v) => t + v, 0) / e.length;
+  return h.map(({ low, high }) => ({ low: share(m, goal, low), high: share(m, goal, high), moves: Math.abs(mean(high) - mean(low)) }));
 }
 /** Whether a doubt changes the odds enough to say so. */
 export const sways = (s: { low: number; high: number }) => Math.abs(s.high - s.low) >= 4;
@@ -306,12 +309,6 @@ export const sways = (s: { low: number; high: number }) => Math.abs(s.high - s.l
 export function mattersMost(s: { low: number; high: number; moves: number }[]): number {
   const by = s.some(sways) ? (x: (typeof s)[number]) => Math.abs(x.high - x.low) : (x: (typeof s)[number]) => x.moves, most = Math.max(...s.map(by));
   return most > 0 ? s.findIndex((x) => by(x) === most) : -1;
-}
-/** The way to go to show first: the one most in doubt, since one that always or never works leaves nothing to try. */
-export function openChoice(m: Model): number {
-  if (!m.choices) return 0;
-  const now = startOf(m), far = m.choices.map((_, i) => Math.abs(odds(m, now.goal, futures(m, now, i)) - 50));
-  return far.indexOf(Math.min(...far));
 }
 
 // --- Words ---

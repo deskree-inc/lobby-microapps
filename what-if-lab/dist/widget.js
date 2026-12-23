@@ -228,7 +228,7 @@ function readModel(v) {
   if (rawChoices.length === 1) throw new Error("choices needs at least two, or leave it out.");
   let keys;
   const choices = rawChoices.map((x) => {
-    const c = obj(x, "A choice"), label = text(c.label, "A choice's label", 32);
+    const c = obj(x, "A choice"), label = text(c.label, "A choice's label", 44);
     const set = list(c.set, `"set" of "${label}"`, 12, 1).map((y) => {
       const s = obj(y, `A setting of "${label}"`);
       const sid = keys ? String(s.id) : id(s.id, `A setting of "${label}"`);
@@ -394,32 +394,30 @@ function futures(m, now, choice = now.choice, count = N) {
 var sane = (n, instead) => Number.isFinite(n) ? n : instead;
 var end = (f) => f.path[f.path.length - 1];
 var good = (m, goal, v) => m.outcome.better === "less" ? v <= goal : v >= goal;
-function odds(m, goal, fs) {
-  const n = fs.filter((f) => good(m, goal, end(f))).length / fs.length * 100;
+var odds = (m, goal, fs) => share(m, goal, fs.map(end));
+function share(m, goal, ends) {
+  const n = ends.filter((v) => good(m, goal, v)).length / ends.length * 100;
   return n > 0 && n < 1 ? 1 : n > 99 && n < 100 ? 99 : Math.round(n);
 }
 function middle(fs) {
   const e = fs.map(end).sort((a, b) => a - b), at = (q) => e[Math.min(e.length - 1, Math.floor(q * e.length))];
   return { low: at(0.25), mid: at(0.5), high: at(0.75) };
 }
-function swings(m, goal, fs) {
-  const third = Math.floor(fs.length / 3);
-  return m.doubts.map((_, k) => {
-    const s = [...fs].sort((a, b) => a.u[k] - b.u[k]), lo = s.slice(0, third), hi = s.slice(-third);
-    if (fs.every((f) => f.x[k] === fs[0].x[k])) return { low: 0, high: 0, moves: 0 };
-    const mean = (q) => q.reduce((t, f) => t + end(f), 0) / q.length;
-    return { low: odds(m, goal, lo), high: odds(m, goal, hi), moves: Math.abs(mean(hi) - mean(lo)) };
+function held(m, now) {
+  const at = (id, v) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end);
+  return m.doubts.map((d) => {
+    const [a, b] = now.ranges[d.id], low = at(d.id, a);
+    return { low, high: a === b ? low : at(d.id, b) };
   });
+}
+function swings(m, goal, h) {
+  const mean = (e) => e.reduce((t, v) => t + v, 0) / e.length;
+  return h.map(({ low, high }) => ({ low: share(m, goal, low), high: share(m, goal, high), moves: Math.abs(mean(high) - mean(low)) }));
 }
 var sways = (s) => Math.abs(s.high - s.low) >= 4;
 function mattersMost(s) {
   const by = s.some(sways) ? (x) => Math.abs(x.high - x.low) : (x) => x.moves, most = Math.max(...s.map(by));
   return most > 0 ? s.findIndex((x) => by(x) === most) : -1;
-}
-function openChoice(m) {
-  if (!m.choices) return 0;
-  const now = startOf(m), far = m.choices.map((_, i) => Math.abs(odds(m, now.goal, futures(m, now, i)) - 50));
-  return far.indexOf(Math.min(...far));
 }
 var clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function show(v, unit = {}) {
@@ -832,7 +830,7 @@ async function save(d, from) {
 }
 async function add(model, from, talk = []) {
   if ((await state().keys()).filter((k) => k.startsWith(KEY)).length >= MAX) throw new Error(`The lab holds ${MAX} decisions. Delete one first.`);
-  const at = Date.now(), d = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: { ...startOf(model), choice: openChoice(model) }, talk };
+  const at = Date.now(), d = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: startOf(model), talk };
   await save(d, from);
   return d;
 }
@@ -851,7 +849,7 @@ function onChanged(cb) {
   });
 }
 function results(d) {
-  const { model: m, now } = d, fs = futures(m, now), s = swings(m, now.goal, fs), mid = middle(fs), most = mattersMost(s);
+  const { model: m, now } = d, fs = futures(m, now), s = swings(m, now.goal, held(m, now)), mid = middle(fs), most = mattersMost(s);
   return {
     odds_in_100: odds(m, now.goal, fs),
     goal: `${m.outcome.label} ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(now.goal, m.outcome)} after ${length(m)}`,

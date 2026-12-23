@@ -91,8 +91,8 @@ test("better numbers never lower the odds", () => {
 
 test("what matters most is the doubt that moves the end furthest, and a sure one moves nothing", () => {
   const now = M.startOf(cafe), sure = { ...now, ranges: { ...now.ranges, customers: [120, 120] } };
-  assert.equal(M.mattersMost(M.swings(cafe, 0, M.futures(cafe, now))), 0);
-  const s = M.swings(cafe, 0, M.futures(cafe, sure));
+  assert.equal(M.mattersMost(M.swings(cafe, 0, M.held(cafe, now))), 0);
+  const s = M.swings(cafe, 0, M.held(cafe, sure));
   assert.equal(s[0].moves, 0);
   assert.notEqual(M.mattersMost(s), 0);
   // By the odds while any doubt sways them; by the end only when none does.
@@ -100,11 +100,16 @@ test("what matters most is the doubt that moves the end furthest, and a sure one
   assert.equal(M.mattersMost([{ low: 100, high: 100, moves: 9 }, { low: 100, high: 100, moves: 99 }]), 1);
 });
 
-test("a new decision opens on the way to go most in doubt", () => {
-  const m = M.readModel(plain({ goal: { value: 100, name: "G", words: "get there" }, doubts: [{ id: "rate", label: "Rate", min: 0, max: 20, low: 5, high: 15 }],
-    outcome: { label: "x", start: "bonus", formula: "outcome + rate" },
-    choices: [["Sure", 500], ["Open", 0], ["Never", -500]].map(([label, value]) => ({ label, set: [{ id: "bonus", label: "Bonus", value }] })) }));
-  assert.equal(M.openChoice(m), 1);
+test("a doubt nothing uses has no effect at all, and one that is used has its own", () => {
+  const m = M.readModel(plain({ goal: { value: 100, name: "G", words: "get there" }, doubts: [
+    { id: "rate", label: "Rate", min: 0, max: 20, low: 5, high: 15 }, { id: "other", label: "Other", min: 0, max: 20, low: 5, high: 15 }, { id: "spare", label: "Spare", min: 0, max: 9, low: 1, high: 8 }],
+    outcome: { label: "x", start: "0", formula: "outcome + rate + (other - 10) * 0.3" } }));
+  const s = M.swings(m, 100, M.held(m, M.startOf(m)));
+  assert.equal(s[2].moves, 0);
+  assert.equal(s[2].low, s[2].high);
+  assert.ok(Math.abs(s[0].moves - 100) < 1e-6 && Math.abs(s[1].moves - 30) < 1e-6);
+  assert.deepEqual([s[0].low, s[0].high], [0, 100]);
+  assert.equal(M.mattersMost(s), 0);
 });
 
 test("every example is worth opening: neither hopeless nor certain, and each surprise and choice moves it", () => {

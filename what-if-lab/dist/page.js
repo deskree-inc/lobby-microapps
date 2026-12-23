@@ -174,8 +174,8 @@ function readable(source, label) {
       out += t.s === "?" ? ", then" : ", otherwise";
       continue;
     }
-    const s = t.k === "num" ? t.n.toLocaleString("en-US") : t.k === "id" ? label(t.s) : signs[t.s] ?? t.s;
-    const tight = s === ")" || s === "," || out.endsWith("(") || out === "" || s === "(" && /[a-z]$/.test(out) && t.k === "op" && /\b(min|max|abs|round|floor|ceil|sqrt|exp|ln|pow|ramp|chance)$/.test(out);
+    const s = t.k === "num" ? t.n.toLocaleString("en-US") : t.k === "id" ? t.s === "ramp" ? "build-up over" : t.s === "chance" ? "a chance of" : label(t.s) : signs[t.s] ?? t.s;
+    const tight = s === ")" || s === "," || out.endsWith("(") || out === "" || s === "(" && /[a-z]$/.test(out) && t.k === "op" && /\b(min|max|abs|round|floor|ceil|sqrt|exp|ln|pow)$/.test(out);
     out += (tight ? "" : " ") + s;
   }
   return out;
@@ -258,7 +258,7 @@ function readModel(v) {
   if (rawChoices.length === 1) throw new Error("choices needs at least two, or leave it out.");
   let keys;
   const choices = rawChoices.map((x) => {
-    const c = obj(x, "A choice"), label = text(c.label, "A choice's label", 32);
+    const c = obj(x, "A choice"), label = text(c.label, "A choice's label", 44);
     const set = list(c.set, `"set" of "${label}"`, 12, 1).map((y) => {
       const s = obj(y, `A setting of "${label}"`);
       const sid = keys ? String(s.id) : id(s.id, `A setting of "${label}"`);
@@ -424,32 +424,30 @@ function futures(m, now, choice = now.choice, count = N) {
 var sane = (n, instead) => Number.isFinite(n) ? n : instead;
 var end = (f) => f.path[f.path.length - 1];
 var good = (m, goal, v) => m.outcome.better === "less" ? v <= goal : v >= goal;
-function odds(m, goal, fs2) {
-  const n = fs2.filter((f) => good(m, goal, end(f))).length / fs2.length * 100;
+var odds = (m, goal, fs2) => share(m, goal, fs2.map(end));
+function share(m, goal, ends) {
+  const n = ends.filter((v) => good(m, goal, v)).length / ends.length * 100;
   return n > 0 && n < 1 ? 1 : n > 99 && n < 100 ? 99 : Math.round(n);
 }
 function middle(fs2) {
   const e = fs2.map(end).sort((a, b) => a - b), at = (q) => e[Math.min(e.length - 1, Math.floor(q * e.length))];
   return { low: at(0.25), mid: at(0.5), high: at(0.75) };
 }
-function swings(m, goal, fs2) {
-  const third = Math.floor(fs2.length / 3);
-  return m.doubts.map((_, k) => {
-    const s = [...fs2].sort((a, b) => a.u[k] - b.u[k]), lo = s.slice(0, third), hi = s.slice(-third);
-    if (fs2.every((f) => f.x[k] === fs2[0].x[k])) return { low: 0, high: 0, moves: 0 };
-    const mean = (q) => q.reduce((t, f) => t + end(f), 0) / q.length;
-    return { low: odds(m, goal, lo), high: odds(m, goal, hi), moves: Math.abs(mean(hi) - mean(lo)) };
+function held(m, now) {
+  const at = (id, v) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end);
+  return m.doubts.map((d2) => {
+    const [a, b] = now.ranges[d2.id], low = at(d2.id, a);
+    return { low, high: a === b ? low : at(d2.id, b) };
   });
+}
+function swings(m, goal, h) {
+  const mean = (e) => e.reduce((t, v) => t + v, 0) / e.length;
+  return h.map(({ low, high }) => ({ low: share(m, goal, low), high: share(m, goal, high), moves: Math.abs(mean(high) - mean(low)) }));
 }
 var sways = (s) => Math.abs(s.high - s.low) >= 4;
 function mattersMost(s) {
   const by = s.some(sways) ? (x) => Math.abs(x.high - x.low) : (x) => x.moves, most = Math.max(...s.map(by));
   return most > 0 ? s.findIndex((x) => by(x) === most) : -1;
-}
-function openChoice(m) {
-  if (!m.choices) return 0;
-  const now = startOf(m), far = m.choices.map((_, i) => Math.abs(odds(m, now.goal, futures(m, now, i)) - 50));
-  return far.indexOf(Math.min(...far));
 }
 var clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function show(v, unit = {}) {
@@ -649,7 +647,7 @@ async function save(d2, from) {
 }
 async function add(model, from, talk = []) {
   if ((await state().keys()).filter((k) => k.startsWith(KEY)).length >= MAX) throw new Error(`The lab holds ${MAX} decisions. Delete one first.`);
-  const at = Date.now(), d2 = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: { ...startOf(model), choice: openChoice(model) }, talk };
+  const at = Date.now(), d2 = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: startOf(model), talk };
   await save(d2, from);
   return d2;
 }
@@ -672,7 +670,7 @@ function onChanged(cb) {
   });
 }
 function results(d2) {
-  const { model: m, now } = d2, fs2 = futures(m, now), s = swings(m, now.goal, fs2), mid = middle(fs2), most = mattersMost(s);
+  const { model: m, now } = d2, fs2 = futures(m, now), s = swings(m, now.goal, held(m, now)), mid = middle(fs2), most = mattersMost(s);
   return {
     odds_in_100: odds(m, now.goal, fs2),
     goal: `${m.outcome.label} ${m.outcome.better === "less" ? "at or below" : "at or above"} ${show(now.goal, m.outcome)} after ${length(m)}`,
@@ -791,8 +789,8 @@ var SHAPE = `A model is JSON of this shape:
 How it is worked out: 400 futures are drawn. In each, every doubt falls somewhere between its low and high and stays there. Then, for each step t from 1 to steps, each part's formula is worked out in order, and then the outcome's.
 - outcome: the one number the goal is about, whatever fits the decision: money, pages, kilos, days, members, points. "better" is "more" or "less". "start" is its formula before step 1. In a formula, "outcome" is its value at the step before, so a running total is "outcome + ...".
 - goal.words finishes the sentence "44 in 100 futures ...", with a plural verb, and names no length of time. Choose a goal the ways to go can really differ on: one that doing nothing always meets, such as "keep the savings I have", tells them nothing. goal.name is a label of at most 28 characters for the line on the chart.
-- doubts: 3 to 5 things the person cannot know yet and that really decide it. low and high are an honest range, wide when little is known; min and max are the ends of its slider, well past them. "why" is one short sentence on where the range comes from. "before" and "after" are the unit ("$", "%", "kg"). A percentage is a number from 0 to 100, so divide it by 100 in the formula.
-- choices: 2 to 4 ways to go, only when the person is weighing ways that differ in numbers; doing nothing may be one. The first is the change they are weighing. Every choice sets the same ids. Leave choices out otherwise.
+- doubts: 3 to 5 things the person cannot know yet and that really decide it. low and high are an honest range, wide when little is known; min and max are the ends of its slider, well past them. Any number you guess yourself belongs here, where they can drag it, and not inside a formula. "why" is one short sentence on where the range comes from. "before" and "after" are the unit ("$", "%", "kg"). A percentage is a number from 0 to 100, so divide it by 100 in the formula.
+- choices: 2 to 4 ways to go, only when the person is weighing ways that differ in numbers; doing nothing may be one. The first is the one their question asks about, since the lab opens on it. Its label is at most 28 characters. Settings are amounts a person can picture (hours a week, months, a share), never a yes/no switch. Every choice sets the same ids. Leave choices out otherwise.
 - parts: named steps on the way, so the sums can be read. A part may have a "start" formula; its own name, or a later part's, means the value at the step before.
 - surprises: 4 to 6 things that could really happen, good and bad, each on a doubt, a setting, a part or "outcome": times and/or plus, from a step, to a step (left out: to the end; for "outcome", once). The effect must be the size of what the label says: one hard song out of twelve does not make all twelve harder, and an extra rehearsal a week is a whole one.
 - Formulas hold numbers, the ids above, t (the step), steps, luck (a new random number each step, mean 0, spread 1), + - * / % ^, comparisons, && || and ? :, and min, max, abs, round, floor, ceil, sqrt, exp, ln, pow, ramp(n) (from 0 up to 1 over n steps) and chance(p) (1 with probability p in this step, else 0). Nothing else.
@@ -1178,6 +1176,7 @@ function work(how) {
   range = how === "now" ? [Math.min(range[0], fit[0]), Math.max(range[1], fit[1])] : fit;
   chart.set(m, now.goal, fs, range, how);
   drawOdds();
+  holdDoubts(how);
   drawStory();
   drawFlags();
 }
@@ -1207,15 +1206,37 @@ function drawOdds() {
     b.querySelector(".bar i").style.width = `${o}%`;
     b.setAttribute("aria-label", `${c.label}, ${o} in 100`);
   });
-  const s = swings(m, now.goal, fs), most = mattersMost(s);
-  document.querySelectorAll(".doubt").forEach((row, k) => {
-    row.classList.toggle("most", k === most);
-    const { low, high, moves } = s[k];
-    row.querySelector(".swing").textContent = moves === 0 ? now.ranges[m.doubts[k].id][0] === now.ranges[m.doubts[k].id][1] ? "You're sure of this one." : "It hardly changes a thing." : !sways(s[k]) ? `It hardly changes the odds, but moves the end by about ${show(moves, m.outcome)}.` : `If it lands low, ${low} in 100. If high, ${high}.`;
-  });
+  drawSwings();
   const tab = tabs.querySelector(`[data-id="${d.id}"] small`);
   if (tab) tab.textContent = String(n);
   announce(`${n} in 100 futures ${goalWords(m, now.goal)}.`);
+}
+var holds = null;
+var holding = 0;
+function holdDoubts(how) {
+  const work2 = () => {
+    holding = 0;
+    if (d) {
+      holds = held(d.model, d.now);
+      drawSwings();
+    }
+  };
+  if (how === "now") {
+    if (!holding) holding = window.setTimeout(work2, 120);
+    return;
+  }
+  clearTimeout(holding);
+  work2();
+}
+function drawSwings() {
+  const { model: m, now } = d;
+  if (holds?.length !== m.doubts.length) return;
+  const s = swings(m, now.goal, holds), most = mattersMost(s);
+  document.querySelectorAll(".doubt").forEach((row, k) => {
+    row.classList.toggle("most", k === most);
+    const { low, high, moves } = s[k], x = m.doubts[k], [a, b] = now.ranges[x.id];
+    row.querySelector(".swing").textContent = a === b ? "You're sure of this one." : moves === 0 ? m.choices ? "It changes nothing for this way to go." : "It changes nothing." : !sways(s[k]) ? `It hardly changes the odds, but moves the end by about ${show(moves, m.outcome)}.` : `At ${show(a, x)}, ${low} in 100. At ${show(b, x)}, ${high}.`;
+  });
 }
 var telling = 0;
 function announce(s) {
@@ -1646,6 +1667,7 @@ function open(id) {
   flush();
   d = next;
   fresh.delete(id);
+  holds = null;
   kept = over = chart.hot = -1;
   was = null;
   number.textContent = "0";
@@ -1721,6 +1743,7 @@ onChanged((id, from) => void changed(id, from));
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !window.lobby.events) void refresh();
 });
+var PUT_BACK = "Put back as it was.";
 var talking = /* @__PURE__ */ new Map();
 var notes = /* @__PURE__ */ new Map();
 var off = (reason) => /switched off/.test(reason);
@@ -1731,7 +1754,7 @@ function note(text2) {
   }
 }
 function drawTalk() {
-  const busy = talking.get(d.id), bad = notes.get(d.id), lines = d.talk.slice(-2);
+  const busy = talking.get(d.id), bad = notes.get(d.id), last = d.talk[d.talk.length - 1], lines = last?.text === PUT_BACK ? [last] : d.talk.slice(-2);
   const out = (busy ? [] : lines).map((l) => el("p", l.who, l.text));
   if (busy) {
     out.push(el("p", "you", busy.words), el("p", "soft thinking", "Your agent is on it"));
@@ -1751,7 +1774,7 @@ function drawTalk() {
       hold();
       Object.assign(d, { model: d.before.model, now: d.before.now });
       delete d.before;
-      d.talk.push({ who: "agent", text: "Put back as it was.", at: Date.now() });
+      d.talk.push({ who: "agent", text: PUT_BACK, at: Date.now() });
       drawAll("move");
       keep();
     });
@@ -1759,7 +1782,7 @@ function drawTalk() {
     out.push(row);
   }
   said.replaceChildren(...out);
-  said.scrollTop = said.scrollHeight;
+  said.scrollTop = busy || bad ? said.scrollHeight : said.querySelector(".agent")?.offsetTop ?? 0;
   tellGo.disabled = !!busy;
 }
 function allowButton(then) {
@@ -1790,7 +1813,7 @@ function say(text2) {
       if (a.model) {
         const label = of.model.choices?.[of.now.choice]?.label, on = of.now.on.map((o) => ({ label: of.model.surprises[o.i].label, shift: o.shift }));
         of.model = a.model;
-        const added = a.model.choices && !before.model.choices ? openChoice(a.model) : a.model.choices?.findIndex((c) => !before.model.choices?.some((x) => x.label === c.label)) ?? -1;
+        const added = !before.model.choices ? 0 : a.model.choices?.findIndex((c) => !before.model.choices?.some((x) => x.label === c.label)) ?? -1;
         of.now = { ...startOf(a.model), choice: added >= 0 ? added : Math.max(0, a.model.choices?.findIndex((c) => c.label === label) ?? 0), on: on.map((o) => ({ i: a.model.surprises.findIndex((s) => s.label === o.label), shift: o.shift })).filter((o) => o.i >= 0) };
       } else if (a.surprise) putSurprise(of, readSurprise(a.surprise, of.model));
       if (a.model || a.surprise) of.before = before;

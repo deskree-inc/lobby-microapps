@@ -198,7 +198,7 @@
               "properties": {
                 "label": {
                   "type": "string",
-                  "maxLength": 32
+                  "maxLength": 44
                 },
                 "set": {
                   "type": "array",

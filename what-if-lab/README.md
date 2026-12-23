@@ -13,7 +13,7 @@ you cannot know yet. Then drag your doubts, move the goal line or throw in a sur
 - **Each line is one future.** Blue ones reach your goal, orange ones do not, and the bars on the right show where they all
   end. Move over a line to read its story; click to keep it.
 - **Drag what you're not sure about.** Each doubt has two ends, and the bar between them moves both. Click its numbers to
-  type the ones you know. Under each is what the odds are if it lands low or high, and the one that matters most is marked:
+  type the ones you know. Under each is what the odds are at either end of its range, all else as it was, and the one that matters most is marked:
   that is the thing to find out first.
 - **Drag the dashed goal line** up or down to ask for more or less. A double click puts it back.
 - **Throw something at it**: a surprise lands on the chart as a flag, and dragging the flag makes it happen sooner or later.
