@@ -24,6 +24,7 @@ test("a formula does arithmetic in the usual order", () => {
   assert.equal(value("t >= 3 ? min(4, 2, 9) : 0"), 2);
   assert.equal(value("ramp(6)"), 0.5);
   assert.equal(value("ramp(0)"), 1);
+  assert.deepEqual([value("ramp(2, 2)"), value("ramp(2, 3)"), value("ramp(2, 0)")], [0.5, 0, 1]);
   assert.equal(value("a / 0", { a: 5 }), 0);
   assert.equal(value("chance(0.6) + chance(0.4)"), 1);
 });

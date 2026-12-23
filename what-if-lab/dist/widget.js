@@ -10,7 +10,7 @@ var FUNCTIONS = {
   exp: [1, 1],
   ln: [1, 1],
   pow: [2, 2],
-  ramp: [1, 1],
+  ramp: [1, 2],
   chance: [1, 1]
 };
 var BUILT_INS = ["t", "steps", "luck"];
@@ -117,11 +117,11 @@ function compile(source, names, site) {
         };
       case "sqrt":
         return (f) => Math.sqrt(Math.max(0, x(f)));
-      // ramp(n): from 0 up to 1 over n steps, then 1.
+      // ramp(n, from): 0 until the step from (0 when left out), then up to 1 over n steps, then 1.
       case "ramp":
         return (f) => {
-          const n = x(f);
-          return n <= 0 ? 1 : Math.min(1, f.t / n);
+          const n = x(f), since = f.t - (y ? y(f) : 0);
+          return since <= 0 ? 0 : n <= 0 ? 1 : Math.min(1, since / n);
         };
       // chance(p): 1 in this step with probability p, else 0.
       case "chance": {

@@ -10,7 +10,7 @@ var FUNCTIONS = {
   exp: [1, 1],
   ln: [1, 1],
   pow: [2, 2],
-  ramp: [1, 1],
+  ramp: [1, 2],
   chance: [1, 1]
 };
 var BUILT_INS = ["t", "steps", "luck"];
@@ -117,11 +117,11 @@ function compile(source, names, site) {
         };
       case "sqrt":
         return (f) => Math.sqrt(Math.max(0, x(f)));
-      // ramp(n): from 0 up to 1 over n steps, then 1.
+      // ramp(n, from): 0 until the step from (0 when left out), then up to 1 over n steps, then 1.
       case "ramp":
         return (f) => {
-          const n = x(f);
-          return n <= 0 ? 1 : Math.min(1, f.t / n);
+          const n = x(f), since = f.t - (y ? y(f) : 0);
+          return since <= 0 ? 0 : n <= 0 ? 1 : Math.min(1, since / n);
         };
       // chance(p): 1 in this step with probability p, else 0.
       case "chance": {
@@ -786,13 +786,13 @@ var SHAPE = `A model is JSON of this shape:
 }
 How it is worked out: 400 futures are drawn. In each, every doubt falls somewhere between its low and high and stays there. Then, for each step t from 1 to steps, each part's formula is worked out in order, and then the outcome's.
 - outcome: the one number the goal is about, whatever fits the decision: money, pages, kilos, days, members, points. "better" is "more" or "less". Give it a unit ("before" or "after") so its numbers can be read alone. "start" is its formula before step 1. In a formula, "outcome" is its value at the step before, so a running total is "outcome + ...".
-- goal.words finishes the sentence "44 in 100 futures ...", with a plural verb, and names no length of time. Choose a goal the ways to go can really differ on: one that doing nothing always meets, such as "keep the savings I have", tells them nothing. goal.name is a label of at most 28 characters for the line on the chart.
+- goal.words finishes the sentence "44 in 100 futures ...", with a plural verb, and names no length of time. Choose a goal the ways to go can really differ on: one that doing nothing always meets, such as "still have the savings I have today" when staying put adds to them, tells them nothing: aim higher. goal.name is a label of at most 28 characters for the line on the chart.
 - doubts: 3 to 5 things the person cannot know yet and that really decide it. low and high are an honest range, wide when little is known; min and max are the ends of its slider, well past them. Any number you guess yourself belongs here, where they can drag it, and not inside a formula. "why" is one short sentence on where the range comes from. "before" and "after" are the unit ("$", "%", "kg"). A percentage is a number from 0 to 100, so divide it by 100 in the formula.
 - Keep to what they said. "Keep my job" means the whole job at its whole pay. Never cut, halve or stretch a fact they gave, and never add a condition they did not mention.
 - choices: 2 to 4 ways to go, only when the person is weighing ways that differ in numbers; doing nothing may be one. The first is the one their question asks about, since the lab opens on it. Its label is at most 28 characters. Settings are amounts a person can picture (hours a week, months, a share), never a yes/no switch. Every choice sets the same ids. Leave choices out otherwise.
 - parts: named steps on the way, so the sums can be read. A part may have a "start" formula; its own name, or a later part's, means the value at the step before.
 - surprises: 4 to 6 things that could really happen, good and bad, each on a doubt, a setting, a part or "outcome": times and/or plus, from a step, to a step (left out: to the end; for "outcome", once). The effect must be the size of what the label says: one hard song out of twelve does not make all twelve harder, and an extra rehearsal a week is a whole one.
-- Formulas hold numbers, the ids above, t (the step), steps, luck (a new random number each step, mean 0, spread 1), + - * / % ^, comparisons, && || and ? :, and min, max, abs, round, floor, ceil, sqrt, exp, ln, pow, ramp(n) (from 0 up to 1 over n steps) and chance(p) (1 with probability p in this step, else 0). Nothing else.
+- Formulas hold numbers, the ids above, t (the step), steps, luck (a new random number each step, mean 0, spread 1), + - * / % ^, comparisons, && || and ? :, and min, max, abs, round, floor, ceil, sqrt, exp, ln, pow, ramp(n, from) (0 until step from, then up to 1 over n steps; from is 0 when left out, so give it when something starts later, such as work that builds up only once they leave their job) and chance(p) (1 with probability p in this step, else 0). Nothing else.
 - Every label is short, at most 40 characters, and in plain words the person would use, in the language they wrote in. No jargon.
 - Check the units: a cost per month in a model with weekly steps must be divided.`;
 var CREATE = `Someone is weighing a decision, told in their own words in the data below. Turn it into a model that a tool called What-if lab can play out as hundreds of possible futures.
@@ -1805,6 +1805,7 @@ function note(text2) {
 }
 function drawTalk() {
   const busy = talking.get(d.id), bad = notes.get(d.id), last = d.talk[d.talk.length - 1], lines = last?.text === PUT_BACK ? [last] : d.talk.slice(-2);
+  let undoable = false;
   const out = (busy ? [] : lines).map((l) => el("p", l.who, l.text));
   if (busy) {
     out.push(el("p", "you", busy.words), el("p", "soft thinking", "Your agent is on it"));
@@ -1819,22 +1820,27 @@ function drawTalk() {
       say(bad.words);
     }));
   } else if (d.before && lines.length) {
-    const undo = el("button", "link", "Undo your agent's last change"), row = el("div");
-    undo.addEventListener("click", () => {
-      hold();
-      Object.assign(d, { model: d.before.model, now: d.before.now });
-      delete d.before;
-      d.talk.push({ who: "agent", text: PUT_BACK, at: Date.now() });
-      drawAll("move");
-      keep();
-    });
-    row.append(undo);
-    out.push(row);
+    undoable = true;
   }
+  $(".undo").hidden = !undoable;
   said.replaceChildren(...out);
   said.scrollTop = busy || bad ? said.scrollHeight : said.querySelector(".agent")?.offsetTop ?? 0;
   tellGo.disabled = !!busy;
 }
+$(".undo").addEventListener("click", () => {
+  if (!d?.before) return;
+  hold();
+  const { model, now } = d.before, ranges = { ...now.ranges };
+  for (const x of d.model.doubts) {
+    const r = d.now.ranges[x.id];
+    if (ranges[x.id] && (r[0] !== x.low || r[1] !== x.high)) ranges[x.id] = r;
+  }
+  Object.assign(d, { model, now: { ...now, ranges } });
+  delete d.before;
+  d.talk.push({ who: "agent", text: PUT_BACK, at: Date.now() });
+  drawAll("move");
+  keep();
+});
 function allowButton(then) {
   const b = el("button", "btn", "Allow");
   b.addEventListener("click", async () => {

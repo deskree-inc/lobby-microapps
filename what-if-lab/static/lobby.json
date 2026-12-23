@@ -93,7 +93,7 @@
               "formula": {
                 "type": "string",
                 "maxLength": 600,
-                "description": "Formulas hold numbers, ids, outcome (the step before), t, steps, luck (random each step, mean 0, spread 1), + - * / % ^, comparisons, && || ?:, and min max abs round floor ceil sqrt exp ln pow ramp(n) (0 up to 1 over n steps) chance(p)."
+                "description": "Formulas hold numbers, ids, outcome (the step before), t, steps, luck (random each step, mean 0, spread 1), + - * / % ^, comparisons, && || ?:, and min max abs round floor ceil sqrt exp ln pow ramp(n, from) (0 until from, then up to 1 over n steps) chance(p)."
               }
             },
             "required": [

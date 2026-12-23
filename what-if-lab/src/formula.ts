@@ -21,7 +21,7 @@ type Token = { k: "num"; n: number } | { k: "id"; s: string } | { k: "op"; s: st
 
 export const FUNCTIONS: Record<string, [number, number]> = {
   min: [2, 8], max: [2, 8], abs: [1, 1], round: [1, 1], floor: [1, 1], ceil: [1, 1], sqrt: [1, 1], exp: [1, 1], ln: [1, 1], pow: [2, 2],
-  ramp: [1, 1], chance: [1, 1],
+  ramp: [1, 2], chance: [1, 1],
 };
 export const BUILT_INS = ["t", "steps", "luck"];
 
@@ -105,8 +105,8 @@ export function compile(source: string, names: Map<string, number>, site: () => 
       case "pow": return (f) => Math.pow(x(f), y(f));
       case "ln": return (f) => { const n = x(f); return n > 0 ? Math.log(n) : 0; };
       case "sqrt": return (f) => Math.sqrt(Math.max(0, x(f)));
-      // ramp(n): from 0 up to 1 over n steps, then 1.
-      case "ramp": return (f) => { const n = x(f); return n <= 0 ? 1 : Math.min(1, f.t / n); };
+      // ramp(n, from): 0 until the step from (0 when left out), then up to 1 over n steps, then 1.
+      case "ramp": return (f) => { const n = x(f), since = f.t - (y ? y(f) : 0); return since <= 0 ? 0 : n <= 0 ? 1 : Math.min(1, since / n); };
       // chance(p): 1 in this step with probability p, else 0.
       case "chance": { const s = site(); return (f) => (f.draw(s) < x(f) ? 1 : 0); }
       default: { const m = Math[name as "abs" | "round" | "floor" | "ceil" | "exp"]; return (f) => m(x(f)); }

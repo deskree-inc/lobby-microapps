@@ -546,6 +546,7 @@ const off = (reason: string) => /switched off/.test(reason);
 function note(text: string): void { if (d) { notes.set(d.id, { text, allow: false, words: "" }); drawTalk(); } }
 function drawTalk(): void {
   const busy = talking.get(d!.id), bad = notes.get(d!.id), last = d!.talk[d!.talk.length - 1], lines = last?.text === PUT_BACK ? [last] : d!.talk.slice(-2);
+  let undoable = false;
   const out: HTMLElement[] = (busy ? [] : lines).map((l) => el("p", l.who, l.text));
   if (busy) {
     out.push(el("p", "you", busy.words), el("p", "soft thinking", "Your agent is on it"));
@@ -556,21 +557,25 @@ function drawTalk(): void {
     out.push(el("p", "bad", bad.text));
     if (bad.allow) out.push(allowButton(() => { notes.delete(d!.id); say(bad.words); }));
   } else if (d!.before && lines.length) {
-    const undo = el("button", "link", "Undo your agent's last change"), row = el("div");
-    undo.addEventListener("click", () => {
-      hold();
-      Object.assign(d!, { model: d!.before!.model, now: d!.before!.now });
-      delete d!.before;
-      d!.talk.push({ who: "agent", text: PUT_BACK, at: Date.now() });
-      drawAll("move"); keep();
-    });
-    row.append(undo); out.push(row);
+    undoable = true;
   }
+  $(".undo").hidden = !undoable;
   said.replaceChildren(...out);
   // A long answer is read from its start.
   said.scrollTop = busy || bad ? said.scrollHeight : (said.querySelector<HTMLElement>(".agent")?.offsetTop ?? 0);
   tellGo.disabled = !!busy;
 }
+$(".undo").addEventListener("click", () => {
+  if (!d?.before) return;
+  hold();
+  const { model, now } = d.before, ranges = { ...now.ranges };
+  // The ranges the person set since the agent's change stay as they set them.
+  for (const x of d.model.doubts) { const r = d.now.ranges[x.id]; if (ranges[x.id] && (r[0] !== x.low || r[1] !== x.high)) ranges[x.id] = r; }
+  Object.assign(d, { model, now: { ...now, ranges } });
+  delete d.before;
+  d.talk.push({ who: "agent", text: PUT_BACK, at: Date.now() });
+  drawAll("move"); keep();
+});
 function allowButton(then: () => void): HTMLButtonElement {
   const b = el("button", "btn", "Allow");
   b.addEventListener("click", async () => { if (await window.lobby.permissions.request(["agent-read"])) then(); });

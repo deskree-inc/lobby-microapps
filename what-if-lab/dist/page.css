@@ -137,6 +137,8 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 .said .you { justify-self: end; max-width: 88%; padding: 7px 12px; border-radius: 14px 14px 4px 14px; background: var(--lobby-color-selected); overflow-wrap: anywhere; }
 .said .agent { overflow-wrap: anywhere; }
 .said .bad { color: var(--lobby-color-danger); }
+
+.undo { justify-self: start; }
 .said .link { margin-right: 14px; }
 .talk-row { display: flex; gap: 8px; align-items: flex-end; }
 .talk-row textarea { flex: 1; height: 42px; max-height: 120px; padding: 10px 13px; border: 1px solid var(--lobby-color-border-strong); border-radius: 13px; background: var(--lobby-color-bg); line-height: 20px; resize: none; outline: none; field-sizing: content; min-height: 42px; }
