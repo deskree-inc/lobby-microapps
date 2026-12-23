@@ -5,7 +5,7 @@ import { build } from "esbuild";
 
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 const { outputFiles } = await build({ stdin: { contents: 'export * from "./src/actor"; export * from "./src/scenes"; export * from "./src/samples";', resolveDir: new URL("..", import.meta.url).pathname, loader: "ts" }, bundle: true, format: "esm", write: false });
-const { readObject, readPartial, sceneFrom, sampleScene, addMoment, pathTo, tries, SAMPLES, MAX_MOMENTS } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`);
+const { quotes, readObject, readPartial, sceneFrom, sampleScene, addMoment, pathTo, tries, SAMPLES, MAX_MOMENTS } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`);
 
 test("a reply can be read at every point while it is written", () => {
   const whole = JSON.stringify({ feeling: "sad", mood: -35, reply: 'She said "no" \\ twice.\nThen: olá', thought: "x" }).replace("á", "\\u00e1");
@@ -22,6 +22,10 @@ test("a reply can be read at every point while it is written", () => {
 test("an answer is found inside a fence or chatter, and nonsense is refused", () => {
   assert.deepEqual(readObject('Sure!\n```json\n{"a": 1}\n```'), { a: 1 });
   for (const bad of ["", "no", "{", '{"a":', "[1]", "} {"]) assert.equal(readObject(bad), null);
+});
+test("straight quotes open and close the right way", () => {
+  assert.equal(quotes(`"Yes," they said ("really").`), "“Yes,” they said (“really”).");
+  assert.equal(quotes("Blaming 'every project' isn't Sam's way"), "Blaming ‘every project' isn't Sam's way");
 });
 test("a scene with odd values still makes a whole character", () => {
   const base = { id: "r1", situation: "s", toughness: "tough" };

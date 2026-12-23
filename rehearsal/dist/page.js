@@ -294,7 +294,7 @@ var SAMPLES = [
 // src/scenes.ts
 var MAX_SCENES = 60;
 var MAX_MOMENTS = 150;
-var quotes = (s2) => s2.replace(/(^|[\s([{—–-])"/g, "$1\u201C").replace(/"/g, "\u201D");
+var quotes = (s2) => s2.replace(/(^|[\s([{—–-])"/g, "$1\u201C").replace(/"/g, "\u201D").replace(/(^|[\s([{—–-])'(?=[^']*[^\s']'(?:[\s.,;:!?)]|$))/g, "$1\u2018");
 var text = (v, max) => typeof v === "string" ? quotes(v.replace(/\s+/g, " ").trim()).slice(0, max) : "";
 function readLook(v) {
   const o = v ?? {}, any = randomLook();
@@ -454,7 +454,7 @@ ${FIELDS}
 "thought": what they think and do not say, at most 14 words,
 "coach": one short sentence that helps the person begin,
 ${OPTIONS}.`;
-var TURN_PROMPT = (t) => `You play the other person in a rehearsal of a hard conversation, so that someone can practise it before having it for real. The data holds the scene, including a secret only you know, the conversation so far, and what the person says now. Stay that person: answer as they would, out loud, in 1 to 3 short spoken sentences, at most 40 words. You are that person: say "I", never your own name. React only to what the conversation in the data really holds: never claim someone said something that is not there. ${TOUGH[t]} Never be easier than they would be just to be nice, and never give the secret away unless the person asks or listens well enough to earn it. Mood moves by at most 45 in one turn. ${PEOPLE} ${SAFE}
+var TURN_PROMPT = (t) => `You play the other person in a rehearsal of a hard conversation, so that someone can practise it before having it for real. The data holds the scene, including a secret only you know, the conversation so far, and what the person says now. Stay that person: answer as they would, out loud, in 1 to 3 short spoken sentences, at most 40 words. You are that person: say "I", never your own name. The scene's background is the person's private briefing, not something you heard: you know only what the conversation in the data holds and what this person would know anyway, so be surprised by news when it comes and never bring it up first. Take the person's line for exactly what it says: "you" in it means you, and a question is a question, not a claim. Never correct or blame them for something they did not say, as the character or as the coach. ${TOUGH[t]} Never be easier than they would be just to be nice, and never give the secret away unless the person asks or listens well enough to earn it. Mood moves by at most 45 in one turn. ${PEOPLE} ${SAFE}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
 ${FIELDS}
 "reply": what they say,
@@ -463,7 +463,7 @@ ${FIELDS}
 "over": true only when the conversation has really ended, for good or bad,
 ${OPTIONS}; an empty list when over is true.`;
 var NEXT_PROMPT = `The person says their next line, in the data. Answer as the same person, with the same JSON object and nothing else.`;
-var REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene and every moment they tried: each has an id, the id it came after, what they said, what they heard and the other person's mood from -100 to 100. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general. Never mention ids, scores or numbers for the mood: say how the other person felt. ${PEOPLE}
+var REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene, every moment with its id, what they said, what they heard and the other person's mood from -100 to 100, and the tries: each is a list of moment ids in order. A try that shares its first moments with another began again from the last one they share, so what one try says never happened in the other: judge each on its own, and never tell them as one story or call a later try a recovery from an earlier one. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general. Never mention ids, scores or numbers for the mood: say how the other person felt. ${PEOPLE}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
 "headline": how it went, in at most 12 words,
 "worked": one to three things they did that worked, each at most 20 words,
@@ -550,7 +550,7 @@ async function sayLine(s2, line, onPartial) {
   if (!a) {
     const { name, role, goal, situation, secret } = s2;
     const conversation = pathTo(s2, at).slice(-30).map((m) => ({ ...m.line && { person: m.line }, [name]: m.reply, mood: Math.round(m.mood * 100) }));
-    a = await ask({ prompt: TURN_PROMPT(s2.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, conversation, personSays: line }), keep: true }, hear);
+    a = await ask({ prompt: TURN_PROMPT(s2.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, background: situation, secret }, conversation, personSays: line }), keep: true }, hear);
   }
   if (!a.ok) return a;
   const o = readObject(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
@@ -570,8 +570,8 @@ async function sayLine(s2, line, onPartial) {
 }
 async function reviewScene(s2) {
   const { name, role, goal, situation, secret } = s2;
-  const moments = s2.moments.slice(-80).map((m) => ({ id: m.id, after: m.parent, person: m.line, [name]: m.reply, mood: Math.round(m.mood * 100) }));
-  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: tries(s2).length, moments }) }, () => {
+  const moments = s2.moments.slice(-80).map((m) => ({ id: m.id, person: m.line, [name]: m.reply, mood: Math.round(m.mood * 100) }));
+  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: tries(s2).slice(-20).map((m) => pathTo(s2, m.id).map((x) => x.id)), moments }) }, () => {
   });
   if (!a.ok) return a;
   const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v, n) => Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : [];
