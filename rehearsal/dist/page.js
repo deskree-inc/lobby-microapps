@@ -466,19 +466,50 @@ ${OPTIONS}; an empty list when over is true.`;
 var NEXT_PROMPT = `The person says their next line, in the data. Answer as the same person, with the same JSON object and nothing else.`;
 var REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene and every try from its start to its end: each moment has its id, what they said, what they heard and the other person's mood from -100 to 100. Tries that begin with the same moments part where the person went back, so what one try says never happened in the other: judge each on its own, and never tell them as one story or call a later try a recovery from an earlier one. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general. Never mention ids, scores or numbers for the mood: say how the other person felt. ${PEOPLE}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
-"headline": how it went, in at most 12 words,
+"compare": one sentence on how the tries differ from each other, or what the only try did,
+"headline": the lesson of the rehearsal, in at most 12 words, that is true without telling the tries in an order: never "then", "after", "recovered" or "the rest",
 "worked": one to three things they did that worked, each at most 20 words,
 "turn": {"id": the id of the moment that hurt most or missed the biggest chance, "why": at most 25 words, "better": the words to say there instead, at most 35}, or null when there is none,
 "say": two or three lines to take into the real conversation, in the person's own way of speaking, each at most 30 words.`;
-function readObject(answer) {
-  const a = answer.indexOf("{"), b = answer.lastIndexOf("}");
-  if (a < 0 || b < a) return null;
-  try {
-    const v = JSON.parse(answer.slice(a, b + 1));
-    return v && typeof v === "object" && !Array.isArray(v) ? v : null;
-  } catch {
-    return null;
+function objects(t) {
+  const out = [];
+  let depth = 0, from = 0, inString = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (inString) {
+      if (c === "\\") i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = depth > 0;
+    else if (c === "{") {
+      if (!depth++) from = i;
+    } else if (c === "}" && depth && !--depth) out.push(t.slice(from, i + 1));
   }
+  return out;
+}
+function readObject(answer) {
+  for (const t of [answer, answer.replace(/,\s*"(\s*[}\]])/g, "$1").replace(/,(\s*[}\]])/g, "$1")])
+    for (const o of objects(t).reverse())
+      try {
+        return JSON.parse(o);
+      } catch {
+      }
+  return null;
+}
+function readTurn(answer) {
+  const whole = readObject(answer);
+  if (whole) return whole;
+  const p = readPartial(answer);
+  if (!p.said) return null;
+  const one = (key) => new RegExp(`"${key}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(answer)?.[1];
+  const read = (s2) => {
+    try {
+      return s2 ? JSON.parse(s2) : "";
+    } catch {
+      return "";
+    }
+  };
+  const options = [...answer.matchAll(/"label"\s*:\s*("(?:[^"\\]|\\.)*")\s*,\s*"line"\s*:\s*("(?:[^"\\]|\\.)*")/g)].map((m) => ({ label: read(m[1]), line: read(m[2]) }));
+  return { feeling: p.feeling, mood: p.mood === void 0 ? void 0 : p.mood * 100, reply: p.reply, thought: read(one("thought")), coach: read(one("coach")), over: /"over"\s*:\s*true/.test(answer), options };
 }
 function readPartial(answer) {
   const feeling = /"feeling"\s*:\s*"(\w+)"/.exec(answer)?.[1], mood = /"mood"\s*:\s*(-?\d+)\s*[,}]/.exec(answer)?.[1];
@@ -526,12 +557,13 @@ function letGo() {
   kept = null;
 }
 var LOST = "Your agent's answer could not be read. Try again.";
-async function castScene(base) {
+async function castScene(base, again = false) {
   const { who, ...rest } = base;
   const a = await ask({ prompt: SCENE_PROMPT(base.toughness), data: JSON.stringify({ conversation: base.situation, otherPerson: who }) }, () => {
   });
   if (!a.ok) return a;
   const scene2 = sceneFrom(readObject(a.answer), rest);
+  if (!scene2 && !again) return castScene(base, true);
   return scene2 ? { ok: true, scene: scene2 } : { ok: false, reason: LOST };
 }
 async function sayLine(s2, line, onPartial) {
@@ -542,7 +574,7 @@ async function sayLine(s2, line, onPartial) {
     kept = null;
     a = await ask({ prompt: NEXT_PROMPT, data: JSON.stringify({ personSays: line }) }, hear, after);
     if (!a.ok && !a.off && !a.stopped) a = null;
-    else if (a.ok && !readObject(a.answer)) {
+    else if (a.ok && !readTurn(a.answer)) {
       void window.lobby.agent.end(a.taskId);
       a = null;
     }
@@ -554,7 +586,7 @@ async function sayLine(s2, line, onPartial) {
     a = await ask({ prompt: TURN_PROMPT(s2.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }), keep: true }, hear);
   }
   if (!a.ok) return a;
-  const o = readObject(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
+  const o = readTurn(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
   if (!o || !reply) {
     void window.lobby.agent.end(taskId);
     return { ok: false, reason: LOST };
@@ -569,13 +601,14 @@ async function sayLine(s2, line, onPartial) {
     }
   };
 }
-async function reviewScene(s2) {
+async function reviewScene(s2, again = false) {
   const { name, role, goal, situation, secret } = s2;
   const all = tries(s2).slice(-10).map((end) => pathTo(s2, end.id).slice(-16).map((m) => ({ id: m.id, ...m.line && { person: m.line }, [name]: m.reply, mood: Math.round(m.mood * 100) })));
-  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: all }) }, () => {
+  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: Object.fromEntries(all.map((t2, i) => [`try ${i + 1}, ${all.length > 1 ? "a separate conversation" : "the only one"}`, t2])) }) }, () => {
   });
   if (!a.ok) return a;
   const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v, n) => Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : [];
+  if ((!o || !headline) && !again) return reviewScene(s2, true);
   if (!o || !headline) return { ok: false, reason: LOST };
   const t = o.turn, on = s2.moments.find((m) => m.id === t?.id && m.parent >= 0);
   const turn2 = on && text(t.better, 400) ? { at: on.id, why: text(t.why, 300), better: text(t.better, 400) } : null;
@@ -668,7 +701,7 @@ function drawTree() {
   }
   for (const id of order.reverse()) {
     const k = kids(id);
-    if (k.length) row[id] = (row[k[0].id] + row[k.at(-1).id]) / 2;
+    if (k.length) row[id] = Math.floor((row[k[0].id] + row[k.at(-1).id]) / 2);
   }
   const box = $("tree"), gap = Math.max(168, Math.min(250, (box.clientWidth - 200) / Math.max(deep, 3))), H = 34;
   const X = (id) => 16 + depth[id] * gap, Y = (id) => 19 + row[id] * H, on = new Set(pathTo(scene, scene.at).map((m) => m.id));
@@ -709,7 +742,7 @@ function drawTree() {
   const n = tries(scene).length, x = X(scene.at), y = Y(scene.at);
   if (x + gap > box.scrollLeft + box.clientWidth || x < box.scrollLeft + 30) box.scrollLeft = x - box.clientWidth + gap + 20;
   if (y + 20 > box.scrollTop + box.clientHeight || y - 20 < box.scrollTop) box.scrollTop = Math.round((y - box.clientHeight / 2) / H) * H;
-  $("treeText").textContent = n ? `${n} so far. Tap any moment to go back there and say something else.` : "Each line you say lands here, so you can always go back.";
+  $("treeText").textContent = n ? `${n} so far. Tap any moment to go back there and say something else.${box.scrollHeight > box.clientHeight + 4 ? " Scroll for more." : ""}` : "Each line you say lands here, so you can always go back.";
   const score = $("score");
   score.disabled = !n || busy === "answer";
   score.textContent = busy === "review" ? "Stop the review" : reviewOpen ? "Back to the conversation" : scene.review ? "See the review" : "How did I do?";

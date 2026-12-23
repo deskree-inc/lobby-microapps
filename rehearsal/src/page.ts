@@ -99,7 +99,7 @@ function drawTree(): void {
   }
   for (const id of order.reverse()) {
     const k = kids(id);
-    if (k.length) row[id] = (row[k[0]!.id]! + row[k.at(-1)!.id]!) / 2;
+    if (k.length) row[id] = Math.floor((row[k[0]!.id]! + row[k.at(-1)!.id]!) / 2); // (a whole row, so none is cut in half when the box scrolls)
   }
   const box = $("tree"), gap = Math.max(168, Math.min(250, (box.clientWidth - 200) / Math.max(deep, 3))), H = 34;
   const X = (id: number) => 16 + depth[id]! * gap, Y = (id: number) => 19 + row[id]! * H, on = new Set(pathTo(scene, scene.at).map((m) => m.id));
@@ -136,7 +136,7 @@ function drawTree(): void {
   const n = tries(scene).length, x = X(scene.at), y = Y(scene.at);
   if (x + gap > box.scrollLeft + box.clientWidth || x < box.scrollLeft + 30) box.scrollLeft = x - box.clientWidth + gap + 20;
   if (y + 20 > box.scrollTop + box.clientHeight || y - 20 < box.scrollTop) box.scrollTop = Math.round((y - box.clientHeight / 2) / H) * H;
-  $("treeText").textContent = n ? `${n} so far. Tap any moment to go back there and say something else.` : "Each line you say lands here, so you can always go back.";
+  $("treeText").textContent = n ? `${n} so far. Tap any moment to go back there and say something else.${box.scrollHeight > box.clientHeight + 4 ? " Scroll for more." : ""}` : "Each line you say lands here, so you can always go back.";
   const score = $<HTMLButtonElement>("score");
   score.disabled = !n || busy === "answer";
   score.textContent = busy === "review" ? "Stop the review" : reviewOpen ? "Back to the conversation" : scene.review ? "See the review" : "How did I do?";

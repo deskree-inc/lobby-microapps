@@ -44,21 +44,48 @@ const NEXT_PROMPT = `The person says their next line, in the data. Answer as the
 
 const REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene and every try from its start to its end: each moment has its id, what they said, what they heard and the other person's mood from -100 to 100. Tries that begin with the same moments part where the person went back, so what one try says never happened in the other: judge each on its own, and never tell them as one story or call a later try a recovery from an earlier one. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general. Never mention ids, scores or numbers for the mood: say how the other person felt. ${PEOPLE}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
-"headline": how it went, in at most 12 words,
+"compare": one sentence on how the tries differ from each other, or what the only try did,
+"headline": the lesson of the rehearsal, in at most 12 words, that is true without telling the tries in an order: never "then", "after", "recovered" or "the rest",
 "worked": one to three things they did that worked, each at most 20 words,
 "turn": {"id": the id of the moment that hurt most or missed the biggest chance, "why": at most 25 words, "better": the words to say there instead, at most 35}, or null when there is none,
 "say": two or three lines to take into the real conversation, in the person's own way of speaking, each at most 30 words.`;
 
-/** The JSON object in an agent's answer, or null. */
-export function readObject(answer: string): Record<string, unknown> | null {
-  const a = answer.indexOf("{"), b = answer.lastIndexOf("}");
-  if (a < 0 || b < a) return null;
-  try {
-    const v: unknown = JSON.parse(answer.slice(a, b + 1));
-    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-  } catch {
-    return null;
+/** Every whole top-level {...} in a text, braces inside strings left alone. */
+function objects(t: string): string[] {
+  const out: string[] = [];
+  let depth = 0, from = 0, inString = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (inString) {
+      if (c === "\\") i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = depth > 0;
+    else if (c === "{") {
+      if (!depth++) from = i;
+    } else if (c === "}" && depth && !--depth) out.push(t.slice(from, i + 1));
   }
+  return out;
+}
+/** The JSON object in an agent's answer: the last whole one, since an agent that corrects itself writes it again. Slips
+ * agents make (a stray quote or comma before a bracket) are mended first; null when there is still none. */
+export function readObject(answer: string): Record<string, unknown> | null {
+  for (const t of [answer, answer.replace(/,\s*"(\s*[}\]])/g, "$1").replace(/,(\s*[}\]])/g, "$1")])
+    for (const o of objects(t).reverse())
+      try {
+        return JSON.parse(o) as Record<string, unknown>;
+      } catch { /* the one before it */ }
+  return null;
+}
+/** A turn's answer, or as much of a broken one as can be read, so a good reply is never lost to a slip further on. */
+export function readTurn(answer: string): Record<string, unknown> | null {
+  const whole = readObject(answer);
+  if (whole) return whole;
+  const p = readPartial(answer);
+  if (!p.said) return null;
+  const one = (key: string) => new RegExp(`"${key}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(answer)?.[1];
+  const read = (s: string | undefined) => { try { return s ? (JSON.parse(s) as string) : ""; } catch { return ""; } };
+  const options = [...answer.matchAll(/"label"\s*:\s*("(?:[^"\\]|\\.)*")\s*,\s*"line"\s*:\s*("(?:[^"\\]|\\.)*")/g)].map((m) => ({ label: read(m[1]), line: read(m[2]) }));
+  return { feeling: p.feeling, mood: p.mood === undefined ? undefined : p.mood * 100, reply: p.reply, thought: read(one("thought")), coach: read(one("coach")), over: /"over"\s*:\s*true/.test(answer), options };
 }
 export type Partial = { feeling?: Feeling; mood?: number; reply: string; said: boolean };
 /** What can be shown of a turn's answer while it is still being written: the face first, then the words as they come. */
@@ -115,11 +142,12 @@ export function letGo(): void {
 }
 const LOST = "Your agent's answer could not be read. Try again.";
 
-export async function castScene(base: { id: string; situation: string; who: string; toughness: Toughness }): Promise<{ ok: true; scene: Scene } | Failure> {
+export async function castScene(base: { id: string; situation: string; who: string; toughness: Toughness }, again = false): Promise<{ ok: true; scene: Scene } | Failure> {
   const { who, ...rest } = base;
   const a = await ask({ prompt: SCENE_PROMPT(base.toughness), data: JSON.stringify({ conversation: base.situation, otherPerson: who }) }, () => {});
   if (!a.ok) return a;
   const scene = sceneFrom(readObject(a.answer), rest);
+  if (!scene && !again) return castScene(base, true);
   return scene ? { ok: true, scene } : { ok: false, reason: LOST };
 }
 
@@ -133,7 +161,7 @@ export async function sayLine(s: Scene, line: string, onPartial: (p: Partial) =>
     a = await ask({ prompt: NEXT_PROMPT, data: JSON.stringify({ personSays: line }) }, hear, after);
     // (a session that closed meanwhile, or lost its place: start again with the whole conversation)
     if (!a.ok && !a.off && !a.stopped) a = null;
-    else if (a.ok && !readObject(a.answer)) {
+    else if (a.ok && !readTurn(a.answer)) {
       void window.lobby.agent.end(a.taskId);
       a = null;
     }
@@ -145,7 +173,7 @@ export async function sayLine(s: Scene, line: string, onPartial: (p: Partial) =>
     a = await ask({ prompt: TURN_PROMPT(s.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }), keep: true }, hear);
   }
   if (!a.ok) return a;
-  const o = readObject(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
+  const o = readTurn(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
   if (!o || !reply) {
     void window.lobby.agent.end(taskId);
     return { ok: false, reason: LOST };
@@ -161,13 +189,14 @@ export async function sayLine(s: Scene, line: string, onPartial: (p: Partial) =>
   };
 }
 
-export async function reviewScene(s: Scene): Promise<{ ok: true; review: Review } | Failure> {
+export async function reviewScene(s: Scene, again = false): Promise<{ ok: true; review: Review } | Failure> {
   const { name, role, goal, situation, secret } = s;
   // (each try whole, though they share their beginnings: told as one list, an agent takes them for one conversation)
   const all = tries(s).slice(-10).map((end) => pathTo(s, end.id).slice(-16).map((m) => ({ id: m.id, ...(m.line && { person: m.line }), [name]: m.reply, mood: Math.round(m.mood * 100) })));
-  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: all }) }, () => {});
+  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: Object.fromEntries(all.map((t, i) => [`try ${i + 1}, ${all.length > 1 ? "a separate conversation" : "the only one"}`, t])) }) }, () => {});
   if (!a.ok) return a;
   const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : []);
+  if ((!o || !headline) && !again) return reviewScene(s, true);
   if (!o || !headline) return { ok: false, reason: LOST };
   const t = o.turn as { id?: unknown; why?: unknown; better?: unknown } | null | undefined, on = s.moments.find((m) => m.id === t?.id && m.parent >= 0);
   const turn = on && text(t!.better, 400) ? { at: on.id, why: text(t!.why, 300), better: text(t!.better, 400) } : null;
