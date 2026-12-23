@@ -84,7 +84,37 @@ test("an unknown time is refused, a shuffle keeps everyone, and someone who arri
   assert.equal(r.seconds, 90);
   assert.deepEqual([...r.order].sort(), [0, 1, 2, 3]);
   await s.join(7, "Eve");
+  await s.say(0, { t: "letin", p: 7 });
   assert.equal(s.room().order.at(-1), 7);
+  s.stop();
+});
+
+test("the door: someone who arrives waits with nothing of the standup until the host lets them in or turns them away", async () => {
+  const s = await session();
+  await s.say(0, { t: "start", seconds: 60, shuffle: false });
+  const door = () => s.got(0).filter((m) => m.t === "door").at(-1).at;
+  await s.join(5, "Eve");
+  await s.say(5, { t: "ask" });
+  await s.say(5, { t: "update", text: "Let me in." });
+  assert.deepEqual([...new Set(s.got(5).map((m) => m.t))], ["wait"], "nothing of the standup reaches the door");
+  assert.deepEqual(door(), [{ p: 5, name: "Eve" }]);
+  assert.equal(s.room().seats.some((x) => x.name === "Eve"), false);
+  await s.say(1, { t: "letin", p: 5 });
+  assert.deepEqual(door(), [{ p: 5, name: "Eve" }], "a guest lets nobody in");
+  await s.say(0, { t: "letin", p: 5 });
+  assert.deepEqual(door(), []);
+  assert.equal(s.room(5).seats.some((x) => x.name === "Eve"), true);
+  assert.equal(s.room().order.at(-1), 5);
+
+  // Turned away, they are out of the session; everyone at the door comes in at once.
+  await s.join(6, "Fay");
+  await s.say(0, { t: "deny", p: 6 });
+  assert.deepEqual(s.host.removed, [6]);
+  await s.join(7, "Gus");
+  await s.join(8, "Hal");
+  await s.say(0, { t: "letin", p: "all" });
+  assert.deepEqual(door(), []);
+  assert.deepEqual(s.room().seats.map((x) => x.name).slice(-2), ["Gus", "Hal"]);
   s.stop();
 });
 
@@ -245,9 +275,9 @@ test("the note taker keeps what the host's page heard: only from the host, only 
   await s.say(0, { t: "line", id: "b", p: 2, text: "x".repeat(900), live: false });
   assert.deepEqual(said(s, 2).map((x) => [x[0], x[1].length, x[2]]), [["Ben", 17, true], ["Ben", 16, false], ["Cy", 600, false]]);
 
-  // Someone who arrives gets what was said before, without the half-said line.
+  // Someone let in gets what was said before, without the half-said line.
   await s.join(3, "Di");
-  await s.say(3, { t: "ask" });
+  await s.say(0, { t: "letin", p: 3 });
   assert.deepEqual(s.got(3).filter((m) => m.t === "heard").flatMap((m) => m.lines.map((l) => [l.name, l.live])), [["Ben", false], ["Cy", false]]);
 
   // A new standup starts with nothing said.
@@ -255,7 +285,8 @@ test("the note taker keeps what the host's page heard: only from the host, only 
   await s.say(0, { t: "end" });
   await s.say(0, { t: "again" });
   await s.join(4, "Eli");
-  await s.say(4, { t: "ask" });
+  await s.say(0, { t: "letin", p: 4 });
+  assert.equal(s.got(4).some((m) => m.t === "room"), true);
   assert.equal(s.got(4).filter((m) => m.t === "heard").length, 0);
   s.stop();
 });

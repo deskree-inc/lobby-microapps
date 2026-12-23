@@ -41,8 +41,14 @@ const openNotes = async (p: Page, tab?: "Summary" | "Tasks") => {
   if (await p.locator(".open-notes").isVisible()) await p.locator(".open-notes").click();
   if (tab) await p.locator(`.seg [data-tab="${tab.toLowerCase()}"]`).click();
 };
-// The host turns the notes on, which also takes them into the call.
-const notesOn = async (p: Page) => { await openNotes(p); await p.locator(".notes-on").click(); };
+// The host turns transcription on with CC in the dock, and the notes open beside the call.
+const notesOn = async (p: Page) => { await p.getByRole("button", { name: "Turn on transcription" }).click(); await openNotes(p); };
+// The host lets in whoever waits at the door.
+const letIn = async (host: Page) => {
+  await host.locator(".door").click();
+  await host.locator(".door-in").first().click();
+  await expect(host.locator(".door")).toBeHidden();
+};
 const leaveStandup = async (p: Page) => { await p.getByRole("button", { name: "Leave", exact: true }).click(); };
 // Holds the ask button, says the words into its own stream, and lets go.
 const askAloud = async (p: Page, text: string) => {
@@ -205,13 +211,14 @@ test("a guest sees the host's standup, speaks on their turn, and cannot run it",
   await expect(page.locator(".turn")).toBeHidden();
   await expect(page.locator(".banner-text")).toHaveText(/Standup done/, { timeout: 15_000 });
   await expect(page.locator(".su")).toBeHidden();
+  // The summary is the host's agent's to write: a guest reads it, and until there is one is told so.
   await page.getByRole("button", { name: "Summary", exact: true }).first().click();
-  await expect(page.locator(".sum")).toContainText("Moved the session bar into the page");
-  await expect(page.getByRole("button", { name: "Write the notes" })).toBeHidden();
+  await expect(page.locator(".sum-state")).toHaveText("The summary fills in as the meeting goes.");
+  await expect(page.locator(".sum")).toBeEmpty();
   // The way out leaves at once, with nothing to confirm.
   await page.getByRole("button", { name: "Leave", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveCount(0);
-  await expect(page.locator("main.start")).toBeVisible();
+  await expect(page.locator("main.start:not(.waiting)")).toBeVisible();
 });
 
 test("two people in a standup are in its call and hear each other, with nothing to join; mute stops the sound; leaving ends the link", async () => {
@@ -221,6 +228,12 @@ test("two people in a standup are in its call and hear each other, with nothing 
   const guest = await context.newPage();
   watch(guest);
   await guest.goto(`${base}?room=${room}&you=1&name=Theo`);
+  // The guest waits at the door, with nothing of the standup, until the host lets them in.
+  await expect(guest.getByRole("heading", { name: "Waiting to be let in" })).toBeVisible();
+  await expect(guest.locator(".app")).toBeHidden();
+  await expect(page.locator(".seat")).toHaveCount(1);
+  await expect(page.locator(".door")).toHaveAttribute("aria-label", "Theo is at the door");
+  await letIn(page);
   await expect(page.locator(".seat")).toHaveCount(2);
   await expect(guest.locator(".seat")).toHaveCount(2);
 
@@ -309,7 +322,7 @@ test("someone showing their screen takes the left, as big as it fits, with every
   await expect(page.locator(".toast")).toBeHidden();
 });
 
-test("notes are off until the host turns them on; then the host's page writes down each voice, a stream a person", async () => {
+test("transcription is off until the host turns it on with CC; then the host's page writes down each voice, a stream a person", async () => {
   type S = { previewSpeech: { opened: number[]; closed: number[]; terms: string[]; samples: Record<number, number>; off(): void } };
   const speech = (p: Page) => p.evaluate(() => { const s = (window as unknown as S).previewSpeech; return { opened: s.opened, closed: s.closed, terms: s.terms, samples: s.samples }; });
   const room = `r${Date.now()}`;
@@ -317,22 +330,24 @@ test("notes are off until the host turns them on; then the host's page writes do
   const guest = await context.newPage();
   watch(guest);
   await guest.goto(`${base}?room=${room}&you=1&name=Theo`);
+  await letIn(page);
   await expect(page.locator(".seat")).toHaveCount(2);
 
-  // In the call with notes off: nothing is written down, and both are told the same.
+  // In the call with transcription off: nothing is written down, and both are told the same.
   await linked(page, 1);
   await page.waitForTimeout(1500);
   expect((await speech(page)).opened).toEqual([]);
   await expect(page.locator(".noting")).toBeHidden();
   await openNotes(page);
   await openNotes(guest);
-  await expect(page.locator(".blank-text")).toHaveText("Notes are off. Turn them on to see what everyone says, transcribed.");
-  await expect(guest.locator(".blank-text")).toHaveText("Notes are off. Alex can turn them on.");
-  await expect(guest.locator(".notes-on")).toBeHidden();
+  await expect(page.locator(".blank-text")).toHaveText("Transcription is off. Turn it on with CC in the dock.");
+  await expect(guest.locator(".blank-text")).toHaveText("Transcription is off. Alex can turn it on.");
+  await expect(guest.locator(".cc")).toBeHidden();
 
-  // The host turns them on: each voice in the call is written down on the host's Mac, a stream a person, with the
+  // The host turns it on: each voice in the call is written down on the host's Mac, a stream a person, with the
   // names here as the words to spell right. The guest's Mac opens none.
-  await page.locator(".notes-on").click();
+  await page.getByRole("button", { name: "Turn on transcription" }).click();
+  await expect(page.locator(".cc")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".noting")).toHaveText("Lobby is taking notes");
   await expect(guest.locator(".noting")).toBeVisible();
   await expect.poll(async () => (await speech(page)).opened, { timeout: 10_000 }).toEqual([1, 2]);
@@ -349,11 +364,11 @@ test("notes are off until the host turns them on; then the host's page writes do
   const after = (await speech(page)).samples;
   for (const s of [1, 2]) { expect(after[s]! - before[s]!).toBeGreaterThan(24_000); expect(after[s]! - before[s]!).toBeLessThan(40_000); }
 
-  // The guest leaves: their stream closes. The host turns the notes off: nothing is listening any more.
+  // The guest leaves: their stream closes. The host turns transcription off: nothing is listening any more.
   await leaveStandup(guest);
   await expect.poll(async () => (await speech(page)).closed).toEqual([2]);
   await expect(page.locator(".noting")).toBeVisible();
-  await page.getByRole("button", { name: "Turn off notes" }).click();
+  await page.getByRole("button", { name: "Turn off transcription" }).click();
   await expect.poll(async () => (await speech(page)).closed).toEqual([2, 1]);
   await expect(page.locator(".noting")).toBeHidden();
   await expect(page.locator('.seat[data-p="0"]')).toHaveAttribute("data-voice", "on");
@@ -369,6 +384,7 @@ test("a question asked aloud is answered aloud: a word at once, then the answer,
   const guest = await context.newPage();
   watch(guest);
   await guest.goto(`${base}?room=${room}&you=1&name=Theo`);
+  await letIn(page);
   await linked(page, 1);
   await notesOn(page);
   await expect.poll(() => page.evaluate(() => (window as unknown as S).previewSpeech.opened.length), { timeout: 10_000 }).toBe(2);
@@ -439,8 +455,8 @@ test("holding the button asks aloud with no name, and only once it is let go", a
   await expect(page.locator(".feed .line")).toHaveCount(0);
   await page.evaluate(() => { (window as unknown as S).previewSpeech.said.length = 0; });
 
-  // With the notes on it is the same button, and what is said is kept.
-  await page.getByRole("button", { name: "Turn on notes" }).click();
+  // With transcription on it is the same button, and what is said is kept.
+  await page.getByRole("button", { name: "Turn on transcription" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as S).previewSpeech.opened.length), { timeout: 10_000 }).toBe(2);
   await expect(page.locator(".hold-say span:visible")).toHaveText("Hold to ask agent");
 
@@ -485,9 +501,9 @@ test("with no voice on this Mac the note taker answers in text, and the host can
   await page.goto(`${base}?room=r${Date.now()}&name=Alex&voice=missing`);
   await notesOn(page);
   await expect.poll(() => page.evaluate(() => (window as unknown as S).previewSpeech.opened.length), { timeout: 10_000 }).toBe(1);
-  const get = page.getByRole("button", { name: "Get its voice (170 MB)" });
+  const get = page.getByRole("button", { name: "Download Agent voice" });
   await expect(get).toBeVisible();
-  await expect(page.locator(".notes-line")).toHaveText("To have it answer aloud, this Mac needs its voice once.");
+  await expect(page.locator(".notes-line")).toHaveText("To answer aloud, it needs Agent voice, a one-time download on this Mac.");
   await holdSay(page, 1, "who is blocked today?");
   await expect(page.locator(".answer-text").last()).toContainText("Priya is blocked", { timeout: 10_000 });
   expect(await page.evaluate(() => (window as unknown as S).previewSpeech.said)).toEqual([]);
@@ -499,12 +515,12 @@ test("with no voice on this Mac the note taker answers in text, and the host can
 });
 
 test("the host is told what speech to text lacks: the model once, its switch, or a Lobby without it; a guest is not", async () => {
-  const model = page.getByRole("button", { name: "Get the speech model (270 MB)" });
+  const model = page.getByRole("button", { name: "Download Speech to text" });
   await page.goto(`${base}?room=m${Date.now()}&name=Alex&speech=missing`);
   await openNotes(page);
   await expect(model).toBeHidden();
-  await page.locator(".notes-on").click();
-  await expect(page.locator(".notes-line")).toHaveText("To write down the call, this Mac needs the speech model once.");
+  await page.getByRole("button", { name: "Turn on transcription" }).click();
+  await expect(page.locator(".notes-line")).toHaveText("Transcription needs Speech to text, a one-time download on this Mac.");
   await expect(page.locator(".noting")).toBeHidden();
   await model.click();
   await expect(page.locator(".noting")).toBeVisible();
@@ -521,7 +537,7 @@ test("the host is told what speech to text lacks: the model once, its switch, or
 
   await page.goto(`${base}?room=n${Date.now()}&name=Alex&speech=none`);
   await notesOn(page);
-  await expect(page.locator(".notes-line")).toHaveText("Writing down the call needs a Mac with Apple silicon and macOS 26 or later.");
+  await expect(page.locator(".notes-line")).toHaveText("Transcription needs a Mac with Apple silicon and macOS 15 or later.");
   await expect(model).toBeHidden();
 
   await page.goto(`${base}?as=guest&speech=missing`);
@@ -529,14 +545,14 @@ test("the host is told what speech to text lacks: the model once, its switch, or
   await openNotes(page);
   await expect(model).toBeHidden();
   await expect(page.locator(".notes-line")).toBeHidden();
-  await expect(page.locator(".notes-switch")).toBeHidden();
+  await expect(page.locator(".cc")).toBeHidden();
 });
 
 test("not in a session: the two ways in, a refusal in Lobby's words, and past standups by name and date", async () => {
   await page.goto(`${base}?as=none`);
   await expect(page.getByRole("heading", { name: "Standup room" })).toBeVisible();
   await expect(page.locator(".app")).toBeHidden();
-  await expect(page.locator(".lead")).toHaveText("Team meeting with AI voice and notes.");
+  await expect(page.locator(".lead:visible")).toHaveText("Team meeting with AI voice and notes.");
   await expect(page.getByRole("switch")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Join with an invitation" })).toBeVisible();
   await page.getByRole("button", { name: "Host a standup" }).click();
@@ -549,7 +565,7 @@ test("not in a session: the two ways in, a refusal in Lobby's words, and past st
 });
 
 test("the note taker shows what was said and answers a question asked by holding the button, and one typed after it follows on", async () => {
-  type T = { previewTasks: { kind: string; keep?: boolean; project?: string; after?: string; prompt: string; data: string }[] };
+  type T = { previewTasks: { kind: string; taskId: string; keep?: boolean; project?: string; after?: string; prompt: string; data: string }[] };
   await page.goto(base);
   await expect(page.locator(".noting")).toHaveText("Lobby is taking notes");
   // Nothing is on the right until someone opens it; a question asked just now is answered over the stage.
@@ -579,14 +595,18 @@ test("the note taker shows what was said and answers a question asked by holding
   await expect(typed.locator(".answer-text")).toHaveText(/^Priya is blocked/, { timeout: 10_000 });
   await expect(typed.locator(".typing")).toBeHidden();
 
+  // The questions are one task and its follow-up; the summary, written on its own, is a task apart.
   const tasks = await page.evaluate(() => (window as unknown as T).previewTasks);
-  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, null, null], ["followUp", null, null, "task-1"]]);
-  expect(tasks[0]!.data).toContain("Question from Theo, asked aloud:\nwhat is blocking us right now?");
+  const asked = tasks.filter((t) => t.data.includes("Question from"));
+  expect(asked.map((t) => [t.kind, t.keep ?? null, t.project ?? null])).toEqual([["run", true, null], ["followUp", null, null]]);
+  expect(asked[1]!.after).toBe(asked[0]!.taskId);
+  expect(asked[0]!.data).toContain("Question from Theo, asked aloud:\nwhat is blocking us right now?");
+  expect(tasks.filter((t) => !asked.includes(t)).map((t) => t.kind)).toContain("run");
   await expect(page.getByRole("button", { name: "Copy transcript" })).toBeVisible();
 });
 
 test("holding the button asks the host's agent, and the next question follows on from the last", async () => {
-  type T = { previewTasks: { kind: string; keep?: boolean; project?: string; after?: string; data: string }[] };
+  type T = { previewTasks: { kind: string; taskId: string; keep?: boolean; project?: string; after?: string; data: string }[] };
   await page.goto(`${base}?heard=no`);
   await askAloud(page, "what is left");
   // Nothing opens for the answer: it is said aloud, and the orb turns until it is done.
@@ -597,16 +617,17 @@ test("holding the button asks the host's agent, and the next question follows on
   await openNotes(page);
   await expect(page.locator(".feed .answer")).toHaveCount(2, { timeout: 10_000 });
   await expect(page.locator(".feed .answer").nth(1).locator(".answer-text")).toHaveText(/email code screen\.$/, { timeout: 10_000 });
-  const tasks = await page.evaluate(() => (window as unknown as T).previewTasks);
-  expect(tasks.map((t) => [t.kind, t.keep ?? null, t.project ?? null, t.after ?? null])).toEqual([["run", true, null, null], ["followUp", null, null, "task-1"]]);
+  const asked = (await page.evaluate(() => (window as unknown as T).previewTasks)).filter((t) => t.data.includes("Question from"));
+  expect(asked.map((t) => [t.kind, t.keep ?? null, t.project ?? null])).toEqual([["run", true, null], ["followUp", null, null]]);
+  expect(asked[1]!.after).toBe(asked[0]!.taskId);
 });
 
-test("a guest with the notes off sees why; with the agent's switch off, a question asked aloud shows why", async () => {
+test("a guest with transcription off sees why; with the agent's switch off, a question asked aloud shows why", async () => {
   await page.goto(`${base}?as=guest&heard=no&agent=off`);
   await expect(page.locator(".seat")).toHaveCount(5);
   await expect(page.locator(".noting")).toBeHidden();
   await openNotes(page);
-  await expect(page.locator(".blank-text")).toHaveText("Notes are off. Maya can turn them on.");
+  await expect(page.locator(".blank-text")).toHaveText("Transcription is off. Maya can turn it on.");
   await expect(page.locator(".feed")).toBeHidden();
   await expect(page.getByRole("button", { name: "Copy transcript" })).toBeHidden();
   await page.goto(`${base}?heard=no&agent=off`);
@@ -617,18 +638,22 @@ test("a guest with the notes off sees why; with the agent's switch off, a questi
   await expect(page.locator(".toast")).toHaveText("Turn on “Read files with your agent” for Standup room in settings.");
 });
 
-test("after the standup the host has the note taker write the notes, and they are kept with it for agents to read", async () => {
-  type W = { previewTools: Record<string, { execute: (input: unknown) => Promise<{ standups: { note_taker?: { asked_by: string; asked: string; answer: string }[] }[] }> }> };
+test("the summary is written on its own as the meeting goes, and is kept with the standup for agents to read", async () => {
+  type W = { previewTools: Record<string, { execute: (input: unknown) => Promise<{ standups: { summary?: string; note_taker?: { asked_by: string; asked: string; answer: string }[] }[] }> }> };
   await page.goto(`${base}?hold=200`);
   await expect(page.locator(".feed .answer .answer-text")).toHaveText(/email code screen\.$/, { timeout: 10_000 });
   await page.getByRole("button", { name: "Start standup" }).click();
   await page.getByRole("button", { name: "Finish my standup" }).click();
   await expect(page.locator(".banner-text")).toHaveText(/Standup done/, { timeout: 15_000 });
-  // The summary is the standup as it stands until the notes are written.
+  // Nobody asks for it: the agent's summary is there, under the day and how long the standup took.
   await page.getByRole("button", { name: "Summary", exact: true }).first().click();
-  await expect(page.locator(".sum")).toContainText("Passkey sign-in is in review.");
-  await page.getByRole("button", { name: "Write the notes" }).click();
-  await expect(page.locator(".sum")).toHaveText(/Theo: passkey sign-in is in review[^]*Next: Theo asks Maya about the email code screen\.$/, { timeout: 10_000 });
-  await expect(page.getByRole("button", { name: "Write them again" })).toBeVisible();
-  await expect.poll(async () => (await page.evaluate(() => (window as unknown as W).previewTools.list_standups!.execute({}))).standups[0]?.note_taker?.map((n) => n.asked_by)).toEqual(["Theo", "Alex"]);
+  await expect(page.locator(".sum .sum-day")).toHaveText(/^Standup, .+ \(\d+:\d\d\)$/, { timeout: 10_000 });
+  await expect(page.locator(".sum .sum-head").first()).toHaveText("Action items");
+  await expect(page.locator(".sum")).toContainText("Theo: Ask Maya about the email code screen.");
+  await expect(page.getByRole("button", { name: "Write the notes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy summary" })).toBeVisible();
+  const kept = () => page.evaluate(async () => (await (window as unknown as W).previewTools.list_standups!.execute({})).standups[0]);
+  await expect.poll(async () => (await kept())?.summary ?? "", { timeout: 10_000 }).toContain("Action items");
+  // What the note taker was asked is kept with it.
+  expect((await kept())?.note_taker?.map((n) => [n.asked_by, n.asked])).toEqual([["Theo", "what is blocking us right now?"]]);
 });
