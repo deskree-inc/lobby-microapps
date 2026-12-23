@@ -39,4 +39,19 @@ export const SCENARIOS = {
   "agent-standup": async ({ page, check }) => {
     check("lists today's sessions from Lobby", (await page.evaluate(() => document.body.innerText)).includes("Add the shop pages"));
   },
+  // Opens on its sample, and reads a PDF, a Word and an Excel file inside the page, under Lobby's own policy and sandbox.
+  "evidence-board": async ({ page, check }) => {
+    await page.waitForSelector(".fact");
+    check("opens on the made-up case, with its disagreements", (await page.locator(".fact").count()) === 8 && (await page.locator(".tag.red").count()) === 3);
+    await page.locator(".tag.red").first().click();
+    check("a red label compares the two quotes", (await page.locator("#compare[open] mark").count()) === 2);
+    await page.click("#compareNo");
+    await page.click("#new");
+    const docs = new URL("../evidence-board/dev/sample-folder/", import.meta.url).pathname;
+    await page.setInputFiles("#pick", ["Lease.pdf", "Plumber's report.docx", "Supplier invoices.xlsx"].map((f) => docs + f));
+    await within(page, () => !document.querySelector("#addGo").disabled, null, 15000).catch(() => undefined);
+    const read = await page.locator("#files li").allInnerTexts();
+    check("PDF, Word and Excel files are read in the page", read.length === 3 && read.every((t) => /words/.test(t)), read.join("; "));
+    await page.click("#addNo");
+  },
 };
