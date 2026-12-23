@@ -13,6 +13,8 @@
 <header class="bar">
 <label for="project" class="visually-hidden">Project</label>
 <select id="project" class="c-select project"></select>
+<label for="folder" class="visually-hidden">Branch or worktree</label>
+<select id="folder" class="c-select folder" title="Branch or worktree of this project"></select>
 <button type="button" class="c-btn primary build">Build city</button>
 <button type="button" class="c-btn live" aria-pressed="false">Live</button>
 <button type="button" class="c-btn ghost home" title="Back to the whole city">Whole city</button>
@@ -26,6 +28,7 @@
 <h1 class="empty-title">Code city</h1>
 <p class="empty-text"></p>
 <button type="button" class="c-btn primary allow" hidden>Allow</button>
+<button type="button" class="c-btn primary empty-build" hidden>Build city</button>
 </section>
 <aside class="panel" hidden>
 <section class="stats">
@@ -52,7 +55,7 @@
 <ul class="legend"></ul>
 </section>
 </aside>
-<p class="help">Drag to turn, right-drag to move, scroll to zoom. Taller means bigger; brighter means changed lately.</p>
+<p class="help">Drag to turn, right-drag to move, scroll to zoom. Taller means a bigger file; brighter means changed in the last 3 weeks.</p>
 </main>
 </div>
 </body>

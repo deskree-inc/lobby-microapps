@@ -230,6 +230,7 @@ async function doRefresh(auto = false) {
   refreshBtn.disabled = false;
   snap = await readSnap();
   watch = await readWatch();
+  drawProjects();
   if (out && !out.ok && out.off) commandsOff(() => void doRefresh());
   else if (out && !out.ok && !out.declined && !(auto && out.busy)) say(out.reason, out.busy ? "info" : "danger");
   drawWhen();

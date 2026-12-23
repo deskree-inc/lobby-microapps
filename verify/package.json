@@ -1,0 +1,8 @@
+{
+  "name": "microapps-verify",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": { "verify": "node run.mjs" },
+  "devDependencies": { "playwright-core": "1.65.1" }
+}

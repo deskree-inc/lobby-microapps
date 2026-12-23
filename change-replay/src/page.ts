@@ -1,7 +1,7 @@
 // Change replay's page: the recent sessions on the left, and for the one picked, a timeline of what it changed (its
 // commits with their files, then what is not committed yet), the totals, and a summary the person's agent writes.
 // Every piece of text from git, Lobby or the agent goes on the page with textContent.
-import { diffArgs, diffPurpose, lines, type Commit, type Pending } from "./git";
+import { NOT_REPO, diffArgs, diffPurpose, lines, type Commit, type Pending } from "./git";
 import {
   ago, asksOf, changesOf, clock, dayOf, folderName, hm, length, live, noteSeen, placeOf, plural, readFolder, readReads, readSeen, readSummaries, readViewed,
   run, saveAsk, saveSummary, sinceAway, spans, title, whatChanged, writeViewed, type Reads, type Seen, type Span, type Summary,
@@ -105,7 +105,7 @@ function drawList() {
     top.append(el("span", "session-name", title(s.rec)));
     if (since && s.rec.lastEventAt > since && !live(s.rec)) top.append(el("span", "c-tag accent", "New"));
     text.append(top, el("span", "session-sub", `${projectName(s.rec.cwd)} · ${hm(s.rec.lastEventAt)}`));
-    const changed = reading.has(s.rec.cwd) ? "Reading…" : c.read?.problem && !c.commits.length ? "Couldn't read its changes" : c.read ? (c.commits.length || c.pending.length ? `${plural(c.commits.length, "commit")} · ${plural(c.files, "file")}` : "No changes") : "";
+    const changed = reading.has(s.rec.cwd) ? "Reading…" : c.read?.problem === NOT_REPO ? "Not in a git repository" : c.read?.problem && !c.commits.length ? "Couldn't read its changes" : c.read ? (c.commits.length || c.pending.length ? `${plural(c.commits.length, "commit")} · ${plural(c.files, "file")}` : "No changes") : "";
     if (changed) text.append(el("span", "session-changes", changed));
     row.append(dot, text);
     row.addEventListener("click", () => void pick(s.rec.key, true));

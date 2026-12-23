@@ -1,12 +1,12 @@
 {
   "id": "agent-standup",
   "name": "Agent standup",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "What your agents worked on today, project by project, ready to paste into a standup.",
   "icon": "icon.svg",
   "page": "page.html",
   "widget": { "file": "widget.html", "sizes": ["small", "medium"] },
-  "permissions": ["sessions", "agent-read", "agent-projects"],
+  "permissions": ["sessions", "agent-read", "agent-projects", "outside-tools"],
   "tools": [{
     "name": "today",
     "description": "Gives back today's standup as plain text: each project an agent worked in today, how many sessions it had by status, their titles, and the summary the person last had written for it. Takes no input.",

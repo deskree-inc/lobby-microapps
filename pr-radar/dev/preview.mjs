@@ -18,7 +18,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 const fixture = JSON.parse(fs.readFileSync(path.join(here, "fixture.json"), "utf8"));
 
 // gh's answer for one repository, in the shape GitHub gives the radar's query (src/github.ts, QUERY).
-function answer(repo) {
+function answer(repo, asked = repo) {
   const prs = fixture.prs[repo] ?? [];
   const now = Date.now();
   const node = (p) => ({
@@ -31,15 +31,19 @@ function answer(repo) {
         : { context: name, state: "FAILURE", targetUrl: "https://circleci.com/gh/x/1" })),
     ] } } : null } }] },
   });
-  return { data: { viewer: { login: fixture.viewer }, r: { nodes: prs.filter((p) => p.asked).map((p) => ({ number: p.number })) }, s: { nodes: prs.map(node) } } };
+  // `asked`: the name the review requests were searched under. GitHub's search does not follow a rename; the lookup does.
+  return { data: { viewer: { login: fixture.viewer }, r: { nodes: asked === repo ? prs.filter((p) => p.asked).map((p) => ({ number: p.number })) : [] }, repository: { nameWithOwner: repo, pullRequests: { nodes: prs.map(node) } } } };
 }
 const answers = Object.fromEntries(Object.keys(fixture.prs).map((r) => [r, answer(r)]));
+// A renamed repository asked for by its old name: its pull requests under the name it has now, and no review requests.
+const moved = Object.fromEntries(Object.entries(fixture.renamed ?? {}).map(([old, now]) => [old, answer(now, old)]));
 
 const stub = `
 const q = new URLSearchParams(location.search);
 const fixture = ${JSON.stringify(fixture)};
 const answers = ${JSON.stringify(answers)};
-const projects = fixture.projects.map((p) => ({ id: "/Users/you/Projects/" + p.name, name: p.name, harnesses: ["claude-code"], places: [{ folder: "/Users/you/Projects/" + p.name, branch: "main", worktree: false }] }));
+const moved = ${JSON.stringify(moved)};
+const projects = fixture.projects.filter((p) => !p.onlyRenamed || q.has("renamed")).map((p) => ({ id: "/Users/you/Projects/" + p.name, name: p.name, harnesses: ["claude-code"], places: [{ folder: "/Users/you/Projects/" + p.name, branch: "main", worktree: false }] }));
 // State is kept in sessionStorage, so the page and the widget in two tabs of the preview share it.
 const KEY = "pr-radar-preview";
 const kept = () => JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
@@ -92,8 +96,9 @@ window.lobby = {
       }
       if (q.has("nogh")) return { ok: true, code: 127, stdout: "", stderr: "env: gh: No such file or directory\\n", truncated: false };
       if (q.has("noauth")) return { ok: true, code: 4, stdout: "", stderr: "To get started with GitHub CLI, please run:  gh auth login\\n", truncated: false };
-      const repo = argv.find((a) => a.startsWith("q=repo:")).slice(7).split(" ")[0];
-      return { ok: true, code: 0, stdout: JSON.stringify(answers[repo] ?? { data: { viewer: { login: fixture.viewer }, r: { nodes: [] }, s: { nodes: [] } } }), stderr: "", truncated: false };
+      const repo = argv.find((a) => a.startsWith("o=")).slice(2) + "/" + argv.find((a) => a.startsWith("n=")).slice(2);
+      const got = moved[repo] ?? answers[repo] ?? { data: { viewer: { login: fixture.viewer }, r: { nodes: [] }, repository: { nameWithOwner: repo, pullRequests: { nodes: [] } } } };
+      return { ok: true, code: 0, stdout: JSON.stringify(got), stderr: "", truncated: false };
     },
   },
 };

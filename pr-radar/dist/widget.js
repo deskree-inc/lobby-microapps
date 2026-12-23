@@ -1,5 +1,5 @@
 // src/github.ts
-var QUERY = "query($q:String!,$r:String!){viewer{login}r:search(query:$r,type:ISSUE,first:50){nodes{...on PullRequest{number}}}s:search(query:$q,type:ISSUE,first:50){nodes{...on PullRequest{number title url isDraft updatedAt reviewDecision author{login}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:50){nodes{...on CheckRun{name conclusion detailsUrl}...on StatusContext{context state targetUrl}}}}}}}}}}}";
+var QUERY = "query($r:String!,$o:String!,$n:String!){viewer{login}r:search(query:$r,type:ISSUE,first:50){nodes{...on PullRequest{number}}}repository(owner:$o,name:$n){nameWithOwner pullRequests(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url isDraft updatedAt reviewDecision author{login}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:50){nodes{...on CheckRun{name conclusion detailsUrl}...on StatusContext{context state targetUrl}}}}}}}}}}}";
 var ENV = "/usr/bin/env";
 var prArgs = (repo) => [
   ENV,
@@ -9,12 +9,14 @@ var prArgs = (repo) => [
   "-f",
   `query=${QUERY}`,
   "-f",
-  `q=repo:${repo} is:pr is:open sort:updated-desc`,
+  `o=${repo.split("/")[0]}`,
+  "-f",
+  `n=${repo.split("/")[1]}`,
   "-f",
   `r=repo:${repo} is:pr is:open review-requested:@me`
 ];
 var fits = (text, plain) => text.length <= 120 ? text : plain;
-var prPurpose = (repo) => fits(`Read the open pull requests in ${repo} and their checks from GitHub, with gh`, "Read a repository's open pull requests and their checks from GitHub, with gh");
+var prPurpose = (repo) => fits(`Read the open pull requests in ${repo} and their checks from GitHub, with gh`, "Read a repository's pull requests and checks from GitHub, with gh");
 var isRepo = (s) => /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(s);
 var FAILED_RUN = /* @__PURE__ */ new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
 var FAILED_STATUS = /* @__PURE__ */ new Set(["FAILURE", "ERROR"]);
@@ -35,11 +37,15 @@ function readPrs(repo, text) {
     return void 0;
   }
   const data = obj(json.data);
-  if (!data.s) return void 0;
   const viewer = str(obj(data.viewer).login, 39);
+  if (data.repository === null && viewer !== "") return { prs: [], viewer, gone: true };
+  const found = obj(data.repository);
+  if (!found.pullRequests) return void 0;
+  const now = str(found.nameWithOwner, 140);
+  const moved = now !== "" && now.toLowerCase() !== repo.toLowerCase() && isRepo(now) ? now : void 0;
   const asked = new Set(arr(obj(data.r).nodes).map((n) => obj(n).number).filter((n) => typeof n === "number"));
   const prs = [];
-  for (const node of arr(obj(data.s).nodes)) {
+  for (const node of arr(obj(found.pullRequests).nodes)) {
     const n = obj(node);
     if (typeof n.number !== "number" || !https(n.url)) continue;
     const rollup = obj(obj(obj(arr(obj(n.commits).nodes)[0]).commit).statusCheckRollup);
@@ -65,13 +71,14 @@ function readPrs(repo, text) {
       failing: failing2
     });
   }
-  return { prs, viewer };
+  return moved ? { prs, viewer, moved } : { prs, viewer };
 }
+var GONE = "GitHub has no repository by this name for your gh login: it was deleted, or you can't see it. Unwatch it, or watch it again from its folder.";
 function ghProblem(code, stderr) {
   const line = stderr.trim().split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
   if (code === 127 || /No such file or directory|command not found/i.test(line)) return "GitHub's gh command isn't installed. Install it (brew install gh), sign in with gh auth login, then refresh.";
   if (/auth login|not logged|authentication|HTTP 401/i.test(stderr)) return "gh isn't signed in to GitHub. Run gh auth login in a terminal, then refresh.";
-  if (/Could not resolve to a Repository|NOT_FOUND|HTTP 404/i.test(stderr)) return "GitHub has no such repository, or your gh login can't see it.";
+  if (/Could not resolve to a Repository|NOT_FOUND|HTTP 404/i.test(stderr)) return GONE;
   if (/rate limit/i.test(stderr)) return "GitHub's rate limit is reached. Try again later.";
   return line ? `gh stopped: ${line.slice(0, 200)}` : `gh stopped with code ${code}.`;
 }
@@ -117,6 +124,7 @@ async function readWatch() {
   const v = await lobby.state.get(KEYS.watch).catch(() => void 0);
   return Array.isArray(v) ? v.filter((w) => isObj(w) && typeof w.project === "string" && typeof w.name === "string" && typeof w.folder === "string" && (w.repo === null || typeof w.repo === "string" && isRepo(w.repo))) : [];
 }
+var writeWatch = (list) => lobby.state.set(KEYS.watch, list);
 async function readSnap() {
   const v = await lobby.state.get(KEYS.snap).catch(() => void 0);
   return isObj(v) && v.v === 1 && isObj(v.repos) && typeof v.at === "number" ? v : empty();
@@ -145,19 +153,32 @@ async function refresh(onProgress) {
   try {
     const repos = reposOf(await readWatch());
     let snap = await readSnap();
-    for (const [i, repo] of repos.entries()) {
+    for (const [i, listed] of repos.entries()) {
+      let repo = listed;
       onProgress?.({ repo, done: i, of: repos.length });
-      const r = await run(prArgs(repo), prPurpose(repo));
+      let r = await run(prArgs(repo), prPurpose(repo));
       if (!r.ok) return { ok: false, reason: r.reason, declined: r.declined, off: r.off };
-      const read = readPrs(repo, r.stdout);
+      let read = readPrs(repo, r.stdout);
+      if (read?.moved && r.code === 0) {
+        const now = read.moved;
+        await writeWatch((await readWatch()).map((w) => w.repo === repo ? { ...w, repo: now } : w));
+        const kept = await readSnap();
+        delete kept.repos[repo];
+        await writeSnap(kept);
+        repo = now;
+        r = await run(prArgs(repo), prPurpose(repo));
+        if (!r.ok) return { ok: false, reason: r.reason, declined: r.declined, off: r.off };
+        read = readPrs(repo, r.stdout);
+      }
       snap = await readSnap();
       const last = snap.repos[repo];
-      snap.repos[repo] = read && r.code === 0 ? { at: Date.now(), prs: read.prs } : { at: last?.at ?? 0, prs: last?.prs ?? [], problem: ghProblem(r.code, r.stderr) };
+      snap.repos[repo] = read?.gone && r.code === 0 ? { at: Date.now(), prs: [], problem: GONE } : read && !read.moved && r.code === 0 ? { at: Date.now(), prs: read.prs } : { at: last?.at ?? 0, prs: last?.prs ?? [], problem: ghProblem(r.code, r.stderr) };
       if (read?.viewer) snap.viewer = read.viewer;
       snap.at = Date.now();
       await writeSnap(snap);
     }
-    for (const r of Object.keys(snap.repos)) if (!repos.includes(r)) delete snap.repos[r];
+    const watching = reposOf(await readWatch());
+    for (const r of Object.keys(snap.repos)) if (!watching.includes(r)) delete snap.repos[r];
     snap.at = Date.now();
     await writeSnap(snap);
     return { ok: true, snap };

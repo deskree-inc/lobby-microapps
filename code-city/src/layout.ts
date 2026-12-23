@@ -1,6 +1,7 @@
 // The city's plan, from the files alone: each folder is a district, laid out as a squarified treemap inside its
 // parent, and each file a building on a plot of its own. A plot's area grows slowly with the file's size, and its
 // height faster, so big files stand out as towers without flattening the rest. Pure, so it can be tested in node.
+// Height follows the logarithm of the size, so a 200 KB file is a few times taller than a 2 KB one, not a hundred.
 import type { FileEntry } from './git';
 
 export interface Rect { x: number; z: number; w: number; d: number }
@@ -11,7 +12,7 @@ export interface Plan { districts: District[]; buildings: Building[]; side: numb
 interface Node { name: string; path: string; weight: number; files: number; bytes: number; kids: Node[]; file?: FileEntry & { index: number } }
 
 export const footprint = (size: number) => 1 + Math.log2(1 + size / 2048);
-export const heightOf = (size: number) => Math.min(48, Math.max(0.5, Math.sqrt(size) / 11));
+export const heightOf = (size: number) => Math.min(26, Math.max(0.6, 3.2 * Math.log2(1 + size / 700)));
 export const STEP = 0.35;              // how much each district stands above the one holding it
 
 const padOf = (depth: number) => Math.max(0.25, 1.1 - depth * 0.2);

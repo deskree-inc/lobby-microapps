@@ -8,14 +8,17 @@ import { EVENT, GOTO_FRESH, announce, keep, keyOf, readGoto, save, serveTools, s
 serveTools((g) => void applyGoto(g));
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
-const select = $<HTMLSelectElement>('.project'), buildBtn = $<HTMLButtonElement>('.build'), liveBtn = $<HTMLButtonElement>('.live');
+const projectSel = $<HTMLSelectElement>('.project'), select = $<HTMLSelectElement>('.folder'), buildBtn = $<HTMLButtonElement>('.build'), liveBtn = $<HTMLButtonElement>('.live');
 const homeBtn = $<HTMLButtonElement>('.home'), status = $('.status'), empty = $('.empty'), emptyText = $('.empty-text');
-const allow = $<HTMLButtonElement>('.allow'), panel = $('.panel'), tip = $('.tip');
+const allow = $<HTMLButtonElement>('.allow'), emptyBuild = $<HTMLButtonElement>('.empty-build'), panel = $('.panel'), tip = $('.tip');
 
-interface Place { folder: string; label: string; name: string }
+// A project: a git repository (its main folder and each worktree), or a folder outside git, which has no city to draw.
+interface Place { folder: string; label: string; name: string; main: boolean }
+interface Group { id: string; name: string; git: boolean; places: Place[] }
 interface Shown { folder: string; name: string; files: FileEntry[]; churn: Map<string, Churn>; plan: Plan; byPath: Map<string, number>; at: number; cut: boolean }
 
 let places: Place[] = [];
+let groups: Group[] = [];
 let shown: Shown | undefined;
 let city: City | undefined;
 let live = false;
@@ -31,26 +34,61 @@ const say = (text: string, problem = false) => { status.textContent = text; stat
 const short = (p: string) => p.split('/').slice(-2).join('/');
 const parentOf = (p: string) => p.split('/').slice(0, -1).join('/');
 
-function showEmpty(text: string, ask = false) {
+// What the empty stage offers: nothing, a button to allow what the page needs, or a button to build the city.
+function showEmpty(text: string, offer: 'allow' | 'build' | false = false) {
   empty.hidden = false;
   emptyText.textContent = text;
-  allow.hidden = !ask;
+  allow.hidden = offer !== 'allow';
+  emptyBuild.hidden = offer !== 'build';
+}
+const askToBuild = () => showEmpty('Press Build city to read this project with git: its files and sizes, and which files changed in the last 30 days. Lobby asks before each git command, and Always run this command makes it quiet.', 'build');
+
+const where = (pl: Project['places'][number]) => (pl.worktree ? `${pl.branch ?? 'detached'} · ${pl.folder.split('/').pop()}` : `${pl.branch ?? 'main folder'} (main folder)`);
+
+// The folder select holds the places of the project chosen, the main folder first; it hides while there is only one.
+function fillFolders(g: Group, folder?: string) {
+  select.replaceChildren(...g.places.map((p) => { const o = document.createElement('option'); o.value = p.folder; o.textContent = p.label; return o; }));
+  select.hidden = g.places.length < 2;
+  select.value = folder && g.places.some((p) => p.folder === folder) ? folder : (g.places.find((p) => p.main) ?? g.places[0]!).folder;
+}
+// Makes this folder the one chosen, whichever project holds it.
+function choose(folder: string): boolean {
+  const g = groups.find((x) => x.places.some((p) => p.folder === folder));
+  if (!g) return false;
+  projectSel.value = g.id;
+  fillFolders(g, folder);
+  return true;
 }
 
 async function loadProjects(): Promise<void> {
   let projects: Project[] = [];
   try { projects = await window.lobby.sessions.projects(); } catch { projects = []; }
-  places = projects.flatMap((p) => p.places.map((pl) => ({
-    folder: pl.folder, name: p.name,
-    label: p.places.length > 1 ? `${p.name} · ${pl.branch ?? pl.folder.split('/').pop()}` : p.name,
-  })));
-  select.replaceChildren(...places.map((p) => { const o = document.createElement('option'); o.value = p.folder; o.textContent = p.label; return o; }));
-  const none = places.length === 0;
-  select.disabled = buildBtn.disabled = liveBtn.disabled = none;
+  groups = projects.map((p) => ({
+    id: p.id, name: p.name, git: p.places.some((pl) => pl.branch !== null || pl.worktree),
+    places: p.places.map((pl) => ({ folder: pl.folder, name: p.name, main: !pl.worktree, label: where(pl) })).sort((a, b) => Number(b.main) - Number(a.main)),
+  }));
+  places = groups.flatMap((g) => g.places);
+  // Two projects can share a name (a clone and the original): the folder they are in tells them apart.
+  const named = new Map<string, number>();
+  for (const g of groups) named.set(g.name, (named.get(g.name) ?? 0) + 1);
+  const option = (g: Group) => {
+    const o = document.createElement('option');
+    const home = g.places.find((p) => p.main) ?? g.places[0]!;
+    o.value = g.id; o.disabled = !g.git;
+    o.textContent = `${g.name}${(named.get(g.name) ?? 0) > 1 ? ` · ${parentOf(home.folder).split('/').pop() || '/'}` : ''}${g.git && g.places.length > 1 ? ` (${g.places.length})` : ''}`;
+    return o;
+  };
+  const repos = groups.filter((g) => g.git), loose = groups.filter((g) => !g.git);
+  const out: HTMLElement[] = repos.map(option);
+  if (loose.length) { const og = document.createElement('optgroup'); og.label = 'Not git repositories'; og.append(...loose.map(option)); out.push(og); }
+  projectSel.replaceChildren(...out);
+  const none = repos.length === 0;
+  projectSel.disabled = select.disabled = buildBtn.disabled = liveBtn.disabled = none;
   if (none) {
+    select.hidden = true;
     const feed = await window.lobby.sessions.read();
-    if (!feed.granted) showEmpty('Code city draws each project your agents work in as a city: folders are districts, files are buildings. Allow it to see your projects and read them with git.', true);
-    else showEmpty('No projects yet. Once an agent has worked in a git repository, it shows up here.');
+    if (!feed.granted) showEmpty('Code city draws each project your agents work in as a city: folders are districts, files are buildings. Allow it to see your projects and read them with git.', 'allow');
+    else showEmpty('No git projects yet. Once an agent has worked in a git repository, it shows up here.');
   }
 }
 
@@ -271,16 +309,24 @@ liveBtn.addEventListener('click', () => {
   setLive(!live);
   if (live) { say('Live: looking at the working tree…'); void look(); }
 });
-select.addEventListener('change', async () => {
+async function changed() {
   await window.lobby.state.set('last', select.value);
   if (live) setLive(false);
   if (!(await restore(select.value))) {
     shown = undefined;
     panel.hidden = true;
-    showEmpty('Build city reads this project with git: its files and sizes, and which files changed in the last 30 days. Lobby asks you before each command.');
+    askToBuild();
     say('');
   }
+}
+select.addEventListener('change', () => void changed());
+projectSel.addEventListener('change', () => {
+  const g = groups.find((x) => x.id === projectSel.value);
+  if (!g) return;
+  fillFolders(g);
+  void changed();
 });
+emptyBuild.addEventListener('click', () => void build());
 allow.addEventListener('click', async () => {
   if (await window.lobby.permissions.request(['sessions', 'commands'])) { await start(); }
 });
@@ -298,7 +344,7 @@ async function applyGoto(g: Goto): Promise<void> {
   seenGoto = g.at;
   if (!shown || shown.folder !== g.folder) {
     if (live) setLive(false);
-    if (places.some((p) => p.folder === g.folder)) select.value = g.folder;
+    choose(g.folder);
     if (!(await restore(g.folder))) return;
   }
   const i = shown?.byPath.get(g.path);
@@ -320,11 +366,13 @@ if (typeof window.lobby.events?.on === 'function') {
 
 async function start() {
   await loadProjects();
-  if (!places.length) return;
   const last = (await window.lobby.state.get('last')) as string | undefined;
-  const folder = places.some((p) => p.folder === last) ? last! : places[0]!.folder;
-  select.value = folder;
-  if (!(await restore(folder))) showEmpty('Build city reads this project with git: its files and sizes, and which files changed in the last 30 days. Lobby asks you before each command.');
+  // The project shown last if it is a git repository; otherwise the first one (a folder outside git has no city).
+  const git = groups.filter((g) => g.git);
+  if (!git.length) return;
+  const folder = git.some((g) => g.places.some((p) => p.folder === last)) ? last! : git[0]!.places.find((p) => p.main)?.folder ?? git[0]!.places[0]!.folder;
+  choose(folder);
+  if (!(await restore(folder))) askToBuild();
   const feedNow = await window.lobby.sessions.read();
   for (const r of feedNow.records) lastSeen.set(r.key, r.lastEventAt);
   countAgents(feedNow.records);

@@ -15,7 +15,8 @@
     "microphone",
     "screen",
     "speech",
-    "agent-read"
+    "agent-read",
+    "outside-tools"
   ],
   "tools": [
     {

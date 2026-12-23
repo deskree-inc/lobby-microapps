@@ -1,7 +1,7 @@
 {
   "id": "day-bingo",
   "name": "Day bingo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A bingo card for your workday that ticks itself from real work: agents answered fast, notes closed, checks green, a day under budget. Race a crew on the same card.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -9,7 +9,7 @@
     "file": "widget.html",
     "sizes": ["small", "medium", "large"]
   },
-  "permissions": ["sessions", "notifications", "background"],
+  "permissions": ["sessions", "notifications", "background", "outside-tools"],
   "tools": [
     {
       "name": "get_card",

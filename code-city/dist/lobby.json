@@ -1,7 +1,7 @@
 {
   "id": "code-city",
   "name": "Code city",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "description": "Each project as a 3D city: folders are districts, files are buildings. Tall means big, bright means changed lately, and beams rise over the files your agents are editing now.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -14,7 +14,8 @@
   },
   "permissions": [
     "sessions",
-    "commands"
+    "commands",
+    "outside-tools"
   ],
   "tools": [
     {
