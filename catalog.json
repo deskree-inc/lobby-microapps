@@ -212,6 +212,15 @@
         "what-if-lab/screens/3.jpg",
         "what-if-lab/screens/4.jpg"
       ]
+    },
+    {
+      "path": "rehearsal/dist",
+      "about": "Practise a hard conversation before you have it: asking for a raise, losing a client, giving bad news, saying no. Describe it in a sentence and your agent plays the other person, whose face and room change with what you say. Pick a line or type your own, and read their mind to see what they aren't telling you.\n\nWhen it goes badly, go back to any earlier moment and say something else; every try stays on a path that forks. Then ask how you did: what worked, the moment that mattered, and the lines to take into the real conversation. Three examples are ready to play, no setup needed.",
+      "screens": [
+        "rehearsal/screens/1.jpg",
+        "rehearsal/screens/2.jpg",
+        "rehearsal/screens/3.jpg"
+      ]
     }
   ]
 }

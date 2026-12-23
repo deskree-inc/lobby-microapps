@@ -1,0 +1,21 @@
+{
+  "name": "rehearsal-microapp",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "preview": "node build.mjs && node dev/preview.mjs",
+    "check": "node build.mjs && node \"${LOBBY_DIR:-../../lobby/apps/lobby}/out/cli/lobby.mjs\" check dist --tools",
+    "test": "node --test unit/*.test.mjs",
+    "live": "node build.mjs && node dev/live.mjs",
+    "e2e": "node build.mjs && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0"
+  }
+}

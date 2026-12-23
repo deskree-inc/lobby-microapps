@@ -39,6 +39,12 @@ export const SCENARIOS = {
   "agent-standup": async ({ page, check }) => {
     check("lists today's sessions from Lobby", (await page.evaluate(() => document.body.innerText)).includes("Add the shop pages"));
   },
+  // The example's own lines have prepared answers, so no agent is started.
+  rehearsal: async ({ page, check }) => {
+    await page.locator("#opts button").first().click();
+    await within(page, () => /Twelve is a lot/.test(document.querySelector("#say")?.textContent ?? "")).then(() => check("the example answers a line", true), () => check("the example answers a line", false));
+    check("the new moment is on the path", (await page.locator("#tree g[role=button]").count()) === 5);
+  },
   // Opens on an example; a surprise thrown in moves the odds, and the decision is kept in the real state.
   "what-if-lab": async ({ page, check, sleep }) => {
     await page.waitForSelector(".surprises .chip");
