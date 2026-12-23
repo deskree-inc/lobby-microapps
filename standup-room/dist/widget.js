@@ -10,10 +10,6 @@ function pastTranscript(p) {
   }
   return out.join("\n\n");
 }
-var clock = (ms) => {
-  const s = Math.max(0, Math.round(ms / 1e3));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
 var KIND = { task: "Task", blocker: "Blocker", question: "Question", "heads-up": "Heads-up" };
 var kindName = (k) => KIND[k] ?? "Note";
 
@@ -73,33 +69,22 @@ function mark(size) {
 serveTool();
 var shared = window.lobby.shared;
 var line = document.querySelector(".line");
+var dot = document.querySelector(".dot");
+var state2 = document.querySelector(".state");
 document.querySelector(".mark").append(mark(40));
 var inside = false;
+var here = 0;
 var room = null;
-var skew = 0;
 function show() {
-  if (!inside) {
-    line.textContent = "Not in a standup";
-    return;
-  }
-  if (!room) {
-    line.textContent = "In a standup";
-    return;
-  }
-  if (room.phase === "gathering") {
-    line.textContent = `${room.seats.filter((s) => s.update).length} of ${room.seats.length} ready`;
-  } else if (room.phase === "running") {
-    const who = room.seats.find((s) => s.p === room.order[room.turn]);
-    const left = room.startedAt === null ? 0 : room.seconds * 1e3 - (Date.now() + skew - room.startedAt);
-    line.textContent = `${who?.name ?? "Next"} \xB7 ${left >= 0 ? clock(left) : `+${clock(-left)}`}`;
-  } else line.textContent = "Standup done";
+  const n = room ? room.seats.length : here;
+  dot.hidden = !inside;
+  line.classList.toggle("is-live", inside);
+  state2.textContent = inside ? `Live \xB7 ${n} ${n === 1 ? "person" : "people"}` : "No standup";
 }
-setInterval(() => {
-  if (room?.phase === "running") show();
-}, 1e3);
 shared.onChange((now) => {
   if (now && !inside) void shared.send({ t: "ask" });
   inside = now !== void 0;
+  here = now?.people.length ?? 0;
   if (!inside) room = null;
   show();
 });
@@ -107,12 +92,12 @@ shared.onMessage((data) => {
   const m = data;
   if (m && typeof m === "object" && m.t === "room" && Array.isArray(m.seats) && Array.isArray(m.order)) {
     room = m;
-    skew = room.now - Date.now();
     show();
   }
 });
 void shared.current().then((now) => {
   inside = now !== void 0;
+  here = now?.people.length ?? 0;
   if (inside) void shared.send({ t: "ask" });
   show();
 }, () => show());

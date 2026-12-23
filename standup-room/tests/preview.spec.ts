@@ -754,3 +754,14 @@ test("a past standup opens with its summary, transcript and tasks, each to copy;
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.locator(".was-list .was")).toHaveCount(2);
 });
+
+test("the widget says whether a standup is on and how many people are in it, with no buttons", async () => {
+  const widget = base.replace("page.html", "widget.html");
+  await page.goto(`${widget}?as=none`);
+  await expect(page.locator(".state")).toHaveText("No standup");
+  await expect(page.locator(".dot")).toBeHidden();
+  await page.goto(widget);
+  await expect(page.locator(".state")).toHaveText("Live · 5 people");
+  await expect(page.locator(".dot")).toBeVisible();
+  await expect(page.locator("button")).toHaveCount(0);
+});

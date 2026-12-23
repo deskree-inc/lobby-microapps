@@ -7,8 +7,12 @@
 
 html, body { height: 100%; margin: 0; background: transparent; color: var(--lobby-color-text); font-family: var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
 
-/* Name at the top, the mark in the middle, where the table stands at the bottom. */
+/* Name at the top, the mark in the middle, and at the bottom whether a standup is on and how many people are in it. */
 .widget { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; padding: var(--lobby-space-12); cursor: pointer; }
 .name { font-size: var(--lobby-text-13); line-height: var(--lobby-leading-13); color: var(--lobby-color-text-muted); }
 .mark { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; color: var(--lobby-color-text); }
-.line { font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.line { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; font-size: var(--lobby-text-12); line-height: var(--lobby-leading-12); color: var(--lobby-color-text-muted); }
+.state { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--lobby-color-success); }
+.dot[hidden] { display: none; }
+.line.is-live .state { color: var(--lobby-color-text); }

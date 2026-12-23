@@ -64,7 +64,8 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   later unless the page is back by then (a reload is); Lobby closes a tab without telling its page yet, so inside Lobby
   the session keeps running after its tab closes.
 - Space holds the ask button, M mutes, Esc goes back to everyone.
-- The widget on Home shows who is speaking and their time left.
+- The widget on Home says whether a standup is on and how many people are in it: **Live · 4 people**, or **No
+  standup**. It has no buttons; a click opens the page.
 
 ## The note taker
 
