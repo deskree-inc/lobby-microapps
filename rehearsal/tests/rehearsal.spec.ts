@@ -178,4 +178,9 @@ test("every line fits in Lobby's window, with answers as long as an agent gives"
   await expect(page.locator("#coach")).toContainText("real fear");
   const box = await page.evaluate("(() => { const t = document.querySelector('#talk'); return [t.scrollHeight, t.clientHeight]; })()") as [number, number];
   expect(box[0]).toBeLessThanOrEqual(box[1] + 1);
+  // A line with a gap goes to the box with the gap chosen, to be filled in before it is said.
+  await page.getByRole("button", { name: /^Commit to a date/ }).click();
+  expect(await page.evaluate("(() => { const l = document.querySelector('#line'); return l.value.slice(l.selectionStart, l.selectionEnd); })()")).toBe("[the new date]");
+  await page.keyboard.type("the 24th");
+  await expect(page.getByLabel("Say it your way")).toHaveValue("It's the 24th, and you'll have that in writing from me this afternoon.");
 });

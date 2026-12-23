@@ -60,7 +60,7 @@ function draw(): void {
   $("thought").hidden = !mindOpen || !m.thought || busy === "answer";
   $("thought").textContent = m.thought;
   $("you").hidden = !said;
-  $("you").textContent = said;
+  $("you").textContent = $("you").title = said;
   $("say").textContent = m.reply;
   $("coach").textContent = m.coach;
   $("line").setAttribute("placeholder", m.options.length ? "Or say it your way" : m.parent < 0 ? `What do you say to ${scene.name}?` : "Keep going in your own words");
@@ -69,6 +69,7 @@ function draw(): void {
   drawOptions(m);
   drawScenes();
   drawTree();
+  fit();
   $("talk").scrollTop = 0;
   if (reviewOpen) drawReview();
 }
@@ -134,8 +135,8 @@ function drawTree(): void {
   box.replaceChildren(svg("svg", { width: Math.max(16 + (deep + 1) * gap, 200), height: Math.max(1, rows) * H + 6 }, ...lines, ...dots));
   const n = tries(scene).length, x = X(scene.at), y = Y(scene.at);
   if (x + gap > box.scrollLeft + box.clientWidth || x < box.scrollLeft + 30) box.scrollLeft = x - box.clientWidth + gap + 20;
-  if (y + 20 > box.scrollTop + box.clientHeight || y - 20 < box.scrollTop) box.scrollTop = y - box.clientHeight / 2;
-  $("treeText").textContent = n ? "Tap any moment to go back there and say something else." : "Each line you say lands here, so you can always go back.";
+  if (y + 20 > box.scrollTop + box.clientHeight || y - 20 < box.scrollTop) box.scrollTop = Math.round((y - box.clientHeight / 2) / H) * H;
+  $("treeText").textContent = n ? `${n} so far. Tap any moment to go back there and say something else.` : "Each line you say lands here, so you can always go back.";
   const score = $<HTMLButtonElement>("score");
   score.disabled = !n || busy === "answer";
   score.textContent = busy === "review" ? "Stop the review" : reviewOpen ? "Back to the conversation" : scene.review ? "See the review" : "How did I do?";
@@ -177,6 +178,12 @@ function copy(words: string): boolean {
   return done;
 }
 
+/** Takes the conversation a size down, twice at most, until it fits. */
+function fit(): void {
+  const t = $("talk");
+  t.classList.remove("tight", "tighter");
+  for (const c of ["tight", "tighter"]) if (t.scrollHeight > t.clientHeight + 1) t.classList.add(c);
+}
 /** Fades the last line shown while there is more below it. */
 const more = () => $("talk").classList.toggle("more", $("talk").scrollHeight - $("talk").scrollTop - $("talk").clientHeight > 4);
 $("talk").addEventListener("scroll", more);
@@ -243,6 +250,14 @@ function failed(f: Failure, again: () => void): void {
 
 async function say(o: Option): Promise<void> {
   if (busy) leave();
+  // A gap the agent left, such as [the reason], is the person's to fill in before the line is said.
+  const gap = o.label ? /\[[^\]]+\]/.exec(o.line) : null;
+  if (gap) {
+    const box = $<HTMLInputElement>("line");
+    box.value = o.line;
+    box.focus();
+    return box.setSelectionRange(gap.index, gap.index + gap[0].length);
+  }
   const line = o.line.trim(), s = scene, been = line && childWith(s, s.at, line);
   if (!line) return void $("line").focus();
   if (been) return goTo(been.id);
@@ -485,7 +500,7 @@ $("castStop").addEventListener("click", () => {
 });
 
 addEventListener("pagehide", () => { stop(); letGo(); });
-addEventListener("resize", () => { more(); if (scene && !busy) drawTree(); });
+addEventListener("resize", () => { fit(); more(); if (scene && !busy) drawTree(); });
 
 const known = scenes; // (added by a tool call while the page was reading)
 scenes = await readScenes().catch(() => []);

@@ -81,10 +81,12 @@ try {
   await page.locator("#tree g[role=button]").first().click();
   await say("It's not really our fault, these things happen in every project.");
   await picture("5-went-back");
+  let extra = 0;
   // Lines that ask and offer at once, or lean on something said before: the ones an agent misreads most.
   for (const line of ["Who at the paper did you talk to? I can call them myself this afternoon.", "How did your CEO take it? I'm glad to join that conversation if it helps.", "Would a smaller launch on the old date work for you, with the rest three weeks later?"]) {
     await page.locator("#tree g[role=button]").nth(1).click();
     await say(line);
+    await picture(`extra-${++extra}`);
   }
   const r = Date.now();
   await page.locator("#score").click();

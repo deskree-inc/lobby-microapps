@@ -13,7 +13,8 @@ moment and try another line.
   character, with something they want or fear and won't say unless you ask well. **Practise your own version** starts
   from an example.
 - **Say something**: pick one of three lines (at least one is a tempting mistake) or type your own. The face reacts
-  first, then the reply comes as it is written. A coach's line says why it worked or did not. **Take it back** stops the
+  first, then the reply comes as it is written. A line with a gap, such as `[the reason]`, waits for you to
+  fill it in. A coach's line says why it worked or did not. **Take it back** stops the
   answer.
 - **Read their mind** (or click the face) shows what they think and do not say.
 - **Every try** is the path at the bottom, forking where you went back. Click any moment to go back there; nothing is

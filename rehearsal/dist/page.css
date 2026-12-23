@@ -166,6 +166,14 @@ dialog .chip.dark, dialog .chip[aria-pressed=true] { background: var(--ink); }
   .opts button { min-height: 40px; padding: 7px 16px; line-height: 1.3; }
   .own input { height: 44px; }
 }
+/* When a long answer would not fit (fit() in page.ts). */
+.tight { gap: 6px; }
+.tight .you { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tight .opts button { min-height: 36px; padding: 6px 14px; line-height: 1.25; }
+.tighter h1 { display: none; }
+.tighter .say { padding: 8px 16px; font-size: 16px; line-height: 1.3; }
+.tighter .coach, .tighter .opts button { font-size: 14px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition: none !important; animation: none !important; }
 }

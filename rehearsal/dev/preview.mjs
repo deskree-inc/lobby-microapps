@@ -36,10 +36,10 @@ let said = 0;
 function answer(req) {
   const d = JSON.parse(req.data);
   if (d.otherPerson !== undefined) return SCENE;
-  if (d.moments) return REVIEW(d.moments.at(-1)?.id);
+  if (d.tries) return REVIEW(d.tries.at(-1).at(-1).id);
   said++;
   if (q.has("long")) return { feeling: "doubtful", mood: -15, reply: "I told them it launches next week, in plain words, and now it won't. Don't call it a correction, either. But yes, I need help with that, so what's the new date, and can you stand behind it?", thought: "Don't make me look foolish.", coach: "Offering to draft the story spoke to a real fear: looking wrong in public.", over: false,
-    options: [{ label: "Commit to a date", line: "It's three weeks from today, and you'll have that in writing from me this afternoon." }, { label: "Reframe the story", line: "Fair point, let's call it an update. I can draft the wording with you right now." }, { label: "Promise too much", line: "I can't be sure of the date yet, but let's tell them three weeks and hope." }] };
+    options: [{ label: "Commit to a date", line: "It's [the new date], and you'll have that in writing from me this afternoon." }, { label: "Reframe the story", line: "Fair point, let's call it an update. I can draft the wording with you right now." }, { label: "Promise too much", line: "I can't be sure of the date yet, but let's tell them three weeks and hope." }] };
   const bad = /team|excuse|fault/i.test(d.personSays);
   return bad ? { feeling: "annoyed", mood: -60, reply: "So it's nobody's fault. \\"Great.\\" What do I tell the customer?", thought: "I'm going to have to clean this up.", coach: "Blaming the team left Sam alone with the problem.", over: false, options: lines }
     : { feeling: "warm", mood: 50, reply: "Okay. Two weeks I can explain. Thank you for telling me now.", thought: "At least I can plan with this.", coach: "The news came first, so Sam could start solving it.", over: said >= 4, options: said >= 4 ? [] : lines };

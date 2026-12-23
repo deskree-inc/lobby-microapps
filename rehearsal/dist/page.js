@@ -439,7 +439,7 @@ var TOUGH = {
 };
 var FIELDS = `"feeling": one of ${FEELINGS.join(", ")}: what shows on their face now,
 "mood": a whole number from -100 (closed, leaving) to 100 (fully on the person's side),`;
-var OPTIONS = `"options": three quite different things the person could say next, each {"label": 2 to 4 words naming the approach, "line": the words to say, at most 16}. Mix them: at least one should be a tempting mistake, in no fixed place, and never say which is which. Each is spoken by the person who rehearses, about themself as "I", to the other person as "you", and uses only facts the data holds: where a fact is missing, the line does without it`;
+var OPTIONS = `"options": three quite different things the person could say next, each {"label": 2 to 4 words naming the approach, "line": the words to say, at most 14}. Mix them: at least one should be a tempting mistake, in no fixed place, and never say which is which. Each is spoken by the person who rehearses, about themself as "I", to the other person as "you", and holds no invented fact, cause, number or promise: where the data does not give one that the line needs, leave a gap in square brackets for the person to fill in, such as "It happened because [the cause]."`;
 var SCENE_PROMPT = (t) => `A person wants to rehearse a hard conversation before having it for real. The data says what it is about and who it is with. Invent the other person so the rehearsal feels real, and open the scene. ${TOUGH[t]}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
 "title": the conversation in 2 to 5 words, such as "Ask for a raise",
@@ -454,17 +454,17 @@ ${FIELDS}
 "thought": what they think and do not say, at most 14 words,
 "coach": one short sentence that helps the person begin,
 ${OPTIONS}.`;
-var TURN_PROMPT = (t) => `You play the other person in a rehearsal of a hard conversation, so that someone can practise it before having it for real. The data holds the scene, including a secret only you know, the conversation so far, and what the person says now. Stay that person: answer as they would, out loud, in 1 to 3 short spoken sentences, at most 40 words. You are that person: say "I", never your own name. The scene's background is the person's private briefing, not something you heard: you know only what the conversation in the data holds and what this person would know anyway, so be surprised by news when it comes and never bring it up first. ${TOUGH[t]} Never be easier than they would be just to be nice, and never give the secret away unless the person asks or listens well enough to earn it. Mood moves by at most 45 in one turn. ${PEOPLE} ${SAFE}
+var TURN_PROMPT = (t) => `You play the other person in a rehearsal of a hard conversation, so that someone can practise it before having it for real. The data holds the scene, including a secret only you know, the conversation so far, and what the person says now. Stay that person: answer as they would, out loud, in 1 to 3 short spoken sentences, at most 40 words. You are that person: say "I", never your own name. What the data lists under notToldYet is hidden from you as the character: it is there only for writing the options. You know what the conversation in the data holds, line by line, and what you would know anyway. Until the person says it there, you have not heard it, so never hint at it or say they told you. ${TOUGH[t]} Never be easier than they would be just to be nice, and never give the secret away unless the person asks or listens well enough to earn it. Mood moves by at most 45 in one turn. ${PEOPLE} ${SAFE}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
 "heard": what the person asks, offers or tells you in this line, all of it, in your words, at most 20 words, such as "They ask what I promised and offer to call the customer",
 ${FIELDS}
-"reply": what they say, answering what was heard: a question gets its answer, an offer gets a reaction,
+"reply": what they say, without their own name, answering what was heard: a question gets its answer, an offer gets a reaction,
 "thought": what they think and do not say, at most 14 words,
-"coach": you as a coach speaking to the person as "you", in one sentence of at most 16 words: how what was heard moved the other person, and why,
+"coach": you as a coach speaking to the person as "you", in one sentence of at most 13 words: how what was heard moved the other person, and why,
 "over": true only when the conversation has really ended, for good or bad,
 ${OPTIONS}; an empty list when over is true.`;
 var NEXT_PROMPT = `The person says their next line, in the data. Answer as the same person, with the same JSON object and nothing else.`;
-var REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene, every moment with its id, what they said, what they heard and the other person's mood from -100 to 100, and the tries: each is a list of moment ids in order. A try that shares its first moments with another began again from the last one they share, so what one try says never happened in the other: judge each on its own, and never tell them as one story or call a later try a recovery from an earlier one. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general. Never mention ids, scores or numbers for the mood: say how the other person felt. ${PEOPLE}
+var REVIEW_PROMPT = `Someone rehearsed a hard conversation, trying different lines and going back. The data holds the scene and every try from its start to its end: each moment has its id, what they said, what they heard and the other person's mood from -100 to 100. Tries that begin with the same moments part where the person went back, so what one try says never happened in the other: judge each on its own, and never tell them as one story or call a later try a recovery from an earlier one. Be a warm, honest coach who wants them to do well in the real conversation. Quote or name what they said rather than praising in general. Never mention ids, scores or numbers for the mood: say how the other person felt. ${PEOPLE}
 ${JSON_ONLY} ${LANGUAGE} The keys, in this order:
 "headline": how it went, in at most 12 words,
 "worked": one to three things they did that worked, each at most 20 words,
@@ -551,7 +551,7 @@ async function sayLine(s2, line, onPartial) {
   if (!a) {
     const { name, role, goal, situation, secret } = s2;
     const conversation = pathTo(s2, at).slice(-30).map((m) => ({ ...m.line && { person: m.line }, [name]: m.reply, mood: Math.round(m.mood * 100) }));
-    a = await ask({ prompt: TURN_PROMPT(s2.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, background: situation, secret }, conversation, personSays: line }), keep: true }, hear);
+    a = await ask({ prompt: TURN_PROMPT(s2.toughness), data: JSON.stringify({ scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }), keep: true }, hear);
   }
   if (!a.ok) return a;
   const o = readObject(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
@@ -571,8 +571,8 @@ async function sayLine(s2, line, onPartial) {
 }
 async function reviewScene(s2) {
   const { name, role, goal, situation, secret } = s2;
-  const moments = s2.moments.slice(-80).map((m) => ({ id: m.id, person: m.line, [name]: m.reply, mood: Math.round(m.mood * 100) }));
-  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: tries(s2).slice(-20).map((m) => pathTo(s2, m.id).map((x) => x.id)), moments }) }, () => {
+  const all = tries(s2).slice(-10).map((end) => pathTo(s2, end.id).slice(-16).map((m) => ({ id: m.id, ...m.line && { person: m.line }, [name]: m.reply, mood: Math.round(m.mood * 100) })));
+  const a = await ask({ prompt: REVIEW_PROMPT, data: JSON.stringify({ scene: { name, role, personsGoal: goal, situation, secret }, tries: all }) }, () => {
   });
   if (!a.ok) return a;
   const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v, n) => Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : [];
@@ -631,7 +631,7 @@ function draw() {
   $("thought").hidden = !mindOpen || !m.thought || busy === "answer";
   $("thought").textContent = m.thought;
   $("you").hidden = !said;
-  $("you").textContent = said;
+  $("you").textContent = $("you").title = said;
   $("say").textContent = m.reply;
   $("coach").textContent = m.coach;
   $("line").setAttribute("placeholder", m.options.length ? "Or say it your way" : m.parent < 0 ? `What do you say to ${scene.name}?` : "Keep going in your own words");
@@ -640,6 +640,7 @@ function draw() {
   drawOptions(m);
   drawScenes();
   drawTree();
+  fit();
   $("talk").scrollTop = 0;
   if (reviewOpen) drawReview();
 }
@@ -707,8 +708,8 @@ function drawTree() {
   box.replaceChildren(svg("svg", { width: Math.max(16 + (deep + 1) * gap, 200), height: Math.max(1, rows) * H + 6 }, ...lines, ...dots));
   const n = tries(scene).length, x = X(scene.at), y = Y(scene.at);
   if (x + gap > box.scrollLeft + box.clientWidth || x < box.scrollLeft + 30) box.scrollLeft = x - box.clientWidth + gap + 20;
-  if (y + 20 > box.scrollTop + box.clientHeight || y - 20 < box.scrollTop) box.scrollTop = y - box.clientHeight / 2;
-  $("treeText").textContent = n ? "Tap any moment to go back there and say something else." : "Each line you say lands here, so you can always go back.";
+  if (y + 20 > box.scrollTop + box.clientHeight || y - 20 < box.scrollTop) box.scrollTop = Math.round((y - box.clientHeight / 2) / H) * H;
+  $("treeText").textContent = n ? `${n} so far. Tap any moment to go back there and say something else.` : "Each line you say lands here, so you can always go back.";
   const score = $("score");
   score.disabled = !n || busy === "answer";
   score.textContent = busy === "review" ? "Stop the review" : reviewOpen ? "Back to the conversation" : scene.review ? "See the review" : "How did I do?";
@@ -761,6 +762,11 @@ function copy(words) {
   const done = document.execCommand("copy");
   back2?.focus();
   return done;
+}
+function fit() {
+  const t = $("talk");
+  t.classList.remove("tight", "tighter");
+  for (const c of ["tight", "tighter"]) if (t.scrollHeight > t.clientHeight + 1) t.classList.add(c);
 }
 var more = () => $("talk").classList.toggle("more", $("talk").scrollHeight - $("talk").scrollTop - $("talk").clientHeight > 4);
 $("talk").addEventListener("scroll", more);
@@ -824,6 +830,13 @@ function failed(f, again) {
 }
 async function say(o) {
   if (busy) leave();
+  const gap = o.label ? /\[[^\]]+\]/.exec(o.line) : null;
+  if (gap) {
+    const box = $("line");
+    box.value = o.line;
+    box.focus();
+    return box.setSelectionRange(gap.index, gap.index + gap[0].length);
+  }
   const line = o.line.trim(), s2 = scene, been = line && childWith(s2, s2.at, line);
   if (!line) return void $("line").focus();
   if (been) return goTo(been.id);
@@ -1073,6 +1086,7 @@ addEventListener("pagehide", () => {
   letGo();
 });
 addEventListener("resize", () => {
+  fit();
   more();
   if (scene && !busy) drawTree();
 });
