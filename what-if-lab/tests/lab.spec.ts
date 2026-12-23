@@ -93,6 +93,12 @@ test("ways to go each show their odds, and one line tells its story", async ({ p
   const kiosk = page.getByRole("radio", { name: /^Takeaway window/ }), says = Number(await kiosk.locator("b").textContent());
   await kiosk.click();
   expect(await odds(page)).toBe(says);
+  // What it takes for granted can be typed over.
+  await page.getByRole("button", { name: /^Money to open: \$18k/ }).click();
+  await page.getByLabel("Money to open").fill("$90,000"); await page.keyboard.press("Enter");
+  await expect(page.locator(".settings")).toContainText("Money to open $90k");
+  expect(await odds(page)).toBeLessThan(says);
+  await expect(page.getByRole("radio", { name: /^Full café, 53/ })).toBeVisible();
   const box = (await page.locator(".chart").boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
   await expect(page.locator(".story")).toHaveText(/^In this future: customers a day \d+, they spend \$[\d.]+, costs a month \$[\d.]+k, months until it fills up \d+\. .*ends at/);
@@ -117,7 +123,7 @@ test("known numbers can be typed, past the slider's ends too, and everything is 
   await page.waitForTimeout(1200);
   expect(await odds(page)).toBe(now);
   await page.getByText("How this is worked out").click();
-  await expect(page.locator(".sums-body dd").first()).toContainText("Customers a day × Customers it can draw");
+  await expect(page.locator(".sums-body dd").first()).toContainText("Customers a day × Of those customers, it can serve");
 });
 
 test("the agent turns words into a decision, and an answer that cannot be used goes back to it", async ({ page }) => {
@@ -187,7 +193,7 @@ test("telling the agent adds a surprise, changes the model, answers, and can be 
 
   // A way to go the agent adds is the one shown, and an answer in between leaves the change undoable.
   const now = (await call(page, "get_decision", { id: "example-cafe" })).model;
-  const third = { label: "Market stall", set: now.choices[1].set.map((s: { id: string; value: number }) => ({ ...s, value: s.id === "upfront" ? 4000 : 0.2 })) };
+  const third = { label: "Market stall", set: now.choices[1].set.map((s: { id: string; value: number }) => ({ ...s, value: s.id === "upfront" ? 4000 : 20 })) };
   await answer(page, { say: "Added a stall.", model: { ...now, choices: [...now.choices, third] } });
   await tell.fill("or just a market stall"); await tell.press("Enter");
   await expect(page.getByRole("radio", { name: /^Market stall/ })).toHaveAttribute("aria-checked", "true");

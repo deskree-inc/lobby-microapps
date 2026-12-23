@@ -16,6 +16,7 @@ you cannot know yet. Then drag your doubts, move the goal line or throw in a sur
   type the ones you know. Under each is what the odds are at either end of its range, all else as it was, and the one that matters most is marked:
   that is the thing to find out first.
 - **Drag the dashed goal line** up or down to ask for more or less. A double click puts it back.
+- **Compare ways to go**: each shows its own odds, and the numbers it takes for granted are under it. Click one to change it.
 - **Throw something at it**: a surprise lands on the chart as a flag, and dragging the flag makes it happen sooner or later.
 - **Tell your agent** what it got wrong or missed, such as "my rent is fixed at $3,200" or "what if my best client leaves?".
   It changes the model, adds the surprise or answers, and **Undo your agent's last change** takes that back.

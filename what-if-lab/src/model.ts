@@ -293,9 +293,10 @@ export function middle(fs: Future[]): { low: number; mid: number; high: number }
 /** Where every future ends with one doubt held at the low end of its range, and at the high end, for each doubt. All
  *  else stays as it was in each future, so the difference is that doubt's own doing: none at all when nothing uses it. */
 export type Held = { low: number[]; high: number[] }[];
-export function held(m: Model, now: Now): Held {
-  const at = (id: string, v: number) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end);
-  return m.doubts.map((d) => { const [a, b] = now.ranges[d.id], low = at(d.id, a); return { low, high: a === b ? low : at(d.id, b) }; });
+export const held = (m: Model, now: Now): Held => m.doubts.map((_, k) => holdOne(m, now, k));
+export function holdOne(m: Model, now: Now, k: number): Held[number] {
+  const { id } = m.doubts[k], [a, b] = now.ranges[id], at = (v: number) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end), low = at(a);
+  return { low, high: a === b ? low : at(b) };
 }
 /** For each doubt: the odds if it is at its low end and at its high end, and how far that moves the middle of the ends. */
 export function swings(m: Model, goal: number, h: Held): { low: number; high: number; moves: number }[] {

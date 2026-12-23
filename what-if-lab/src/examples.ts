@@ -9,8 +9,8 @@ export const EXAMPLES: { id: string; model: Model }[] = [
     outcome: { label: "Money made so far", before: "$", better: "more", start: "-upfront", formula: "outcome + sales - bills" },
     goal: { value: 0, name: "Break even", words: "have earned it all back" },
     choices: [
-      { label: "Full café", set: [{ id: "upfront", label: "Money to open", value: 60000, before: "$" }, { id: "size", label: "Customers it can draw", value: 1, after: "x" }, { id: "running", label: "Share of the full costs", value: 1, after: "x" }] },
-      { label: "Takeaway window", set: [{ id: "upfront", label: "Money to open", value: 18000, before: "$" }, { id: "size", label: "Customers it can draw", value: 0.55, after: "x" }, { id: "running", label: "Share of the full costs", value: 0.5, after: "x" }] },
+      { label: "Full café", set: [{ id: "upfront", label: "Money to open", value: 60000, before: "$" }, { id: "size", label: "Of those customers, it can serve", value: 100, after: "%" }, { id: "running", label: "Of those costs, it has", value: 100, after: "%" }] },
+      { label: "Takeaway window", set: [{ id: "upfront", label: "Money to open", value: 18000, before: "$" }, { id: "size", label: "Of those customers, it can serve", value: 55, after: "%" }, { id: "running", label: "Of those costs, it has", value: 50, after: "%" }] },
     ],
     doubts: [
       { id: "customers", label: "Customers a day", min: 40, max: 260, low: 90, high: 170, whole: true, why: "Your first café is the best guide, but a new street is a new street." },
@@ -19,8 +19,8 @@ export const EXAMPLES: { id: string; model: Model }[] = [
       { id: "fill", label: "Months until it fills up", min: 1, max: 18, low: 3, high: 12, whole: true, why: "Regulars take time to find." },
     ],
     parts: [
-      { id: "sales", label: "Sales a month", formula: "customers * size * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
-      { id: "bills", label: "Bills a month", formula: "costs * running" },
+      { id: "sales", label: "Sales a month", formula: "customers * size / 100 * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
+      { id: "bills", label: "Bills a month", formula: "costs * running / 100" },
     ],
     surprises: [
       { label: "A rival opens next door", effects: [{ on: "customers", times: 0.8, from: 7 }] },

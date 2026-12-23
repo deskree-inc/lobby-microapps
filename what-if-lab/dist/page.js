@@ -433,12 +433,10 @@ function middle(fs2) {
   const e = fs2.map(end).sort((a, b) => a - b), at = (q) => e[Math.min(e.length - 1, Math.floor(q * e.length))];
   return { low: at(0.25), mid: at(0.5), high: at(0.75) };
 }
-function held(m, now) {
-  const at = (id, v) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end);
-  return m.doubts.map((d2) => {
-    const [a, b] = now.ranges[d2.id], low = at(d2.id, a);
-    return { low, high: a === b ? low : at(d2.id, b) };
-  });
+var held = (m, now) => m.doubts.map((_, k) => holdOne(m, now, k));
+function holdOne(m, now, k) {
+  const { id } = m.doubts[k], [a, b] = now.ranges[id], at = (v) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end), low = at(a);
+  return { low, high: a === b ? low : at(b) };
 }
 function swings(m, goal, h) {
   const mean = (e) => e.reduce((t, v) => t + v, 0) / e.length;
@@ -497,8 +495,8 @@ var EXAMPLES = [
     outcome: { label: "Money made so far", before: "$", better: "more", start: "-upfront", formula: "outcome + sales - bills" },
     goal: { value: 0, name: "Break even", words: "have earned it all back" },
     choices: [
-      { label: "Full caf\xE9", set: [{ id: "upfront", label: "Money to open", value: 6e4, before: "$" }, { id: "size", label: "Customers it can draw", value: 1, after: "x" }, { id: "running", label: "Share of the full costs", value: 1, after: "x" }] },
-      { label: "Takeaway window", set: [{ id: "upfront", label: "Money to open", value: 18e3, before: "$" }, { id: "size", label: "Customers it can draw", value: 0.55, after: "x" }, { id: "running", label: "Share of the full costs", value: 0.5, after: "x" }] }
+      { label: "Full caf\xE9", set: [{ id: "upfront", label: "Money to open", value: 6e4, before: "$" }, { id: "size", label: "Of those customers, it can serve", value: 100, after: "%" }, { id: "running", label: "Of those costs, it has", value: 100, after: "%" }] },
+      { label: "Takeaway window", set: [{ id: "upfront", label: "Money to open", value: 18e3, before: "$" }, { id: "size", label: "Of those customers, it can serve", value: 55, after: "%" }, { id: "running", label: "Of those costs, it has", value: 50, after: "%" }] }
     ],
     doubts: [
       { id: "customers", label: "Customers a day", min: 40, max: 260, low: 90, high: 170, whole: true, why: "Your first caf\xE9 is the best guide, but a new street is a new street." },
@@ -507,8 +505,8 @@ var EXAMPLES = [
       { id: "fill", label: "Months until it fills up", min: 1, max: 18, low: 3, high: 12, whole: true, why: "Regulars take time to find." }
     ],
     parts: [
-      { id: "sales", label: "Sales a month", formula: "customers * size * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
-      { id: "bills", label: "Bills a month", formula: "costs * running" }
+      { id: "sales", label: "Sales a month", formula: "customers * size / 100 * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
+      { id: "bills", label: "Bills a month", formula: "costs * running / 100" }
     ],
     surprises: [
       { label: "A rival opens next door", effects: [{ on: "customers", times: 0.8, from: 7 }] },
@@ -766,8 +764,8 @@ var SHAPE = `A model is JSON of this shape:
   "outcome": { "label": "Money made so far", "before": "$", "after": "", "better": "more", "start": "-upfront", "formula": "outcome + sales - bills" },
   "goal": { "value": 0, "name": "Break even", "words": "have earned it all back" },
   "choices": [
-    { "label": "Full caf\xE9", "set": [{ "id": "upfront", "label": "Money to open", "before": "$", "value": 60000 }, { "id": "size", "label": "Customers it can draw", "after": "x", "value": 1 }] },
-    { "label": "Takeaway window", "set": [{ "id": "upfront", "label": "Money to open", "before": "$", "value": 18000 }, { "id": "size", "label": "Customers it can draw", "after": "x", "value": 0.55 }] }
+    { "label": "Full caf\xE9", "set": [{ "id": "upfront", "label": "Money to open", "before": "$", "value": 60000 }, { "id": "size", "label": "Of those customers, it can serve", "after": "%", "value": 100 }] },
+    { "label": "Takeaway window", "set": [{ "id": "upfront", "label": "Money to open", "before": "$", "value": 18000 }, { "id": "size", "label": "Of those customers, it can serve", "after": "%", "value": 55 }] }
   ],
   "doubts": [
     { "id": "customers", "label": "Customers a day", "min": 40, "max": 260, "low": 90, "high": 170, "whole": true, "why": "Your first caf\xE9 is the best guide." },
@@ -776,7 +774,7 @@ var SHAPE = `A model is JSON of this shape:
     { "id": "fill", "label": "Months until it fills up", "min": 1, "max": 18, "low": 3, "high": 12, "whole": true }
   ],
   "parts": [
-    { "id": "sales", "label": "Sales a month", "formula": "customers * size * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
+    { "id": "sales", "label": "Sales a month", "formula": "customers * size / 100 * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
     { "id": "bills", "label": "Bills a month", "formula": "costs" }
   ],
   "surprises": [
@@ -787,9 +785,10 @@ var SHAPE = `A model is JSON of this shape:
   "notes": ["Open 26 days a month."]
 }
 How it is worked out: 400 futures are drawn. In each, every doubt falls somewhere between its low and high and stays there. Then, for each step t from 1 to steps, each part's formula is worked out in order, and then the outcome's.
-- outcome: the one number the goal is about, whatever fits the decision: money, pages, kilos, days, members, points. "better" is "more" or "less". "start" is its formula before step 1. In a formula, "outcome" is its value at the step before, so a running total is "outcome + ...".
+- outcome: the one number the goal is about, whatever fits the decision: money, pages, kilos, days, members, points. "better" is "more" or "less". Give it a unit ("before" or "after") so its numbers can be read alone. "start" is its formula before step 1. In a formula, "outcome" is its value at the step before, so a running total is "outcome + ...".
 - goal.words finishes the sentence "44 in 100 futures ...", with a plural verb, and names no length of time. Choose a goal the ways to go can really differ on: one that doing nothing always meets, such as "keep the savings I have", tells them nothing. goal.name is a label of at most 28 characters for the line on the chart.
 - doubts: 3 to 5 things the person cannot know yet and that really decide it. low and high are an honest range, wide when little is known; min and max are the ends of its slider, well past them. Any number you guess yourself belongs here, where they can drag it, and not inside a formula. "why" is one short sentence on where the range comes from. "before" and "after" are the unit ("$", "%", "kg"). A percentage is a number from 0 to 100, so divide it by 100 in the formula.
+- Keep to what they said. "Keep my job" means the whole job at its whole pay. Never cut, halve or stretch a fact they gave, and never add a condition they did not mention.
 - choices: 2 to 4 ways to go, only when the person is weighing ways that differ in numbers; doing nothing may be one. The first is the one their question asks about, since the lab opens on it. Its label is at most 28 characters. Settings are amounts a person can picture (hours a week, months, a share), never a yes/no switch. Every choice sets the same ids. Leave choices out otherwise.
 - parts: named steps on the way, so the sums can be read. A part may have a "start" formula; its own name, or a later part's, means the value at the step before.
 - surprises: 4 to 6 things that could really happen, good and bad, each on a doubt, a setting, a part or "outcome": times and/or plus, from a step, to a step (left out: to the end; for "outcome", once). The effect must be the size of what the label says: one hard song out of twelve does not make all twelve harder, and an extra rehearsal a week is a whole one.
@@ -811,7 +810,7 @@ Do what they ask, and answer with JSON and nothing else, as one of these:
 - They name something that could happen: { "say": "...", "surprise": { "label": "...", "effects": [...] } }
 - They correct or add to the model (a number they know, a doubt that is missing, another way to go, another goal, a longer time): { "say": "...", "model": { ...the whole model, with the change... } }. Leave everything they did not mention as it is, ids included.
 - They ask something: { "say": "..." }, answered from the model and what it says. When you compare odds, use only odds given in the data: never make one up.
-"say" is one to three short sentences in plain words, in their language, telling them what you did or the answer. Do not state new odds in it: the tool works them out and shows them.
+"say" is one to three short sentences in plain words, in their language, telling them what you did or the answer. They can drag the doubts, and click the numbers under the way to go to change its settings. Do not state new odds in it: the tool works them out and shows them.
 Do not use any tools and do not ask anything back.`;
 function jsonIn(answer) {
   const a = answer.indexOf("{"), b = answer.lastIndexOf("}");
@@ -1214,19 +1213,24 @@ function drawOdds() {
 var holds = null;
 var holding = 0;
 function holdDoubts(how) {
-  const work2 = () => {
+  if (how !== "now") {
+    clearTimeout(holding);
     holding = 0;
-    if (d) {
-      holds = held(d.model, d.now);
+    holds = held(d.model, d.now);
+    return drawSwings();
+  }
+  if (holding) return;
+  const next = [], of = d, step = () => {
+    holding = 0;
+    if (d !== of) return;
+    next.push(holdOne(of.model, of.now, next.length));
+    if (next.length < of.model.doubts.length) holding = window.setTimeout(step, 24);
+    else {
+      holds = next;
       drawSwings();
     }
   };
-  if (how === "now") {
-    if (!holding) holding = window.setTimeout(work2, 120);
-    return;
-  }
-  clearTimeout(holding);
-  work2();
+  holding = window.setTimeout(step, 60);
 }
 function drawSwings() {
   const { model: m, now } = d;
@@ -1235,7 +1239,7 @@ function drawSwings() {
   document.querySelectorAll(".doubt").forEach((row, k) => {
     row.classList.toggle("most", k === most);
     const { low, high, moves } = s[k], x = m.doubts[k], [a, b] = now.ranges[x.id];
-    row.querySelector(".swing").textContent = a === b ? "You're sure of this one." : moves === 0 ? m.choices ? "It changes nothing for this way to go." : "It changes nothing." : !sways(s[k]) ? `It hardly changes the odds, but moves the end by about ${show(moves, m.outcome)}.` : `At ${show(a, x)}, ${low} in 100. At ${show(b, x)}, ${high}.`;
+    row.querySelector(".swing").textContent = a === b ? "You're sure of this one." : moves === 0 ? m.choices ? "It changes nothing for this way to go." : "It changes nothing." : !sways(s[k]) ? `It moves the end by about ${show(moves, m.outcome)}, not enough to change the odds.` : `At ${show(a, x)}, ${low} in 100. At ${show(b, x)}, ${high}.`;
   });
 }
 var telling = 0;
@@ -1512,9 +1516,9 @@ function typeIn(x, value) {
   const done = (use) => {
     if (over2 || d !== of) return;
     over2 = true;
-    const [lo, hi] = fields.map((f) => Number(f.value.replace(/[\s,$€£%]/g, "")));
+    const [lo, hi] = fields.map((f) => numberIn(f.value));
     hold();
-    if (use && fields.every((f) => f.value.trim()) && Number.isFinite(lo) && Number.isFinite(hi)) {
+    if (use && lo !== null && hi !== null) {
       setRange(d, x.id, x.whole ? Math.round(lo) : lo, x.whole ? Math.round(hi) : hi);
       keep();
     }
@@ -1562,6 +1566,7 @@ function drawChoices() {
     const pick = (k) => {
       hold();
       d.now.choice = k;
+      drawSettings();
       update("move");
       keep();
       box.children[k].focus();
@@ -1576,6 +1581,50 @@ function drawChoices() {
     });
     return b;
   }));
+}
+function drawSettings() {
+  const box = $(".settings"), of = d, choice = of.model.choices?.[of.now.choice];
+  box.hidden = !choice;
+  box.replaceChildren(...(choice?.set ?? []).map((s, k) => {
+    const item = el("span", "setting"), b = el("button", "value", show(s.value, s));
+    b.title = "Type another number";
+    b.setAttribute("aria-label", `${s.label}: ${show(s.value, s)}. Change it`);
+    b.addEventListener("click", () => {
+      const i = el("input");
+      i.inputMode = "decimal";
+      i.value = String(s.value);
+      i.setAttribute("aria-label", s.label);
+      b.replaceWith(i);
+      i.select();
+      let over2 = false;
+      const done = (use) => {
+        if (over2 || d !== of) return;
+        over2 = true;
+        const v = numberIn(i.value);
+        if (use && v !== null && v !== s.value) {
+          hold();
+          of.model = { ...of.model, choices: of.model.choices.map((c) => c === choice ? { ...c, set: c.set.map((x, j) => j === k ? { ...x, value: v } : x) } : c) };
+          update("move");
+          keep();
+        }
+        drawSettings();
+      };
+      i.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") done(true);
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          done(false);
+        }
+      });
+      i.addEventListener("blur", () => done(true));
+    });
+    item.append(`${s.label} `, b);
+    return item;
+  }));
+}
+function numberIn(s) {
+  const n = s.replace(/[\s,$€£%]/g, "").replace("\u2212", "-");
+  return n !== "" && Number.isFinite(Number(n)) && Math.abs(Number(n)) <= 1e15 ? Number(n) : null;
 }
 function drawSums() {
   const m = d.model, body = $(".sums-body"), names = /* @__PURE__ */ new Map([["outcome", `${m.outcome.label} (the ${m.time.unit} before)`], ["t", `${m.time.unit} number`], ["steps", `number of ${m.time.unit}s`], ["luck", "luck"]]);
@@ -1685,6 +1734,7 @@ function drawAll(how) {
   chartCanvas.setAttribute("aria-label", `${m.outcome.label} in 400 possible futures over ${length(m)}`);
   tell2.placeholder = "What did it get wrong or miss?";
   drawChoices();
+  drawSettings();
   drawDoubts();
   drawSurprises();
   drawTalk();

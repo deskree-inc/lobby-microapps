@@ -403,12 +403,10 @@ function middle(fs) {
   const e = fs.map(end).sort((a, b) => a - b), at = (q) => e[Math.min(e.length - 1, Math.floor(q * e.length))];
   return { low: at(0.25), mid: at(0.5), high: at(0.75) };
 }
-function held(m, now) {
-  const at = (id, v) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end);
-  return m.doubts.map((d) => {
-    const [a, b] = now.ranges[d.id], low = at(d.id, a);
-    return { low, high: a === b ? low : at(d.id, b) };
-  });
+var held = (m, now) => m.doubts.map((_, k) => holdOne(m, now, k));
+function holdOne(m, now, k) {
+  const { id } = m.doubts[k], [a, b] = now.ranges[id], at = (v) => futures(m, { ...now, ranges: { ...now.ranges, [id]: [v, v] } }).map(end), low = at(a);
+  return { low, high: a === b ? low : at(b) };
 }
 function swings(m, goal, h) {
   const mean = (e) => e.reduce((t, v) => t + v, 0) / e.length;
@@ -680,8 +678,8 @@ var EXAMPLES = [
     outcome: { label: "Money made so far", before: "$", better: "more", start: "-upfront", formula: "outcome + sales - bills" },
     goal: { value: 0, name: "Break even", words: "have earned it all back" },
     choices: [
-      { label: "Full caf\xE9", set: [{ id: "upfront", label: "Money to open", value: 6e4, before: "$" }, { id: "size", label: "Customers it can draw", value: 1, after: "x" }, { id: "running", label: "Share of the full costs", value: 1, after: "x" }] },
-      { label: "Takeaway window", set: [{ id: "upfront", label: "Money to open", value: 18e3, before: "$" }, { id: "size", label: "Customers it can draw", value: 0.55, after: "x" }, { id: "running", label: "Share of the full costs", value: 0.5, after: "x" }] }
+      { label: "Full caf\xE9", set: [{ id: "upfront", label: "Money to open", value: 6e4, before: "$" }, { id: "size", label: "Of those customers, it can serve", value: 100, after: "%" }, { id: "running", label: "Of those costs, it has", value: 100, after: "%" }] },
+      { label: "Takeaway window", set: [{ id: "upfront", label: "Money to open", value: 18e3, before: "$" }, { id: "size", label: "Of those customers, it can serve", value: 55, after: "%" }, { id: "running", label: "Of those costs, it has", value: 50, after: "%" }] }
     ],
     doubts: [
       { id: "customers", label: "Customers a day", min: 40, max: 260, low: 90, high: 170, whole: true, why: "Your first caf\xE9 is the best guide, but a new street is a new street." },
@@ -690,8 +688,8 @@ var EXAMPLES = [
       { id: "fill", label: "Months until it fills up", min: 1, max: 18, low: 3, high: 12, whole: true, why: "Regulars take time to find." }
     ],
     parts: [
-      { id: "sales", label: "Sales a month", formula: "customers * size * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
-      { id: "bills", label: "Bills a month", formula: "costs * running" }
+      { id: "sales", label: "Sales a month", formula: "customers * size / 100 * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
+      { id: "bills", label: "Bills a month", formula: "costs * running / 100" }
     ],
     surprises: [
       { label: "A rival opens next door", effects: [{ on: "customers", times: 0.8, from: 7 }] },

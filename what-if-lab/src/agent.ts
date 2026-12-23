@@ -12,8 +12,8 @@ const SHAPE = `A model is JSON of this shape:
   "outcome": { "label": "Money made so far", "before": "$", "after": "", "better": "more", "start": "-upfront", "formula": "outcome + sales - bills" },
   "goal": { "value": 0, "name": "Break even", "words": "have earned it all back" },
   "choices": [
-    { "label": "Full café", "set": [{ "id": "upfront", "label": "Money to open", "before": "$", "value": 60000 }, { "id": "size", "label": "Customers it can draw", "after": "x", "value": 1 }] },
-    { "label": "Takeaway window", "set": [{ "id": "upfront", "label": "Money to open", "before": "$", "value": 18000 }, { "id": "size", "label": "Customers it can draw", "after": "x", "value": 0.55 }] }
+    { "label": "Full café", "set": [{ "id": "upfront", "label": "Money to open", "before": "$", "value": 60000 }, { "id": "size", "label": "Of those customers, it can serve", "after": "%", "value": 100 }] },
+    { "label": "Takeaway window", "set": [{ "id": "upfront", "label": "Money to open", "before": "$", "value": 18000 }, { "id": "size", "label": "Of those customers, it can serve", "after": "%", "value": 55 }] }
   ],
   "doubts": [
     { "id": "customers", "label": "Customers a day", "min": 40, "max": 260, "low": 90, "high": 170, "whole": true, "why": "Your first café is the best guide." },
@@ -22,7 +22,7 @@ const SHAPE = `A model is JSON of this shape:
     { "id": "fill", "label": "Months until it fills up", "min": 1, "max": 18, "low": 3, "high": 12, "whole": true }
   ],
   "parts": [
-    { "id": "sales", "label": "Sales a month", "formula": "customers * size * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
+    { "id": "sales", "label": "Sales a month", "formula": "customers * size / 100 * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
     { "id": "bills", "label": "Bills a month", "formula": "costs" }
   ],
   "surprises": [
@@ -33,9 +33,10 @@ const SHAPE = `A model is JSON of this shape:
   "notes": ["Open 26 days a month."]
 }
 How it is worked out: 400 futures are drawn. In each, every doubt falls somewhere between its low and high and stays there. Then, for each step t from 1 to steps, each part's formula is worked out in order, and then the outcome's.
-- outcome: the one number the goal is about, whatever fits the decision: money, pages, kilos, days, members, points. "better" is "more" or "less". "start" is its formula before step 1. In a formula, "outcome" is its value at the step before, so a running total is "outcome + ...".
+- outcome: the one number the goal is about, whatever fits the decision: money, pages, kilos, days, members, points. "better" is "more" or "less". Give it a unit ("before" or "after") so its numbers can be read alone. "start" is its formula before step 1. In a formula, "outcome" is its value at the step before, so a running total is "outcome + ...".
 - goal.words finishes the sentence "44 in 100 futures ...", with a plural verb, and names no length of time. Choose a goal the ways to go can really differ on: one that doing nothing always meets, such as "keep the savings I have", tells them nothing. goal.name is a label of at most 28 characters for the line on the chart.
 - doubts: 3 to 5 things the person cannot know yet and that really decide it. low and high are an honest range, wide when little is known; min and max are the ends of its slider, well past them. Any number you guess yourself belongs here, where they can drag it, and not inside a formula. "why" is one short sentence on where the range comes from. "before" and "after" are the unit ("$", "%", "kg"). A percentage is a number from 0 to 100, so divide it by 100 in the formula.
+- Keep to what they said. "Keep my job" means the whole job at its whole pay. Never cut, halve or stretch a fact they gave, and never add a condition they did not mention.
 - choices: 2 to 4 ways to go, only when the person is weighing ways that differ in numbers; doing nothing may be one. The first is the one their question asks about, since the lab opens on it. Its label is at most 28 characters. Settings are amounts a person can picture (hours a week, months, a share), never a yes/no switch. Every choice sets the same ids. Leave choices out otherwise.
 - parts: named steps on the way, so the sums can be read. A part may have a "start" formula; its own name, or a later part's, means the value at the step before.
 - surprises: 4 to 6 things that could really happen, good and bad, each on a doubt, a setting, a part or "outcome": times and/or plus, from a step, to a step (left out: to the end; for "outcome", once). The effect must be the size of what the label says: one hard song out of twelve does not make all twelve harder, and an extra rehearsal a week is a whole one.
@@ -59,7 +60,7 @@ Do what they ask, and answer with JSON and nothing else, as one of these:
 - They name something that could happen: { "say": "...", "surprise": { "label": "...", "effects": [...] } }
 - They correct or add to the model (a number they know, a doubt that is missing, another way to go, another goal, a longer time): { "say": "...", "model": { ...the whole model, with the change... } }. Leave everything they did not mention as it is, ids included.
 - They ask something: { "say": "..." }, answered from the model and what it says. When you compare odds, use only odds given in the data: never make one up.
-"say" is one to three short sentences in plain words, in their language, telling them what you did or the answer. Do not state new odds in it: the tool works them out and shows them.
+"say" is one to three short sentences in plain words, in their language, telling them what you did or the answer. They can drag the doubts, and click the numbers under the way to go to change its settings. Do not state new odds in it: the tool works them out and shows them.
 Do not use any tools and do not ask anything back.`;
 
 export interface Asked { cancel(): void; done: Promise<Answer> }

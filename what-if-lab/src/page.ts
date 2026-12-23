@@ -4,7 +4,7 @@ import { askAbout, askForModel, Asked, namedSoFar } from "./agent";
 import { Chart, rangeOf } from "./chart";
 import { readable } from "./formula";
 import {
-  clamp, Doubt, Future, futures, goalWords, held, Held, length, mattersMost, middle, niceStep, odds, readSurprise, show, snap, span, startOf, stepOf, story, sways, swings,
+  clamp, Doubt, Future, futures, goalWords, held, Held, holdOne, length, mattersMost, middle, niceStep, odds, readSurprise, show, snap, span, startOf, stepOf, story, sways, swings,
 } from "./model";
 import * as store from "./store";
 import type { Decision } from "./store";
@@ -91,10 +91,21 @@ function drawOdds(): void {
  *  behind the rest. */
 let holds: Held | null = null, holding = 0;
 function holdDoubts(how: How): void {
-  const work = () => { holding = 0; if (d) { holds = held(d.model, d.now); drawSwings(); } };
-  if (how === "now") { if (!holding) holding = window.setTimeout(work, 120); return; }
-  clearTimeout(holding);
-  work();
+  if (how !== "now") {
+    clearTimeout(holding); holding = 0;
+    holds = held(d!.model, d!.now);
+    return drawSwings();
+  }
+  if (holding) return;
+  // A doubt at a time, between frames, so the hand never waits for it.
+  const next: Held = [], of = d!, step = () => {
+    holding = 0;
+    if (d !== of) return;
+    next.push(holdOne(of.model, of.now, next.length));
+    if (next.length < of.model.doubts.length) holding = window.setTimeout(step, 24);
+    else { holds = next; drawSwings(); }
+  };
+  holding = window.setTimeout(step, 60);
 }
 function drawSwings(): void {
   const { model: m, now } = d!;
@@ -105,7 +116,7 @@ function drawSwings(): void {
     const { low, high, moves } = s[k], x = m.doubts[k], [a, b] = now.ranges[x.id];
     row.querySelector(".swing")!.textContent = a === b ? "You're sure of this one."
       : moves === 0 ? (m.choices ? "It changes nothing for this way to go." : "It changes nothing.")
-      : !sways(s[k]) ? `It hardly changes the odds, but moves the end by about ${show(moves, m.outcome)}.`
+      : !sways(s[k]) ? `It moves the end by about ${show(moves, m.outcome)}, not enough to change the odds.`
       : `At ${show(a, x)}, ${low} in 100. At ${show(b, x)}, ${high}.`;
   });
 }
@@ -321,9 +332,9 @@ function typeIn(x: Doubt, value: HTMLElement): void {
   const done = (use: boolean) => {
     if (over || d !== of) return;
     over = true;
-    const [lo, hi] = fields.map((f) => Number(f.value.replace(/[\s,$€£%]/g, "")));
+    const [lo, hi] = fields.map((f) => numberIn(f.value));
     hold();
-    if (use && fields.every((f) => f.value.trim()) && Number.isFinite(lo) && Number.isFinite(hi)) { store.setRange(d, x.id, x.whole ? Math.round(lo) : lo, x.whole ? Math.round(hi) : hi); keep(); }
+    if (use && lo !== null && hi !== null) { store.setRange(d, x.id, x.whole ? Math.round(lo) : lo, x.whole ? Math.round(hi) : hi); keep(); }
     drawDoubts();
     update("move");
   };
@@ -358,7 +369,7 @@ function drawChoices(): void {
     b.title = c.set.map((s) => `${s.label}: ${show(s.value, s)}`).join("\n");
     bar.append(el("i"));
     b.append(el("span", "", c.label), bar, el("b"));
-    const pick = (k: number) => { hold(); d!.now.choice = k; update("move"); keep(); (box.children[k] as HTMLElement).focus(); };
+    const pick = (k: number) => { hold(); d!.now.choice = k; drawSettings(); update("move"); keep(); (box.children[k] as HTMLElement).focus(); };
     b.addEventListener("click", () => pick(i));
     b.addEventListener("keydown", (e) => {
       const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -366,6 +377,42 @@ function drawChoices(): void {
     });
     return b;
   }));
+}
+
+/** What the chosen way to go takes for granted, each number open to typing. */
+function drawSettings(): void {
+  const box = $(".settings"), of = d!, choice = of.model.choices?.[of.now.choice];
+  box.hidden = !choice;
+  box.replaceChildren(...(choice?.set ?? []).map((s, k) => {
+    const item = el("span", "setting"), b = el("button", "value", show(s.value, s));
+    b.title = "Type another number"; b.setAttribute("aria-label", `${s.label}: ${show(s.value, s)}. Change it`);
+    b.addEventListener("click", () => {
+      const i = el("input");
+      i.inputMode = "decimal"; i.value = String(s.value); i.setAttribute("aria-label", s.label);
+      b.replaceWith(i); i.select();
+      let over = false;
+      const done = (use: boolean) => {
+        if (over || d !== of) return;
+        over = true;
+        const v = numberIn(i.value);
+        if (use && v !== null && v !== s.value) {
+          hold();
+          of.model = { ...of.model, choices: of.model.choices!.map((c) => (c === choice ? { ...c, set: c.set.map((x, j) => (j === k ? { ...x, value: v } : x)) } : c)) };
+          update("move"); keep();
+        }
+        drawSettings();
+      };
+      i.addEventListener("keydown", (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") { e.stopPropagation(); done(false); } });
+      i.addEventListener("blur", () => done(true));
+    });
+    item.append(`${s.label} `, b);
+    return item;
+  }));
+}
+/** A typed number, whatever money signs and spaces came with it; null when it is none. */
+function numberIn(s: string): number | null {
+  const n = s.replace(/[\s,$€£%]/g, "").replace("−", "-");
+  return n !== "" && Number.isFinite(Number(n)) && Math.abs(Number(n)) <= 1e15 ? Number(n) : null;
 }
 
 function drawSums(): void {
@@ -449,7 +496,7 @@ function drawAll(how: How): void {
   $(".question").textContent = m.question;
   chartCanvas.setAttribute("aria-label", `${m.outcome.label} in 400 possible futures over ${length(m)}`);
   tell.placeholder = "What did it get wrong or miss?";
-  drawChoices(); drawDoubts(); drawSurprises(); drawTalk();
+  drawChoices(); drawSettings(); drawDoubts(); drawSurprises(); drawTalk();
   if ($<HTMLDetailsElement>(".sums").open) drawSums();
   flags.replaceChildren();
   update(how);
