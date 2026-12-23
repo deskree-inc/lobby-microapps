@@ -68,18 +68,20 @@ function objects(t: string): string[] {
   return out;
 }
 /** The JSON object in an agent's answer: the last whole one, since an agent that corrects itself writes it again. Slips
- * agents make (a stray quote or comma before a bracket) are mended first; null when there is still none. */
-export function readObject(answer: string): Record<string, unknown> | null {
+ * agents make (a stray quote or comma before a bracket) are mended first. key: one it must hold, so a piece of a broken
+ * answer is not taken for the whole; null when there is none. */
+export function readObject(answer: string, key: string): Record<string, unknown> | null {
   for (const t of [answer, answer.replace(/,\s*"(\s*[}\]])/g, "$1").replace(/,(\s*[}\]])/g, "$1")])
     for (const o of objects(t).reverse())
       try {
-        return JSON.parse(o) as Record<string, unknown>;
+        const v = JSON.parse(o) as Record<string, unknown>;
+        if (key in v) return v;
       } catch { /* the one before it */ }
   return null;
 }
 /** A turn's answer, or as much of a broken one as can be read, so a good reply is never lost to a slip further on. */
 export function readTurn(answer: string): Record<string, unknown> | null {
-  const whole = readObject(answer);
+  const whole = readObject(answer, "reply");
   if (whole) return whole;
   const p = readPartial(answer);
   if (!p.said) return null;
@@ -156,7 +158,7 @@ export async function castScene(base: { id: string; situation: string; who: stri
   const { who, ...rest } = base;
   const a = await askIn(languageFor(base.situation, who), { prompt: SCENE_PROMPT(base.toughness), data: { conversation: base.situation, otherPerson: who } }, () => {});
   if (!a.ok) return a;
-  const scene = sceneFrom(readObject(a.answer), rest);
+  const scene = sceneFrom(readObject(a.answer, "opener"), rest);
   if (!scene && !again) return castScene(base, true);
   return scene ? { ok: true, scene } : { ok: false, reason: LOST };
 }
@@ -180,7 +182,13 @@ export async function sayLine(s: Scene, line: string, onPartial: (p: Partial) =>
   if (!a) {
     const { name, role, goal, situation, secret } = s;
     const conversation = pathTo(s, at).slice(-30).map((m) => ({ ...(m.line && { person: m.line }), [name]: m.reply, mood: Math.round(m.mood * 100) }));
-    a = await askIn(language, { prompt: TURN_PROMPT(s.toughness), data: { scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }, keep: true }, hear);
+    const start = () => askIn(language, { prompt: TURN_PROMPT(s.toughness), data: { scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }, keep: true }, hear);
+    a = await start();
+    // (an answer that cannot be read is asked for once more)
+    if (a.ok && !readTurn(a.answer)) {
+      void window.lobby.agent.end(a.taskId);
+      if (!stopping) a = await start();
+    }
   }
   if (!a.ok) return a;
   const o = readTurn(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
@@ -205,7 +213,7 @@ export async function reviewScene(s: Scene, again = false): Promise<{ ok: true; 
   const all = tries(s).slice(-10).map((end) => pathTo(s, end.id).slice(-16).map((m) => ({ id: m.id, ...(m.line && { person: m.line }), [name]: m.reply, mood: Math.round(m.mood * 100) })));
   const a = await askIn(languageFor(s.moments.map((m) => m.line).join(" "), situation), { prompt: REVIEW_PROMPT, data: { scene: { name, role, personsGoal: goal, situation, secret }, tries: Object.fromEntries(all.map((t, i) => [`try ${i + 1}, ${all.length > 1 ? "a separate conversation" : "the only one"}`, t])) } }, () => {});
   if (!a.ok) return a;
-  const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : []);
+  const o = readObject(a.answer, "headline"), headline = text(o?.headline, 160), list = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : []);
   if ((!o || !headline) && !again) return reviewScene(s, true);
   if (!o || !headline) return { ok: false, reason: LOST };
   const t = o.turn as { id?: unknown; why?: unknown; better?: unknown } | null | undefined, on = s.moments.find((m) => m.id === t?.id && m.parent >= 0);

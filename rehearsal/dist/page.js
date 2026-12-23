@@ -510,17 +510,18 @@ function objects(t) {
   }
   return out;
 }
-function readObject(answer) {
+function readObject(answer, key) {
   for (const t of [answer, answer.replace(/,\s*"(\s*[}\]])/g, "$1").replace(/,(\s*[}\]])/g, "$1")])
     for (const o of objects(t).reverse())
       try {
-        return JSON.parse(o);
+        const v = JSON.parse(o);
+        if (key in v) return v;
       } catch {
       }
   return null;
 }
 function readTurn(answer) {
-  const whole = readObject(answer);
+  const whole = readObject(answer, "reply");
   if (whole) return whole;
   const p = readPartial(answer);
   if (!p.said) return null;
@@ -600,7 +601,7 @@ async function castScene(base, again = false) {
   const a = await askIn(languageFor(base.situation, who), { prompt: SCENE_PROMPT(base.toughness), data: { conversation: base.situation, otherPerson: who } }, () => {
   });
   if (!a.ok) return a;
-  const scene2 = sceneFrom(readObject(a.answer), rest);
+  const scene2 = sceneFrom(readObject(a.answer, "opener"), rest);
   if (!scene2 && !again) return castScene(base, true);
   return scene2 ? { ok: true, scene: scene2 } : { ok: false, reason: LOST };
 }
@@ -621,7 +622,12 @@ async function sayLine(s2, line, onPartial) {
   if (!a) {
     const { name, role, goal, situation, secret } = s2;
     const conversation = pathTo(s2, at).slice(-30).map((m) => ({ ...m.line && { person: m.line }, [name]: m.reply, mood: Math.round(m.mood * 100) }));
-    a = await askIn(language, { prompt: TURN_PROMPT(s2.toughness), data: { scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }, keep: true }, hear);
+    const start = () => askIn(language, { prompt: TURN_PROMPT(s2.toughness), data: { scene: { name, role, personsGoal: goal, secret }, notToldYet: situation, conversation, personSays: line }, keep: true }, hear);
+    a = await start();
+    if (a.ok && !readTurn(a.answer)) {
+      void window.lobby.agent.end(a.taskId);
+      if (!stopping) a = await start();
+    }
   }
   if (!a.ok) return a;
   const o = readTurn(a.answer), reply = text(o?.reply, 1200), taskId = a.taskId;
@@ -645,7 +651,7 @@ async function reviewScene(s2, again = false) {
   const a = await askIn(languageFor(s2.moments.map((m) => m.line).join(" "), situation), { prompt: REVIEW_PROMPT, data: { scene: { name, role, personsGoal: goal, situation, secret }, tries: Object.fromEntries(all.map((t2, i) => [`try ${i + 1}, ${all.length > 1 ? "a separate conversation" : "the only one"}`, t2])) } }, () => {
   });
   if (!a.ok) return a;
-  const o = readObject(a.answer), headline = text(o?.headline, 160), list = (v, n) => Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : [];
+  const o = readObject(a.answer, "headline"), headline = text(o?.headline, 160), list = (v, n) => Array.isArray(v) ? v.map((x) => text(x, 300)).filter(Boolean).slice(0, n) : [];
   if ((!o || !headline) && !again) return reviewScene(s2, true);
   if (!o || !headline) return { ok: false, reason: LOST };
   const t = o.turn, on = s2.moments.find((m) => m.id === t?.id && m.parent >= 0);

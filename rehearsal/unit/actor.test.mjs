@@ -20,8 +20,8 @@ test("a reply can be read at every point while it is written", () => {
   assert.deepEqual(readPartial(whole), { feeling: "sad", mood: -0.35, reply: 'She said "no" \\ twice.\nThen: olá', said: true });
 });
 test("an answer is found inside a fence or chatter, and nonsense is refused", () => {
-  assert.deepEqual(readObject('Sure!\n```json\n{"a": 1}\n```'), { a: 1 });
-  for (const bad of ["", "no", "{", '{"a":', "[1]", "} {", '{"a" 1}']) assert.equal(readObject(bad), null);
+  assert.deepEqual(readObject('Sure!\n```json\n{"a": 1}\n```', "a"), { a: 1 });
+  for (const bad of ["", "no", "{", '{"a":', "[1]", "} {", '{"a" 1}']) assert.equal(readObject(bad, "a"), null);
 });
 test("straight quotes open and close the right way", () => {
   assert.equal(quotes(`"Yes," they said ("really").`), "“Yes,” they said (“really”).");
@@ -31,13 +31,17 @@ test("straight quotes open and close the right way", () => {
 });
 test("the slips agents make are mended", () => {
   // Both seen from a real agent: a stray quote after each line, and an object written again after a correction.
-  assert.deepEqual(readObject('{"reply":"Three weeks?","options":[{"label":"Own it","line":"It is ours.","},{"label":"Ask","line":"Why?","}]}').options, [{ label: "Own it", line: "It is ours." }, { label: "Ask", line: "Why?" }]);
-  assert.deepEqual(readObject('{"reply":"a {b"}\n\nWait, that has issues; here is the corrected object:\n{"reply":"b }"}'), { reply: "b }" });
-  assert.deepEqual(readObject('{"a":[1,2,],}'), { a: [1, 2] });
+  assert.deepEqual(readObject('{"reply":"Three weeks?","options":[{"label":"Own it","line":"It is ours.","},{"label":"Ask","line":"Why?","}]}', "reply").options, [{ label: "Own it", line: "It is ours." }, { label: "Ask", line: "Why?" }]);
+  assert.deepEqual(readObject('{"reply":"a {b"}\n\nWait, that has issues; here is the corrected object:\n{"reply":"b }"}', "reply"), { reply: "b }" });
+  assert.deepEqual(readObject('{"a":[1,2,],}', "a"), { a: [1, 2] });
 });
 test("a good reply survives an answer that breaks after it", () => {
   const t = readTurn('{"heard":"x","feeling":"sad","mood":-40,"reply":"Oh. \\"Late\\"?","thought":"No.","coach":"Go on.","over":false,"options":[{"label":"A","line":"One"},{"label" "B"');
   assert.deepEqual(t, { feeling: "sad", mood: -40, reply: 'Oh. "Late"?', thought: "No.", coach: "Go on.", over: false, options: [{ label: "A", line: "One" }] });
+  // One bracket too many after the first line, as a real agent wrote it: the last line alone is not the answer.
+  const u = readTurn('{"heard":"x","feeling":"doubtful","mood":-30,"reply":"Not yet.","thought":"No.","coach":"Go on.","over":false,"options":[{"label":"A","line":"One [the cause]."}},{"label":"B","line":"Two"},{"label":"C","line":"Three"}]}');
+  assert.equal(u.reply, "Not yet.");
+  assert.deepEqual(u.options.map((o) => o.line), ["One [the cause].", "Two", "Three"]);
   assert.equal(readTurn('{"feeling":"sad","mood":-40,"reply":"Half a rep'), null);
 });
 test("a scene with odd values still makes a whole character", () => {
