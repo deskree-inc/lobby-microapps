@@ -184,6 +184,15 @@
         "day-bingo/screens/2.jpg",
         "day-bingo/screens/3.jpg"
       ]
+    },
+    {
+      "path": "evidence-board/dist",
+      "about": "Turns a pile of documents into a wall of facts. Drop in contracts, emails, reports, invoices or notes, and your agent pins each fact that matters as a card with its exact quote. String joins the facts that belong together, and red string joins the ones that disagree. Click a red label to read both quotes in their documents and decide which one you trust.\n\nDrag the cards around, pull a string between two of them and have your agent test it, ask a question and see which cards the answer rests on, or press Play to watch the story build up day by day. Every quote is looked up in its document, and one that isn't there word for word is marked. It reads PDF, Word, Excel, PowerPoint, email and text itself; for scans and photos, your agent reads a folder you pick.\n\nIt opens on a made-up case you can play with, copies the board out as a report, and shows on Home what is left to settle. Your agents can read a board as evidence and pin facts to it.",
+      "screens": [
+        "evidence-board/screens/1.jpg",
+        "evidence-board/screens/2.jpg",
+        "evidence-board/screens/3.jpg"
+      ]
     }
   ]
 }

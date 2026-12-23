@@ -1,0 +1,48 @@
+{
+  "id": "evidence-board",
+  "name": "Evidence board",
+  "version": "1.0.0",
+  "description": "Turns a pile of documents into a wall of facts you can move around, with red string where two of them disagree.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium", "large"]
+  },
+  "permissions": ["agent-read", "outside-tools"],
+  "folders": [{ "purpose": "scans, photos or a large pile of documents your agent should read", "write": false }],
+  "tools": [
+    {
+      "name": "list_boards",
+      "description": "Lists the person's evidence boards. Each holds facts quoted from their documents. Gives each board's name, how many facts it has and how many disagreements between documents are still to settle.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "get_board",
+      "description": "Gives one evidence board: every fact as an exact quote with its document and day, how facts connect, which ones disagree, and which side the person trusts. Use it as sourced evidence for a decision, a letter or a report. Do not rely on a fact marked person_does_not_trust or whose quote_checked is missing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "board": { "type": "string", "maxLength": 100, "description": "The board's name or part of it. Leave it out for the one the person opened last." } },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_fact",
+      "description": "Pins one fact to an evidence board when the person asked you to collect evidence or you found something that bears on it. Give the exact words and where you read them. It can be tied to a fact already there. The person settles disagreements, not you.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string", "maxLength": 100, "description": "The board's name or part of it. Leave it out for the one the person opened last." },
+          "quote": { "type": "string", "maxLength": 240, "description": "The exact words, copied from the source." },
+          "source": { "type": "string", "maxLength": 120, "description": "Where you read it: a file name, a page's title or an address." },
+          "date": { "type": "string", "maxLength": 10, "description": "The day it happened or was said, as YYYY-MM-DD." },
+          "connects_to": { "type": "string", "maxLength": 20, "description": "The id of a fact on the board that this one supports, causes or answers." },
+          "disagrees_with": { "type": "string", "maxLength": 20, "description": "The id of a fact on the board that cannot be true together with this one." },
+          "why": { "type": "string", "maxLength": 80, "description": "How they connect in a few words, or the question they disagree on." }
+        },
+        "required": ["quote", "source"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
