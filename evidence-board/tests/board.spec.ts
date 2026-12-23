@@ -269,6 +269,25 @@ test("agents list, read and add to boards, and never settle one", async ({ page 
   expect(await call("get_board", { board: "nope" })).toMatchObject({ error: expect.stringContaining("No board") });
 });
 
+test("a tool never writes to a board the agent is writing to", async ({ page }) => {
+  await go(page);
+  await read(page);
+  await page.evaluate(() => { (window as unknown as Preview).pace = 300; });
+  await answers(page, [[], [{ facts: ["f3"] }]], ["", "Someone did, in the end."]);
+  await page.fill("#question", "Who?");
+  await page.click("#ask button");
+  await expect(page.locator("#working")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as Preview).tools["add_fact"]!({ quote: "x", source: "y" }))).toMatchObject({ error: expect.stringContaining("Try again") });
+  await expect(page.locator("#say")).toHaveText("Someone did, in the end.", { timeout: 9000 });
+});
+
+test("a note left blank is not kept", async ({ page }) => {
+  await go(page);
+  await page.click("#note");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".fact")).toHaveCount(8);
+});
+
 test("the widget shows the board opened last and opens the page", async ({ page }) => {
   const store = await go(page);
   for (const [w, h] of [[150, 150], [314, 150], [314, 314]] as const) {

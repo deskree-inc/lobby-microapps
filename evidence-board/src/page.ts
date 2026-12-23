@@ -12,7 +12,7 @@ import { serveTools } from "./tools";
 import { PINS, Wall } from "./wall";
 
 // The tools come first, so they are registered before anything waits (as `lobby check --tools` needs).
-serveTools({ before: () => flush(), after: async (id) => { if (id === board.id) await open(id); } });
+serveTools({ busy: () => agent.busy, before: () => flush(), after: async (id) => { if (id === board.id) await open(id); } });
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -54,8 +54,8 @@ function remember(): void {
   if (undos.length > 40) undos.shift();
 }
 function undo(): void {
-  const last = undos.pop();
-  if (!last || agent.busy) return;
+  const last = agent.busy ? undefined : undos.pop();
+  if (!last) return;
   board = JSON.parse(last) as Board;
   lit = null;
   save();
@@ -500,6 +500,7 @@ $("settle").onclick = () => { const l = openClashes(board)[0]; if (l) openCompar
 
 const card = $<HTMLDialogElement>("card");
 let shown = "";
+const BLANK = "Write what you know or suspect";
 function checkWords(f: Fact): string {
   if (!f.doc) return f.source ? "Pinned by an agent. Nobody checked it against the source." : "Your own note.";
   return { found: "Checked: these words are in the document.", missing: "These exact words were not found in the document. Read it yourself before you rely on this.", unchecked: "Not checked against the document yet." }[f.check];
@@ -529,7 +530,7 @@ card.addEventListener("close", () => {
     if (date) f.date = date; else delete f.date;
     save();
   }
-  if (note && !text) { removeFact(board, f.id); save(); }
+  if (note && (!text || text === BLANK)) { removeFact(board, f.id); save(); return draw(); }
   draw();
   if (to) tie(f.id, to); else wall.focus(f.id);
 });
@@ -546,7 +547,7 @@ $("cardOff").onclick = () => {
 $("note").onclick = () => {
   if (reading) return;
   remember();
-  const f: Fact = { id: `f${board.next++}`, quote: "Write what you know or suspect", check: "unchecked", x: 0, y: 0 }, [x, y] = wall.centre();
+  const f: Fact = { id: `f${board.next++}`, quote: BLANK, check: "unchecked", x: 0, y: 0 }, [x, y] = wall.centre();
   board.facts.push(f);
   Object.assign(f, freeSpot(board, wall.height, f.id, x, y));
   save();

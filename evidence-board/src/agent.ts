@@ -135,8 +135,8 @@ export class Agent {
 
   #about(b: Board, texts: Texts, prompt: string, tail: string, h: Handlers): Promise<Outcome> {
     const board = `The board now:\n${describe(b)}\n\n${tail}`;
-    const where = b.folder ? `\n${FOLDER}` : "";
-    return this.#turn(b.id, { prompt: prompt + where, data: `${documents(b, texts)}\n\n${board}`, keep: true }, { prompt, data: board }, h);
+    const where = b.folder ? "\nName a document that has no id by its file name." : "";
+    return this.#turn(b.id, { prompt: `${prompt}${where}${where && `\n${FOLDER}`}`, data: `${documents(b, texts)}\n\n${board}`, keep: true }, { prompt: prompt + where, data: board }, h);
   }
   ask(b: Board, texts: Texts, question: string, h: Handlers): Promise<Outcome> {
     return this.#about(b, texts, ASK, `The person's question: ${question}`, h);

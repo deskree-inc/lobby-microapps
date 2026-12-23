@@ -408,11 +408,11 @@ Name each document by its file name.` : READ, data, keep: whole }, void 0, { row
 ${describe(b)}
 
 ${tail}`;
-    const where = b.folder ? `
-${FOLDER}` : "";
-    return this.#turn(b.id, { prompt: prompt + where, data: `${documents(b, texts2)}
+    const where = b.folder ? "\nName a document that has no id by its file name." : "";
+    return this.#turn(b.id, { prompt: `${prompt}${where}${where && `
+${FOLDER}`}`, data: `${documents(b, texts2)}
 
-${board2}`, keep: true }, { prompt, data: board2 }, h);
+${board2}`, keep: true }, { prompt: prompt + where, data: board2 }, h);
   }
   ask(b, texts2, question, h) {
     return this.#about(b, texts2, ASK, `The person's question: ${question}`, h);
@@ -910,6 +910,7 @@ function serveTools(hooks = {}) {
     };
   });
   tool("add_fact", async (i) => {
+    if (hooks.busy?.()) return { error: "The person's agent is working on that board right now. Try again in a minute." };
     const b = await find(i["board"]);
     if ("error" in b) return b;
     if (b.sample) return { error: "That is the made-up sample board. Ask the person to make a board of their own first." };
@@ -1257,7 +1258,7 @@ var Wall = class {
 };
 
 // src/page.ts
-serveTools({ before: () => flush(), after: async (id) => {
+serveTools({ busy: () => agent.busy, before: () => flush(), after: async (id) => {
   if (id === board.id) await open(id);
 } });
 var $ = (id) => document.getElementById(id);
@@ -1303,8 +1304,8 @@ function remember() {
   if (undos.length > 40) undos.shift();
 }
 function undo() {
-  const last = undos.pop();
-  if (!last || agent.busy) return;
+  const last = agent.busy ? void 0 : undos.pop();
+  if (!last) return;
   board = JSON.parse(last);
   lit = null;
   save();
@@ -1800,6 +1801,7 @@ $("settle").onclick = () => {
 };
 var card = $("card");
 var shown = "";
+var BLANK = "Write what you know or suspect";
 function checkWords(f) {
   if (!f.doc) return f.source ? "Pinned by an agent. Nobody checked it against the source." : "Your own note.";
   return { found: "Checked: these words are in the document.", missing: "These exact words were not found in the document. Read it yourself before you rely on this.", unchecked: "Not checked against the document yet." }[f.check];
@@ -1830,9 +1832,10 @@ card.addEventListener("close", () => {
     else delete f.date;
     save();
   }
-  if (note && !text2) {
+  if (note && (!text2 || text2 === BLANK)) {
     removeFact(board, f.id);
     save();
+    return draw();
   }
   draw();
   if (to) tie(f.id, to);
@@ -1851,7 +1854,7 @@ $("cardOff").onclick = () => {
 $("note").onclick = () => {
   if (reading) return;
   remember();
-  const f = { id: `f${board.next++}`, quote: "Write what you know or suspect", check: "unchecked", x: 0, y: 0 }, [x, y] = wall.centre();
+  const f = { id: `f${board.next++}`, quote: BLANK, check: "unchecked", x: 0, y: 0 }, [x, y] = wall.centre();
   board.facts.push(f);
   Object.assign(f, freeSpot(board, wall.height, f.id, x, y));
   save();

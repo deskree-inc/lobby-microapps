@@ -3,7 +3,7 @@
 import { byTime, freeSpot } from "./layout";
 import { connect, currentId, day, distrusted, factOf, listBoards, loadBoard, MAX_FACTS, saveBoard, sourceLine, type Board } from "./board";
 
-type Hooks = { before?: () => Promise<void>; after?: (id: string) => Promise<void> };
+type Hooks = { busy?: () => boolean; before?: () => Promise<void>; after?: (id: string) => Promise<void> };
 type Input = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
 
@@ -41,6 +41,8 @@ export function serveTools(hooks: Hooks = {}): void {
   });
 
   tool("add_fact", async (i) => {
+    // The page is writing to the board itself: two hands at once would lose one's facts.
+    if (hooks.busy?.()) return { error: "The person's agent is working on that board right now. Try again in a minute." };
     const b = await find(i["board"]);
     if ("error" in b) return b;
     if (b.sample) return { error: "That is the made-up sample board. Ask the person to make a board of their own first." };

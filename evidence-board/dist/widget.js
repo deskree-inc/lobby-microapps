@@ -279,6 +279,7 @@ function serveTools(hooks = {}) {
     };
   });
   tool("add_fact", async (i) => {
+    if (hooks.busy?.()) return { error: "The person's agent is working on that board right now. Try again in a minute." };
     const b = await find(i["board"]);
     if ("error" in b) return b;
     if (b.sample) return { error: "That is the made-up sample board. Ask the person to make a board of their own first." };
