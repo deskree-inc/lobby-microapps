@@ -16,6 +16,7 @@
 //                                  until the made-up host lets you in, 4 seconds later
 //   &folder=no | picked            a Lobby that cannot give a page a folder, or a folder already picked with one
 //                                  standup in it; otherwise no folder is picked yet and picking one works
+//   &noting=yes                    transcription is on already when the host's page asks for the room, as after a reload
 //   &display=blocked               showing your own screen is refused, as Lobby does today; otherwise you show a made-up one
 // Its voice is a stand-in too: a tone as long as the words would take. With SPEECH_VOICE (the voice's folder) set
 // beside SPEECH_PROGRAM, the real program speaks.
@@ -308,7 +309,10 @@ window.lobby = {
     send: async (data) => {
       const d = JSON.parse(JSON.stringify(data));
       if (wire && !isHost) wire.postMessage({ k: "up", from: you, d });
-      else later(() => toHost.forEach((cb) => cb(you, d)));
+      else later(() => {
+        if (d.t === "ask" && isHost && q.get("noting") === "yes") toHost.forEach((cb) => cb(0, { t: "scribe", on: true, name: "Lobby" }));
+        toHost.forEach((cb) => cb(you, d));
+      });
       return { ok: true };
     },
     onMessage: (cb) => { toPage.push(cb); return () => {}; },

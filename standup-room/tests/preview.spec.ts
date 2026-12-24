@@ -252,7 +252,8 @@ test("two people in a standup are in its call and hear each other, with nothing 
   await expect.poll(() => heard(page, 1), { timeout: 10_000 }).toBeGreaterThan(2000);
   await expect.poll(() => heard(guest, 0), { timeout: 10_000 }).toBeGreaterThan(2000);
   // The browser's made-up microphone beeps, so each sees the other talking.
-  await expect(page.locator(".seat.is-talking")).not.toHaveCount(0, { timeout: 10_000 });
+  // Looked for on every frame: each beep is so short that a check a second apart can miss them all.
+  await page.waitForFunction(() => document.querySelector(".seat.is-talking") !== null, undefined, { polling: "raf", timeout: 10_000 });
 
   // Another microphone, picked beside the mute button: the other side keeps hearing.
   await guest.getByRole("button", { name: "Choose a microphone" }).click();
@@ -705,6 +706,43 @@ test("standups are kept in Lobby alone until the person picks a folder; then eac
   await expect(page.locator(".keep")).toBeHidden();
   await expect(page.locator(".was-list .was")).toHaveCount(2);
   await expect(page.locator(".was-list .was-when").last()).toHaveText(/Nov 3/);
+});
+
+test("choosing a folder writes only what it lacks, two standups in a minute keep a folder each, and what Lobby let go is still listed", async () => {
+  type W = { previewFiles: Map<string, string>; lobby: { state: { get: (k: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<void> } } };
+  const files = () => page.evaluate(() => [...(window as unknown as W).previewFiles.keys()].map((p) => p.split("/")[0]!).filter((d, i, all) => all.indexOf(d) === i).sort());
+  await page.goto(`${base}?as=none`);
+  // A second standup, kept in the same minute as the first.
+  await page.evaluate(async () => {
+    const { state } = (window as unknown as W).lobby;
+    const [one] = await state.get("past") as Record<string, unknown>[];
+    await state.set("past", [one, { ...one, id: "a-2", items: [] }]);
+  });
+  await page.getByRole("button", { name: "Choose folder" }).click();
+  await expect.poll(files).toHaveLength(2);
+  const [first, second] = await files();
+  expect(second).toBe(`${first} 2`);
+
+  // The person edits one file and removes the other standup; choosing the folder again keeps the edit.
+  await page.evaluate(([a, b]) => {
+    const all = (window as unknown as W).previewFiles;
+    all.set(`${a}/summary.md`, "My own words");
+    for (const p of [...all.keys()]) if (p.startsWith(`${b}/`)) all.delete(p);
+  }, [first!, second!]);
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect.poll(files).toEqual([first, second]);
+  expect(await page.evaluate((a) => (window as unknown as W).previewFiles.get(`${a}/summary.md`), first)).toBe("My own words");
+
+  // Past the 30 Lobby keeps, a standup is still listed from the folder.
+  await page.evaluate(() => (window as unknown as W).lobby.state.set("past", []));
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.locator(".was-list .was")).toHaveCount(2);
+});
+
+test("a host's page that comes back to a call being written down goes on writing it down", async () => {
+  await page.goto(`${base}?hold=600000&noting=yes&heard=no`);
+  await expect(page.getByRole("button", { name: "Turn off transcription" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { previewSpeech: { opened: number[] } }).previewSpeech.opened.length), { timeout: 10_000 }).toBeGreaterThan(0);
 });
 
 test("a meeting where nobody starts the standup is still kept when it ends, with what was said, and saved to the folder", async () => {

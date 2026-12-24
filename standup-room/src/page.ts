@@ -262,8 +262,11 @@ function onShared(data: JsonValue) {
   if (m.t === 'room' && Array.isArray(m.seats) && Array.isArray(m.order) && Array.isArray(m.items) && typeof m.now === 'number') {
     // Being in the standup is being in its call: the microphone comes on once host.js lets this person in (at the
     // door, nobody hears them), and Mute is one click away.
-    if (!room) void surfaced.then(() => { if (now && !voice.state.on) void joinVoice(); });
+    const first = !room;
+    if (first) void surfaced.then(() => { if (now && !voice.state.on) void joinVoice(); });
     room = data as unknown as Room;
+    // The host's page came back to a call it was writing down (a reload): it goes on, as everyone is still told it does.
+    if (first && runs() && room.scribe?.on) wantNotes = true;
     atDoor = false;
     skew = room.now - Date.now();
     onRoom(room);
@@ -1278,10 +1281,12 @@ let pastDrawn = 0;
 async function drawPast() {
   const mine = ++pastDrawn;
   const name = meetingName();
-  const rows: Kept[] = (await readPast()).map((p: Past) => ({ name, at: p.at, p }));
+  const past = await readPast();
+  const rows: Kept[] = past.map((p) => ({ name, at: p.at, p }));
   // The folder may hold more: standups from before Standup room was added again, or older than the 30 Lobby keeps.
   if (folder.supported()) {
-    const own = new Set(Object.values(await folder.dirsById()));
+    const dirs = await folder.dirsById();
+    const own = new Set(past.map((p) => dirs[p.id]));
     for (const s of await folder.saved()) if (!own.has(s.dir)) rows.push({ name: s.name, at: s.at, dir: s.dir });
     rows.sort((a, b) => b.at - a.at);
   }
@@ -1306,7 +1311,7 @@ const pickFolder = async () => {
   await drawKeep();
   // What Lobby kept so far goes into the folder too.
   const name = meetingName();
-  for (const p of (await readPast()).reverse()) await folder.save(p, name);
+  await folder.fill((await readPast()).reverse(), name);
   void drawPast();
 };
 ui.keepPick.addEventListener('click', () => void pickFolder());

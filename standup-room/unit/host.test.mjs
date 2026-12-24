@@ -39,6 +39,8 @@ async function session(names = ["Ana", "Ben", "Cy"], more = {}) {
     say: async (from, data) => { for (const cb of listeners.message) cb(from, data); await tick(); },
     join: async (participant, name) => { people.push({ participant, name }); for (const cb of listeners.join) cb({ participant, name }); await tick(); },
     leave: async (participant) => { people = people.filter((x) => x.participant !== participant); for (const cb of listeners.leave) cb(participant); await tick(); },
+    // In the session, before Lobby has told host.js: what goes to everyone reaches them already.
+    arrive: (participant, name) => { people.push({ participant, name }); },
     pass: (ms) => { clock += ms; },
     room: (p = 0) => [...(inbox.get(p) ?? [])].reverse().find((m) => m.t === "room"),
     got: (p) => inbox.get(p) ?? [],
@@ -115,6 +117,27 @@ test("the door: someone who arrives waits with nothing of the standup until the 
   await s.say(0, { t: "letin", p: "all" });
   assert.deepEqual(door(), []);
   assert.deepEqual(s.room().seats.map((x) => x.name).slice(-2), ["Gus", "Hal"]);
+  s.stop();
+});
+
+test("the door: someone in the session before Lobby says they joined gets nothing of the standup either", async () => {
+  const s = await session();
+  s.arrive(5, "Eve");
+  await s.say(1, { t: "update", text: "The launch slipped." });
+  await s.say(0, { t: "scribe", on: true, name: "Lobby" });
+  await s.say(0, { t: "line", id: "a", p: 1, text: "Between us, the launch slipped.", live: false });
+  assert.deepEqual(s.got(5), []);
+  assert.equal(s.room(2).seats[1].update, "The launch slipped.", "everyone let in still hears it");
+  s.stop();
+});
+
+test("the agent is told to answer from the standup alone and open no files: its folder holds other meetings", async () => {
+  const asked = [];
+  const agent = { run: async (req) => { asked.push(req); return { ok: true, taskId: "t1" }; }, cancel: async () => undefined, end: async () => undefined };
+  const s = await session(undefined, { agent });
+  await s.say(1, { t: "q", text: "What was said last week?" });
+  assert.match(asked[0].prompt, /do not open, list or search any file or folder/);
+  assert.doesNotMatch(asked[0].prompt, /last week/);
   s.stop();
 });
 

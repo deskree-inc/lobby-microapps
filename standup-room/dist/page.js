@@ -188,13 +188,20 @@ async function status() {
 }
 async function pick2() {
   if (!supported()) return false;
-  return (await files().pick(FOLDER).catch(() => ({ ok: false }))).ok === true;
+  if ((await files().pick(FOLDER).catch(() => ({ ok: false }))).ok !== true) return false;
+  written.clear();
+  return true;
 }
 var two = (n) => String(n).padStart(2, "0");
 function dirOf(at, name) {
   const d = new Date(at);
   const safe = name.replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, "-").replace(/^[.\s]+/, "").trim().slice(0, 60).trim() || "Standup";
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())} ${safe}`;
+}
+function free(dir, taken) {
+  let out = dir;
+  for (let n = 2; taken.has(out); n++) out = `${dir} ${n}`;
+  return out;
 }
 var DIR = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2}) (.+)$/;
 async function dirsById() {
@@ -210,7 +217,7 @@ function save(p, name) {
     const now2 = JSON.stringify(docs);
     if (written.get(p.id) === now2) return true;
     const map = await dirsById();
-    const dir = map[p.id] ?? dirOf(p.at, name);
+    const dir = map[p.id] ?? free(dirOf(p.at, name), new Set(Object.values(map)));
     if (map[p.id] !== dir) {
       const kept2 = Object.entries({ ...map, [p.id]: dir }).slice(-DIRS_MAX);
       await state().set(DIRS, Object.fromEntries(kept2)).catch(() => void 0);
@@ -237,6 +244,11 @@ async function saved() {
     if (m) out.push({ dir: e.name, name: m[6], at: new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() });
   }
   return out.sort((a, b) => b.at - a.at);
+}
+async function fill(past, name) {
+  const there = new Set((await saved()).map((s) => s.dir));
+  const map = await dirsById();
+  for (const p of past) if (!there.has(map[p.id] ?? "")) await save(p, name);
 }
 async function read(dir) {
   const one = (file) => files().read(FOLDER, `${dir}/${file}`).catch(() => "");
@@ -1327,10 +1339,12 @@ function onShared(data) {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return;
   const m = data;
   if (m.t === "room" && Array.isArray(m.seats) && Array.isArray(m.order) && Array.isArray(m.items) && typeof m.now === "number") {
-    if (!room) void surfaced.then(() => {
+    const first = !room;
+    if (first) void surfaced.then(() => {
       if (now && !voice.state.on) void joinVoice();
     });
     room = data;
+    if (first && runs() && room.scribe?.on) wantNotes = true;
     atDoor = false;
     skew = room.now - Date.now();
     onRoom(room);
@@ -2291,9 +2305,11 @@ var pastDrawn = 0;
 async function drawPast() {
   const mine2 = ++pastDrawn;
   const name = meetingName();
-  const rows2 = (await readPast()).map((p) => ({ name, at: p.at, p }));
+  const past = await readPast();
+  const rows2 = past.map((p) => ({ name, at: p.at, p }));
   if (supported()) {
-    const own = new Set(Object.values(await dirsById()));
+    const dirs = await dirsById();
+    const own = new Set(past.map((p) => dirs[p.id]));
     for (const s of await saved()) if (!own.has(s.dir)) rows2.push({ name: s.name, at: s.at, dir: s.dir });
     rows2.sort((a, b) => b.at - a.at);
   }
@@ -2312,7 +2328,7 @@ var pickFolder = async () => {
   if (!await pick2()) return;
   await drawKeep();
   const name = meetingName();
-  for (const p of (await readPast()).reverse()) await save(p, name);
+  await fill((await readPast()).reverse(), name);
   void drawPast();
 };
 ui.keepPick.addEventListener("click", () => void pickFolder());

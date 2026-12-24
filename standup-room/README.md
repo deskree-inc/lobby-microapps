@@ -8,7 +8,8 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 - **Host a standup** on the page, then the link button top left, beside "Daily meeting" and the time, copies the invitation to send to the others.
   They press **Join with an invitation** and paste it into Lobby's own box.
 - **The door.** Whoever joins waits at the door, on "Waiting to be let in", and gets nothing of the standup until
-  the host lets them in: not the people, what was said, or the call. The host sees a door button beside the link,
+  the host lets them in: not the updates, what was said, or the call. (Lobby itself tells everyone in a session the
+  names of the people in it.) The host sees a door button beside the link,
   with a red dot, while anyone waits; it opens a list with **Let in** and **Deny** for each, and **Let everyone in**
   when there are two or more. Denied, they leave the session but keep the invitation. Someone let in goes straight
   back in after a reload. The preview has `?door=Maya,Ravi` for knocks while you host, and `?as=guest&door=1` to wait
