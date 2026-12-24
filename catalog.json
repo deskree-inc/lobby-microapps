@@ -135,7 +135,7 @@
     },
     {
       "path": "standup-room/dist",
-      "about": "A standup with your team, by voice. Host a standup and send the invitation; everyone joins the call, brings today's summary from Agent standup, edits it and shares it. Each person gets a turn on a timer with their update on everyone's screen.\n\nBlockers and questions go where they get handled: one click saves a blocker to Handoff notes, or puts a question for you on your Ask-me desk. Crew radio adds a heads-up when agents are working in the same place. The finished standup is kept as a summary to paste, and your agents read it with the list_standups tool. Voice goes straight between the Macs in the call, on the full page.",
+      "about": "Run your team's standup by voice, inside Lobby. Host one, send the invitation, and let people in. Everyone takes a timed turn with their update on screen, and anyone can show their screen.\n\nTurn on transcription and a summary writes itself as you talk. Hold a button to ask your agent a question; it answers aloud.\n\nBlockers go to Handoff notes and questions to Ask-me desk, in one click. Every standup is kept with its summary, transcript and tasks. Pick a folder and they are saved there as files, and your agents can read them.\n\nTranscription and the agent's voice need Apple silicon, macOS 15 or later, and a one-time download.",
       "screens": [
         "standup-room/screens/1.jpg",
         "standup-room/screens/2.jpg",

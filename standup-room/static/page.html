@@ -9,103 +9,196 @@
 <script type="module" src="page.js"></script>
 </head>
 <body>
-<main class="app">
-<header class="top">
-<h1>Standup room</h1>
-<span class="net" hidden><span class="dot"></span><span class="net-text"></span></span>
-<span class="grow"></span>
-<button type="button" class="c-btn copy" hidden>Copy invitation</button>
-<button type="button" class="c-btn ghost leave" hidden></button>
-</header>
 
-<section class="start" aria-labelledby="start-title">
-<h2 id="start-title">Stand up together</h2>
-<p class="lead">Everyone joins by voice and brings what their agents did today. Each person gets a turn on a timer, and blockers and questions go where they get handled: Handoff notes and Ask-me desk.</p>
-<p class="ways">
-<button type="button" class="c-btn primary host">Host a standup</button>
-<button type="button" class="c-btn join">Join a standup</button>
-</p>
+<svg hidden>
+<symbol id="i-mic" viewBox="0 0 18 18"><rect x="6.5" y="2" width="5" height="9" rx="2.5"/><path d="M4 9a5 5 0 0 0 10 0M9 14v2.5"/></symbol>
+<symbol id="i-mic-off" viewBox="0 0 18 18"><path d="M11.5 7V4.5a2.5 2.5 0 0 0-4.7-1.2M6.5 6.5v2a2.5 2.5 0 0 0 4.2 1.8M4 9a5 5 0 0 0 8.3 3.7M14 9c0 .7-.1 1.3-.4 1.9M9 14v2.5M3 2.5l12 13"/></symbol>
+<symbol id="i-screen" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="9.5" rx="2"/><path d="M6.5 15.5h5M9 12.5v3M9 10V5.5M7 7.5l2-2 2 2"/></symbol>
+<symbol id="i-screen-stop" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="9.5" rx="2"/><path d="M6.5 15.5h5M9 12.5v3"/><rect x="6.6" y="5.35" width="4.8" height="4.8" rx="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-cc" viewBox="0 0 18 18"><rect x="2" y="3.5" width="14" height="11" rx="2.5"/><path d="M8.4 7.2a2.1 2.1 0 1 0 0 3.6M12.8 7.2a2.1 2.1 0 1 0 0 3.6"/></symbol>
+<symbol id="i-door" viewBox="0 0 18 18"><path d="M9.75 3h2.25a1.5 1.5 0 0 1 1.5 1.5v10.5M1.5 15h2.25M9.75 15h6.75M7.5 9v.01"/><path d="M9.75 3.42v12.12a.75.75 0 0 1-.93.73L3.75 15V4.17a1.5 1.5 0 0 1 1.14-1.46l3-.75a1.5 1.5 0 0 1 1.86 1.46z"/></symbol>
+<symbol id="i-notes" viewBox="0 0 18 18"><path d="M10.5 2.5h-5A1.5 1.5 0 0 0 4 4v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 14 14V6z"/><path d="M10.5 2.5V6H14M6.75 9.5h4.5M6.75 12.25h3"/></symbol>
+<symbol id="i-out" viewBox="0 0 18 18"><path d="m5 5 8 8M13 5l-8 8"/></symbol>
+<symbol id="i-send" viewBox="0 0 18 18"><path d="M9 14.5v-11M4.5 8 9 3.5 13.5 8"/></symbol>
+<symbol id="i-plus" viewBox="0 0 18 18"><path d="M9 3.5v11M3.5 9h11"/></symbol>
+<symbol id="i-up" viewBox="0 0 18 18"><path d="m5.5 11 3.5-3.5 3.5 3.5"/></symbol>
+<symbol id="i-play" viewBox="0 0 18 18"><path d="M6 4.2v9.6a.7.7 0 0 0 1.05.6l7.4-4.8a.7.7 0 0 0 0-1.2L7.05 3.6A.7.7 0 0 0 6 4.2z"/></symbol>
+<symbol id="i-stop" viewBox="0 0 18 18"><rect x="4.75" y="4.75" width="8.5" height="8.5" rx="1.75"/></symbol>
+<symbol id="i-hang" viewBox="0 0 18 18"><path fill="currentColor" stroke="none" d="M9 6.6c2.6 0 5 .8 6.7 2.2.5.4.6 1.1.3 1.6l-.9 1.4c-.3.5-1 .7-1.5.5l-2.1-.8c-.5-.2-.8-.7-.7-1.2l.2-1.2a9 9 0 0 0-4 0l.2 1.2c.1.5-.2 1-.7 1.2l-2.1.8c-.5.2-1.2 0-1.5-.5L2 10.4c-.3-.5-.2-1.2.3-1.6C4 7.4 6.4 6.6 9 6.6z"/></symbol>
+<symbol id="i-copy" viewBox="0 0 18 18"><rect x="6.5" y="6.5" width="8.5" height="8.5" rx="2"/><path d="M11.5 4.5v-.5a1.500 1.500 0 0 0-1.500-1.500H4.500A1.500 1.500 0 0 0 3 4v5.500A1.500 1.500 0 0 0 4.500 11h.500"/></symbol>
+<symbol id="i-back" viewBox="0 0 18 18"><path d="M11 4.5 6.5 9l4.5 4.5"/></symbol>
+<symbol id="i-check" viewBox="0 0 18 18"><path d="m4 9.5 3.5 3.5L14 5.5"/></symbol>
+</svg>
+
+<!-- Before a standup: host one or join one. -->
+<main class="start" aria-labelledby="start-title">
+<div class="start-in">
+<div>
+<h1 id="start-title">Standup room</h1>
+<p class="lead">Team meeting with AI voice and notes.</p>
+</div>
+<div class="ways">
+<button type="button" class="go host"><svg class="c-spin" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6" opacity=".25"/><path d="M14 8a6 6 0 00-6-6"/></svg><span>Host a standup</span></button>
+<button type="button" class="go is-quiet join">Join with an invitation</button>
+</div>
 <p class="problem" role="status"></p>
+<!-- Until a folder is picked: the offer to save standups to one, in a section of its own above the list. -->
+<section class="keep" aria-label="Where standups are saved" hidden><p class="keep-text">Save your standups to a folder so nothing gets deleted.</p><button type="button" class="go is-small is-quiet keep-pick">Choose folder</button></section>
+<!-- Meetings: the past ones, under a text tab like the notes'. -->
+<section class="past" aria-label="Meetings">
+<div class="seg lists"><button type="button" data-list="past" aria-pressed="true">Past</button></div>
+<div class="list" data-list="past">
+<p class="past-none was-none">No standups yet.</p>
+<ol class="past-list was-list" hidden></ol>
+</div>
+<!-- Once a folder is picked: a small line under the list saying where standups are saved, and Change. -->
+<p class="kept" hidden><span class="kept-text"></span><button type="button" class="kept-pick">Change</button></p>
+</section>
+</div>
+</main>
+
+<!-- A past standup, read only: its summary, transcript and tasks, each with a copy button. -->
+<main class="view" aria-labelledby="view-title" hidden>
+<div class="view-in">
+<div class="view-top">
+<button type="button" class="corner-l view-back" aria-label="Back" title="Back"><svg class="i"><use href="#i-back"/></svg></button>
+<div class="view-head"><h1 id="view-title" class="view-title"></h1><p class="view-when"></p></div>
+</div>
+<div class="view-bar">
+<div class="seg view-seg" role="group" aria-label="Standup">
+<button type="button" data-doc="summary" aria-pressed="true">Summary</button>
+<button type="button" data-doc="transcript" aria-pressed="false">Transcript</button>
+<button type="button" data-doc="tasks" aria-pressed="false">Tasks</button>
+</div>
+<button type="button" class="tab-copy view-copy" aria-label="Copy summary" title="Copy summary"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button>
+</div>
+<div class="view-body"></div>
+</div>
+</main>
+
+<!-- At the door: someone who joined waits here until the host lets them in. -->
+<main class="start waiting" aria-labelledby="wait-title" hidden>
+<div class="start-in">
+<div>
+<h1 id="wait-title">Waiting to be let in</h1>
+<p class="lead wait-lead"></p>
+</div>
+<button type="button" class="go is-quiet wait-leave">Leave</button>
+</div>
+</main>
+
+<!-- The standup: everyone in the middle with the dock under them, notes on the right only when opened. -->
+<div class="app" hidden>
+<section class="stage" aria-label="The standup">
+<div class="top-left">
+<div class="top-row">
+<span class="room-name">Daily meeting</span>
+<button type="button" class="copy" aria-label="Copy meeting link" data-hint="Copy meeting link" hidden><span class="copy-c"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></span></button>
+<button type="button" class="door" aria-haspopup="dialog" aria-expanded="false" data-hint="At the door" hidden><span class="copy-c"><svg class="i" aria-hidden="true"><use href="#i-door"/></svg><span class="dot"></span></span></button>
+</div>
+<span class="time" title="Time in this room"></span>
+<p class="noting" role="status" hidden><span class="noting-text"></span></p>
+<p class="net" role="status" hidden>Reconnecting…</p>
+</div>
+<div class="screens" hidden></div>
+<div class="grid" hidden></div>
+<!-- During a standup: whoever is speaking, small, and their update below. Your own comes from Agent standup. -->
+<section class="spk" hidden aria-live="polite">
+<div class="spk-top"><span class="face spk-face"></span><span class="spk-name"></span><span class="spk-time"></span></div>
+<div class="spk-body"></div>
+<div class="mine-foot"><button type="button" class="fetch">Fetch updates</button><span class="mine-note" role="status"></span></div>
 </section>
 
-<section class="room" aria-label="The standup" hidden>
-<div class="stage" aria-live="polite">
-<div class="stage-head">
-<span class="c-label stage-label"></span>
-<span class="grow"></span>
-<span class="timer" hidden></span>
-</div>
-<p class="speaker"></p>
-<p class="said" hidden></p>
-<p class="upnext"></p>
-<div class="controls">
-<label class="each" hidden>Each person <select class="c-select seconds" aria-label="Time for each person"></select></label>
-<label class="shuffle-line" hidden><input type="checkbox" class="shuffle"> Shuffle the order</label>
-<button type="button" class="c-btn primary begin" hidden>Start standup</button>
-<button type="button" class="c-btn primary handover" hidden>I’m done</button>
-<button type="button" class="c-btn next" hidden>Next person</button>
-<button type="button" class="c-btn ghost finish" hidden>End standup</button>
-<button type="button" class="c-btn primary summary" hidden>Copy summary</button>
-<button type="button" class="c-btn again" hidden>New standup</button>
-</div>
-<p class="stage-note" role="status"></p>
+<p class="banner" hidden><span class="banner-text"></span><button type="button" class="textbtn is-strong see-summary">Summary</button></p>
+<button type="button" class="corner open-notes" aria-label="Notes" data-hint="Notes"><span class="corner-c"><svg class="i" aria-hidden="true"><use href="#i-notes"/></svg><span class="dot" hidden></span></span></button>
+<p class="toast" role="status" hidden></p>
+<!-- Lobby's tooltip, under the icon being pointed at. -->
+<span class="c-tip hint" role="tooltip" hidden></span>
+
+<div class="menu mic-menu" role="menu" aria-label="Microphone" hidden></div>
+<div class="menu su-menu" role="menu" aria-label="Time and order" hidden></div>
+<!-- Who waits at the door, for the host: each with Let in and Deny, and everyone at once when there are two or more. -->
+<div class="menu door-menu" role="dialog" aria-label="At the door" hidden>
+<div class="lbl">At the door</div>
+<ul class="door-list"></ul>
+<div class="door-all"><button type="button" class="c-btn door-all-in">Let everyone in</button></div>
 </div>
 
-<div class="mine">
-<div class="mine-head">
-<label class="c-label" for="update">Your update</label>
-<span class="grow"></span>
-<button type="button" class="c-btn ghost bring">Bring from Agent standup</button>
-</div>
-<textarea id="update" class="c-textarea update" rows="5" maxlength="4000" spellcheck="false" placeholder="What you and your agents did, what is next, what blocks you. Edit before you share: everyone in the standup sees it."></textarea>
-<div class="mine-foot">
-<span class="mine-note" role="status"></span>
-<span class="grow"></span>
-<button type="button" class="c-btn share">Share</button>
-</div>
-</div>
-
-<div class="raised">
-<h2>Raised</h2>
-<form class="raise">
-<select class="c-select kind" aria-label="What to raise"><option value="blocker">Blocker</option><option value="question">Question</option></select>
-<select class="c-select whom" aria-label="Who the question is for" hidden></select>
-<input class="c-input raise-text" type="text" maxlength="500" autocomplete="off" aria-label="What to raise" placeholder="What blocks you?">
-<button type="submit" class="c-btn add">Add</button>
-</form>
-<p class="none">Nothing raised yet.</p>
-<ul class="things"></ul>
-</div>
-</section>
-
-<aside class="side">
-<div class="call" hidden>
-<h2>Voice</h2>
-<p class="call-line"></p>
-<p class="call-ways">
-<button type="button" class="c-btn primary talk">Join voice</button>
-<button type="button" class="c-btn mute" aria-pressed="false" hidden>Mute</button>
-<button type="button" class="c-btn ghost hangup" hidden>Leave voice</button>
-</p>
 <p class="call-note" role="status"></p>
+<!-- Whoever holds the ask button: a gradient over the stage, who is asking, and their words as they come. Let go, and
+     the question becomes a small bubble, and the words' place shows the agent's typing dots, then its answer. -->
+<div class="asking" hidden><div class="asking-in"><p class="asking-who"></p><p class="asking-q"></p><p class="asking-said"></p><span class="typing" aria-label="Agent is writing"><i></i><i></i><i></i></span><button type="button" class="textbtn asking-more" hidden>Read full</button></div></div>
+
+<div class="docks">
+<div class="dock">
+<span class="split">
+<button type="button" class="pad mute" aria-pressed="false" aria-label="Mute" title="Mute (M)"><svg class="i"><use href="#i-mic"/></svg></button>
+<button type="button" class="more mic-pick" title="Choose a microphone" aria-label="Choose a microphone" aria-haspopup="menu"><svg class="i"><use href="#i-up"/></svg></button>
+</span>
+<button type="button" class="pad screen" aria-pressed="false" aria-label="Show your screen" title="Show your screen"><svg class="i"><use href="#i-screen"/></svg></button>
+<button type="button" class="pad cc" aria-pressed="false" aria-label="Turn on transcription" hidden><svg class="i"><use href="#i-cc"/></svg></button>
+<button type="button" class="hold" data-s="idle"><span class="hold-say"><span class="say-idle">Hold to ask agent</span><span class="say-on">Listening</span></span><span class="hold-end"><kbd>Space</kbd><svg class="i hold-stop" aria-hidden="true"><use href="#i-stop"/></svg><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></button>
+<button type="button" class="turn" hidden></button>
+<span class="split su-split" hidden>
+<button type="button" class="pad su"><svg class="i"><use href="#i-play"/></svg></button>
+<button type="button" class="more su-pick" title="Time and order" aria-label="Time and order" aria-haspopup="menu"><svg class="i"><use href="#i-up"/></svg></button>
+</span>
+</div>
+<div class="dock">
+<button type="button" class="pad way-out" aria-label="Leave" title="Leave"><svg class="i"><use href="#i-hang"/></svg></button>
+</div>
+</div>
+</section>
+
+<aside class="insp" aria-label="Notes" hidden>
+<div class="insp-grip" role="separator" aria-orientation="vertical" aria-label="Resize notes" tabindex="0"></div>
+<div class="insp-top">
+<h2 class="insp-title">Notes</h2>
+<button type="button" class="corner-l close-notes" aria-label="Close notes" title="Close notes"><svg class="i"><use href="#i-out"/></svg></button>
+</div>
+<div class="seg" role="group" aria-label="Notes">
+<button type="button" data-tab="transcript" aria-pressed="true">Transcript</button>
+<button type="button" data-tab="summary" aria-pressed="false">Summary</button>
+<button type="button" data-tab="tasks" aria-pressed="false">Tasks</button>
+</div>
+<div class="tab-tools">
+<button type="button" class="tab-copy" aria-label="Copy transcript" title="Copy transcript" hidden><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button>
 </div>
 
-<div class="crowd" hidden>
-<h2>People</h2>
-<ul class="seats"></ul>
-<label class="c-label" for="project">Project for notes and questions</label>
-<input id="project" class="c-input project" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="A project's folder or name">
+<div class="tab" data-tab="transcript">
+<div class="tab-body">
+<p class="notes-line" hidden></p>
+<button type="button" class="go is-small model" hidden></button>
+<ol class="feed" aria-label="Transcript" tabindex="0" hidden></ol>
+<div class="blank" hidden>
+<p class="blank-text"></p>
+</div>
+<p class="notes-note" role="status"></p>
+</div>
+<form class="ask-form">
+<textarea class="ask-text" rows="1" maxlength="500" autocomplete="off" aria-label="Ask agent" placeholder="Ask agent"></textarea>
+<button type="button" class="ask-send" aria-label="Send" title="Send"><svg class="i"><use href="#i-send"/></svg></button>
+</form>
 </div>
 
-<div class="past">
-<div class="past-head">
-<h2 id="past-title">Past standups</h2>
-<button type="button" class="c-btn ghost forget" hidden>Clear</button>
+<div class="tab" data-tab="summary" hidden>
+<div class="tab-body">
+<p class="sum-state" hidden></p>
+<div class="sum"></div>
 </div>
-<p class="empty">No standups yet.</p>
-<ol class="past-list"></ol>
+</div>
+
+<div class="tab" data-tab="tasks" hidden>
+<div class="tab-body">
+<ul class="things"></ul>
+<p class="none">No tasks yet. Add one below.</p>
+</div>
+<form class="raise ask-form">
+<textarea class="raise-text ask-text" rows="1" maxlength="500" autocomplete="off" aria-label="Add a task" placeholder="Add a task"></textarea>
+<button type="button" class="ask-send add" aria-label="Add" title="Add"><svg class="i"><use href="#i-plus"/></svg></button>
+</form>
 </div>
 </aside>
-</main>
+</div>
 </body>
 </html>
