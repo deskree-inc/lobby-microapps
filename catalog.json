@@ -221,6 +221,15 @@
         "rehearsal/screens/2.jpg",
         "rehearsal/screens/3.jpg"
       ]
+    },
+    {
+      "path": "one-desk/dist",
+      "about": "One mouse and keyboard for your Mac, Windows and Linux computers. Push the pointer off the edge of one screen and it lands on the next, with your keyboard and what you copied.\n\nPair a computer by typing a short code, then drag the screens to match your desk. ⌘C and Ctrl+C both copy wherever you are, and Ctrl+Alt+Esc always brings the pointer home. Lobby does the moving, encrypted and only on your own network, and this app never sees what you type. Install it on each computer.",
+      "screens": [
+        "one-desk/screens/1.jpg",
+        "one-desk/screens/2.jpg",
+        "one-desk/screens/3.jpg"
+      ]
     }
   ]
 }

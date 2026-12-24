@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One desk</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="/_lobby/components.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<div class="app" id="app" hidden>
+<header class="top">
+<div><h1>One desk</h1><p id="say" role="status"></p></div>
+<div class="top-acts">
+<button type="button" class="c-btn" id="add" hidden>Add a computer</button>
+<button type="button" class="share" id="share" role="switch" aria-checked="false" aria-label="Share the mouse and keyboard" hidden><span class="c-switch" aria-hidden="true"></span><span id="shareSay"></span></button>
+</div>
+</header>
+<div class="notice" id="notice" hidden><div><strong id="noticeTitle"></strong><p id="noticeText"></p></div><button type="button" class="c-btn primary" id="noticeGo" hidden></button></div>
+<main class="stage" id="stage" aria-label="Your desk">
+<div class="slots" id="slots"></div>
+<div class="screens" id="screens"></div>
+<svg class="cursor" id="cursor" viewBox="0 0 28 36" aria-hidden="true"><path d="M3 2v26l6.500-6 4.200 10.500 5-2-4.200-10.300 9-.6Z"/></svg>
+<p class="hint" id="hint"></p>
+</main>
+<section class="start" id="start" hidden>
+<h2>Which one is this computer?</h2>
+<div class="choices">
+<button type="button" class="choice" id="startAdd"><svg viewBox="0 0 64 40" aria-hidden="true"><rect x="4" y="12" width="38" height="18" rx="3"/><path d="M10 18h2M17 18h2M24 18h2M31 18h5M14 24h18"/><rect x="49" y="10" width="12" height="21" rx="6"/><path d="M55 14v4"/></svg><strong>It has the mouse and keyboard</strong><span id="startAddSay">Add a computer with a short code.</span></button>
+<button type="button" class="choice" id="startJoin"><svg viewBox="0 0 64 40" aria-hidden="true"><rect x="12" y="4" width="40" height="25" rx="3"/><path d="M26 36h12M32 29v7"/><path class="arrow" d="m27 10 11 8.500-5.200.6 2.600 5.200-2.400 1.200-2.600-5.300-3.400 3Z"/></svg><strong>It joins another computer</strong><span>Type the code the other computer shows.</span></button>
+</div>
+<p class="fine">Both computers need Lobby with One desk, on the same network.</p>
+</section>
+<footer class="foot" id="foot" hidden>
+<button type="button" class="opt" id="clip" role="switch" aria-checked="true"><span class="c-switch" aria-hidden="true"></span><span>What you copy comes along</span></button>
+<p class="home" id="home">Lost your pointer? <span class="c-kbd">Ctrl</span> <span class="c-kbd" id="altKey">Alt</span> <span class="c-kbd">Esc</span> brings it back.</p>
+<button type="button" class="c-btn ghost" id="leave" hidden></button>
+</footer>
+</div>
+<section class="only" id="only" hidden>
+<svg viewBox="0 0 160 70" aria-hidden="true"><rect x="8" y="8" width="64" height="42" rx="5"/><rect x="88" y="8" width="64" height="42" rx="5"/><path d="M28 60h24M108 60h24"/><path class="arrow" d="m68 22 25 21-11.400 1.200 6.200 12.400-5.700 2.800-6-12.600-8.100 7.800Z"/></svg>
+<h1 id="onlyTitle"></h1><p id="onlyText"></p><button type="button" class="c-btn primary" id="onlyGo" hidden></button>
+</section>
+<div class="card" id="card" role="dialog" aria-labelledby="cardName" hidden>
+<h2 id="cardName"></h2><p id="cardSay"></p>
+<button type="button" class="opt" id="swap" role="switch" aria-checked="false"><span class="c-switch" aria-hidden="true"></span><span id="swapSay"></span></button>
+<p class="fine" id="swapWhy"></p>
+<div class="card-acts"><button type="button" class="c-btn ghost" id="remove">Remove</button><button type="button" class="c-btn" id="cardOk">Done</button></div>
+</div>
+</body>
+</html>
