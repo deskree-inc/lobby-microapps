@@ -1,0 +1,13 @@
+{
+  "id": "one-desk",
+  "name": "One desk",
+  "version": "1.0.0",
+  "description": "One mouse and keyboard for your Mac, Windows and Linux computers. Push the pointer off one screen and it lands on the next.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": {
+    "file": "widget.html",
+    "sizes": ["small", "medium", "large"]
+  },
+  "permissions": ["desk"]
+}

@@ -29,6 +29,7 @@ Microapps for Lobby.
 | [Round table](round-table/) | Put a decision to five advisers who each answer on their own. Add a fact and watch who changes their mind. |
 | [What-if lab](what-if-lab/) | A decision as hundreds of possible futures: drag your doubts, move the goal, throw in a surprise, and watch the odds change. |
 | [Rehearsal](rehearsal/) | Practise a hard conversation with a character your agent plays, whose face and room change with what you say. Went badly? Go back and try another line. |
+| [One desk](one-desk/) | One mouse and keyboard for your Mac, Windows and Linux computers: push the pointer off one screen and it lands on the next. |
 
 ## Install
 

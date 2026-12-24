@@ -1,0 +1,14 @@
+@font-face { font-family: "Space Grotesk"; src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2"); font-weight: 300 700; font-display: block; }
+:root { --accent: light-dark(#2f63ea, #7ea2ff); }
+html, body { height: 100%; margin: 0; }
+body { background: var(--lobby-color-surface-raised); color: var(--lobby-color-text); font: 14px/1.25 var(--lobby-font-ui); -webkit-font-smoothing: antialiased; }
+.widget { box-sizing: border-box; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; height: 100%; padding: 12px; cursor: pointer; }
+.widget:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.mini { width: 100%; height: 100%; }
+.mini rect { stroke: transparent; stroke-width: 5; }
+.mini .mac { fill: #8b4391; } .mini .windows { fill: #166dab; } .mini .linux { fill: #933b2a; }
+.mini .dim { fill: var(--lobby-color-text-faint); opacity: 0.45; }
+.mini .mouse { stroke: var(--accent); }
+.mini path { fill: #fff; stroke: #111; stroke-width: 2; stroke-linejoin: round; }
+.say { display: -webkit-box; margin: 0; overflow: hidden; font-weight: 500; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (min-width: 260px) { .say { font-size: 16px; } }
