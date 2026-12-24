@@ -759,6 +759,18 @@ test("a meeting where nobody starts the standup is still kept when it ends, with
   await expect.poll(() => page.evaluate(() => [...(window as unknown as F).previewFiles.entries()].filter(([path]) => !path.startsWith("2026-11-03") && path.endsWith("/transcript.md")).map(([, text]) => text)[0] ?? "")).toContain("**Theo:** Passkey sign-in is in review.");
 });
 
+test("a meeting where someone only added a task is kept, with the task in the folder", async () => {
+  type F = { previewFiles: Map<string, string> };
+  await page.goto(`${base}?room=t${Date.now()}&name=Alex&speech=none&agent=off&folder=picked`);
+  await openNotes(page, "Tasks");
+  await page.locator(".raise-text").fill("Renew the certificate");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".thing-text")).toHaveText("Renew the certificate");
+  await page.getByRole("button", { name: "End meeting" }).click();
+  await expect(page.locator(".was-list .was")).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => [...(window as unknown as F).previewFiles.entries()].filter(([path]) => !path.startsWith("2026-11-03") && path.endsWith("/tasks.md")).map(([, text]) => text)[0] ?? "")).toContain("Renew the certificate");
+});
+
 test("a past standup opens with its summary, transcript and tasks, each to copy; one found only in the folder is read from its files", async () => {
   // What the page copies is caught here: a headless browser's clipboard cannot be read back.
   await page.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => { (window as unknown as { copied: string }).copied = t; } } }); });

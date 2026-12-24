@@ -23,7 +23,8 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   are your files: they stay when the app or Lobby goes, and picking the same folder again lists them under Past.
   What Lobby kept before the folder was picked is written there too. A Lobby that cannot give a page a folder shows
   no such line. The preview has `?folder=picked` and `?folder=no`.
-- **A meeting with no timed standup is kept too**, once something said was written down or a summary exists: every
+- **A meeting with no timed standup is kept too**, once a task was added, something said was written
+  down or a summary exists: every
   half minute while it goes, and as it ends.
 - **The page.** The middle shows everyone as grey squares with their colour in the face, a short last row
   centred. Click a person and their square moves to the left as a block of the grid, two squares wide and up to

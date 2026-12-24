@@ -411,10 +411,11 @@ function bandsOf(ctx: AudioContext, stream: MediaStream): (n: number) => number[
   };
 }
 
-// How loud a stream is right now, 0 to 1.
+// How loud a stream is right now, 0 to 1: over the last 170 ms, a little more than the time between two readings, so a
+// short sound between them is not missed.
 function meterOf(ctx: AudioContext, stream: MediaStream): () => number {
   const node = ctx.createAnalyser();
-  node.fftSize = 512;
+  node.fftSize = 8192;
   ctx.createMediaStreamSource(stream).connect(node);
   const buf = new Float32Array(node.fftSize);
   return () => {

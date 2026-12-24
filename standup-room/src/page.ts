@@ -322,7 +322,7 @@ function onRoom(r: Room) {
   if (runs() && toldAsks === true && !r.scribe.asks) void send({ t: 'asks', on: true });
   if (runs() && told && !r.scribe.on) void send({ t: 'scribe', on: true, name: r.scribe.name || NAME });
   // A finished standup is kept on every Mac that was in it.
-  if (r.phase === 'done') keepDone(r);
+  if (r.phase === 'done') keepDone(r); else if (r.items.length > 0) keepSoon();
   if (r.phase === 'running' && radioed !== r.id) { radioed = r.id; void askCrewRadio(); }
 }
 
@@ -338,8 +338,9 @@ function keepDone(r: Room) {
     if (!kept.has(r.id)) { kept.add(r.id); void drawPast(); }
   });
 }
-// A meeting is worth keeping once its turns are done, something said was written down, or a summary exists.
-const worth = () => room?.phase === 'done' || [...said.values()].some((l) => !l.live) || (!!summary?.text && summary.text.trim() !== NOTHING);
+// A meeting is worth keeping once its turns are done, a task was added, something said was written down, or a summary
+// exists.
+const worth = () => room?.phase === 'done' || (room?.items.length ?? 0) > 0 || [...said.values()].some((l) => !l.live) || (!!summary?.text && summary.text.trim() !== NOTHING);
 
 // Kept a moment after a line once the turns are done; before that, while people just talk, every half minute, so a
 // meeting that ends without warning (a closed tab, a lost connection) is still there.

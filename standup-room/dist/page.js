@@ -998,7 +998,7 @@ function bandsOf(ctx, stream) {
 }
 function meterOf(ctx, stream) {
   const node = ctx.createAnalyser();
-  node.fftSize = 512;
+  node.fftSize = 8192;
   ctx.createMediaStreamSource(stream).connect(node);
   const buf = new Float32Array(node.fftSize);
   return () => {
@@ -1403,6 +1403,7 @@ function onRoom(r) {
   if (runs() && toldAsks === true && !r.scribe.asks) void send({ t: "asks", on: true });
   if (runs() && told && !r.scribe.on) void send({ t: "scribe", on: true, name: r.scribe.name || NAME });
   if (r.phase === "done") keepDone(r);
+  else if (r.items.length > 0) keepSoon();
   if (r.phase === "running" && radioed !== r.id) {
     radioed = r.id;
     void askCrewRadio();
@@ -1420,7 +1421,7 @@ function keepDone(r) {
     }
   });
 }
-var worth = () => room?.phase === "done" || [...said.values()].some((l) => !l.live) || !!summary?.text && summary.text.trim() !== NOTHING;
+var worth = () => room?.phase === "done" || (room?.items.length ?? 0) > 0 || [...said.values()].some((l) => !l.live) || !!summary?.text && summary.text.trim() !== NOTHING;
 var keeping = 0;
 function keepSoon() {
   if (keeping) return;
