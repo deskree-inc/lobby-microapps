@@ -23,6 +23,20 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   are your files: they stay when the app or Lobby goes, and picking the same folder again lists them under Past.
   What Lobby kept before the folder was picked is written there too. A Lobby that cannot give a page a folder shows
   no such line. The preview has `?folder=picked` and `?folder=no`.
+- **The next standup.** The start screen says when the team meets next, for people who are not online at the same
+  time. **Choose team folder** asks for a folder your team shares: make one just for this in your shared drive
+  (Google Drive, Dropbox, iCloud Drive and the like) and have everyone pick it. **Plan a standup** then sets the
+  first one and whether it repeats, every weekday or every week; anyone can move it or call it off, and everyone sees
+  it once their drive has caught up, and so does the widget. Each Lobby writes one small file of its own in
+  `Standup schedule` there and reads everyone's, so the drive never has two versions of one file to settle; the
+  newest change is the plan. Lobby's relay is not used for any of it, and keeps nothing. A repeating standup keeps to
+  the clock of the place it was planned in, and each person sees it in their own time.
+  - **Remind me before it starts** notifies you once, 5 to 10 minutes before, with Standup room closed too. Lobby has
+    to be running.
+  - It says when to meet. Whoever hosts still sends an invitation each time.
+  - Everyone who can open that folder can read and change the plan. While your agent takes notes for you as host it can
+    read every folder you gave Standup room, this one too, so keep other files out of it.
+  - The preview has `?team=<name>`: tabs with the same name share a made-up folder.
 - **A meeting with no timed standup is kept too**, once a task was added, something said was written
   down or a summary exists: every
   half minute while it goes, and as it ends.
@@ -142,11 +156,12 @@ on a timer with their update on screen, and what gets raised goes where it is ha
 
 In Lobby, open **+ › Community apps** and add Standup room. It asks for Shared sessions (hosting and joining), the
 microphone (voice), your screen (showing it in the call), speech to text (the host's note taker), your agent (the note taker, read-only), a folder of yours (saving your
-standups as files; optional, and you pick which), and the tools of Agent standup, Handoff notes, Ask-me
+standups as files; optional, and you pick which), the folder your team shares (planning the next one; optional too),
+notifications and running in the background (reminding you of it), and the tools of Agent standup, Handoff notes, Ask-me
 desk and Crew radio. Each of those four is optional: without one, its button says what is missing and the rest works.
 
-Transcription, the agent's voice, showing a screen and saving to a folder need a Lobby newer than 0.1.12. On 0.1.12
-the standup, the call and the tasks work, and those four do nothing.
+Transcription, the agent's voice, showing a screen, saving to a folder and planning the next standup need a Lobby newer
+than 0.1.12. On 0.1.12 the standup, the call and the tasks work, and those five do nothing.
 
 **Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `list_standups` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
@@ -156,7 +171,7 @@ the standup, the call and the tasks work, and those four do nothing.
 npm install
 npm run build       # builds dist/
 npm run typecheck
-npm test            # build, then play standups through dist/host.js with a stand-in for Lobby
+npm test            # build, then play standups through dist/host.js, and plan the next one, with a stand-in for Lobby
 npm run check       # build, then validate dist/ with Lobby's CLI (--tools)
 npm run e2e         # build, then the browser tests, with a real voice call between two tabs
 node dev/preview.mjs   # the page in a browser at http://localhost:4397/page.html, with made-up people

@@ -9,7 +9,9 @@
 
 import { ackFor } from './ack';
 import * as folder from './folder';
+import { startNext } from './next';
 import { keepPast, readPast, serveTool } from './past';
+import { calledMe } from './plan';
 import { LINE_MAX, NAME, NOTHING, SECONDS, UPDATE_MAX, clock, docsOf, pastOf, summaryText, transcriptText, type Ask, type Docs, type Item, type Line, type Note, type Past, type Room, type Seat, type Summary } from './protocol';
 import { Scribe } from './scribe';
 import { Speaker } from './speaker';
@@ -232,6 +234,9 @@ function askUntilAnswered() {
 function onSession(next: SharedNow | undefined) {
   const joined = next !== undefined && now === undefined;
   now = next;
+  // A page learns this person's name only in a session: kept, so a standup they plan later says who planned it.
+  const me = now?.people.find((x) => x.participant === now?.you)?.name;
+  if (me) void calledMe(me);
   if (!now) {
     // A meeting that never ran its turns is kept as it ends, when anything was said or summed up.
     if (room && room.phase !== 'done' && worth()) keepDone(room);
@@ -1886,4 +1891,5 @@ addEventListener('beforeunload', bye);
 addEventListener('pagehide', bye);
 void drawPast();
 void drawKeep();
+startNext();
 draw();

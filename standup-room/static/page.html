@@ -42,6 +42,21 @@
 <button type="button" class="go is-quiet join">Join with an invitation</button>
 </div>
 <p class="problem" role="status"></p>
+<!-- When the team meets next, from the folder it shares: the offer to pick one, the plan, or the form that sets it. -->
+<section class="next" aria-label="Next standup" hidden>
+<div class="next-none"><p class="next-text">Plan standups in a folder your team shares. Make one just for this in your shared drive, and have everyone pick it.</p><button type="button" class="go is-small is-quiet next-pick">Choose team folder</button></div>
+<div class="next-has" hidden>
+<div class="next-head"><p class="next-label">Next standup</p><p class="next-when"></p><p class="next-about"></p></div>
+<div class="next-acts"><button type="button" class="go is-small is-quiet next-plan">Plan a standup</button><button type="button" class="textbtn next-off">Call it off</button></div>
+</div>
+<form class="next-form" aria-label="Plan a standup" hidden>
+<label class="next-field"><span>First one</span><input type="datetime-local" class="c-input next-at" required></label>
+<label class="next-field"><span>Repeats</span><select class="c-select next-repeat"><option value="once">Never</option><option value="weekdays">Every weekday</option><option value="weekly">Every week</option></select></label>
+<div class="next-acts"><button type="button" class="go is-small next-save">Save for everyone</button><button type="button" class="textbtn next-back">Cancel</button></div>
+</form>
+<p class="next-problem" role="status"></p>
+<p class="next-foot" hidden><button type="button" class="next-remind">Remind me before it starts</button><span class="next-where"></span><button type="button" class="next-change">Change folder</button></p>
+</section>
 <!-- Until a folder is picked: the offer to save standups to one, in a section of its own above the list. -->
 <section class="keep" aria-label="Where standups are saved" hidden><p class="keep-text">Save your standups to a folder so nothing gets deleted.</p><button type="button" class="go is-small is-quiet keep-pick">Choose folder</button></section>
 <!-- Meetings: the past ones, under a text tab like the notes'. -->
