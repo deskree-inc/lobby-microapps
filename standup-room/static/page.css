@@ -93,6 +93,25 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .keep-text { flex: 1; min-width: 0; color: color-mix(in oklab, var(--text) 82%, var(--muted)); overflow-wrap: anywhere; }
 .keep-pick { flex: none; background: var(--selected); }
 .keep:not([hidden]) + .past { margin-top: 0; }
+/* The next standup: one card, holding the offer to pick the team's folder, the plan, or the form. */
+.next { padding: 14px 16px; display: grid; gap: 12px; border-radius: 16px; background: var(--side); font-size: 14px; line-height: 20px; }
+.next-none, .next-has { display: flex; align-items: center; gap: 12px; }
+.next-text { flex: 1; min-width: 0; color: color-mix(in oklab, var(--text) 82%, var(--muted)); }
+.next-head { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.next-label, .next-about { color: var(--muted); font-size: 13px; line-height: 18px; }
+.next-when { font-weight: var(--lobby-weight-550); font-variant-numeric: tabular-nums; }
+.next .go.is-quiet { flex: none; background: var(--selected); }
+.next-acts { display: flex; align-items: center; gap: 12px; }
+.next-form { display: grid; gap: 12px; }
+.next-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; }
+.next-field > :last-child { width: 224px; color: var(--text); }
+.next-problem:empty { display: none; }
+.next-problem { color: var(--danger); font-size: 13px; line-height: 18px; }
+.next-foot { padding-top: 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; line-height: 18px; }
+.next-where { flex: 1 0 100%; order: 1; overflow-wrap: anywhere; }
+.next-remind { flex: 1; text-align: left; }
+.next-foot button { color: var(--muted); }
+.next-foot button:hover, .next-foot button:focus-visible { color: var(--text); }
 .kept { margin: 12px 0 0; padding: 0 16px; display: flex; align-items: baseline; gap: 12px; color: var(--muted); font-size: 13px; line-height: 20px; }
 .kept-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .kept-pick { flex: none; color: var(--muted); font-size: 13px; line-height: 20px; }
@@ -277,6 +296,9 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .call-note { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); color: var(--faint); font-size: 12px; line-height: 16px; text-align: center; }
 .call-note:empty { display: none; }
+.call-allow { position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); width: auto; }
+.call-allow[hidden] { display: none; }
+.call-note:has(+ .call-allow:not([hidden])) { bottom: 132px; color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .eq i, .sq { transition: none; } }
 
 /* The microphone menu and the time and order menu, over the dock. */

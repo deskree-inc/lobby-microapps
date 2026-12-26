@@ -810,6 +810,78 @@ test("a past standup opens with its summary, transcript and tasks, each to copy;
   await expect(page.locator(".was-list .was")).toHaveCount(2);
 });
 
+type T = { previewTeam: { offline: () => void; online: () => void }; previewWake: (() => void)[]; previewNotes?: { title: string; body: string }[] };
+const soon = (min: number) => { const d = new Date(Date.now() + min * 60_000); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+
+test("the next standup is planned in the team's folder: offered until one is picked, then set, moved and called off for everyone, offline too", async () => {
+  // A Lobby with no folders offers nothing; one with them asks for the team's own.
+  await page.goto(`${base}?as=none&folder=no`);
+  await expect(page.locator(".next")).toBeHidden();
+  await page.goto(`${base}?as=none`);
+  await expect(page.locator(".next-text")).toContainText("Plan standups in a folder your team shares.");
+  await page.getByRole("button", { name: "Choose team folder" }).click();
+  await expect(page.locator(".next-when")).toHaveText("No standup planned");
+  await expect(page.getByRole("button", { name: "Call it off" })).toBeHidden();
+
+  // Two people with the same folder.
+  await page.goto(`${base}?as=none&team=one`);
+  const ben = await context.newPage();
+  watch(ben);
+  await ben.goto(`${base}?as=none&team=one`);
+  const look = (p: Page) => p.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  const when = (p: Page) => p.locator(".next-when");
+  await expect(when(ben)).toHaveText("No standup planned");
+  await ben.evaluate(() => (window as unknown as T).previewTeam.offline());
+
+  // A time that has passed is refused; every weekday is kept.
+  await page.getByRole("button", { name: "Plan a standup" }).click();
+  await expect(page.getByLabel("First one")).toBeFocused();
+  await page.getByLabel("First one").fill("2020-01-06T10:00");
+  await page.getByLabel("Repeats").selectOption("once");
+  await page.getByRole("button", { name: "Save for everyone" }).click();
+  await expect(page.locator(".next-problem")).toHaveText("That time has passed. Pick a later one.");
+  await page.getByLabel("First one").fill(soon(24 * 60));
+  await page.getByRole("button", { name: "Save for everyone" }).click();
+  await expect(when(page)).toHaveText(/^Tomorrow, /);
+
+  // Ben is offline and sees nothing of it until the drive is back.
+  await look(ben);
+  await expect(when(ben)).toHaveText("No standup planned");
+  await ben.evaluate(() => (window as unknown as T).previewTeam.online());
+  await look(ben);
+  await expect(when(ben)).toHaveText(/^Tomorrow, /);
+  // Ben calls it off, for both.
+  await ben.getByRole("button", { name: "Call it off" }).click();
+  await expect(when(ben)).toHaveText("No standup planned");
+  await look(page);
+  await expect(when(page)).toHaveText("No standup planned");
+});
+
+test("a reminder comes once for a standup about to start, and the widget says when the next one is", async () => {
+  await page.goto(`${base}?as=none&team=two`);
+  await page.getByRole("button", { name: "Plan a standup" }).click();
+  await page.getByLabel("First one").fill(soon(8));
+  await page.getByLabel("Repeats").selectOption("once");
+  await page.getByRole("button", { name: "Save for everyone" }).click();
+  await expect(page.locator(".next-has")).toBeVisible();
+  const wake = () => page.evaluate(() => { for (const f of (window as unknown as T).previewWake) f(); });
+  const notes = () => page.evaluate(() => (window as unknown as T).previewNotes ?? []);
+  await wake();
+  await page.getByRole("button", { name: "Remind me before it starts" }).click();
+  await expect(page.getByRole("button", { name: "Stop reminding me" })).toBeVisible();
+  expect(await notes()).toHaveLength(0);
+  await wake();
+  await expect.poll(notes).toHaveLength(1);
+  expect((await notes())[0]!.title).toMatch(/^Standup at \d/);
+  await wake();
+  await page.waitForTimeout(300);
+  expect(await notes()).toHaveLength(1);
+  const widget = await context.newPage();
+  watch(widget);
+  await widget.goto(`${base.replace("page.html", "widget.html")}?as=none&team=two`);
+  await expect(widget.locator(".state")).toHaveText(/^(Today|Tomorrow), /);
+});
+
 test("the widget says whether a standup is on and how many people are in it, with no buttons", async () => {
   const widget = base.replace("page.html", "widget.html");
   await page.goto(`${widget}?as=none`);
