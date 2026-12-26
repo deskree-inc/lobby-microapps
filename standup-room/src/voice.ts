@@ -2,7 +2,7 @@
 // theirs come straight back. host.js only carries the short set-up messages that let two Macs find each other; no
 // audio passes through it or through Lobby's relay. Works only on the full page, with "Use the microphone" on.
 
-export type VoiceState = { on: boolean; quiet: boolean; problem: string; links: Map<number, RTCPeerConnectionState>; talking: Set<number>; sharing: boolean };
+export type VoiceState = { on: boolean; quiet: boolean; problem: string; links: Map<number, RTCPeerConnectionState>; talking: Set<number>; sharing: boolean; blocked: boolean };
 type Sig = Record<string, unknown>;
 // video: the link's one video slot, there from the start, so a screen can be shown and stopped without setting the
 // link up again. screen: what arrives in it from them.
@@ -26,7 +26,7 @@ export class Voice {
   private shown: MediaStream | undefined;                     // this Mac's screen, while it is shown
   private want = new Set<number>();
   private timer = 0;
-  state: VoiceState = { on: false, quiet: false, problem: '', links: new Map(), talking: new Set(), sharing: false };
+  state: VoiceState = { on: false, quiet: false, problem: '', links: new Map(), talking: new Set(), sharing: false, blocked: false };
 
   constructor(private me: () => number, private send: (to: number, d: Sig) => void, private changed: () => void) {}
 
@@ -70,7 +70,7 @@ export class Voice {
     this.mic = this.plain = undefined;
     void this.ctx?.close().catch(() => undefined);
     this.ctx = this.own = this.spread = this.mix = this.micIn = undefined;
-    this.state = { on: false, quiet: false, problem: this.state.problem, links: new Map(), talking: new Set(), sharing: false };
+    this.state = { on: false, quiet: false, problem: this.state.problem, links: new Map(), talking: new Set(), sharing: false, blocked: false };
     this.changed();
   }
 
@@ -340,6 +340,13 @@ export class Voice {
       }
       this.changed();
     };
+    // Lobby lets nothing out of a page whose "Connect directly to other people" switch is off, and does not say so: the
+    // link gives up before it ever started, where one the network stops has been connecting first.
+    pc.oniceconnectionstatechange = () => {
+      if (this.links.get(p) !== link || pc.iceConnectionState !== 'failed' || pc.connectionState !== 'new') return;
+      this.state.blocked = true;
+      this.changed();
+    };
     this.state.links.set(p, pc.connectionState);
     return link;
   }
@@ -359,7 +366,7 @@ export class Voice {
     const link = this.links.get(p);
     if (!link) return;
     this.links.delete(p);
-    link.pc.onicecandidate = link.pc.ontrack = link.pc.onconnectionstatechange = null;
+    link.pc.onicecandidate = link.pc.ontrack = link.pc.onconnectionstatechange = link.pc.oniceconnectionstatechange = null;
     link.pc.close();
     link.audio.srcObject = null;
     this.state.links.delete(p);

@@ -8,6 +8,7 @@
 // this person clicks.
 
 import { ackFor } from './ack';
+import { DIRECT, askForCall } from './allow';
 import * as folder from './folder';
 import { startNext } from './next';
 import { keepPast, readPast, serveTool } from './past';
@@ -39,7 +40,7 @@ const ui = {
   askingQ: $('.asking-q'), askingDots: $('.asking .typing'), askingMore: $<Btn>('.asking-more'),
   askForm: $<HTMLFormElement>('.ask-form'), askText: $<HTMLTextAreaElement>('.ask-form:not(.raise) .ask-text'), askSend: $<Btn>('.ask-send'),
   micMenu: $('.mic-menu'),
-  callNote: $('.call-note'), split: $('.split'), mute: $<Btn>('.mute'), screenBtn: $<Btn>('.pad.screen'), cc: $<Btn>('.pad.cc'), micPick: $<Btn>('.mic-pick'),
+  callNote: $('.call-note'), callAllow: $<Btn>('.call-allow'), split: $('.split'), mute: $<Btn>('.mute'), screenBtn: $<Btn>('.pad.screen'), cc: $<Btn>('.pad.cc'), micPick: $<Btn>('.mic-pick'),
   hold: $<Btn>('.hold'), turn: $<Btn>('.turn'), copy: $<Btn>('.copy'), door: $<Btn>('.door'), doorMenu: $('.door-menu'), doorList: $('.door-list'), doorAll: $('.door-all'), doorAllIn: $<Btn>('.door-all-in'),
   waiting: $('.waiting'), waitLead: $('.wait-lead'), waitLeave: $<Btn>('.wait-leave'), time: $('.time'), wayOut: $<Btn>('.way-out'),
   insp: $('.insp'), seg: $('.insp .seg'), closeNotes: $<Btn>('.close-notes'),
@@ -833,9 +834,10 @@ function drawCall() {
   if (!unseen && v.on) {
     const live = others.filter((s) => v.links.get(s.p) === 'connected').length;
     const failed = others.filter((s) => v.links.get(s.p) === 'failed' || v.links.get(s.p) === 'disconnected').length;
-    text = v.problem || (failed > 0 ? 'A connection dropped. Trying again. Some networks block direct voice.' : live < others.length ? `Connecting to ${others.length - live} of ${others.length}…` : '');
+    text = v.problem || (v.blocked ? 'The others can’t hear you until you let Standup room connect to them.' : failed > 0 ? 'A connection dropped. Trying again. Some networks block direct voice.' : live < others.length ? `Connecting to ${others.length - live} of ${others.length}…` : '');
   }
   ui.callNote.textContent = text;
+  ui.callAllow.hidden = !(v.on && v.blocked && !v.problem);
   talking();
 }
 
@@ -1416,7 +1418,9 @@ async function joinVoice(): Promise<boolean> {
   // Lobby's own dialog turns the switch on when it is off; when it is on already this resolves at once.
   // The host is asked for speech to text in the same dialog: their Mac writes down a question asked aloud, and the
   // whole call once they turn the notes on.
-  await lobby.permissions?.request(runs() && speech ? ['microphone', 'speech'] : ['microphone']).catch(() => false);
+  // Connecting straight to the others is a switch too. Turned on just now, Lobby loads this page again, and the call
+  // starts as the page comes back.
+  if (lobby.permissions) await askForCall((names) => lobby.permissions!.request(names), runs() && speech ? ['microphone', 'speech'] : ['microphone']);
   const ok = await voice.join({ writeDown: runs() && speech !== undefined });
   if (ok) {
     await send({ t: 'voice', on: true, quiet: false });
@@ -1427,6 +1431,8 @@ async function joinVoice(): Promise<boolean> {
   draw();
   return ok;
 }
+// Shown when the call could not start for want of that switch: whoever came in without a click could not be asked.
+ui.callAllow.addEventListener('click', () => void lobby.permissions?.request([DIRECT]).catch(() => false));
 function setQuiet(quiet: boolean) {
   if (!voice.state.on) return;
   voice.setQuiet(quiet);

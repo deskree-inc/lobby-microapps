@@ -55,6 +55,11 @@ on a timer with their update on screen, and what gets raised goes where it is ha
   and Priya.
 - **Your update** comes from Agent standup: on your turn, **Fetch updates** brings today's summary from your own Mac
   and everyone sees it (**Fetch again** to bring it anew). There is nothing to write here.
+- **Connecting to the others.** Lobby asks once to turn on **Connect directly to other people** for Standup room, in
+  the same dialog as the microphone, because the voice and a shown screen go straight from one Mac to another. Turned
+  on, Lobby loads the page again and the call starts by itself. Whoever comes in with that switch off, after an update
+  for example, sees a line over the dock and **Allow**; until then nobody hears them. A Lobby from before that switch
+  (0.1.13 and earlier) needs no yes for it, and is asked for the microphone alone.
 - **You are in the call from the moment you come in**, unmuted; there is nothing to join. Each Mac sends its
   microphone straight to the others, one connection each; the session only carries the short messages that let two
   Macs find each other. The mute button turns white while you are muted, and the chevron beside it picks another

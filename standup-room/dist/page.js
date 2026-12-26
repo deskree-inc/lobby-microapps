@@ -70,6 +70,15 @@ function ackFor(question, c) {
   return pick(["Let me take a look.", "One moment.", "Let me see."], c.last);
 }
 
+// src/allow.ts
+var DIRECT = "peer-connections";
+var NOBODY_ASKED_MS = 250;
+async function askForCall(request, names, clock2 = () => performance.now()) {
+  const at = clock2();
+  if (await request([...names, DIRECT]).catch(() => false)) return true;
+  return clock2() - at < NOBODY_ASKED_MS ? request(names).catch(() => false) : false;
+}
+
 // src/protocol.ts
 var UPDATE_MAX = 4e3;
 var SECONDS = [60, 90, 120, 180, 300];
@@ -904,7 +913,7 @@ var Voice = class {
   // this Mac's screen, while it is shown
   want = /* @__PURE__ */ new Set();
   timer = 0;
-  state = { on: false, quiet: false, problem: "", links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false };
+  state = { on: false, quiet: false, problem: "", links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false, blocked: false };
   /** Asks for the microphone and joins. Call it right after a click. */
   async join(opts = {}) {
     if (this.mic) return true;
@@ -946,7 +955,7 @@ var Voice = class {
     this.mic = this.plain = void 0;
     void this.ctx?.close().catch(() => void 0);
     this.ctx = this.own = this.spread = this.mix = this.micIn = void 0;
-    this.state = { on: false, quiet: false, problem: this.state.problem, links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false };
+    this.state = { on: false, quiet: false, problem: this.state.problem, links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false, blocked: false };
     this.changed();
   }
   /** The microphones this Mac has, with the one in use marked. Their names show only once the page may use one. */
@@ -1239,6 +1248,11 @@ var Voice = class {
       }
       this.changed();
     };
+    pc.oniceconnectionstatechange = () => {
+      if (this.links.get(p) !== link || pc.iceConnectionState !== "failed" || pc.connectionState !== "new") return;
+      this.state.blocked = true;
+      this.changed();
+    };
     this.state.links.set(p, pc.connectionState);
     return link;
   }
@@ -1258,7 +1272,7 @@ var Voice = class {
     const link = this.links.get(p);
     if (!link) return;
     this.links.delete(p);
-    link.pc.onicecandidate = link.pc.ontrack = link.pc.onconnectionstatechange = null;
+    link.pc.onicecandidate = link.pc.ontrack = link.pc.onconnectionstatechange = link.pc.oniceconnectionstatechange = null;
     link.pc.close();
     link.audio.srcObject = null;
     this.state.links.delete(p);
@@ -1386,6 +1400,7 @@ var ui2 = {
   askSend: $2(".ask-send"),
   micMenu: $2(".mic-menu"),
   callNote: $2(".call-note"),
+  callAllow: $2(".call-allow"),
   split: $2(".split"),
   mute: $2(".mute"),
   screenBtn: $2(".pad.screen"),
@@ -2204,9 +2219,10 @@ function drawCall() {
   if (!unseen && v.on) {
     const live = others.filter((s) => v.links.get(s.p) === "connected").length;
     const failed = others.filter((s) => v.links.get(s.p) === "failed" || v.links.get(s.p) === "disconnected").length;
-    text = v.problem || (failed > 0 ? "A connection dropped. Trying again. Some networks block direct voice." : live < others.length ? `Connecting to ${others.length - live} of ${others.length}\u2026` : "");
+    text = v.problem || (v.blocked ? "The others can\u2019t hear you until you let Standup room connect to them." : failed > 0 ? "A connection dropped. Trying again. Some networks block direct voice." : live < others.length ? `Connecting to ${others.length - live} of ${others.length}\u2026` : "");
   }
   ui2.callNote.textContent = text;
+  ui2.callAllow.hidden = !(v.on && v.blocked && !v.problem);
   talking();
 }
 var pop = null;
@@ -2739,7 +2755,7 @@ async function joinVoice() {
   if (joining || unseen) return false;
   joining = true;
   draw();
-  await lobby.permissions?.request(runs() && speech ? ["microphone", "speech"] : ["microphone"]).catch(() => false);
+  if (lobby.permissions) await askForCall((names) => lobby.permissions.request(names), runs() && speech ? ["microphone", "speech"] : ["microphone"]);
   const ok = await voice.join({ writeDown: runs() && speech !== void 0 });
   if (ok) {
     await send({ t: "voice", on: true, quiet: false });
@@ -2753,6 +2769,7 @@ async function joinVoice() {
   draw();
   return ok;
 }
+ui2.callAllow.addEventListener("click", () => void lobby.permissions?.request([DIRECT]).catch(() => false));
 function setQuiet(quiet) {
   if (!voice.state.on) return;
   voice.setQuiet(quiet);

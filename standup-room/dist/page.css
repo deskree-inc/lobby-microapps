@@ -296,6 +296,9 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .call-note { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); color: var(--faint); font-size: 12px; line-height: 16px; text-align: center; }
 .call-note:empty { display: none; }
+.call-allow { position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); width: auto; }
+.call-allow[hidden] { display: none; }
+.call-note:has(+ .call-allow:not([hidden])) { bottom: 132px; color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .eq i, .sq { transition: none; } }
 
 /* The microphone menu and the time and order menu, over the dock. */
