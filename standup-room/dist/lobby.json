@@ -1,7 +1,7 @@
 {
   "id": "standup-room",
   "name": "Standup room",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Voice standup with your team: timed turns, a live transcript, and an agent you can ask aloud.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -16,11 +16,20 @@
     "screen",
     "speech",
     "agent-read",
+    "notifications",
+    "background",
     "outside-tools"
   ],
+  "wake": {
+    "every": 5
+  },
   "folders": [
     {
       "purpose": "saving your standups",
+      "write": true
+    },
+    {
+      "purpose": "the folder your team shares, where the next standup is planned",
       "write": true
     }
   ],
