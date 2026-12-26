@@ -1,0 +1,52 @@
+{
+  "id": "recall",
+  "name": "Recall",
+  "version": "1.0.0",
+  "description": "Quizzes you on your own notes, brings back what you missed on later days, and turns the same questions into a live quiz with classmates.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": { "file": "widget.html", "sizes": ["small", "medium"] },
+  "permissions": ["agent-read", "outside-tools"],
+  "folders": [{ "purpose": "the notes you want to be quizzed on", "write": false }],
+  "sharedSessions": true,
+  "sessionControls": "page",
+  "tools": [
+    {
+      "name": "get_progress",
+      "description": "Gives the person's study sets in Recall: how many questions each has, how many are due today, and the questions they miss most, with the right answer and the line of their notes it rests on. Use it to see what they find hard before you explain a topic.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "set": { "type": "string", "maxLength": 80, "description": "A set's name or part of it. Leave it out for all of them." } },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_questions",
+      "description": "Adds multiple-choice questions to one of the person's study sets in Recall, when they ask to be quizzed on something you worked on together. They come up from today on. Makes the set if there is none with that name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "set": { "type": "string", "maxLength": 80, "description": "The set's name." },
+          "questions": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": { "type": "string", "maxLength": 300, "description": "One clear question that makes sense by itself." },
+                "right": { "type": "string", "maxLength": 160, "description": "The right answer." },
+                "wrong": { "type": "array", "maxItems": 3, "items": { "type": "string", "maxLength": 160 }, "description": "Three wrong answers that someone could believe, about as long as the right one." },
+                "why": { "type": "string", "maxLength": 300, "description": "Why the right answer is right, in one sentence." },
+                "source": { "type": "string", "maxLength": 120, "description": "Where it comes from: a file name, a page's title or a chapter." }
+              },
+              "required": ["question", "right", "wrong"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["set", "questions"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

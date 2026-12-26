@@ -1,0 +1,56 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 2 /Kids [5 0 R 7 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 321 >>
+stream
+BT /F1 12 Tf 60 760 Td 18 TL
+(Enzymes, lecture 6) Tj T*
+() Tj T*
+(An enzyme is a protein that speeds up a reaction by lowering its activa-) Tj T*
+(tion energy. It is not used up.) Tj T*
+(The substrate fits the active site. In the induced fit model the site) Tj T*
+(changes shape slightly as the substrate binds.) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 371 >>
+stream
+BT /F1 12 Tf 60 760 Td 18 TL
+(Above its best temperature an enzyme denatures: the active site loses its) Tj T*
+(shape and the reaction slows sharply. Cold only slows it down.) Tj T*
+(A competitive inhibitor sits in the active site. Adding more substrate) Tj T*
+(overcomes it. A non-competitive inhibitor binds elsewhere, so more) Tj T*
+(substrate does not help.) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000563 00000 n 
+0000000689 00000 n 
+0000001111 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+1237
+%%EOF
