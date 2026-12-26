@@ -41,7 +41,6 @@
       ],
       "needs": [
         "agent",
-        "git",
         "project"
       ]
     },
@@ -81,7 +80,6 @@
         "daily",
         "report",
         "status",
-        "yesterday",
         "sessions"
       ],
       "needs": [
@@ -127,6 +125,8 @@
         "ci"
       ],
       "needs": [
+        "agent",
+        "git",
         "gh"
       ]
     },
@@ -169,7 +169,8 @@
         "bug"
       ],
       "needs": [
-        "agent"
+        "agent",
+        "project"
       ]
     },
     {
@@ -180,7 +181,7 @@
         "spend-meter/screens/2.jpg"
       ],
       "group": "agents",
-      "line": "See what your agents cost each day.",
+      "line": "See what Claude Code costs you each day.",
       "search": [
         "money",
         "tokens",
@@ -190,7 +191,9 @@
         "spending"
       ],
       "needs": [
-        "agent"
+        {
+          "text": "Claude Code, used on this computer"
+        }
       ]
     },
     {
@@ -201,7 +204,7 @@
         "change-replay/screens/2.jpg",
         "change-replay/screens/3.jpg"
       ],
-      "group": "code",
+      "group": "agents",
       "line": "See what changed while you were away.",
       "search": [
         "history",
@@ -256,6 +259,7 @@
         "new project"
       ],
       "needs": [
+        "agent",
         "git",
         "project"
       ]
@@ -289,7 +293,7 @@
         "crew-radio/screens/3.jpg"
       ],
       "group": "together",
-      "line": "Keep agents out of each other’s files.",
+      "line": "Hear when agents reach for the same files.",
       "search": [
         "conflict",
         "collision",
@@ -319,6 +323,7 @@
       ],
       "needs": [
         "agent",
+        "project",
         "people"
       ]
     },
@@ -338,10 +343,9 @@
         "transcript",
         "notes",
         "call",
-        "record"
+        "share screen"
       ],
       "needs": [
-        "agent",
         "people"
       ],
       "lobby": "0.1.13"
@@ -375,7 +379,7 @@
         "review-roulette/screens/3.jpg"
       ],
       "group": "play",
-      "line": "Ship it or not? You have 30 seconds.",
+      "line": "Judge an agent’s change in 30 seconds.",
       "search": [
         "game",
         "code review",
@@ -395,7 +399,7 @@
         "city-siege/screens/2.jpg"
       ],
       "group": "play",
-      "line": "Your real problems, as monsters.",
+      "line": "Fight your real problems as monsters.",
       "search": [
         "game",
         "bugs",
@@ -403,7 +407,9 @@
         "fix"
       ],
       "needs": [
-        "agent"
+        {
+          "text": "One of PR radar, Handoff notes, Ask-me desk or Crew radio"
+        }
       ]
     },
     {
@@ -437,7 +443,7 @@
         "day-bingo/screens/3.jpg"
       ],
       "group": "play",
-      "line": "A bingo card that your workday ticks.",
+      "line": "Play bingo on your workday.",
       "search": [
         "game",
         "streak",
@@ -554,8 +560,7 @@
       "group": "together",
       "line": "Use one mouse and keyboard on all your computers.",
       "search": [
-        "share",
-        "screens",
+        "share mouse",
         "copy paste",
         "windows",
         "linux"

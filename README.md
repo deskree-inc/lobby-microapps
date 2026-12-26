@@ -73,11 +73,13 @@ catalog.json        Microapps listed in Lobby's Community tab
      (Follow my agents), `code` (Understand code) or `play` (Play). Without one it is under More apps.
    - `line`: what it lets a person do, in one sentence of at most 50 characters, starting with a verb: "See which pull
      requests wait for you."
-   - `search`: a few more words people would look for it by, that its name and line don't have.
-   - `needs`: what must be there before it is any use, so Lobby can say what is missing. Lobby looks for `agent` (a
-     coding agent), `git` and `gh` (GitHub's command). `project`, `people` and `computers` are chosen once it is open:
-     a project kept in Git, other people with Lobby, a second computer. For anything else, say it in words, such as
-     `{ "text": "Obysphere open on this Mac" }`: Lobby shows it and says it can't check it.
+   - `search`: a few more words people would look for it by, that its name and line don't have, in at
+     most 300 characters. A word it doesn't live up to sends people to the wrong app.
+   - `needs`: what must be there before it works on a person's own things, even when it opens on an example, so Lobby can
+     say what is missing. At most 8. Lobby looks for `agent` (any coding agent it works with), `git` and `gh` (GitHub's
+     command). `project`, `people` and `computers` are chosen once it is open: a project on this computer, other people
+     with Lobby, a second computer. For anything else, say it in at most 80 characters, such as
+     `{ "text": "Obysphere open on this Mac" }`: Lobby can't check it, so it always shows as a step left.
    - `lobby`: the oldest Lobby it works with, such as `"0.1.13"`, when it uses something newer than most people have.
 
    At the top level, `picks` names up to 3 apps, by id, shown large at the top. Keep `catalog.json` under 64 KB: Lobby
