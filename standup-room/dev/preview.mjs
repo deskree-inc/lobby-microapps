@@ -16,6 +16,7 @@
 //                                  until the made-up host lets you in, 4 seconds later
 //   &folder=no | picked            a Lobby that cannot give a page a folder, or a folder already picked with one
 //                                  standup in it; otherwise no folder is picked yet and picking one works
+//   &team=<name>                   the team's folder is picked; tabs with the same name share it, as over a drive
 //   &noting=yes                    transcription is on already when the host's page asks for the room, as after a reload
 //   &display=blocked               showing your own screen is refused, as Lobby does today; otherwise you show a made-up one
 // Its voice is a stand-in too: a tone as long as the words would take. With SPEECH_VOICE (the voice's folder) set
@@ -130,12 +131,31 @@ window.previewFiles = new Map(folderIs === "picked" ? [
   ["2026-11-03 09.30 Daily meeting/tasks.md", "# Tasks: Daily meeting\\nTuesday, November 3, 2026, 9:30 AM (4:10)\\n\\n- [ ] Blocker, Theo: Waiting on the staging database.\\n"],
 ] : []);
 let folderReady = folderIs === "picked";
-const needFolder = () => { if (!folderReady) throw new Error("This folder is not picked yet."); };
+// The team's folder is the second one. Its files are kept by the browser, so tabs with the same ?team=<name> share
+// them as teammates share a drive. previewTeam.offline() is a Mac whose drive lost its connection: it sees what it had.
+const team = q.get("team");
+const teamKey = "team-" + team;
+let teamReady = team !== null;
+let teamHeld = null;
+window.previewTeam = {
+  read: () => teamHeld ?? JSON.parse(localStorage.getItem(teamKey) ?? "{}"),
+  write: (f) => { if (teamHeld) teamHeld = f; else localStorage.setItem(teamKey, JSON.stringify(f)); },
+  offline: () => { teamHeld = JSON.parse(localStorage.getItem(teamKey) ?? "{}"); },
+  // Back online: the drive brings what others wrote, and takes what this Mac wrote.
+  online: () => { const mine = teamHeld ?? {}; teamHeld = null; const all = window.previewTeam.read(); for (const [p, f] of Object.entries(mine)) if (!all[p] || all[p].at < f.at) all[p] = f; window.previewTeam.write(all); },
+};
+const needFolder = (i = 0) => { if (!(i === 1 ? teamReady : folderReady)) throw new Error("This folder is not picked yet."); };
 const folders = folderIs === "no" ? undefined : {
-  list: async () => [{ index: 0, purpose: "where your standups are saved", write: true, ready: folderReady, name: folderReady ? "Standups" : null }],
-  pick: async () => { folderReady = true; return { ok: true }; },
-  entries: async (_i, dir = "") => {
-    needFolder();
+  list: async () => [{ index: 0, purpose: "where your standups are saved", write: true, ready: folderReady, name: folderReady ? "Standups" : null },
+    { index: 1, purpose: "the folder your team shares", write: true, ready: teamReady, name: teamReady ? "Team standups" : null }],
+  pick: async (i) => { if (i === 1) teamReady = true; else folderReady = true; return { ok: true }; },
+  entries: async (i, dir = "") => {
+    needFolder(i);
+    if (i === 1) {
+      const here = Object.entries(window.previewTeam.read()).filter(([p]) => p.startsWith(dir + "/"));
+      if (here.length === 0) throw new Error("There is no folder at that path.");
+      return here.map(([p, f]) => ({ name: p.slice(dir.length + 1), kind: "file", size: f.text.length, modified: f.at }));
+    }
     const under = dir ? dir + "/" : "", seen = new Map();
     for (const [path, text] of window.previewFiles) {
       if (!path.startsWith(under)) continue;
@@ -144,8 +164,8 @@ const folders = folderIs === "no" ? undefined : {
     }
     return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
   },
-  read: async (_i, path) => { needFolder(); if (!window.previewFiles.has(path)) throw new Error("There is no such file."); return window.previewFiles.get(path); },
-  write: async (_i, path, data) => { needFolder(); window.previewFiles.set(path, String(data)); },
+  read: async (i, path) => { needFolder(i); if (i === 1) { const f = window.previewTeam.read()[path]; if (!f) throw new Error("There is no such file."); return f.text; } if (!window.previewFiles.has(path)) throw new Error("There is no such file."); return window.previewFiles.get(path); },
+  write: async (i, path, data) => { needFolder(i); if (i === 1) return window.previewTeam.write({ ...window.previewTeam.read(), [path]: { text: String(data), at: Date.now() } }); window.previewFiles.set(path, String(data)); },
 };
 let people = roomName
   ? [{ participant: you, name: q.get("name") ?? (you === 0 ? "Alex" : "Guest " + you) }]
@@ -289,7 +309,6 @@ const answer = (kind, req, onEvent) => {
 };
 
 window.lobby = {
-  surface: async () => "page",
   sessions: { projects: async () => [{ id: "/Users/alex/code/billing-api", name: "billing-api", places: [{ folder: "/Users/alex/code/billing-api", branch: "main", worktree: false }], harnesses: ["claude-code"] }] },
   agent: {
     run: async (req, onEvent) => answer("run", req, onEvent),
@@ -299,6 +318,9 @@ window.lobby = {
   ...(folders ? { folders } : {}),
   state: { get: async (k) => kept.get(k), set: async (k, v) => { kept.set(k, JSON.parse(JSON.stringify(v))); }, remove: async (k) => { kept.delete(k); }, keys: async () => [...kept.keys()] },
   openPage: async () => true,
+  surface: async () => q.get("surface") ?? (location.pathname.startsWith("/widget") ? "widget" : "page"),
+  notify: async (n) => { (window.previewNotes ??= []).push(n); return { ok: true }; },
+  onWake: (cb) => { (window.previewWake ??= []).push(cb); return () => {}; },
   permissions: { request: async (names) => { if (names.includes("speech") && speechState === "off") speechState = "ready"; return true; } },
   ...(q.get("speech") === "none" ? {} : { speech }),
   tools: { call: called },

@@ -1,8 +1,10 @@
-// The board widget: the table, green with a circle for each person while a standup is on, and one line saying so. It has no
+// The board widget: the table, green with a circle for each person while a standup is on, and one line saying so, or
+// when the next one is. It has no
 // buttons: a click opens the page, where the meeting is run and left.
 
 import { serveTool } from './past';
 import { mark } from './mark';
+import { current, dayAndTime, nextOf, onWake } from './plan';
 import { type Room } from './protocol';
 
 // The tool comes first, before anything waits.
@@ -18,6 +20,7 @@ const pic = document.querySelector('.mark')!;
 let inside = false;
 let here = 0;
 let room: Room | null = null;
+let planned: number | null = null;   // when the team's next standup starts, from the folder it shares
 
 function show() {
   const n = room ? room.seats.length : here;
@@ -26,7 +29,7 @@ function show() {
   if (pic.getAttribute('data-drawn') !== drawn) { pic.setAttribute('data-drawn', drawn); pic.replaceChildren(mark(56, inside ? n : 0, inside)); }
   dot.hidden = !inside;
   line.classList.toggle('is-live', inside);
-  state.textContent = inside ? `Live · ${n} ${n === 1 ? 'person' : 'people'}` : 'No standup';
+  state.textContent = inside ? `Live · ${n} ${n === 1 ? 'person' : 'people'}` : planned === null ? 'No standup' : dayAndTime(planned);
 }
 
 shared.onChange((now) => {
@@ -46,5 +49,14 @@ void shared.current().then((now) => {
   if (inside) void shared.send({ t: 'ask' });
   show();
 }, () => show());
+
+// The folder tells nobody when a teammate changes the plan, so it is read again every minute.
+async function readPlan() {
+  planned = nextOf((await current().catch(() => null))?.plan ?? null, Date.now());
+  show();
+}
+void readPlan();
+setInterval(() => void readPlan(), 60_000);
+onWake();
 
 document.addEventListener('click', () => { void window.lobby.openPage?.().catch(() => undefined); });

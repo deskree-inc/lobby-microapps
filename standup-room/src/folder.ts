@@ -1,5 +1,5 @@
-// The folder finished standups are saved in, when the person picked one: the first (and only) folder lobby.json
-// declares. Each standup is a folder of its own there, named by its day and time, with three Markdown files:
+// The folder finished standups are saved in, when the person picked one: the first folder lobby.json
+// declares (the second is the team's, in plan.ts). Each standup is a folder of its own there, named by its day and time, with three Markdown files:
 // summary.md, transcript.md and tasks.md. They are the person's files: they stay when Standup room or Lobby goes.
 // Without a folder, or on a Lobby that cannot give a page one, standups are kept in Lobby's state alone (past.ts).
 

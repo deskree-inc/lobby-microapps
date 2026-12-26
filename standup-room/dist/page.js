@@ -70,6 +70,15 @@ function ackFor(question, c) {
   return pick(["Let me take a look.", "One moment.", "Let me see."], c.last);
 }
 
+// src/allow.ts
+var DIRECT = "peer-connections";
+var NOBODY_ASKED_MS = 250;
+async function askForCall(request, names, clock2 = () => performance.now()) {
+  const at = clock2();
+  if (await request([...names, DIRECT]).catch(() => false)) return true;
+  return clock2() - at < NOBODY_ASKED_MS ? request(names).catch(() => false) : false;
+}
+
 // src/protocol.ts
 var UPDATE_MAX = 4e3;
 var SECONDS = [60, 90, 120, 180, 300];
@@ -256,17 +265,328 @@ async function read(dir) {
   return { summary: summary2, transcript, tasks };
 }
 
+// src/plan.ts
+var FOLDER2 = 1;
+var DIR2 = "Standup schedule";
+var FILES_MAX = 200;
+var BYTES_MAX = 4096;
+var NAME_MAX = 32;
+var DAY = 864e5;
+var LATE_MS = 15 * 6e4;
+var SOON_MS = 10 * 6e4;
+var REPEATS = ["once", "weekdays", "weekly"];
+var files2 = () => window.lobby.folders;
+var state2 = () => window.lobby.state;
+var zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+var zoneOk = (zone) => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+function wall(ms, zone) {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(ms)) p[x.type] = Number(x.value);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+}
+function moment(w, zone) {
+  const first = w - (wall(w, zone) - w);
+  return first - (wall(first, zone) - w);
+}
+function nextOf(plan, now2) {
+  if (!plan) return null;
+  if (plan.repeat === "once") return plan.at + LATE_MS > now2 ? plan.at : null;
+  const start = wall(plan.at, plan.zone);
+  for (let i = Math.max(0, Math.floor((now2 - plan.at) / DAY) - 2), end = i + 12; i <= end; i++) {
+    const day = new Date(start + i * DAY).getUTCDay();
+    if (plan.repeat === "weekly" ? i % 7 !== 0 : day === 0 || day === 6) continue;
+    const at = moment(start + i * DAY, plan.zone);
+    if (at + LATE_MS > now2) return at;
+  }
+  return null;
+}
+var timeOf = (at) => new Date(at).toLocaleTimeString(void 0, { hour: "numeric", minute: "2-digit" });
+function dayAndTime(at, now2 = Date.now()) {
+  const day = (ms) => {
+    const d = new Date(ms);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  };
+  const away = Math.round((day(at) - day(now2)) / 864e5);
+  const name = away === 0 ? "Today" : away === 1 ? "Tomorrow" : new Date(at).toLocaleDateString(void 0, { weekday: "short", month: "short", day: "numeric" });
+  return `${name}, ${timeOf(at)}`;
+}
+var isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isTime = (v) => typeof v === "number" && Number.isSafeInteger(v) && v > 0 && v < 864e13 - 14 * DAY;
+var nameOf = (v) => (typeof v === "string" ? v : "").replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+function changeOf(text) {
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(v) || v.v !== 1 || typeof v.id !== "string" || !/^[0-9a-f]{16}$/.test(v.id)) return null;
+  if (!Number.isSafeInteger(v.count) || v.count < 1 || v.count > 1e9 || !isTime(v.saved)) return null;
+  let plan = null;
+  if (v.plan !== null) {
+    const p = v.plan;
+    if (!isObject(p) || !isTime(p.at) || !REPEATS.includes(p.repeat) || typeof p.zone !== "string" || !zoneOk(p.zone)) return null;
+    plan = { at: p.at, repeat: p.repeat, zone: p.zone };
+  }
+  return { v: 1, id: v.id, count: v.count, saved: v.saved, by: nameOf(v.by), plan };
+}
+function latest(all) {
+  return all.reduce((a, b) => !a || b.count > a.count || b.count === a.count && (b.saved > a.saved || b.saved === a.saved && b.id > a.id) ? b : a, null);
+}
+var supported2 = () => typeof window.lobby.folders?.pick === "function";
+async function status2() {
+  if (!supported2()) return { ready: false, name: null };
+  try {
+    const f = (await files2().list())[FOLDER2];
+    return { ready: f?.ready === true, name: f?.name ?? null };
+  } catch {
+    return { ready: false, name: null };
+  }
+}
+async function pick3() {
+  if (!supported2()) return false;
+  if ((await files2().pick(FOLDER2).catch(() => ({ ok: false }))).ok !== true) return false;
+  await state2().remove(SEEN).catch(() => void 0);
+  return true;
+}
+var SEEN = "team-seen";
+async function readAll() {
+  const kept2 = await state2().get(SEEN).catch(() => void 0);
+  const was = isObject(kept2) ? kept2 : {};
+  const list = (await files2().entries(FOLDER2, DIR2).catch(() => [])).filter((e) => e.kind === "file" && e.name.endsWith(".json") && e.size <= BYTES_MAX).slice(0, FILES_MAX);
+  const read2 = await Promise.all(list.map(async (e) => {
+    const text = await files2().read(FOLDER2, `${DIR2}/${e.name}`).catch(() => "");
+    const old = was[e.name];
+    return [e.name, changeOf(text) ?? (typeof old === "string" ? changeOf(old) : null)];
+  }));
+  const seen = {};
+  for (const [name, c] of read2) if (c) seen[name] = JSON.stringify(c);
+  if (JSON.stringify(seen) !== JSON.stringify(was)) await state2().set(SEEN, seen).catch(() => void 0);
+  return read2.flatMap(([, c]) => c ? [c] : []);
+}
+async function current() {
+  return (await status2()).ready ? latest(await readAll()) : null;
+}
+var ME = "team-id";
+async function myId() {
+  const had = await state2().get(ME).catch(() => void 0);
+  if (typeof had === "string" && /^[0-9a-f]{16}$/.test(had)) return had;
+  const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await state2().set(ME, id);
+  return id;
+}
+async function save2(plan) {
+  const id = await myId();
+  const count = Math.max(0, ...(await readAll()).map((c) => c.count)) + 1;
+  const mine2 = { v: 1, id, count, saved: Date.now(), by: await myName(), plan };
+  await files2().write(FOLDER2, `${DIR2}/${id}.json`, `${JSON.stringify(mine2, null, 2)}
+`);
+  return mine2;
+}
+var NAME2 = "team-name";
+var myName = async () => nameOf(await state2().get(NAME2).catch(() => ""));
+async function calledMe(name) {
+  if (nameOf(name) && nameOf(name) !== await myName()) await state2().set(NAME2, nameOf(name)).catch(() => void 0);
+}
+var REMIND = "remind";
+var REMINDED = "reminded";
+var reminding = async () => await state2().get(REMIND).catch(() => void 0) === true;
+async function askToRemind() {
+  const on = await window.lobby.permissions.request(["notifications", "background"]).catch(() => false);
+  if (on) await state2().set(REMIND, true).catch(() => void 0);
+  return on;
+}
+var stopReminding = () => state2().set(REMIND, false).catch(() => void 0);
+async function remind(now2 = Date.now()) {
+  if (!await reminding()) return false;
+  const c = await current();
+  const at = nextOf(c?.plan ?? null, now2);
+  if (at === null || at - now2 > SOON_MS) return false;
+  if (await state2().get(REMINDED).catch(() => void 0) === at) return false;
+  if (await window.lobby.shared.current().catch(() => void 0)) return false;
+  await state2().set(REMINDED, at).catch(() => void 0);
+  const min = Math.round((at - now2) / 6e4);
+  const body = min > 0 ? `It starts in ${min} ${min === 1 ? "minute" : "minutes"}.` : min === 0 ? "It starts now." : `It was to start ${-min} ${min === -1 ? "minute" : "minutes"} ago.`;
+  const { ok } = await window.lobby.notify({ title: `Standup at ${timeOf(at)}`, body }).catch(() => ({ ok: false }));
+  if (!ok) await stopReminding();
+  return ok;
+}
+function onWake() {
+  if (typeof window.lobby.onWake !== "function") return;
+  window.lobby.onWake(() => {
+    void (async () => {
+      const where = await window.lobby.surface?.().catch(() => void 0);
+      if (where === "widget") await new Promise((r) => setTimeout(r, 3e3));
+      await remind();
+    })();
+  });
+}
+
+// src/next.ts
+var $ = (s) => document.querySelector(s);
+var ui = {
+  box: $(".next"),
+  none: $(".next-none"),
+  pick: $(".next-pick"),
+  has: $(".next-has"),
+  when: $(".next-when"),
+  about: $(".next-about"),
+  plan: $(".next-plan"),
+  off: $(".next-off"),
+  form: $(".next-form"),
+  at: $(".next-at"),
+  repeat: $(".next-repeat"),
+  save: $(".next-save"),
+  back: $(".next-back"),
+  foot: $(".next-foot"),
+  where: $(".next-where"),
+  change: $(".next-change"),
+  remind: $(".next-remind"),
+  problem: $(".next-problem")
+};
+var REPEAT = { once: "", weekdays: "every weekday", weekly: "every week" };
+var shown = null;
+var ready = false;
+var editing = false;
+var busy = false;
+var openedAt = "";
+var two2 = (n) => String(n).padStart(2, "0");
+var local = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${two2(d.getMonth() + 1)}-${two2(d.getDate())}T${two2(d.getHours())}:${two2(d.getMinutes())}`;
+};
+function suggested() {
+  const at = nextOf(shown?.plan ?? null, Date.now());
+  if (at !== null) return { at, repeat: shown.plan.repeat };
+  const d = /* @__PURE__ */ new Date();
+  do
+    d.setDate(d.getDate() + 1);
+  while (d.getDay() === 0 || d.getDay() === 6);
+  d.setHours(10, 0, 0, 0);
+  return { at: d.getTime(), repeat: "weekdays" };
+}
+function show() {
+  const at = nextOf(shown?.plan ?? null, Date.now());
+  ui.none.hidden = ready;
+  ui.has.hidden = !ready || editing;
+  ui.form.hidden = !ready || !editing;
+  ui.foot.hidden = !ready || editing;
+  ui.when.textContent = at === null ? "No standup planned" : dayAndTime(at);
+  const about = at === null ? [] : [REPEAT[shown.plan.repeat], shown.by && `planned by ${shown.by}`].filter(Boolean).join(", ");
+  ui.about.textContent = about.length === 0 ? "" : `${about[0].toUpperCase()}${about.slice(1)}`;
+  ui.about.hidden = about.length === 0;
+  ui.plan.textContent = at === null ? "Plan a standup" : "Change time";
+  ui.off.hidden = at === null;
+}
+var drawn = 0;
+async function drawNext() {
+  if (!supported2()) {
+    ui.box.hidden = true;
+    return;
+  }
+  const mine2 = ++drawn;
+  const [f, c, on] = await Promise.all([status2(), current(), reminding()]);
+  if (mine2 !== drawn) return;
+  ui.box.hidden = false;
+  ready = f.ready;
+  shown = c;
+  if (!ready) editing = false;
+  ui.where.textContent = `Everyone who picks \u201C${f.name ?? "this folder"}\u201D sees this.`;
+  ui.remind.textContent = on ? "Stop reminding me" : "Remind me before it starts";
+  show();
+}
+function edit(on) {
+  editing = on;
+  ui.problem.textContent = "";
+  if (on) {
+    const s = suggested();
+    ui.at.value = openedAt = local(s.at);
+    ui.repeat.value = s.repeat;
+  }
+  show();
+  (on ? ui.at : ui.plan).focus();
+}
+async function keep(plan) {
+  if (busy) return;
+  busy = true;
+  ui.problem.textContent = "";
+  try {
+    shown = await save2(plan);
+    drawn++;
+    if (editing) edit(false);
+    else show();
+  } catch {
+    ui.problem.textContent = "The folder could not be written. Check that you can change files in it.";
+  }
+  busy = false;
+}
+function startNext() {
+  onWake();
+  const choose = async () => {
+    ui.problem.textContent = "";
+    if (await pick3()) await drawNext();
+  };
+  ui.pick.addEventListener("click", () => void choose());
+  ui.change.addEventListener("click", () => void choose());
+  ui.plan.addEventListener("click", () => edit(true));
+  ui.back.addEventListener("click", () => edit(false));
+  ui.off.addEventListener("click", () => void keep(null));
+  ui.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    ui.save.click();
+  });
+  ui.save.addEventListener("click", () => {
+    const at = new Date(ui.at.value).getTime();
+    const repeat = REPEATS.find((r) => r === ui.repeat.value) ?? "once";
+    if (!Number.isFinite(at)) {
+      ui.problem.textContent = "Pick a day and a time.";
+      return;
+    }
+    if (repeat === "once" && at <= Date.now()) {
+      ui.problem.textContent = "That time has passed. Pick a later one.";
+      return;
+    }
+    void keep({ at, repeat, zone: ui.at.value === openedAt && shown?.plan ? shown.plan.zone : zoneHere() });
+  });
+  ui.form.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      edit(false);
+    }
+  });
+  ui.remind.addEventListener("click", () => {
+    void (async () => {
+      ui.problem.textContent = "";
+      if (await reminding()) await stopReminding();
+      else if (!await askToRemind()) ui.problem.textContent = "Lobby has notifications or running in the background switched off for Standup room, so there are no reminders.";
+      await drawNext();
+    })();
+  });
+  addEventListener("focus", () => void drawNext());
+  setInterval(() => {
+    if (!document.hidden && !editing && !busy) void drawNext();
+  }, 3e4);
+  void drawNext();
+}
+
 // src/past.ts
 var KEY = "past";
-var state2 = () => window.lobby.state;
+var state3 = () => window.lobby.state;
 async function readPast() {
-  const v = await state2().get(KEY).catch(() => void 0);
+  const v = await state3().get(KEY).catch(() => void 0);
   return Array.isArray(v) ? v.filter((x) => x && typeof x.id === "string" && Array.isArray(x.people) && Array.isArray(x.items)) : [];
 }
 async function keepPast(p) {
   const list = [p, ...(await readPast()).filter((x) => x.id !== p.id)].slice(0, PAST_MAX);
   for (; ; ) {
-    if (await state2().set(KEY, list).then(() => true, () => false)) return;
+    if (await state3().set(KEY, list).then(() => true, () => false)) return;
     let i = list.length - 1;
     while (i >= 0 && list[i].lines === void 0) i--;
     if (i < 0) return;
@@ -519,7 +839,7 @@ var Speaker = class {
   }
   /** Stops talking now: what plays, what Lobby is still making, and what waits. */
   hush() {
-    const busy = this.mine.size > 0 || this.asking > 0;
+    const busy2 = this.mine.size > 0 || this.asking > 0;
     this.turn++;
     this.mine.clear();
     for (const s of this.playing) {
@@ -530,7 +850,7 @@ var Speaker = class {
     }
     this.playing.clear();
     this.at = 0;
-    if (busy) void this.speech?.hush?.().catch(() => void 0);
+    if (busy2) void this.speech?.hush?.().catch(() => void 0);
   }
   stop() {
     this.hush();
@@ -593,7 +913,7 @@ var Voice = class {
   // this Mac's screen, while it is shown
   want = /* @__PURE__ */ new Set();
   timer = 0;
-  state = { on: false, quiet: false, problem: "", links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false };
+  state = { on: false, quiet: false, problem: "", links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false, blocked: false };
   /** Asks for the microphone and joins. Call it right after a click. */
   async join(opts = {}) {
     if (this.mic) return true;
@@ -635,7 +955,7 @@ var Voice = class {
     this.mic = this.plain = void 0;
     void this.ctx?.close().catch(() => void 0);
     this.ctx = this.own = this.spread = this.mix = this.micIn = void 0;
-    this.state = { on: false, quiet: false, problem: this.state.problem, links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false };
+    this.state = { on: false, quiet: false, problem: this.state.problem, links: /* @__PURE__ */ new Map(), talking: /* @__PURE__ */ new Set(), sharing: false, blocked: false };
     this.changed();
   }
   /** The microphones this Mac has, with the one in use marked. Their names show only once the page may use one. */
@@ -928,6 +1248,11 @@ var Voice = class {
       }
       this.changed();
     };
+    pc.oniceconnectionstatechange = () => {
+      if (this.links.get(p) !== link || pc.iceConnectionState !== "failed" || pc.connectionState !== "new") return;
+      this.state.blocked = true;
+      this.changed();
+    };
     this.state.links.set(p, pc.connectionState);
     return link;
   }
@@ -947,7 +1272,7 @@ var Voice = class {
     const link = this.links.get(p);
     if (!link) return;
     this.links.delete(p);
-    link.pc.onicecandidate = link.pc.ontrack = link.pc.onconnectionstatechange = null;
+    link.pc.onicecandidate = link.pc.ontrack = link.pc.onconnectionstatechange = link.pc.oniceconnectionstatechange = null;
     link.pc.close();
     link.audio.srcObject = null;
     this.state.links.delete(p);
@@ -1020,96 +1345,97 @@ function whyNot(e) {
 serveTool();
 var lobby = window.lobby;
 var shared = lobby.shared;
-var $ = (s) => document.querySelector(s);
-var ui = {
-  start: $(".start"),
-  host: $(".host"),
-  join: $(".join"),
-  problem: $(".problem"),
-  past: $(".was-list"),
-  pastNone: $(".was-none"),
-  keep: $(".keep"),
-  keepPick: $(".keep-pick"),
-  kept: $(".kept"),
-  keptText: $(".kept-text"),
-  keptPick: $(".kept-pick"),
-  view: $(".view"),
-  viewBack: $(".view-back"),
-  viewTitle: $(".view-title"),
-  viewWhen: $(".view-when"),
-  viewSeg: $(".view-seg"),
-  viewCopy: $(".view-copy"),
-  viewBody: $(".view-body"),
-  app: $(".app"),
-  su: $(".su"),
-  suSplit: $(".su-split"),
-  suPick: $(".su-pick"),
-  suMenu: $(".su-menu"),
-  net: $(".net"),
-  noting: $(".noting"),
-  notingText: $(".noting-text"),
-  stage: $(".stage"),
-  screens: $(".screens"),
-  grid: $(".grid"),
-  spk: $(".spk"),
-  spkFace: $(".spk-face"),
-  spkName: $(".spk-name"),
-  spkTime: $(".spk-time"),
-  spkBody: $(".spk-body"),
-  fetch: $(".fetch"),
-  mineNote: $(".mine-note"),
-  banner: $(".banner"),
-  bannerText: $(".banner-text"),
-  seeSummary: $(".see-summary"),
-  openNotes: $(".open-notes"),
-  dot: $(".open-notes .dot"),
-  toast: $(".toast"),
-  asking: $(".asking"),
-  askingWho: $(".asking-who"),
-  askingSaid: $(".asking-said"),
-  askingQ: $(".asking-q"),
-  askingDots: $(".asking .typing"),
-  askingMore: $(".asking-more"),
-  askForm: $(".ask-form"),
-  askText: $(".ask-form:not(.raise) .ask-text"),
-  askSend: $(".ask-send"),
-  micMenu: $(".mic-menu"),
-  callNote: $(".call-note"),
-  split: $(".split"),
-  mute: $(".mute"),
-  screenBtn: $(".pad.screen"),
-  cc: $(".pad.cc"),
-  micPick: $(".mic-pick"),
-  hold: $(".hold"),
-  turn: $(".turn"),
-  copy: $(".copy"),
-  door: $(".door"),
-  doorMenu: $(".door-menu"),
-  doorList: $(".door-list"),
-  doorAll: $(".door-all"),
-  doorAllIn: $(".door-all-in"),
-  waiting: $(".waiting"),
-  waitLead: $(".wait-lead"),
-  waitLeave: $(".wait-leave"),
-  time: $(".time"),
-  wayOut: $(".way-out"),
-  insp: $(".insp"),
-  seg: $(".insp .seg"),
-  closeNotes: $(".close-notes"),
-  notesLine: $(".notes-line"),
-  model: $(".model"),
-  feed: $(".feed"),
-  blank: $(".blank"),
-  blankText: $(".blank-text"),
-  notesNote: $(".notes-note"),
-  tabCopy: $(".tab-tools .tab-copy"),
-  grip: $(".insp-grip"),
-  sumState: $(".sum-state"),
-  sum: $(".sum"),
-  things: $(".things"),
-  none: $(".none"),
-  raise: $(".raise"),
-  raiseText: $(".raise-text")
+var $2 = (s) => document.querySelector(s);
+var ui2 = {
+  start: $2(".start"),
+  host: $2(".host"),
+  join: $2(".join"),
+  problem: $2(".problem"),
+  past: $2(".was-list"),
+  pastNone: $2(".was-none"),
+  keep: $2(".keep"),
+  keepPick: $2(".keep-pick"),
+  kept: $2(".kept"),
+  keptText: $2(".kept-text"),
+  keptPick: $2(".kept-pick"),
+  view: $2(".view"),
+  viewBack: $2(".view-back"),
+  viewTitle: $2(".view-title"),
+  viewWhen: $2(".view-when"),
+  viewSeg: $2(".view-seg"),
+  viewCopy: $2(".view-copy"),
+  viewBody: $2(".view-body"),
+  app: $2(".app"),
+  su: $2(".su"),
+  suSplit: $2(".su-split"),
+  suPick: $2(".su-pick"),
+  suMenu: $2(".su-menu"),
+  net: $2(".net"),
+  noting: $2(".noting"),
+  notingText: $2(".noting-text"),
+  stage: $2(".stage"),
+  screens: $2(".screens"),
+  grid: $2(".grid"),
+  spk: $2(".spk"),
+  spkFace: $2(".spk-face"),
+  spkName: $2(".spk-name"),
+  spkTime: $2(".spk-time"),
+  spkBody: $2(".spk-body"),
+  fetch: $2(".fetch"),
+  mineNote: $2(".mine-note"),
+  banner: $2(".banner"),
+  bannerText: $2(".banner-text"),
+  seeSummary: $2(".see-summary"),
+  openNotes: $2(".open-notes"),
+  dot: $2(".open-notes .dot"),
+  toast: $2(".toast"),
+  asking: $2(".asking"),
+  askingWho: $2(".asking-who"),
+  askingSaid: $2(".asking-said"),
+  askingQ: $2(".asking-q"),
+  askingDots: $2(".asking .typing"),
+  askingMore: $2(".asking-more"),
+  askForm: $2(".ask-form"),
+  askText: $2(".ask-form:not(.raise) .ask-text"),
+  askSend: $2(".ask-send"),
+  micMenu: $2(".mic-menu"),
+  callNote: $2(".call-note"),
+  callAllow: $2(".call-allow"),
+  split: $2(".split"),
+  mute: $2(".mute"),
+  screenBtn: $2(".pad.screen"),
+  cc: $2(".pad.cc"),
+  micPick: $2(".mic-pick"),
+  hold: $2(".hold"),
+  turn: $2(".turn"),
+  copy: $2(".copy"),
+  door: $2(".door"),
+  doorMenu: $2(".door-menu"),
+  doorList: $2(".door-list"),
+  doorAll: $2(".door-all"),
+  doorAllIn: $2(".door-all-in"),
+  waiting: $2(".waiting"),
+  waitLead: $2(".wait-lead"),
+  waitLeave: $2(".wait-leave"),
+  time: $2(".time"),
+  wayOut: $2(".way-out"),
+  insp: $2(".insp"),
+  seg: $2(".insp .seg"),
+  closeNotes: $2(".close-notes"),
+  notesLine: $2(".notes-line"),
+  model: $2(".model"),
+  feed: $2(".feed"),
+  blank: $2(".blank"),
+  blankText: $2(".blank-text"),
+  notesNote: $2(".notes-note"),
+  tabCopy: $2(".tab-tools .tab-copy"),
+  grip: $2(".insp-grip"),
+  sumState: $2(".sum-state"),
+  sum: $2(".sum"),
+  things: $2(".things"),
+  none: $2(".none"),
+  raise: $2(".raise"),
+  raiseText: $2(".raise-text")
 };
 var now;
 var room = null;
@@ -1148,7 +1474,7 @@ var send = (m) => shared.send(m).then((r) => {
 }, () => false);
 var say = (text) => {
   if (now) toast(text);
-  else ui.problem.textContent = text;
+  else ui2.problem.textContent = text;
 };
 var runs = () => now?.role === "host";
 var el = (tag, cls, text) => {
@@ -1213,10 +1539,10 @@ async function readSpeech() {
   }
   const s = await speech.status().catch(() => ({ state: "unavailable" }));
   speechIs = s.state;
-  if (s.state === "downloading") ui.model.textContent = `Downloading Speech to text\u2026 ${Math.floor(s.bytes / s.of * 100)}%`;
+  if (s.state === "downloading") ui2.model.textContent = `Downloading Speech to text\u2026 ${Math.floor(s.bytes / s.of * 100)}%`;
   const v = typeof speech.voiceStatus === "function" ? await speech.voiceStatus().catch(() => ({ state: "unavailable" })) : { state: "unavailable" };
   voiceIs = v.state;
-  if (v.state === "downloading") ui.model.textContent = `Downloading Agent voice\u2026 ${Math.floor(v.bytes / v.of * 100)}%`;
+  if (v.state === "downloading") ui2.model.textContent = `Downloading Agent voice\u2026 ${Math.floor(v.bytes / v.of * 100)}%`;
 }
 var voiceIs = "";
 var speaker = new Speaker(speech, () => voice.outlet());
@@ -1298,6 +1624,8 @@ function askUntilAnswered() {
 function onSession(next) {
   const joined = next !== void 0 && now === void 0;
   now = next;
+  const me = now?.people.find((x) => x.participant === now?.you)?.name;
+  if (me) void calledMe(me);
   if (!now) {
     if (room && room.phase !== "done" && worth()) keepDone(room);
     room = null;
@@ -1307,7 +1635,7 @@ function onSession(next) {
     feedOf = "";
     door = [];
     atDoor = false;
-    ui.doorMenu.hidden = true;
+    ui2.doorMenu.hidden = true;
     if (voice.state.on) voice.leave();
     voice.state.problem = "";
     notesOpen = false;
@@ -1322,7 +1650,7 @@ function onSession(next) {
     void drawPast();
   }
   if (joined) {
-    ui.problem.textContent = "";
+    ui2.problem.textContent = "";
     since = Date.now();
     askUntilAnswered();
   }
@@ -1409,7 +1737,7 @@ function onRoom(r) {
     void askCrewRadio();
   }
 }
-var meetingName = () => $(".room-name").textContent || "Standup";
+var meetingName = () => $2(".room-name").textContent || "Standup";
 function keepDone(r) {
   const p = pastOf(r, [...asked.values()], summary?.text, [...said.values()]);
   if (r.ended === null) p.took = Date.now() - since;
@@ -1489,27 +1817,27 @@ var viewDoc = "summary";
 var viewCopied = 0;
 function toast(text, ms = 4500) {
   clearTimeout(toasting);
-  ui.toast.textContent = text;
-  ui.toast.hidden = !text;
+  ui2.toast.textContent = text;
+  ui2.toast.hidden = !text;
   if (text) toasting = window.setTimeout(() => {
-    ui.toast.hidden = true;
+    ui2.toast.hidden = true;
   }, ms);
 }
 function draw() {
   const inside = now !== void 0;
   const waits = inside && atDoor && !room;
   if (inside) viewing = null;
-  ui.start.hidden = inside || !!viewing;
-  ui.view.hidden = !viewing;
-  ui.waiting.hidden = !waits;
-  ui.app.hidden = !inside || waits;
+  ui2.start.hidden = inside || !!viewing;
+  ui2.view.hidden = !viewing;
+  ui2.waiting.hidden = !waits;
+  ui2.app.hidden = !inside || waits;
   if (waits) {
     const host = now.people.find((x) => x.participant === 0)?.name;
-    ui.waitLead.textContent = `${host || "The host"} will let you in.`;
+    ui2.waitLead.textContent = `${host || "The host"} will let you in.`;
   }
   if (!now) return;
   drawDoor();
-  ui.net.hidden = now.state !== "reconnecting";
+  ui2.net.hidden = now.state !== "reconnecting";
   drawList();
   drawStage();
   drawDock();
@@ -1601,11 +1929,11 @@ function drags(tile, p) {
 }
 var waiting = () => room && room.phase === "running" ? room.order.slice(room.turn + 1) : [];
 var refocus = null;
-function moveNext(p, by, after, keep = false) {
+function moveNext(p, by, after, keep2 = false) {
   const rest = waiting().filter((x) => x !== p);
   rest.splice(rest.indexOf(by) + (after ? 1 : 0), 0, p);
   dragged = null;
-  if (keep) refocus = p;
+  if (keep2) refocus = p;
   void send({ t: "order", order: rest });
 }
 function seated(r) {
@@ -1628,13 +1956,13 @@ function drawList() {
   if (!now) return;
   const host = runs();
   const phase = r?.phase ?? "gathering";
-  ui.suSplit.hidden = !(host && r);
+  ui2.suSplit.hidden = !(host && r);
   const su = phase === "gathering" ? "Start standup" : phase === "running" ? "End standup" : "New standup";
-  ui.su.setAttribute("aria-label", su);
-  tip(ui.su, su);
-  ui.su.querySelector("use").setAttribute("href", phase === "running" ? "#i-stop" : "#i-play");
-  ui.suPick.hidden = phase === "running";
-  if (phase === "running") ui.suMenu.hidden = true;
+  ui2.su.setAttribute("aria-label", su);
+  tip(ui2.su, su);
+  ui2.su.querySelector("use").setAttribute("href", phase === "running" ? "#i-stop" : "#i-play");
+  ui2.suPick.hidden = phase === "running";
+  if (phase === "running") ui2.suMenu.hidden = true;
 }
 var gridIs = "";
 var onScreens = [];
@@ -1657,12 +1985,12 @@ function screensIn(k, w, h, aspect) {
 function fit() {
   const n = room?.seats.length ?? 0;
   if (n === 0) return;
-  const cs = getComputedStyle(ui.stage), px = (v) => parseFloat(v) || 0;
-  const w = ui.stage.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h = ui.stage.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+  const cs = getComputedStyle(ui2.stage), px = (v) => parseFloat(v) || 0;
+  const w = ui2.stage.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h = ui2.stage.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
   const k = onScreens.length, m = zoomed !== null ? 0 : n - k;
   let tiles = squares(n, w, h);
   if (k > 0) {
-    const v = ui.screens.querySelector("video");
+    const v = ui2.screens.querySelector("video");
     const aspect = v && v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 10;
     let lay = screensIn(k, w, h, aspect);
     if (m > 0) {
@@ -1675,9 +2003,9 @@ function fit() {
       lay = best.lay;
       tiles = best.tiles;
     }
-    ui.screens.style.setProperty("--sw", `${lay.sw}px`);
-    ui.screens.style.setProperty("--sh", `${lay.sh}px`);
-    ui.screens.classList.toggle("is-col", lay.col);
+    ui2.screens.style.setProperty("--sw", `${lay.sw}px`);
+    ui2.screens.style.setProperty("--sh", `${lay.sh}px`);
+    ui2.screens.classList.toggle("is-col", lay.col);
   }
   if (k === 0 && speaking()) {
     let cols = 1, sq = 0;
@@ -1688,8 +2016,8 @@ function fit() {
     }
     tiles = { sq: Math.max(64, sq), cols: Math.min(cols, 3) };
   }
-  ui.grid.style.setProperty("--cols", String(tiles.cols));
-  ui.grid.style.setProperty("--sq", `${tiles.sq}px`);
+  ui2.grid.style.setProperty("--cols", String(tiles.cols));
+  ui2.grid.style.setProperty("--sq", `${tiles.sq}px`);
 }
 var shots = /* @__PURE__ */ new Map();
 function drawScreens(shows) {
@@ -1727,64 +2055,64 @@ function drawScreens(shows) {
       if (stream) void v.play().catch(() => void 0);
     }
     box.classList.toggle("is-waiting", !stream);
-    if (ui.screens.children[i] !== box) ui.screens.insertBefore(box, ui.screens.children[i] ?? null);
+    if (ui2.screens.children[i] !== box) ui2.screens.insertBefore(box, ui2.screens.children[i] ?? null);
   });
 }
-new ResizeObserver(fit).observe(ui.stage);
+new ResizeObserver(fit).observe(ui2.stage);
 function drawStage() {
   const r = room;
   const all = showing();
   if (zoomed !== null && !all.some((x) => x.p === zoomed)) zoomed = null;
   const shows = zoomed !== null ? all.filter((x) => x.p === zoomed) : all;
   const others = r && zoomed === null ? seated(r).filter(({ s }) => !all.some((x) => x.p === s.p)) : [];
-  ui.stage.classList.toggle("is-presenting", shows.length > 0);
-  ui.screens.hidden = shows.length === 0;
+  ui2.stage.classList.toggle("is-presenting", shows.length > 0);
+  ui2.screens.hidden = shows.length === 0;
   drawScreens(shows);
   const was = onScreens.join();
   onScreens = shows.map((s) => s.p);
-  ui.grid.hidden = !r || others.length === 0;
+  ui2.grid.hidden = !r || others.length === 0;
   const took = r && r.began !== null && r.ended !== null ? r.ended - r.began : 0;
-  ui.banner.hidden = !!r && r.phase !== "done";
-  ui.bannerText.textContent = !r ? "Getting the room\u2026" : `Standup done in ${clock(took)}`;
-  ui.seeSummary.hidden = !r;
+  ui2.banner.hidden = !!r && r.phase !== "done";
+  ui2.bannerText.textContent = !r ? "Getting the room\u2026" : `Standup done in ${clock(took)}`;
+  ui2.seeSummary.hidden = !r;
   if (!r) return;
   const spk = speaking();
-  const running = ui.stage.classList.contains("is-running");
-  ui.stage.classList.toggle("is-running", !!spk);
+  const running = ui2.stage.classList.contains("is-running");
+  ui2.stage.classList.toggle("is-running", !!spk);
   drawSpeaker(spk);
   const is = JSON.stringify([now?.you, runs(), voice.state.on, r.phase, r.turn, r.order, onScreens, zoomed, r.seats.map((s) => [s.p, s.name, s.voice, s.quiet, s.spoke, s.took])]);
   let fitted = false;
   if (is !== gridIs && dragged === null) {
     gridIs = is;
-    ui.grid.replaceChildren(...others.map(({ s, kind }) => seatTile(s, kind)));
+    ui2.grid.replaceChildren(...others.map(({ s, kind }) => seatTile(s, kind)));
     if (refocus !== null) {
-      ui.grid.querySelector(`.seat[data-p="${refocus}"]`)?.focus();
+      ui2.grid.querySelector(`.seat[data-p="${refocus}"]`)?.focus();
       refocus = null;
     }
     fitted = true;
   }
-  for (const sq of ui.grid.querySelectorAll(".sq")) sq.dataset.update = seatOf(Number(sq.dataset.p))?.update ? "shared" : "";
+  for (const sq of ui2.grid.querySelectorAll(".sq")) sq.dataset.update = seatOf(Number(sq.dataset.p))?.update ? "shared" : "";
   if (fitted || onScreens.join() !== was || running !== !!spk) fit();
   talking();
   tick();
 }
 var spkOf;
 function drawSpeaker(s) {
-  ui.spk.hidden = !s;
+  ui2.spk.hidden = !s;
   if (!s) {
     spkOf = void 0;
     return;
   }
   if (spkOf !== void 0 && spkOf !== s.p) {
-    ui.spk.classList.remove("is-new");
-    void ui.spk.offsetWidth;
-    ui.spk.classList.add("is-new");
+    ui2.spk.classList.remove("is-new");
+    void ui2.spk.offsetWidth;
+    ui2.spk.classList.add("is-new");
   }
   spkOf = s.p;
   const mine2 = s.p === now?.you;
-  ui.spk.style.setProperty("--h", String(hue(s.p)));
-  ui.spkFace.textContent = initial(s.name);
-  ui.spkName.textContent = mine2 ? "You" : s.name;
+  ui2.spk.style.setProperty("--h", String(hue(s.p)));
+  ui2.spkFace.textContent = initial(s.name);
+  ui2.spkName.textContent = mine2 ? "You" : s.name;
   const lines = (s.update ?? "").split("\n").map((l) => l.trim());
   const MARK = /^(?:[-*•]|\d{1,3}[.)])\s+/;
   const marked = lines.some((l) => MARK.test(l));
@@ -1814,23 +2142,23 @@ function drawSpeaker(s) {
         put(el("p", "spk-h", l));
       }
     }
-    ui.spkBody.replaceChildren(...out);
-  } else ui.spkBody.textContent = mine2 ? "Your update from Agent standup shows here." : "No update yet.";
-  ui.spkBody.classList.toggle("is-empty", !points.length);
-  ui.fetch.hidden = !mine2;
-  ui.fetch.textContent = s.update ? "Fetch again" : "Fetch updates";
+    ui2.spkBody.replaceChildren(...out);
+  } else ui2.spkBody.textContent = mine2 ? "Your update from Agent standup shows here." : "No update yet.";
+  ui2.spkBody.classList.toggle("is-empty", !points.length);
+  ui2.fetch.hidden = !mine2;
+  ui2.fetch.textContent = s.update ? "Fetch again" : "Fetch updates";
 }
 function tick() {
   if (!now) return;
-  ui.time.textContent = clock(Date.now() - since);
+  ui2.time.textContent = clock(Date.now() - since);
   const r = room;
   const at = speakerNow();
   if (!r || at === void 0 || r.startedAt === null) return;
   const left = leftMs(r);
   const text = left >= 0 ? clock(left) : `+${clock(-left)}`;
-  const sub = ui.grid.querySelector(".is-now .sub");
+  const sub = ui2.grid.querySelector(".is-now .sub");
   if (sub) sub.textContent = text;
-  ui.spkTime.textContent = text;
+  ui2.spkTime.textContent = text;
 }
 setInterval(tick, 250);
 var canHold = () => voice.state.on && room?.scribe.asks === true;
@@ -1838,50 +2166,50 @@ function drawDock() {
   if (!now) return;
   const v = voice.state;
   const r = room;
-  ui.split.hidden = unseen;
-  ui.micPick.hidden = !v.on;
-  ui.mute.classList.toggle("is-off", !v.on);
-  ui.mute.disabled = !v.on && joining;
-  ui.mute.setAttribute("aria-pressed", String(v.on && v.quiet));
-  ui.mute.setAttribute("aria-label", !v.on ? "Turn on microphone" : v.quiet ? "Unmute" : "Mute");
-  tip(ui.mute, !v.on ? v.problem || "Turn on microphone" : v.quiet ? "Unmute (M)" : "Mute (M)");
-  ui.mute.querySelector("use").setAttribute("href", !v.on || v.quiet ? "#i-mic-off" : "#i-mic");
-  ui.screenBtn.hidden = unseen;
-  ui.screenBtn.disabled = !v.on;
-  ui.screenBtn.classList.toggle("is-on", v.sharing);
-  ui.screenBtn.setAttribute("aria-pressed", String(v.sharing));
-  ui.screenBtn.querySelector("use").setAttribute("href", v.sharing ? "#i-screen-stop" : "#i-screen");
+  ui2.split.hidden = unseen;
+  ui2.micPick.hidden = !v.on;
+  ui2.mute.classList.toggle("is-off", !v.on);
+  ui2.mute.disabled = !v.on && joining;
+  ui2.mute.setAttribute("aria-pressed", String(v.on && v.quiet));
+  ui2.mute.setAttribute("aria-label", !v.on ? "Turn on microphone" : v.quiet ? "Unmute" : "Mute");
+  tip(ui2.mute, !v.on ? v.problem || "Turn on microphone" : v.quiet ? "Unmute (M)" : "Mute (M)");
+  ui2.mute.querySelector("use").setAttribute("href", !v.on || v.quiet ? "#i-mic-off" : "#i-mic");
+  ui2.screenBtn.hidden = unseen;
+  ui2.screenBtn.disabled = !v.on;
+  ui2.screenBtn.classList.toggle("is-on", v.sharing);
+  ui2.screenBtn.setAttribute("aria-pressed", String(v.sharing));
+  ui2.screenBtn.querySelector("use").setAttribute("href", v.sharing ? "#i-screen-stop" : "#i-screen");
   const shareSay = !v.on ? "Turn on the microphone to show your screen" : v.sharing ? "Stop showing your screen" : "Show your screen";
-  ui.screenBtn.setAttribute("aria-label", v.sharing ? "Stop showing your screen" : "Show your screen");
-  tip(ui.screenBtn, shareSay);
+  ui2.screenBtn.setAttribute("aria-label", v.sharing ? "Stop showing your screen" : "Show your screen");
+  tip(ui2.screenBtn, shareSay);
   const noting = wantNotes || r?.scribe.on === true;
-  ui.cc.hidden = unseen || !runs();
-  ui.cc.setAttribute("aria-pressed", String(noting));
-  ui.cc.setAttribute("aria-label", noting ? "Turn off transcription" : "Turn on transcription");
-  tip(ui.cc, noting ? "Turn off transcription" : "Turn on transcription");
+  ui2.cc.hidden = unseen || !runs();
+  ui2.cc.setAttribute("aria-pressed", String(noting));
+  ui2.cc.setAttribute("aria-label", noting ? "Turn off transcription" : "Turn on transcription");
+  tip(ui2.cc, noting ? "Turn off transcription" : "Turn on transcription");
   if (holding && !canHold()) holdTalk(false);
   const name = scribeName();
   const open = popped();
-  ui.hold.classList.toggle("is-on", holding);
-  ui.hold.dataset.s = holding ? "listening" : open && (open.status === "waiting" || open.status === "answering") ? "thinking" : "idle";
+  ui2.hold.classList.toggle("is-on", holding);
+  ui2.hold.dataset.s = holding ? "listening" : open && (open.status === "waiting" || open.status === "answering") ? "thinking" : "idle";
   const stops = !holding && (answering(open) && (open.from === now.you || runs()) || talkingMine());
-  ui.hold.classList.toggle("can-stop", stops);
-  ui.hold.setAttribute("aria-label", stops ? `Stop ${name}\u2019s answer` : `Hold to ask ${name} aloud`);
-  ui.hold.disabled = !r;
+  ui2.hold.classList.toggle("can-stop", stops);
+  ui2.hold.setAttribute("aria-label", stops ? `Stop ${name}\u2019s answer` : `Hold to ask ${name} aloud`);
+  ui2.hold.disabled = !r;
   const at = speakerNow();
   const after = r && at !== void 0 ? r.order.slice(r.turn + 1).map((p) => seatOf(p)).find((s) => s) : void 0;
   const label = at === void 0 ? "" : at === now.you ? "Finish my standup" : runs() && after ? `Pass to ${after.name}` : "";
-  ui.turn.hidden = !label;
-  ui.turn.textContent = label;
-  ui.turn.dataset.does = at === now.you ? "done" : "next";
-  ui.copy.hidden = !runs();
-  ui.wayOut.setAttribute("aria-label", runs() ? "End meeting" : "Leave");
-  tip(ui.wayOut, runs() ? "End meeting" : "Leave");
+  ui2.turn.hidden = !label;
+  ui2.turn.textContent = label;
+  ui2.turn.dataset.does = at === now.you ? "done" : "next";
+  ui2.copy.hidden = !runs();
+  ui2.wayOut.setAttribute("aria-label", runs() ? "End meeting" : "Leave");
+  tip(ui2.wayOut, runs() ? "End meeting" : "Leave");
 }
 function talking() {
   const t = voice.state.talking;
   for (const x of document.querySelectorAll(".seat")) x.classList.toggle("is-talking", t.has(Number(x.dataset.p)) && !seatOf(Number(x.dataset.p))?.quiet);
-  for (const x of ui.grid.querySelectorAll(".seat")) x.dataset.link = voice.state.links.get(Number(x.dataset.p)) ?? "";
+  for (const x of ui2.grid.querySelectorAll(".seat")) x.dataset.link = voice.state.links.get(Number(x.dataset.p)) ?? "";
 }
 function drawCall() {
   if (!now) return;
@@ -1891,9 +2219,10 @@ function drawCall() {
   if (!unseen && v.on) {
     const live = others.filter((s) => v.links.get(s.p) === "connected").length;
     const failed = others.filter((s) => v.links.get(s.p) === "failed" || v.links.get(s.p) === "disconnected").length;
-    text = v.problem || (failed > 0 ? "A connection dropped. Trying again. Some networks block direct voice." : live < others.length ? `Connecting to ${others.length - live} of ${others.length}\u2026` : "");
+    text = v.problem || (v.blocked ? "The others can\u2019t hear you until you let Standup room connect to them." : failed > 0 ? "A connection dropped. Trying again. Some networks block direct voice." : live < others.length ? `Connecting to ${others.length - live} of ${others.length}\u2026` : "");
   }
-  ui.callNote.textContent = text;
+  ui2.callNote.textContent = text;
+  ui2.callAllow.hidden = !(v.on && v.blocked && !v.problem);
   talking();
 }
 var pop = null;
@@ -1904,7 +2233,7 @@ var shownQ = null;
 var shownEnds = 0;
 function showAnswer(id, ms = 0) {
   clearTimeout(shownEnds);
-  if (id !== shownQ) ui.asking.classList.remove("is-full");
+  if (id !== shownQ) ui2.asking.classList.remove("is-full");
   shownQ = id;
   if (id && ms) shownEnds = window.setTimeout(() => showAnswer(null), ms);
   drawAsking();
@@ -1917,12 +2246,12 @@ function showSaid(text) {
   if (text) saidEnds = window.setTimeout(() => showSaid(""), 8e3);
   drawAsking();
 }
-ui.askingMore.addEventListener("click", () => {
-  ui.asking.classList.add("is-full");
+ui2.askingMore.addEventListener("click", () => {
+  ui2.asking.classList.add("is-full");
   clearTimeout(shownEnds);
   drawAsking();
 });
-ui.askingMore.addEventListener("pointerenter", () => clearTimeout(shownEnds));
+ui2.askingMore.addEventListener("pointerenter", () => clearTimeout(shownEnds));
 var readMs = (text) => Math.min(4e4, 3e3 + text.split(/\s+/).length * 400);
 function drawAsking() {
   const r = room;
@@ -1932,26 +2261,26 @@ function drawAsking() {
   const other = mine ? void 0 : r?.asking?.find((p) => p !== now?.you);
   const who = mine ? now?.you : other;
   const q = who !== void 0 ? void 0 : shownQ ? asked.get(shownQ) : saidQ ? { from: now?.you, fromName: "", text: saidQ, answer: "" } : void 0;
-  ui.asking.hidden = who === void 0 && !q;
-  ui.asking.classList.toggle("is-answer", !!q);
+  ui2.asking.hidden = who === void 0 && !q;
+  ui2.asking.classList.toggle("is-answer", !!q);
   if (q) {
-    ui.askingWho.textContent = "";
+    ui2.askingWho.textContent = "";
     const line = el("span");
     line.append(el("b", "", `${q.from === now?.you ? "You" : q.fromName}: `), q.text);
-    ui.askingQ.replaceChildren(line);
-    ui.asking.style.setProperty("--dock-w", `${$(".dock").offsetWidth}px`);
-    ui.askingSaid.textContent = q.answer;
-    ui.askingDots.hidden = !!q.answer;
-    ui.askingMore.hidden = ui.asking.classList.contains("is-full") || ui.askingSaid.scrollHeight <= ui.askingSaid.clientHeight + 1;
+    ui2.askingQ.replaceChildren(line);
+    ui2.asking.style.setProperty("--dock-w", `${$2(".dock").offsetWidth}px`);
+    ui2.askingSaid.textContent = q.answer;
+    ui2.askingDots.hidden = !!q.answer;
+    ui2.askingMore.hidden = ui2.asking.classList.contains("is-full") || ui2.askingSaid.scrollHeight <= ui2.askingSaid.clientHeight + 1;
     return;
   }
-  ui.askingQ.textContent = "";
-  ui.askingDots.hidden = true;
-  ui.askingMore.hidden = true;
+  ui2.askingQ.textContent = "";
+  ui2.askingDots.hidden = true;
+  ui2.askingMore.hidden = true;
   if (who === void 0) return;
   const w = mine ?? theirs.get(who) ?? { said: "", live: "" };
-  ui.askingWho.textContent = mine?.why ?? (who === now?.you ? voice.state.quiet ? "You\u2019re asking \xB7 Muted, only Lobby hears you" : "You\u2019re asking" : `${seatOf(who)?.name ?? "Someone"} is asking`);
-  ui.askingSaid.textContent = mine?.why ? "" : `${w.said} ${w.live}`.trim();
+  ui2.askingWho.textContent = mine?.why ?? (who === now?.you ? voice.state.quiet ? "You\u2019re asking \xB7 Muted, only Lobby hears you" : "You\u2019re asking" : `${seatOf(who)?.name ?? "Someone"} is asking`);
+  ui2.askingSaid.textContent = mine?.why ? "" : `${w.said} ${w.live}`.trim();
 }
 function endMine(ms) {
   clearTimeout(mineEnds);
@@ -2001,7 +2330,7 @@ function popNote(n, fresh) {
     if (n.spoken) showAnswer(n.id);
   }
   if (shownQ === n.id) {
-    if (n.status === "answered" && !ui.asking.classList.contains("is-full")) showAnswer(n.id, readMs(n.answer));
+    if (n.status === "answered" && !ui2.asking.classList.contains("is-full")) showAnswer(n.id, readMs(n.answer));
     else if (!answering(n) && n.status !== "answered") showAnswer(null);
     else drawAsking();
   }
@@ -2026,21 +2355,21 @@ function clearFeed() {
   rows.clear();
   for (const t of fading.values()) clearTimeout(t);
   fading.clear();
-  ui.feed.replaceChildren();
+  ui2.feed.replaceChildren();
   drawNotes();
 }
 function keepingEnd(change) {
-  const atEnd = ui.feed.scrollHeight - ui.feed.scrollTop - ui.feed.clientHeight < 48;
-  const was = ui.feed.childElementCount;
+  const atEnd = ui2.feed.scrollHeight - ui2.feed.scrollTop - ui2.feed.clientHeight < 48;
+  const was = ui2.feed.childElementCount;
   change();
-  if (was === 0 !== (ui.feed.childElementCount === 0)) drawNotes();
-  if (atEnd) ui.feed.scrollTop = ui.feed.scrollHeight;
+  if (was === 0 !== (ui2.feed.childElementCount === 0)) drawNotes();
+  if (atEnd) ui2.feed.scrollTop = ui2.feed.scrollHeight;
 }
 function place(row, at) {
   row.dataset.at = String(at);
   let before = null;
-  for (let e = ui.feed.lastElementChild; e && Number(e.dataset.at) > at; e = e.previousElementSibling) before = e;
-  ui.feed.insertBefore(row, before);
+  for (let e = ui2.feed.lastElementChild; e && Number(e.dataset.at) > at; e = e.previousElementSibling) before = e;
+  ui2.feed.insertBefore(row, before);
 }
 function group(row) {
   if (!(row instanceof HTMLElement) || !row.classList.contains("line")) return;
@@ -2121,8 +2450,8 @@ function putNote(n) {
     row.children[3].hidden = !(open && !n.answer);
     row.children[4].textContent = n.answer;
     const foot = row.children[5];
-    const status2 = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "stopped" ? "Stopped." : "";
-    foot.replaceChildren(el("span", "answer-status", status2));
+    const status3 = n.status === "failed" ? n.reason || "The agent could not answer." : n.status === "stopped" ? "Stopped." : "";
+    foot.replaceChildren(el("span", "answer-status", status3));
     if (open && (n.from === now?.you || runs())) foot.append(button("Stop", "", () => void send({ t: "stopq", id: n.id })));
   });
   if (n.status === "answered" && before?.status !== "answered" && room?.phase === "done") keepDone(room);
@@ -2131,30 +2460,30 @@ function drawNotes() {
   const s = room?.scribe;
   const name = s?.name || NAME;
   const host = seatOf(0);
-  ui.noting.hidden = !s?.on;
-  ui.notingText.textContent = ui.noting.title = `${name} is taking notes`;
-  ui.dot.hidden = !s?.on;
-  ui.openNotes.hidden = notesOpen;
-  ui.insp.hidden = !notesOpen;
-  for (const b of ui.seg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
-  for (const t of ui.insp.querySelectorAll(".tab")) t.hidden = t.dataset.tab !== tab;
+  ui2.noting.hidden = !s?.on;
+  ui2.notingText.textContent = ui2.noting.title = `${name} is taking notes`;
+  ui2.dot.hidden = !s?.on;
+  ui2.openNotes.hidden = notesOpen;
+  ui2.insp.hidden = !notesOpen;
+  for (const b of ui2.seg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
+  for (const t of ui2.insp.querySelectorAll(".tab")) t.hidden = t.dataset.tab !== tab;
   const mine2 = runs() && wantNotes && !scribe.listening;
   const lacks = !mine2 ? "" : !speech || speechIs === "unavailable" ? "Transcription needs a Mac with Apple silicon and macOS 15 or later." : !voice.state.on ? `${name} writes down what it hears in the call. Turn on your microphone to start.` : speechIs === "off" ? "To write down the call, turn on speech to text." : speechIs === "missing" || speechIs === "downloading" ? "Transcription needs Speech to text, a one-time download on this Mac." : scribe.problem ? `It is not writing down the call: ${scribe.problem}` : "";
   const mute = runs() && voice.state.on && speechIs === "ready" && (voiceIs === "missing" || voiceIs === "downloading");
   const needs = mine2 && voice.state.on && (speechIs === "off" || speechIs === "missing" || speechIs === "downloading");
-  ui.model.hidden = !needs && !mute;
-  ui.model.disabled = needs ? speechIs === "downloading" : voiceIs === "downloading";
-  if (needs && speechIs === "off") ui.model.textContent = "Turn on speech to text";
-  if (needs && speechIs === "missing") ui.model.textContent = "Download Speech to text";
-  if (mute && voiceIs === "missing") ui.model.textContent = "Download Agent voice";
+  ui2.model.hidden = !needs && !mute;
+  ui2.model.disabled = needs ? speechIs === "downloading" : voiceIs === "downloading";
+  if (needs && speechIs === "off") ui2.model.textContent = "Turn on speech to text";
+  if (needs && speechIs === "missing") ui2.model.textContent = "Download Speech to text";
+  if (mute && voiceIs === "missing") ui2.model.textContent = "Download Agent voice";
   const line = lacks || (mute ? "To answer aloud, it needs Agent voice, a one-time download on this Mac." : "");
-  ui.notesLine.hidden = !line;
-  ui.notesLine.textContent = line;
-  const empty = ui.feed.childElementCount === 0;
-  ui.feed.hidden = empty;
-  ui.blank.hidden = !empty;
-  ui.blank.classList.toggle("is-off", !s?.on);
-  ui.blankText.textContent = s?.on ? "Transcribing. What everyone says shows here." : runs() ? "Transcription is off. Turn it on with CC in the dock." : `Transcription is off. ${host?.name ?? "The host"} can turn it on.`;
+  ui2.notesLine.hidden = !line;
+  ui2.notesLine.textContent = line;
+  const empty = ui2.feed.childElementCount === 0;
+  ui2.feed.hidden = empty;
+  ui2.blank.hidden = !empty;
+  ui2.blank.classList.toggle("is-off", !s?.on);
+  ui2.blankText.textContent = s?.on ? "Transcribing. What everyone says shows here." : runs() ? "Transcription is off. Turn it on with CC in the dock." : `Transcription is off. ${host?.name ?? "The host"} can turn it on.`;
   drawTabCopy();
 }
 function drawSummary() {
@@ -2162,16 +2491,16 @@ function drawSummary() {
   const sm = summary;
   const has = !!sm?.text && sm.text.trim() !== NOTHING;
   const head = r ? summaryText(pastOf(r)).split("\n")[0] : "";
-  const shown = has ? `${head}
+  const shown2 = has ? `${head}
 ${sm.text}` : "";
-  if (shown !== sumShown) {
-    sumShown = shown;
-    ui.sum.replaceChildren(...has ? [el("span", "sum-day", head), ...markdown(sm.text)] : []);
+  if (shown2 !== sumShown) {
+    sumShown = shown2;
+    ui2.sum.replaceChildren(...has ? [el("span", "sum-day", head), ...markdown(sm.text)] : []);
   }
-  const state3 = has ? sm.writing ? "Updating\u2026" : sm.reason ? `Couldn\u2019t update: ${sm.reason}` : "" : sm?.writing ? "Writing the summary\u2026" : sm?.reason ? sm.reason : "The summary fills in as the meeting goes.";
-  ui.sumState.hidden = !state3;
-  ui.sumState.textContent = state3;
-  ui.sumState.classList.toggle("is-empty", !has);
+  const state4 = has ? sm.writing ? "Updating\u2026" : sm.reason ? `Couldn\u2019t update: ${sm.reason}` : "" : sm?.writing ? "Writing the summary\u2026" : sm?.reason ? sm.reason : "The summary fills in as the meeting goes.";
+  ui2.sumState.hidden = !state4;
+  ui2.sumState.textContent = state4;
+  ui2.sumState.classList.toggle("is-empty", !has);
   drawTabCopy();
 }
 function markdown(text, joined = false) {
@@ -2210,9 +2539,9 @@ function markdown(text, joined = false) {
 function drawRaised() {
   const r = room;
   const items = r?.items ?? [];
-  ui.none.hidden = items.length > 0;
-  ui.things.replaceChildren(...items.map(drawItem));
-  const n = ui.seg.querySelector('[data-tab="tasks"]');
+  ui2.none.hidden = items.length > 0;
+  ui2.things.replaceChildren(...items.map(drawItem));
+  const n = ui2.seg.querySelector('[data-tab="tasks"]');
   n.textContent = items.length > 0 ? `Tasks ${items.length}` : "Tasks";
   drawTabCopy();
 }
@@ -2257,8 +2586,8 @@ async function openPast(k) {
   viewDoc = "summary";
   drawView();
   draw();
-  ui.view.scrollTop = 0;
-  ui.viewBack.focus();
+  ui2.view.scrollTop = 0;
+  ui2.viewBack.focus();
 }
 function closePast() {
   if (!viewing) return false;
@@ -2269,36 +2598,36 @@ function closePast() {
 function drawView() {
   const v = viewing;
   if (!v) return;
-  ui.viewTitle.textContent = v.name;
-  ui.viewWhen.textContent = docBody(v.docs.summary).when || when(v.at);
-  for (const b of ui.viewSeg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.doc === viewDoc));
+  ui2.viewTitle.textContent = v.name;
+  ui2.viewWhen.textContent = docBody(v.docs.summary).when || when(v.at);
+  for (const b of ui2.viewSeg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.doc === viewDoc));
   const text = docBody(v.docs[viewDoc]).text.replace(/^(\s*[-*]) \[[ xX]\] /gm, "$1 ");
-  ui.viewBody.replaceChildren(...text ? markdown(text, true) : [el("p", "sum-p view-none", DOC_NONE[viewDoc])]);
+  ui2.viewBody.replaceChildren(...text ? markdown(text, true) : [el("p", "sum-p view-none", DOC_NONE[viewDoc])]);
   clearTimeout(viewCopied);
   viewCopied = 0;
-  ui.viewCopy.hidden = !v.docs[viewDoc].trim();
-  ui.viewCopy.querySelector("use").setAttribute("href", "#i-copy");
-  ui.viewCopy.classList.remove("is-done");
-  ui.viewCopy.setAttribute("aria-label", `Copy ${viewDoc}`);
-  tip(ui.viewCopy, `Copy ${viewDoc}`);
+  ui2.viewCopy.hidden = !v.docs[viewDoc].trim();
+  ui2.viewCopy.querySelector("use").setAttribute("href", "#i-copy");
+  ui2.viewCopy.classList.remove("is-done");
+  ui2.viewCopy.setAttribute("aria-label", `Copy ${viewDoc}`);
+  tip(ui2.viewCopy, `Copy ${viewDoc}`);
 }
-ui.viewBack.addEventListener("click", () => {
+ui2.viewBack.addEventListener("click", () => {
   closePast();
 });
-ui.viewSeg.addEventListener("click", (e) => {
+ui2.viewSeg.addEventListener("click", (e) => {
   const doc = e.target.closest("[data-doc]")?.dataset.doc;
   if (!doc || doc === viewDoc) return;
   viewDoc = doc;
   drawView();
 });
-ui.viewCopy.addEventListener("click", async () => {
+ui2.viewCopy.addEventListener("click", async () => {
   if (!viewing) return;
   const ok = await copy(viewing.docs[viewDoc]);
   if (!ok) return toast("Couldn\u2019t copy. Try again.");
-  ui.viewCopy.querySelector("use").setAttribute("href", "#i-check");
-  ui.viewCopy.classList.add("is-done");
-  ui.viewCopy.setAttribute("aria-label", "Copied");
-  tip(ui.viewCopy, "Copied");
+  ui2.viewCopy.querySelector("use").setAttribute("href", "#i-check");
+  ui2.viewCopy.classList.add("is-done");
+  ui2.viewCopy.setAttribute("aria-label", "Copied");
+  tip(ui2.viewCopy, "Copied");
   clearTimeout(viewCopied);
   viewCopied = window.setTimeout(drawView, 1600);
 });
@@ -2315,15 +2644,15 @@ async function drawPast() {
     rows2.sort((a, b) => b.at - a.at);
   }
   if (mine2 !== pastDrawn) return;
-  ui.pastNone.hidden = rows2.length > 0;
-  ui.past.hidden = rows2.length === 0;
-  ui.past.replaceChildren(...rows2.map(meetingRow));
+  ui2.pastNone.hidden = rows2.length > 0;
+  ui2.past.hidden = rows2.length === 0;
+  ui2.past.replaceChildren(...rows2.map(meetingRow));
 }
 async function drawKeep() {
   const f = supported() ? await status() : null;
-  ui.keep.hidden = !f || f.ready;
-  ui.kept.hidden = !f?.ready;
-  ui.keptText.textContent = `Standups are saved to \u201C${f?.name ?? "your folder"}\u201D.`;
+  ui2.keep.hidden = !f || f.ready;
+  ui2.kept.hidden = !f?.ready;
+  ui2.keptText.textContent = `Standups are saved to \u201C${f?.name ?? "your folder"}\u201D.`;
 }
 var pickFolder = async () => {
   if (!await pick2()) return;
@@ -2332,8 +2661,8 @@ var pickFolder = async () => {
   await fill((await readPast()).reverse(), name);
   void drawPast();
 };
-ui.keepPick.addEventListener("click", () => void pickFolder());
-ui.keptPick.addEventListener("click", () => void pickFolder());
+ui2.keepPick.addEventListener("click", () => void pickFolder());
+ui2.keptPick.addEventListener("click", () => void pickFolder());
 window.addEventListener("focus", () => {
   void drawKeep();
 });
@@ -2381,36 +2710,36 @@ async function toDesk(i) {
   drawRaised();
 }
 var hosting = false;
-ui.host.addEventListener("click", async () => {
+ui2.host.addEventListener("click", async () => {
   if (hosting) return;
-  ui.problem.textContent = "";
+  ui2.problem.textContent = "";
   hosting = true;
-  const slow = window.setTimeout(() => ui.host.classList.add("is-busy"), 200);
+  const slow = window.setTimeout(() => ui2.host.classList.add("is-busy"), 200);
   const r = await shared.open().catch(() => ({ ok: false, reason: "Lobby could not open a session." }));
   clearTimeout(slow);
-  ui.host.classList.remove("is-busy");
+  ui2.host.classList.remove("is-busy");
   hosting = false;
-  if (!r.ok) ui.problem.textContent = r.reason;
+  if (!r.ok) ui2.problem.textContent = r.reason;
   else draw();
 });
-ui.join.addEventListener("click", async () => {
-  ui.problem.textContent = "";
+ui2.join.addEventListener("click", async () => {
+  ui2.problem.textContent = "";
   const r = await shared.join().catch(() => ({ ok: false, reason: "Lobby could not show its join box." }));
-  if (!r.ok && r.reason !== "The person did not join.") ui.problem.textContent = r.reason;
+  if (!r.ok && r.reason !== "The person did not join.") ui2.problem.textContent = r.reason;
 });
-ui.su.addEventListener("click", () => {
+ui2.su.addEventListener("click", () => {
   const phase = room?.phase;
   void send(phase === "gathering" ? { t: "start", seconds: eachSeconds, shuffle: shuffled } : phase === "running" ? { t: "end" } : { t: "again" });
 });
-ui.turn.addEventListener("click", () => void send({ t: ui.turn.dataset.does === "done" ? "done" : "next" }));
+ui2.turn.addEventListener("click", () => void send({ t: ui2.turn.dataset.does === "done" ? "done" : "next" }));
 var mineSay = (text) => {
-  ui.mineNote.textContent = text;
+  ui2.mineNote.textContent = text;
   window.setTimeout(() => {
-    ui.mineNote.textContent = "";
+    ui2.mineNote.textContent = "";
   }, 4e3);
 };
-ui.fetch.addEventListener("click", async () => {
-  ui.fetch.disabled = true;
+ui2.fetch.addEventListener("click", async () => {
+  ui2.fetch.disabled = true;
   try {
     const got = await lobby.tools.call("agent-standup", "today", {});
     const text = typeof got?.text === "string" ? got.text.trim() : "";
@@ -2419,14 +2748,14 @@ ui.fetch.addEventListener("click", async () => {
   } catch (e) {
     mineSay(missing("Agent standup", e));
   }
-  ui.fetch.disabled = false;
+  ui2.fetch.disabled = false;
 });
 async function joinVoice() {
   if (voice.state.on) return true;
   if (joining || unseen) return false;
   joining = true;
   draw();
-  await lobby.permissions?.request(runs() && speech ? ["microphone", "speech"] : ["microphone"]).catch(() => false);
+  if (lobby.permissions) await askForCall((names) => lobby.permissions.request(names), runs() && speech ? ["microphone", "speech"] : ["microphone"]);
   const ok = await voice.join({ writeDown: runs() && speech !== void 0 });
   if (ok) {
     await send({ t: "voice", on: true, quiet: false });
@@ -2440,16 +2769,17 @@ async function joinVoice() {
   draw();
   return ok;
 }
+ui2.callAllow.addEventListener("click", () => void lobby.permissions?.request([DIRECT]).catch(() => false));
 function setQuiet(quiet) {
   if (!voice.state.on) return;
   voice.setQuiet(quiet);
   void send({ t: "voice", on: true, quiet: voice.state.quiet });
 }
-ui.mute.addEventListener("click", () => {
+ui2.mute.addEventListener("click", () => {
   if (voice.state.on) setQuiet(!voice.state.quiet);
   else void joinVoice();
 });
-ui.screenBtn.addEventListener("click", async () => {
+ui2.screenBtn.addEventListener("click", async () => {
   if (voice.state.sharing) return voice.unshare();
   const asked2 = Date.now();
   const ok = lobby.permissions ? await lobby.permissions.request(["screen"]).catch(() => false) : true;
@@ -2460,23 +2790,23 @@ ui.screenBtn.addEventListener("click", async () => {
   else if (!voice.state.sharing && !fresh) toast("Press Show your screen again to pick what to show.");
 });
 function closeMenus() {
-  const was = !ui.micMenu.hidden || !ui.suMenu.hidden || !ui.doorMenu.hidden;
-  ui.micMenu.hidden = ui.suMenu.hidden = ui.doorMenu.hidden = true;
-  ui.door.setAttribute("aria-expanded", "false");
+  const was = !ui2.micMenu.hidden || !ui2.suMenu.hidden || !ui2.doorMenu.hidden;
+  ui2.micMenu.hidden = ui2.suMenu.hidden = ui2.doorMenu.hidden = true;
+  ui2.door.setAttribute("aria-expanded", "false");
   return was;
 }
 function drawDoor() {
   const n = runs() ? door.length : 0;
-  ui.door.hidden = n === 0;
+  ui2.door.hidden = n === 0;
   const say2 = n === 1 ? `${door[0].name} is at the door` : `${n} people are at the door`;
-  ui.door.setAttribute("aria-label", say2);
-  ui.door.dataset.hint = say2;
+  ui2.door.setAttribute("aria-label", say2);
+  ui2.door.dataset.hint = say2;
   if (n === 0) {
-    ui.doorMenu.hidden = true;
-    ui.door.setAttribute("aria-expanded", "false");
+    ui2.doorMenu.hidden = true;
+    ui2.door.setAttribute("aria-expanded", "false");
     return;
   }
-  ui.doorList.replaceChildren(...door.map(({ p, name }) => {
+  ui2.doorList.replaceChildren(...door.map(({ p, name }) => {
     const li = el("li");
     li.append(
       el("span", "door-who", name),
@@ -2485,21 +2815,21 @@ function drawDoor() {
     );
     return li;
   }));
-  ui.doorAll.hidden = n < 2;
+  ui2.doorAll.hidden = n < 2;
 }
-ui.door.addEventListener("click", (e) => {
-  const open = openMenu(ui.doorMenu, ui.door, "left");
-  ui.door.setAttribute("aria-expanded", String(open));
-  if (open && e.detail === 0) ui.doorMenu.querySelector(".door-in")?.focus();
+ui2.door.addEventListener("click", (e) => {
+  const open = openMenu(ui2.doorMenu, ui2.door, "left");
+  ui2.door.setAttribute("aria-expanded", String(open));
+  if (open && e.detail === 0) ui2.doorMenu.querySelector(".door-in")?.focus();
 });
-ui.doorAllIn.addEventListener("click", () => void send({ t: "letin", p: "all" }));
-ui.waitLeave.addEventListener("click", () => void shared.leave().catch(() => void 0));
+ui2.doorAllIn.addEventListener("click", () => void send({ t: "letin", p: "all" }));
+ui2.waitLeave.addEventListener("click", () => void shared.leave().catch(() => void 0));
 function openMenu(menu, by, side) {
   const open = menu.hidden;
   closeMenus();
   if (!open) return false;
   menu.hidden = false;
-  const b = by.getBoundingClientRect(), s = ui.stage.getBoundingClientRect();
+  const b = by.getBoundingClientRect(), s = ui2.stage.getBoundingClientRect();
   menu.style.left = menu.style.right = "";
   if (side === "left") menu.style.left = `${Math.max(12, b.left - s.left - 8)}px`;
   else menu.style.right = `${Math.max(12, s.right - b.right - 8)}px`;
@@ -2509,11 +2839,11 @@ addEventListener("pointerdown", (e) => {
   const t = e.target;
   if (!t?.closest(".menu, .mic-pick, .su-pick, .way-out, .door")) closeMenus();
 });
-ui.micPick.addEventListener("click", async () => {
-  if (!openMenu(ui.micMenu, ui.mute, "left")) return;
-  ui.micMenu.replaceChildren(el("div", "lbl", "Microphone"));
+ui2.micPick.addEventListener("click", async () => {
+  if (!openMenu(ui2.micMenu, ui2.mute, "left")) return;
+  ui2.micMenu.replaceChildren(el("div", "lbl", "Microphone"));
   const mics = await voice.mics();
-  if (mics.length === 0) ui.micMenu.append(el("div", "lbl", "No microphone was found on this Mac."));
+  if (mics.length === 0) ui2.micMenu.append(el("div", "lbl", "No microphone was found on this Mac."));
   for (const m of mics) {
     const b = el("button", "is-pick");
     b.type = "button";
@@ -2526,11 +2856,11 @@ ui.micPick.addEventListener("click", async () => {
       const ok = await voice.setMic(m.id);
       toast(ok ? `Using ${m.name}` : voice.state.problem || "That microphone could not be used.");
     });
-    ui.micMenu.append(b);
+    ui2.micMenu.append(b);
   }
 });
 function drawSuMenu() {
-  ui.suMenu.replaceChildren(el("div", "lbl", "Each person"));
+  ui2.suMenu.replaceChildren(el("div", "lbl", "Each person"));
   for (const sec of SECONDS) {
     const b = el("button", "is-pick");
     b.type = "button";
@@ -2541,9 +2871,9 @@ function drawSuMenu() {
       eachSeconds = sec;
       drawSuMenu();
     });
-    ui.suMenu.append(b);
+    ui2.suMenu.append(b);
   }
-  ui.suMenu.append(el("div", "rule"));
+  ui2.suMenu.append(el("div", "rule"));
   const sh = el("button", "is-pick");
   sh.type = "button";
   sh.setAttribute("role", "menuitemcheckbox");
@@ -2553,16 +2883,16 @@ function drawSuMenu() {
     shuffled = !shuffled;
     drawSuMenu();
   });
-  ui.suMenu.append(sh);
+  ui2.suMenu.append(sh);
 }
-ui.suPick.addEventListener("click", () => {
-  if (openMenu(ui.suMenu, ui.su, "left")) drawSuMenu();
+ui2.suPick.addEventListener("click", () => {
+  if (openMenu(ui2.suMenu, ui2.su, "left")) drawSuMenu();
 });
-ui.wayOut.addEventListener("click", () => {
+ui2.wayOut.addEventListener("click", () => {
   closeMenus();
   void shared.leave().catch(() => void 0);
 });
-var hint = $(".hint");
+var hint = $2(".hint");
 var hintOn = null;
 var hintWait = 0;
 var hintGone = 0;
@@ -2593,24 +2923,24 @@ for (const b of document.querySelectorAll("[data-hint]")) {
   b.addEventListener("blur", hideHint);
 }
 var copiedEnds = 0;
-ui.copy.addEventListener("click", async () => {
+ui2.copy.addEventListener("click", async () => {
   const r = await shared.copyInvitation().catch(() => ({ ok: false, reason: "" }));
   if (!r.ok) return toast(r.reason || "Couldn\u2019t copy the invitation.");
-  const use = ui.copy.querySelector("use");
+  const use = ui2.copy.querySelector("use");
   clearTimeout(copiedEnds);
   use.setAttribute("href", "#i-check");
-  ui.copy.dataset.hint = "Copied";
-  ui.copy.setAttribute("aria-label", "Meeting link copied");
-  ui.copy.classList.remove("is-done");
-  void ui.copy.offsetWidth;
-  ui.copy.classList.add("is-done");
-  showHint(ui.copy);
+  ui2.copy.dataset.hint = "Copied";
+  ui2.copy.setAttribute("aria-label", "Meeting link copied");
+  ui2.copy.classList.remove("is-done");
+  void ui2.copy.offsetWidth;
+  ui2.copy.classList.add("is-done");
+  showHint(ui2.copy);
   copiedEnds = window.setTimeout(() => {
     use.setAttribute("href", "#i-copy");
-    ui.copy.dataset.hint = "Copy meeting link";
-    ui.copy.setAttribute("aria-label", "Copy meeting link");
-    ui.copy.classList.remove("is-done");
-    if (hintOn === ui.copy) showHint(ui.copy);
+    ui2.copy.dataset.hint = "Copy meeting link";
+    ui2.copy.setAttribute("aria-label", "Copy meeting link");
+    ui2.copy.classList.remove("is-done");
+    if (hintOn === ui2.copy) showHint(ui2.copy);
     else hideHint();
   }, 1600);
 });
@@ -2619,7 +2949,7 @@ var holding = false;
 var unmuted = false;
 var hostOnly = false;
 var unmuting = 0;
-var bars = [...ui.hold.querySelectorAll(".eq i")];
+var bars = [...ui2.hold.querySelectorAll(".eq i")];
 var eqFrame = 0;
 function eq() {
   cancelAnimationFrame(eqFrame);
@@ -2695,14 +3025,14 @@ function release() {
   if (quick) stopAnswer();
   if (!could && mine) endMine(0);
 }
-ui.hold.addEventListener("pointerdown", (e) => {
+ui2.hold.addEventListener("pointerdown", (e) => {
   try {
-    ui.hold.setPointerCapture(e.pointerId);
+    ui2.hold.setPointerCapture(e.pointerId);
   } catch {
   }
   press();
 });
-for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) ui.hold.addEventListener(end, release);
+for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) ui2.hold.addEventListener(end, release);
 window.addEventListener("pagehide", () => holdTalk(false));
 var typing = (t) => t instanceof HTMLElement && (t.matches("input, textarea, select") || t.isContentEditable);
 addEventListener("keydown", (e) => {
@@ -2712,7 +3042,7 @@ addEventListener("keydown", (e) => {
     if (closeMenus()) return;
     if (!holding && stopAnswer()) return;
     if (typing(e.target)) return e.target.blur();
-    if ((shownQ || saidQ) && !ui.asking.hidden && !mine) {
+    if ((shownQ || saidQ) && !ui2.asking.hidden && !mine) {
       showSaid("");
       return showAnswer(null);
     }
@@ -2739,11 +3069,11 @@ addEventListener("keyup", (e) => {
   release();
 });
 var drawAsk = () => {
-  ui.askSend.disabled = !ui.askText.value.trim() || !room;
+  ui2.askSend.disabled = !ui2.askText.value.trim() || !room;
 };
-ui.askText.addEventListener("input", drawAsk);
+ui2.askText.addEventListener("input", drawAsk);
 var sends = /* @__PURE__ */ new Map();
-for (const f of [ui.askForm, ui.raise]) {
+for (const f of [ui2.askForm, ui2.raise]) {
   f.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches("textarea")) {
       e.preventDefault();
@@ -2754,14 +3084,14 @@ for (const f of [ui.askForm, ui.raise]) {
 }
 var askBusy = false;
 var addBusy = false;
-sends.set(ui.askForm, () => {
-  const text = ui.askText.value.trim();
-  if (!text || askBusy || ui.askSend.disabled) return;
+sends.set(ui2.askForm, () => {
+  const text = ui2.askText.value.trim();
+  if (!text || askBusy || ui2.askSend.disabled) return;
   askBusy = true;
   void send({ t: "q", text }).then((ok) => {
     askBusy = false;
     if (ok) {
-      ui.askText.value = "";
+      ui2.askText.value = "";
       drawAsk();
     }
   });
@@ -2773,18 +3103,18 @@ function showNotes(open, to = tab) {
   drawNotes();
   drawAsking();
   fit();
-  if (open && tab === "transcript") ui.feed.scrollTop = ui.feed.scrollHeight;
+  if (open && tab === "transcript") ui2.feed.scrollTop = ui2.feed.scrollHeight;
 }
-ui.openNotes.addEventListener("click", () => showNotes(true));
-ui.closeNotes.addEventListener("click", () => showNotes(false));
-ui.seeSummary.addEventListener("click", () => showNotes(true, "summary"));
-ui.seg.addEventListener("click", (e) => {
+ui2.openNotes.addEventListener("click", () => showNotes(true));
+ui2.closeNotes.addEventListener("click", () => showNotes(false));
+ui2.seeSummary.addEventListener("click", () => showNotes(true, "summary"));
+ui2.seg.addEventListener("click", (e) => {
   const t = e.target.closest("[data-tab]")?.dataset.tab;
   if (t === "transcript" || t === "summary" || t === "tasks") showNotes(true, t);
 });
 async function setNotes(on) {
   wantNotes = on;
-  ui.notesNote.textContent = "";
+  ui2.notesNote.textContent = "";
   if (on && speech) {
     if (!voice.state.on) await joinVoice();
     else if (speechIs === "off") await lobby.permissions?.request(["speech"]).catch(() => false);
@@ -2795,8 +3125,8 @@ async function setNotes(on) {
   drawDock();
   drawNotes();
 }
-ui.cc.addEventListener("click", () => void setNotes(!(wantNotes || room?.scribe.on === true)));
-ui.model.addEventListener("click", async () => {
+ui2.cc.addEventListener("click", () => void setNotes(!(wantNotes || room?.scribe.on === true)));
+ui2.model.addEventListener("click", async () => {
   if (!speech) return;
   if (speechIs === "off") {
     await lobby.permissions?.request(["speech"]).catch(() => false);
@@ -2807,14 +3137,14 @@ ui.model.addEventListener("click", async () => {
   const fetched = (voiceNext ? speech.prepareVoice() : speech.prepare()).catch(() => ({ ok: false, reason: "Lobby could not fetch it." }));
   if (voiceNext) voiceIs = "downloading";
   else speechIs = "downloading";
-  ui.model.textContent = voiceNext ? "Downloading Agent voice\u2026" : "Downloading Speech to text\u2026";
+  ui2.model.textContent = voiceNext ? "Downloading Agent voice\u2026" : "Downloading Speech to text\u2026";
   drawNotes();
   const watch = window.setInterval(() => void readSpeech(), 500);
   const r = await fetched;
   clearInterval(watch);
   await readSpeech();
   syncScribe();
-  if (!r.ok && r.reason !== "Not downloaded.") ui.notesNote.textContent = r.reason;
+  if (!r.ok && r.reason !== "Not downloaded.") ui2.notesNote.textContent = r.reason;
 });
 function tabText() {
   if (tab === "transcript") return transcriptCopy();
@@ -2849,47 +3179,47 @@ ${NAME}: ${n.answer}` : ""}`);
   return out.join("\n\n");
 }
 function drawTabCopy() {
-  ui.tabCopy.hidden = !tabHas();
+  ui2.tabCopy.hidden = !tabHas();
   if (tabCopied && copiedTab === tab) return;
   if (tabCopied) {
     clearTimeout(tabCopied);
     tabCopied = 0;
-    ui.tabCopy.querySelector("use").setAttribute("href", "#i-copy");
-    ui.tabCopy.classList.remove("is-done");
+    ui2.tabCopy.querySelector("use").setAttribute("href", "#i-copy");
+    ui2.tabCopy.classList.remove("is-done");
   }
   const label = `Copy ${tab}`;
-  ui.tabCopy.setAttribute("aria-label", label);
-  tip(ui.tabCopy, label);
+  ui2.tabCopy.setAttribute("aria-label", label);
+  tip(ui2.tabCopy, label);
 }
-ui.tabCopy.addEventListener("click", async () => {
+ui2.tabCopy.addEventListener("click", async () => {
   const t = tab;
   const ok = await copy(tabText());
   copiedTab = t;
   if (!ok) toast("Couldn\u2019t copy. Try again.");
-  const use = ui.tabCopy.querySelector("use");
+  const use = ui2.tabCopy.querySelector("use");
   clearTimeout(tabCopied);
   use.setAttribute("href", ok ? "#i-check" : "#i-copy");
   const said_ = ok ? "Copied" : "Couldn\u2019t copy";
-  ui.tabCopy.setAttribute("aria-label", said_);
-  tip(ui.tabCopy, said_);
-  ui.tabCopy.classList.remove("is-done");
-  void ui.tabCopy.offsetWidth;
-  ui.tabCopy.classList.toggle("is-done", ok);
+  ui2.tabCopy.setAttribute("aria-label", said_);
+  tip(ui2.tabCopy, said_);
+  ui2.tabCopy.classList.remove("is-done");
+  void ui2.tabCopy.offsetWidth;
+  ui2.tabCopy.classList.toggle("is-done", ok);
   tabCopied = window.setTimeout(() => {
     tabCopied = 0;
     use.setAttribute("href", "#i-copy");
-    ui.tabCopy.classList.remove("is-done");
+    ui2.tabCopy.classList.remove("is-done");
     drawTabCopy();
   }, 1500);
 });
 var INSP_MIN = 280;
 var INSP_MAX = 640;
 var INSP_KEY = "standup-room.notes-width";
-function setInspWidth(w, keep = true) {
+function setInspWidth(w, keep2 = true) {
   const px = Math.round(Math.min(INSP_MAX, Math.max(INSP_MIN, w)));
-  ui.insp.style.setProperty("--insp-w", `${px}px`);
-  ui.grip.setAttribute("aria-valuenow", String(px));
-  if (keep) {
+  ui2.insp.style.setProperty("--insp-w", `${px}px`);
+  ui2.grip.setAttribute("aria-valuenow", String(px));
+  if (keep2) {
     try {
       localStorage.setItem(INSP_KEY, String(px));
     } catch {
@@ -2897,8 +3227,8 @@ function setInspWidth(w, keep = true) {
   }
 }
 {
-  ui.grip.setAttribute("aria-valuemin", String(INSP_MIN));
-  ui.grip.setAttribute("aria-valuemax", String(INSP_MAX));
+  ui2.grip.setAttribute("aria-valuemin", String(INSP_MIN));
+  ui2.grip.setAttribute("aria-valuemax", String(INSP_MAX));
   let kept2 = NaN;
   try {
     kept2 = Number(localStorage.getItem(INSP_KEY));
@@ -2906,27 +3236,27 @@ function setInspWidth(w, keep = true) {
   }
   setInspWidth(kept2 >= INSP_MIN ? kept2 : 340, false);
 }
-ui.grip.addEventListener("pointerdown", (e) => {
+ui2.grip.addEventListener("pointerdown", (e) => {
   e.preventDefault();
-  const startX = e.clientX, startW = ui.insp.getBoundingClientRect().width;
-  ui.grip.setPointerCapture(e.pointerId);
-  ui.grip.classList.add("is-dragging");
+  const startX = e.clientX, startW = ui2.insp.getBoundingClientRect().width;
+  ui2.grip.setPointerCapture(e.pointerId);
+  ui2.grip.classList.add("is-dragging");
   document.body.classList.add("is-resizing");
   const move = (m) => setInspWidth(startW + (startX - m.clientX), false);
   const up = (u) => {
-    ui.grip.removeEventListener("pointermove", move);
-    ui.grip.removeEventListener("pointerup", up);
-    ui.grip.removeEventListener("pointercancel", up);
-    ui.grip.classList.remove("is-dragging");
+    ui2.grip.removeEventListener("pointermove", move);
+    ui2.grip.removeEventListener("pointerup", up);
+    ui2.grip.removeEventListener("pointercancel", up);
+    ui2.grip.classList.remove("is-dragging");
     document.body.classList.remove("is-resizing");
     setInspWidth(startW + (startX - u.clientX));
   };
-  ui.grip.addEventListener("pointermove", move);
-  ui.grip.addEventListener("pointerup", up);
-  ui.grip.addEventListener("pointercancel", up);
+  ui2.grip.addEventListener("pointermove", move);
+  ui2.grip.addEventListener("pointerup", up);
+  ui2.grip.addEventListener("pointercancel", up);
 });
-ui.grip.addEventListener("keydown", (e) => {
-  const w = ui.insp.getBoundingClientRect().width;
+ui2.grip.addEventListener("keydown", (e) => {
+  const w = ui2.insp.getBoundingClientRect().width;
   if (e.key === "ArrowLeft") {
     e.preventDefault();
     setInspWidth(w + 16);
@@ -2936,23 +3266,23 @@ ui.grip.addEventListener("keydown", (e) => {
     setInspWidth(w - 16);
   }
 });
-ui.grip.addEventListener("dblclick", () => setInspWidth(340));
-sends.set(ui.raise, () => {
-  const text = ui.raiseText.value.trim();
+ui2.grip.addEventListener("dblclick", () => setInspWidth(340));
+sends.set(ui2.raise, () => {
+  const text = ui2.raiseText.value.trim();
   if (!text || addBusy) return;
   addBusy = true;
   void send({ t: "item", kind: "task", text, to: null }).then((ok) => {
     addBusy = false;
     if (ok) {
-      ui.raiseText.value = "";
+      ui2.raiseText.value = "";
       drawAdd();
     }
   });
 });
 var drawAdd = () => {
-  ui.raise.querySelector(".add").disabled = !ui.raiseText.value.trim();
+  ui2.raise.querySelector(".add").disabled = !ui2.raiseText.value.trim();
 };
-ui.raiseText.addEventListener("input", drawAdd);
+ui2.raiseText.addEventListener("input", drawAdd);
 drawAdd();
 void surfaced.then(draw);
 void surfaced.then(() => unseen ? draw() : shared.current().then(onSession, () => draw()));
@@ -2963,4 +3293,5 @@ addEventListener("beforeunload", bye);
 addEventListener("pagehide", bye);
 void drawPast();
 void drawKeep();
+startNext();
 draw();
