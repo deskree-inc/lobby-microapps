@@ -9,6 +9,16 @@
         "rocket/screens/1.jpg",
         "rocket/screens/2.jpg",
         "rocket/screens/3.jpg"
+      ],
+      "group": "play",
+      "line": "Land first, in the dark.",
+      "search": [
+        "game",
+        "fly",
+        "race",
+        "friends",
+        "space",
+        "fun"
       ]
     },
     {
@@ -18,6 +28,20 @@
         "architecture-map/screens/1.jpg",
         "architecture-map/screens/2.jpg",
         "architecture-map/screens/3.jpg"
+      ],
+      "group": "code",
+      "line": "See how the parts fit together.",
+      "search": [
+        "diagram",
+        "structure",
+        "overview",
+        "dependencies",
+        "onboarding",
+        "new project"
+      ],
+      "needs": [
+        "agent",
+        "project"
       ]
     },
     {
@@ -27,6 +51,19 @@
         "obysphere/screens/1.jpg",
         "obysphere/screens/2.jpg",
         "obysphere/screens/3.jpg"
+      ],
+      "group": "together",
+      "line": "See who asked whom, and answer.",
+      "search": [
+        "oby",
+        "conversations",
+        "approve",
+        "requests"
+      ],
+      "needs": [
+        {
+          "text": "Obysphere open on this Mac"
+        }
       ]
     },
     {
@@ -35,6 +72,18 @@
       "screens": [
         "agent-standup/screens/1.jpg",
         "agent-standup/screens/2.jpg"
+      ],
+      "group": "agents",
+      "line": "See what your agents did today.",
+      "search": [
+        "summary",
+        "daily",
+        "report",
+        "status",
+        "sessions"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -43,6 +92,18 @@
       "screens": [
         "handoff-notes/screens/1.jpg",
         "handoff-notes/screens/2.jpg"
+      ],
+      "group": "agents",
+      "line": "Let one session leave notes for the next.",
+      "search": [
+        "remember",
+        "memory",
+        "todo",
+        "blockers",
+        "continue"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -52,6 +113,21 @@
         "pr-radar/screens/1.jpg",
         "pr-radar/screens/2.jpg",
         "pr-radar/screens/3.jpg"
+      ],
+      "group": "code",
+      "line": "See which pull requests wait for you.",
+      "search": [
+        "github",
+        "review",
+        "checks",
+        "failing",
+        "merge",
+        "ci"
+      ],
+      "needs": [
+        "agent",
+        "git",
+        "gh"
       ]
     },
     {
@@ -61,6 +137,18 @@
         "planning-poker/screens/1.jpg",
         "planning-poker/screens/2.jpg",
         "planning-poker/screens/3.jpg"
+      ],
+      "group": "together",
+      "line": "Estimate work together, without peeking.",
+      "search": [
+        "sprint",
+        "points",
+        "scrum",
+        "vote",
+        "story"
+      ],
+      "needs": [
+        "people"
       ]
     },
     {
@@ -70,6 +158,19 @@
         "playbooks/screens/1.jpg",
         "playbooks/screens/2.jpg",
         "playbooks/screens/3.jpg"
+      ],
+      "group": "agents",
+      "line": "Run your saved checklists on a project.",
+      "search": [
+        "prompts",
+        "release",
+        "templates",
+        "steps",
+        "bug"
+      ],
+      "needs": [
+        "agent",
+        "project"
       ]
     },
     {
@@ -78,6 +179,21 @@
       "screens": [
         "spend-meter/screens/1.jpg",
         "spend-meter/screens/2.jpg"
+      ],
+      "group": "agents",
+      "line": "See what Claude Code costs you each day.",
+      "search": [
+        "money",
+        "tokens",
+        "budget",
+        "usage",
+        "price",
+        "spending"
+      ],
+      "needs": [
+        {
+          "text": "Claude Code, used on this computer"
+        }
       ]
     },
     {
@@ -87,6 +203,20 @@
         "change-replay/screens/1.jpg",
         "change-replay/screens/2.jpg",
         "change-replay/screens/3.jpg"
+      ],
+      "group": "agents",
+      "line": "See what changed while you were away.",
+      "search": [
+        "history",
+        "commits",
+        "diff",
+        "session",
+        "agents did",
+        "timeline"
+      ],
+      "needs": [
+        "agent",
+        "git"
       ]
     },
     {
@@ -96,6 +226,18 @@
         "control-room/screens/1.jpg",
         "control-room/screens/2.jpg",
         "control-room/screens/3.jpg"
+      ],
+      "group": "agents",
+      "line": "Watch your agents at work in a 3D room.",
+      "search": [
+        "robots",
+        "office",
+        "sessions",
+        "status",
+        "waiting"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -105,6 +247,21 @@
         "code-city/screens/1.jpg",
         "code-city/screens/2.jpg",
         "code-city/screens/3.jpg"
+      ],
+      "group": "code",
+      "line": "Walk through a project as a 3D city.",
+      "search": [
+        "visualize",
+        "explore",
+        "files",
+        "hotspots",
+        "overview",
+        "new project"
+      ],
+      "needs": [
+        "agent",
+        "git",
+        "project"
       ]
     },
     {
@@ -113,6 +270,18 @@
       "screens": [
         "ask-me-desk/screens/1.jpg",
         "ask-me-desk/screens/2.jpg"
+      ],
+      "group": "agents",
+      "line": "Answer your agents’ questions from one list.",
+      "search": [
+        "decisions",
+        "blocked",
+        "waiting",
+        "reply",
+        "inbox"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -122,6 +291,18 @@
         "crew-radio/screens/1.jpg",
         "crew-radio/screens/2.jpg",
         "crew-radio/screens/3.jpg"
+      ],
+      "group": "together",
+      "line": "Hear when agents reach for the same files.",
+      "search": [
+        "conflict",
+        "collision",
+        "merge",
+        "teammates",
+        "overlap"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -131,6 +312,19 @@
         "office-hours/screens/1.jpg",
         "office-hours/screens/2.jpg",
         "office-hours/screens/3.jpg"
+      ],
+      "group": "together",
+      "line": "Let your agent answer teammates about your code.",
+      "search": [
+        "questions",
+        "help",
+        "explain",
+        "onboarding"
+      ],
+      "needs": [
+        "agent",
+        "project",
+        "people"
       ]
     },
     {
@@ -140,7 +334,21 @@
         "standup-room/screens/1.jpg",
         "standup-room/screens/2.jpg",
         "standup-room/screens/3.jpg"
-      ]
+      ],
+      "group": "together",
+      "line": "Run your team’s standup by voice.",
+      "search": [
+        "meeting",
+        "daily",
+        "transcript",
+        "notes",
+        "call",
+        "share screen"
+      ],
+      "needs": [
+        "people"
+      ],
+      "lobby": "0.1.13"
     },
     {
       "path": "pit-crew/dist",
@@ -148,6 +356,18 @@
       "screens": [
         "pit-crew/screens/1.jpg",
         "pit-crew/screens/2.jpg"
+      ],
+      "group": "play",
+      "line": "Race your agents on their real work.",
+      "search": [
+        "game",
+        "cars",
+        "speed",
+        "bet"
+      ],
+      "needs": [
+        "agent",
+        "git"
       ]
     },
     {
@@ -157,6 +377,18 @@
         "review-roulette/screens/1.jpg",
         "review-roulette/screens/2.jpg",
         "review-roulette/screens/3.jpg"
+      ],
+      "group": "play",
+      "line": "Judge an agent’s change in 30 seconds.",
+      "search": [
+        "game",
+        "code review",
+        "quiz",
+        "practise"
+      ],
+      "needs": [
+        "agent",
+        "git"
       ]
     },
     {
@@ -165,6 +397,19 @@
       "screens": [
         "city-siege/screens/1.jpg",
         "city-siege/screens/2.jpg"
+      ],
+      "group": "play",
+      "line": "Fight your real problems as monsters.",
+      "search": [
+        "game",
+        "bugs",
+        "blockers",
+        "fix"
+      ],
+      "needs": [
+        {
+          "text": "One of PR radar, Handoff notes, Ask-me desk or Crew radio"
+        }
       ]
     },
     {
@@ -174,6 +419,19 @@
         "lost-in-the-city/screens/1.jpg",
         "lost-in-the-city/screens/2.jpg",
         "lost-in-the-city/screens/3.jpg"
+      ],
+      "group": "play",
+      "line": "Guess the file from your agent’s clue.",
+      "search": [
+        "game",
+        "quiz",
+        "learn",
+        "code"
+      ],
+      "needs": [
+        "agent",
+        "git",
+        "project"
       ]
     },
     {
@@ -183,6 +441,17 @@
         "day-bingo/screens/1.jpg",
         "day-bingo/screens/2.jpg",
         "day-bingo/screens/3.jpg"
+      ],
+      "group": "play",
+      "line": "Play bingo on your workday.",
+      "search": [
+        "game",
+        "streak",
+        "fun",
+        "team"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -192,6 +461,21 @@
         "evidence-board/screens/1.jpg",
         "evidence-board/screens/2.jpg",
         "evidence-board/screens/3.jpg"
+      ],
+      "group": "think",
+      "line": "Find where your documents disagree.",
+      "search": [
+        "contracts",
+        "emails",
+        "facts",
+        "research",
+        "investigate",
+        "compare",
+        "case",
+        "pdf"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -201,6 +485,19 @@
         "round-table/screens/1.jpg",
         "round-table/screens/2.jpg",
         "round-table/screens/3.jpg"
+      ],
+      "group": "think",
+      "line": "Put one big choice to five advisers.",
+      "search": [
+        "decide",
+        "decision",
+        "advice",
+        "opinions",
+        "pros cons",
+        "debate"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -211,6 +508,21 @@
         "what-if-lab/screens/2.jpg",
         "what-if-lab/screens/3.jpg",
         "what-if-lab/screens/4.jpg"
+      ],
+      "group": "think",
+      "line": "See a decision as hundreds of futures.",
+      "search": [
+        "plan",
+        "budget",
+        "forecast",
+        "risk",
+        "odds",
+        "choose",
+        "money",
+        "simulate"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -220,6 +532,21 @@
         "rehearsal/screens/1.jpg",
         "rehearsal/screens/2.jpg",
         "rehearsal/screens/3.jpg"
+      ],
+      "group": "think",
+      "line": "Practise a hard conversation before you have it.",
+      "search": [
+        "prepare",
+        "talk",
+        "raise",
+        "interview",
+        "negotiate",
+        "speech",
+        "boss",
+        "bad news"
+      ],
+      "needs": [
+        "agent"
       ]
     },
     {
@@ -229,7 +556,24 @@
         "one-desk/screens/1.jpg",
         "one-desk/screens/2.jpg",
         "one-desk/screens/3.jpg"
-      ]
+      ],
+      "group": "together",
+      "line": "Use one mouse and keyboard on all your computers.",
+      "search": [
+        "share mouse",
+        "copy paste",
+        "windows",
+        "linux"
+      ],
+      "needs": [
+        "computers"
+      ],
+      "lobby": "0.1.13"
     }
+  ],
+  "picks": [
+    "rehearsal",
+    "what-if-lab",
+    "evidence-board"
   ]
 }
