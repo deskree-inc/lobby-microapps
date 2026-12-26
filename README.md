@@ -49,7 +49,7 @@ catalog.json        Microapps listed in Lobby's Community tab
   src/, static/     Source
   dist/             Built microapp (committed; this is what Lobby installs)
   banner.jpg        Optional banner for the Community tab
-  screens/          Optional pictures for its page's carousel
+  screens/          Pictures for its page; the first is its picture on the list
   README.md
 ```
 
@@ -60,12 +60,28 @@ catalog.json        Microapps listed in Lobby's Community tab
 3. Add it to `catalog.json`:
 
    ```json
-   { "path": "<microapp>/dist", "about": "What it does, in a paragraph or two.", "banner": "<microapp>/banner.jpg" }
+   { "path": "<microapp>/dist", "group": "code", "line": "See what it does.", "search": ["other", "words"], "needs": ["git"],
+     "about": "What it does, in a paragraph or two.", "screens": ["<microapp>/screens/1.jpg"] }
    ```
 
    - `about`: plain text for its page in Lobby; a blank line starts a new paragraph.
-   - `banner`: optional. A 3:1 PNG, JPEG or WebP under 1 MB, shown when `"featured": true`. One microapp is featured.
-   - `screens`: optional. Up to 5 pictures for the carousel on its page: 16:10 PNG, JPEG or WebP, each under 1 MB.
+   - `banner`: optional. A 3:1 PNG, JPEG or WebP under 1 MB, shown when `"featured": true` by Lobby versions without
+     `picks`. One microapp is featured.
+   - `screens`: optional. Up to 5 pictures for its page: 16:10 PNG, JPEG or WebP, each under 1 MB. The first is its
+     picture on the list, so make it the one that says most.
+   - `group`: what a person would add it for. `think` (Think it through), `together` (Work together), `agents`
+     (Follow my agents), `code` (Understand code) or `play` (Play). Without one it is under More apps.
+   - `line`: what it lets a person do, in one sentence of at most 50 characters, starting with a verb: "See which pull
+     requests wait for you."
+   - `search`: a few more words people would look for it by, that its name and line don't have.
+   - `needs`: what must be there before it is any use, so Lobby can say what is missing. Lobby looks for `agent` (a
+     coding agent), `git` and `gh` (GitHub's command). `project`, `people` and `computers` are chosen once it is open:
+     a project kept in Git, other people with Lobby, a second computer. For anything else, say it in words, such as
+     `{ "text": "Obysphere open on this Mac" }`: Lobby shows it and says it can't check it.
+   - `lobby`: the oldest Lobby it works with, such as `"0.1.13"`, when it uses something newer than most people have.
+
+   At the top level, `picks` names up to 3 apps, by id, shown large at the top. Keep `catalog.json` under 64 KB: Lobby
+   reads nothing bigger. Lobby versions before these fields ignore them.
 4. Add a row to the table above.
 
 ## License
