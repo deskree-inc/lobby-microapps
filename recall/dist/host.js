@@ -10,6 +10,7 @@
   var RETRY_MS = 250;
   var GRACE_MS = 400;
   var people = /* @__PURE__ */ new Map();
+  var session = Date.now().toString(36);
   var quiz = { run: 0, phase: "lobby", title: "", seconds: 20, questions: [], n: 0, ends: 0 };
   var clock;
   var text = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -18,7 +19,7 @@
     const now = quiz.questions[quiz.n], shown = quiz.phase === "shown", asking = quiz.phase === "question" || shown;
     return {
       t: "quiz",
-      id: String(quiz.run),
+      id: `${session}-${quiz.run}`,
       phase: quiz.phase,
       title: quiz.title,
       n: quiz.n,
@@ -48,12 +49,12 @@
     if (owed) tell();
   }, RETRY_MS);
   function mine(p) {
-    const m = { t: "mine", id: String(quiz.run), n: quiz.n, pick: people.get(p)?.pick ?? null };
+    const m = { t: "mine", id: `${session}-${quiz.run}`, n: quiz.n, pick: people.get(p)?.pick ?? null };
     void host.send(p, m).catch(() => void 0);
   }
   function join(p, name) {
     if (people.has(p)) return;
-    people.set(p, { name: text(name, 32), score: 0, pick: null, left: 0, gained: null, joined: Date.now() });
+    people.set(p, { name: text(name, 32), score: 0, pick: null, left: 0, gained: null, told: 0 });
     tell();
   }
   function ask(n) {
@@ -114,6 +115,8 @@
     const d = data, runs = from === 0;
     switch (d["t"]) {
       case "ask":
+        if (Date.now() - x.told < 200) return;
+        x.told = Date.now();
         void host.send(from, view()).catch(() => {
           owed = true;
         });

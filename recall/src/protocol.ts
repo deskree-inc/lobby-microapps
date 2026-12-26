@@ -16,7 +16,7 @@ export type Player = {
 export type Phase = "lobby" | "question" | "shown" | "end";
 export type View = {
   t: "quiz";
-  id: string;              // goes up with each quiz, so a page can tell a new one started
+  id: string;              // a new one for each quiz, in every session, so a page can tell a new one started
   phase: Phase;
   title: string;
   n: number;               // which question, from 0

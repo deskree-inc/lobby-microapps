@@ -40,7 +40,7 @@ test("the example can be tried with nothing set up, and is never saved", async (
   await go(page, "nofolder");
   await expect(page.locator("h1")).toHaveText("Get quizzed on your own notes");
   await button(page, "Try the example").click();
-  for (let i = 0; i < 20 && (await page.locator(".round").count()); i++) { await page.keyboard.press("a"); await page.keyboard.press("ArrowRight"); }
+  for (let i = 0; i < 200 && (await page.locator(".round").count()); i++) { await page.keyboard.press("a"); await page.keyboard.press("ArrowRight"); }
   await expect(page.locator("h1")).toContainText("of 4 right");
   await button(page, "Done").click();
   expect(await saved(page)).toEqual([]);
@@ -107,6 +107,78 @@ test("a miss comes back in the round and tomorrow, a right answer in 3 days, a g
   // Ten new ones are enough for a day; the eleventh waits.
   await button(page, "All sets").click();
   await expect(page.locator("h1")).toHaveText("Done for today");
+});
+
+test("an answer is saved as it is given, and a guess replaces it without counting twice", async ({ page }) => {
+  await go(page);
+  await makeSet(page);
+  await button(page, "Start, 10 today").click();
+  const missed = await answer(page, false);
+  const of = async (q: Q) => (await saved(page))[0]!.qs.find((x) => x.id === q.id)!;
+  await expect.poll(async () => (await of(missed)).misses).toBe(1);
+  await button(page, "Next").click();
+  const lucky = await answer(page, true);
+  await expect.poll(async () => (await of(lucky)).due).toBe(day(3));
+  await button(page, "I guessed").click();
+  await expect.poll(async () => (await of(lucky)).due).toBe(day(1));
+  expect(await page.evaluate(() => window.lobby.state.get("day"))).toMatchObject({ fresh: 2 });
+  // Closed here, with no press of Next.
+  await go(page);
+  await expect(page.locator("h1")).toHaveText("8 questions today");
+});
+
+test("the example can be tried again, and a set whose new questions must wait says so", async ({ page }) => {
+  await go(page);
+  for (let round = 0; round < 2; round++) {
+    await button(page, "Try the example").click();
+    for (let i = 0; i < 200 && (await page.locator(".round").count()); i++) { await page.keyboard.press("a"); await page.keyboard.press("ArrowRight"); }
+    await button(page, "Done").click();
+  }
+  await makeSet(page);
+  await button(page, "All sets").click();
+  await page.evaluate((date) => window.lobby.state.set("day", { date, fresh: 10 } as never), day(0));
+  await go(page);
+  await page.locator(".sets button").first().click();
+  await expect(page.getByText("can wait until tomorrow")).toBeVisible();
+  await expect(button(page, "Practise anyway")).toHaveCount(0);
+});
+
+test("cancelling while the notes are read starts nothing", async ({ page }) => {
+  await go(page);
+  await page.evaluate(() => { const f = window.lobby.folders, read = f.read.bind(f); f.read = (async (...a: Parameters<typeof read>) => { await new Promise((r) => setTimeout(r, 400)); return read(...a); }) as typeof f.read; });
+  await button(page, "Choose your notes").click();
+  await page.getByLabel("French Revolution.txt", { exact: true }).click();
+  await button(page, "Write questions").click();
+  await expect(button(page, "Reading your notes")).toBeVisible();
+  await button(page, "Cancel").click();
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => (window as unknown as { tasks: unknown[] }).tasks.length)).toBe(0);
+  expect(await saved(page)).toEqual([]);
+});
+
+test("someone who left the set's page is told how the writing ended", async ({ page }) => {
+  await go(page);
+  const write = async () => {
+    await page.evaluate(() => { (window as unknown as { pace: number }).pace = 20; });
+    await button(page, /^(Choose your notes|New set)$/).click();
+    await page.getByLabel("French Revolution.txt", { exact: true }).click();
+    await button(page, "Write questions").click();
+    await expect(page.locator("#found")).toBeVisible();
+    await button(page, "All sets").click();
+  };
+  await write();
+  await expect(page.locator(".note")).toContainText(/^French Revolution: \d+ new questions\./);
+  await page.evaluate(() => { (window as unknown as { script: unknown }).script = () => "I could not find anything to ask about in these notes, sorry. ".repeat(8); });
+  await write();
+  await expect(page.locator(".note")).toContainText("found nothing to ask");
+  await expect(page.locator(".sets li")).toHaveCount(1);
+  // Still there when they come back to the window, and gone once they have gone on.
+  await page.evaluate(() => { document.querySelector(".hero")!.id = "old"; document.dispatchEvent(new Event("visibilitychange")); });
+  await expect(page.locator("#old")).toHaveCount(0);
+  await expect(page.locator(".note")).toContainText("found nothing to ask");
+  await page.locator(".sets button").first().click();
+  await button(page, "All sets").click();
+  await expect(page.locator(".note")).toHaveCount(0);
 });
 
 test("leaving in the middle of a round keeps the answers given", async ({ page }) => {
@@ -234,6 +306,43 @@ test("the host runs a live quiz, and what they miss comes back tomorrow", async 
   await expect(page.locator("h1")).toContainText("today");
 });
 
+test("a page closed in the middle of a live quiz goes on with its count when it is opened again", async ({ page }) => {
+  await go(page);
+  await makeSet(page, "French Revolution.txt");
+  // At a clock that stands still, the preview's next quiz has the id of this one, as if the session had never stopped.
+  await page.clock.setFixedTime(new Date());
+  const tally = () => page.evaluate(() => window.lobby.state.get("live")) as Promise<unknown> as Promise<{ ids: { id: string }[]; seen: number[]; right: number; missed: unknown[] }>;
+  const play = async (n: number) => {
+    await go(page, "as=host&slow=30");
+    await button(page, "5").click();
+    await button(page, "Start the quiz").click();
+    for (let i = 1; i <= n; i++) {
+      await expect(page.locator(".count span")).toHaveText(`Question ${i} of 5`);
+      await page.keyboard.press("a");
+      await expect(page.locator(".opt.right")).toHaveCount(1);
+      if (i < n) await button(page, "Next question").click();
+    }
+    await expect.poll(async () => (await tally()).seen).toEqual(Array.from({ length: n }, (_, i) => i));
+    return tally();
+  };
+  const before = await play(1), after = await play(2);
+  expect([before.right + before.missed.length, after.right + after.missed.length]).toEqual([1, 2]);
+  expect(after.ids).toEqual(before.ids);
+});
+
+test("the copy of the page Lobby runs unseen in a session keeps no tally", async ({ page }) => {
+  await go(page, "as=guest&unseen");
+  await page.evaluate(() => {
+    const say = (window as unknown as { hostSays(from: number, d: unknown): void }).hostSays;
+    say(0, { t: "set", title: "Law", seconds: 10, questions: [{ q: "Q?", options: ["w", "x", "y", "z"], answer: 2, why: "", quote: "", from: "" }] });
+    say(0, { t: "start" });
+    say(0, { t: "show" });
+  });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.lobby.state.get("live"))).toBeUndefined();
+  await expect(page.locator(".live")).toHaveCount(0);
+});
+
 test("a guest plays along and keeps what they missed", async ({ page }) => {
   await go(page, "as=guest&slow=5000&read=700");
   await expect(page.locator("h1")).toHaveText("You're in");
@@ -252,7 +361,7 @@ test("a guest plays along and keeps what they missed", async ({ page }) => {
   await page.evaluate(() => (window as unknown as { hostSays(from: number, d: unknown): void }).hostSays(0, { t: "show" }));
   await expect(page.locator("h1")).toHaveText("You won");
   await button(page, "Keep the one I missed").click();
-  await expect(page.getByText("They are in your sets now")).toBeVisible();
+  await expect(page.getByText("What you missed is in your sets now")).toBeVisible();
   expect((await saved(page)).map((s) => [s.name, s.qs.map((q) => q.right)])).toEqual([["From a live quiz: Law", ["y"]]]);
 });
 

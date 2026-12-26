@@ -95,3 +95,22 @@ test("the last one to wait for may leave, someone may come late, and the end kee
   begin(g, 1);
   assert.deepEqual(g.view().players.map((p) => p.score), [0, 0, 0]);
 });
+
+test("a page that asks without end is answered five times a second at most", async () => {
+  const g = await start();
+  begin(g);
+  const before = g.sent.length;
+  for (let i = 0; i < 500; i++) g.say(1, { t: "ask" });
+  assert.ok(g.sent.length - before <= 2);
+  g.wait(250);
+  g.say(1, { t: "ask" });
+  assert.ok(g.sent.length - before <= 4 && g.sent.length > before);
+});
+
+test("no quiz has the id of one before it, in this session or another", async () => {
+  const g = await start();
+  begin(g);
+  const first = g.view().id;
+  g.say(0, { t: "clear" }); begin(g);
+  assert.notEqual(g.view().id, first);
+});

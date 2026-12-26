@@ -4,7 +4,6 @@ import { $, announce, button, h, many, passage } from "./dom";
 import { SECONDS, type Ask, type Asked, type Mine, type View } from "./protocol";
 import { shuffled, type StudySet } from "./sets";
 
-export type Missed = Asked & { set: string };
 type Deps = {
   sets(): StudySet[];
   /** The host answered one of their own questions wrong. */
@@ -16,6 +15,17 @@ type Deps = {
   leave(): void;
 };
 const LETTERS = "ABCD";
+/** Under the 60,000 bytes a session message may hold, with room for what goes around it. */
+const MAX_SENT = 55_000;
+/** How this person is doing in one quiz. Saved, so a page that is closed and opened again goes on with it. */
+type Tally = {
+  id: string; title: string; guest: boolean;
+  /** The host's own: which question of which set stands at each place. */
+  ids: { set: string; id: string }[];
+  seen: number[]; right: number;
+  missed: (Asked & { blank: boolean })[];
+  kept: boolean;
+};
 
 export class Live {
   now: SharedNow | undefined;
@@ -29,26 +39,35 @@ export class Live {
   #count = 10;
   #seconds = 20;
   #starting = false;
-  /** The host's own: which question of which set stands at each place. */
-  #ids: { set: string; id: string }[] = [];
-  /** What this person missed in the quiz that runs, by question. */
-  #wrong = new Map<number, Asked>();
-  #right = 0;
-  #seen = new Set<number>();
-  #run = "";
-  #kept = false;
+  /** The questions a quiz is being started with, until host.js says it runs. */
+  #ids: Tally["ids"] = [];
+  #tally: Tally | undefined;
+  /** Kept just now, so it is still worth saying. */
+  #keptHere = false;
+  /** Nothing is heard before the saved tally is read. */
+  readonly #ready: Promise<void>;
+  #plays = false;
   readonly #d: Deps;
   #open = false;
 
   constructor(d: Deps) {
     this.#d = d;
-    const shared = window.lobby.shared;
-    if (!shared) return;
+    this.#ready = this.#wake().catch(() => undefined);
+  }
+  async #wake(): Promise<void> {
+    const { shared, surface, state } = window.lobby;
+    // Lobby keeps a second copy of the page running unseen during a session. Only the one on show plays and keeps the tally.
+    if (!shared || (typeof surface === "function" && (await surface().catch(() => "page")) === "background")) return;
+    const t = await state.get("live").catch(() => undefined) as Tally | undefined;
+    if (t && typeof t.id === "string" && Array.isArray(t.missed) && Array.isArray(t.seen) && Array.isArray(t.ids)) this.#tally = t;
+    this.#plays = true;
     shared.onChange((n) => this.#session(n));
     shared.onMessage((m) => this.#hear(m));
     setInterval(() => this.#tick(), 200);
   }
   async start(): Promise<boolean> {
+    await this.#ready;
+    if (!this.#plays) return false;
     this.#session(await window.lobby.shared?.current().catch(() => undefined));
     return this.now !== undefined;
   }
@@ -58,7 +77,7 @@ export class Live {
     const joined = n !== undefined && this.now === undefined, left = n === undefined && this.now !== undefined;
     this.now = n;
     if (joined) { this.#problem = ""; this.#askUntilAnswered(); }
-    if (left) { this.#view = this.#mine = undefined; this.#run = ""; this.#problem = "The quiz session has ended."; }
+    if (left) { this.#view = this.#mine = undefined; this.#starting = false; this.#problem = "The quiz session has ended."; }
     this.#drawn = "";
     if (joined && !this.#open) this.#d.joined(); else this.draw();
   }
@@ -78,23 +97,46 @@ export class Live {
     const m = data as View | Mine;
     if (m.t === "mine" && typeof m.n === "number") { this.#mine = m; this.#note(); this.draw(); return; }
     if (m.t !== "quiz" || !Array.isArray(m.players) || !Array.isArray(m.options)) return;
-    if (m.id !== this.#run) { this.#run = m.id; this.#wrong.clear(); this.#seen.clear(); this.#right = 0; this.#kept = false; }
+    // A quiz that starts gets a tally of its own; until then the last one stays, for what is still to be kept.
+    if (m.phase !== "lobby" && m.id !== this.#tally?.id) {
+      this.#keptHere = false;
+      this.#tally = { id: m.id, title: m.title, guest: !this.#runs, ids: this.#runs ? this.#ids : [], seen: [], right: 0, missed: [], kept: false };
+      this.#save();
+    }
+    if (m.n !== this.#view?.n) this.#problem = "";
     this.#view = m;
     this.#ends = Date.now() + m.left;
     if (m.phase !== "lobby") this.#starting = false;
     this.#note();
     this.draw();
   }
-  // Once an answer is shown, remembers how this person did on it.
+  get #me() { return this.#view?.players.find((p) => p.p === this.now?.you); }
+  // Once an answer is shown, remembers how this person did on it, as host.js counted it.
   #note(): void {
-    const v = this.#view, pick = this.#pick();
-    if (!v || v.phase !== "shown" || v.answer === null || this.#seen.has(v.n) || (this.#mine?.n !== v.n || this.#mine.id !== v.id)) return;
-    this.#seen.add(v.n);
-    if (pick === v.answer) { this.#right++; announce(`Right. ${v.options[v.answer]}`); return; }
-    announce(`The answer was ${v.options[v.answer]}`);
-    this.#wrong.set(v.n, { q: v.q, options: v.options, answer: v.answer, why: v.why, quote: v.quote, from: v.from });
-    const own = this.#ids[v.n];
-    if (this.#runs && own && pick !== null) this.#d.missed(own.set, own.id);
+    const v = this.#view, t = this.#tally, me = this.#me;
+    if (!v || !t || !me || v.phase !== "shown" || v.answer === null || t.seen.includes(v.n)) return;
+    t.seen.push(v.n);
+    if (me.gained) { t.right++; announce(`Right. ${v.options[v.answer]}`); }
+    else {
+      announce(`The answer was ${v.options[v.answer]}`);
+      t.missed.push({ q: v.q, options: v.options, answer: v.answer, why: v.why, quote: v.quote, from: v.from, blank: me.gained === null });
+      const own = t.ids[v.n];
+      if (own && me.gained !== null) this.#d.missed(own.set, own.id);
+    }
+    this.#save();
+  }
+  #save(): void { void window.lobby.state.set("live", this.#tally as never).catch(() => undefined); }
+  /** What a guest missed, to keep as a set, for as long as no other quiz has started. */
+  #keep(): HTMLElement | null {
+    const t = this.#tally, n = t?.missed.length ?? 0;
+    if (!t?.guest || !n || this.#runs) return null;
+    if (t.kept) return !this.#keptHere ? null : h("p", { className: "small" }, "What you missed is in your sets now, and comes up today.");
+    return button(`Keep the ${n === 1 ? "one" : n} I missed`, () => {
+      if (t.kept) return;
+      t.kept = this.#keptHere = true;
+      this.draw();
+      void this.#d.keep(t.title, t.missed).then((ok) => { t.kept = ok; if (!ok) this.#problem = "They could not be saved. Try again."; this.#save(); this.draw(); });
+    }, "btn main");
   }
   #pick(): number | null { const v = this.#view, m = this.#mine; return v && m && m.n === v.n && m.id === v.id ? m.pick : null; }
 
@@ -106,7 +148,7 @@ export class Live {
     if (!this.#open) return;
     const v = this.#view, pick = this.#pick();
     // Drawn again only when something other than the people changed, so a button being pressed is never pulled away.
-    const key = [this.now?.role, v?.phase, v?.id, v?.n, pick, this.#problem, this.#set, this.#count, this.#seconds, this.#kept, this.#starting, this.#d.sets().length].join("|");
+    const key = [this.now?.role, v?.phase, v?.id, v?.n, pick, this.#problem, this.#set, this.#count, this.#seconds, this.#tally?.kept, this.#me?.gained, this.#starting, this.#d.sets().length].join("|");
     if (key !== this.#drawn) {
       this.#drawn = key;
       const body = !this.now ? this.#door() : !v ? this.#wait("Joining the quiz") : v.phase === "lobby" ? this.#lobby() : v.phase === "end" ? this.#end(v) : this.#question(v, pick);
@@ -143,11 +185,11 @@ export class Live {
     };
     return h("section", { className: "middle" }, h("h1", {}, "Quiz each other"),
       h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them Recall when they join."),
-      h("div", { className: "acts" }, button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"))), this.#say());
+      h("div", { className: "acts" }, button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"))), this.#say(), this.#keep());
   }
 
   #lobby(): HTMLElement {
-    if (!this.#runs) return h("section", { className: "middle" }, h("h1", {}, "You're in"), h("p", {}, "The quiz starts when the host is ready."), h("ol", { className: "people" }), this.#say());
+    if (!this.#runs) return h("section", { className: "middle" }, h("h1", {}, "You're in"), h("p", {}, "The quiz starts when the host is ready."), h("ol", { className: "people" }), this.#keep(), this.#say());
     const sets = this.#d.sets(), set = sets.find((s) => s.id === this.#set) ?? sets[0];
     const again = () => { this.#drawn = ""; this.draw(); };
     const chips = <T,>(label: string, list: readonly T[], on: T | undefined, name: (t: T) => string, pick: (t: T) => void) => h("fieldset", {}, h("legend", {}, label), h("div", { className: "chips" },
@@ -158,7 +200,7 @@ export class Live {
       chips("Time for each", [...SECONDS], this.#seconds, (n) => `${n} seconds`, (n) => { this.#seconds = n; }),
       h("div", { className: "acts" }, button(this.#starting ? "Starting" : "Start the quiz", () => set && void this.#begin(set), "btn main", { disabled: this.#starting || !set, "data-first": "" })),
       set && set.qs.length < this.#count ? h("p", { className: "small" }, `This set has ${many(set.qs.length, "question")}, so the quiz has ${set.qs.length}.`) : null,
-      h("p", { className: "small" }, "Everyone sees each question and the line of your notes behind it. Nothing else of your notes is sent."), this.#say()),
+      h("p", { className: "small" }, "Everyone gets the set's name, and each question with its answers and the line of your notes behind it, with the file's name. Nothing else of your notes is sent."), this.#say()),
       h("div", { className: "side" }, h("h2", {}, "Who is here"), h("ol", { className: "people" }), h("p", { className: "small" }, "Send the invitation to add more.")));
   }
   async #begin(set: StudySet): Promise<void> {
@@ -168,6 +210,8 @@ export class Live {
     const qs = shuffled(set.qs).slice(0, this.#count);
     this.#ids = qs.map((q) => ({ set: set.id, id: q.id }));
     const questions: Asked[] = qs.map((q) => { const options = shuffled([q.right, ...q.wrong]); return { q: q.q, options, answer: options.indexOf(q.right), why: q.why, quote: q.quote.slice(0, 400), from: q.from.slice(q.from.lastIndexOf("/") + 1) }; });
+    // (a long quiz in a script that takes three bytes a letter can pass what one message may hold)
+    while (questions.length > 1 && new TextEncoder().encode(JSON.stringify(questions)).length > MAX_SENT) { questions.pop(); this.#ids.pop(); }
     const ok = (await this.#send({ t: "set", title: set.name, seconds: this.#seconds, questions })) && (await this.#send({ t: "start" }));
     if (!ok) { this.#starting = false; this.#drawn = ""; this.draw(); }
   }
@@ -179,8 +223,7 @@ export class Live {
       return h("button", { type: "button", className: `opt ${state}`, disabled: shown || pick !== null, onclick: () => this.pick(i) },
         h("kbd", {}, LETTERS[i]!), h("span", {}, o), shown && h("em", { "--w": `${(v.counts[i]! / most) * 100}%`, "aria-label": many(v.counts[i]!, "answer") }, String(v.counts[i])));
     }));
-    const me = v.players.find((p) => p.p === this.now?.you);
-    const verdict = !shown ? null : pick === null ? "No answer from you this time." : pick === v.answer ? `Right. ${me?.gained ?? 0} points.` : "Not this time.";
+    const gained = this.#me?.gained ?? null, verdict = !shown ? null : gained === null ? (pick === null ? "No answer from you this time." : "Your answer came too late.") : gained ? `Right. ${gained} points.` : "Not this time.";
     return h("section", { className: "asking" }, h("div", { className: "stage" },
       h("div", { className: "count" }, h("span", {}, `Question ${v.n + 1} of ${v.total}`), !shown && h("b", { id: "left", "aria-hidden": "true" })),
       !shown && h("div", { className: "clock", "aria-hidden": "true" }, h("i", { id: "clock" })),
@@ -192,15 +235,13 @@ export class Live {
       h("div", { className: "side" }, h("ol", { className: "people scores" })));
   }
   #end(v: View): HTMLElement {
-    const missed = [...this.#wrong.values()], first = v.players[0], tie = v.players.filter((p) => p.score === first?.score).length > 1;
-    const guestKeep = !this.#runs && missed.length > 0;
+    const t = this.#tally, missed = t?.missed ?? [], wrong = missed.filter((m) => !m.blank).length, first = v.players[0], tie = v.players.filter((p) => p.score === first?.score).length > 1;
     return h("section", { className: "asking" }, h("div", { className: "stage" },
       h("h1", {}, !first || first.score === 0 ? "That was a hard one" : tie ? "It's a tie" : first.p === this.now?.you ? "You won" : `${first.name} won`),
-      h("p", {}, this.#seen.size ? `You got ${this.#right} of ${this.#seen.size} right.` : "", this.#runs && missed.length ? " The ones you got wrong come back tomorrow." : ""),
+      h("p", {}, t?.seen.length ? `You got ${t.right} of ${t.seen.length} right.` : "", this.#runs && wrong ? ` The ${wrong === 1 ? "one you got wrong comes" : "ones you got wrong come"} back tomorrow.` : ""),
       h("div", { className: "acts" },
         this.#runs && button("Another quiz", () => void this.#send({ t: "clear" }), "btn main", { "data-first": "" }),
-        guestKeep && button(this.#kept ? "Kept" : `Keep the ${missed.length === 1 ? "one" : missed.length} I missed`, () => void this.#d.keep(v.title, missed).then((ok) => { this.#kept = ok; this.draw(); }), "btn main", { disabled: this.#kept, "data-first": "" })),
-      this.#kept && h("p", { className: "small" }, "They are in your sets now, and come up today."),
+        this.#keep()),
       missed.length ? h("div", {}, h("h2", {}, "Look at these again"), h("ul", { className: "missed" }, ...missed.map((m) => h("li", {}, h("p", {}, m.q), h("b", {}, m.options[m.answer]!), m.quote ? h("div", {}, h("q", {}, m.quote)) : null)))) : null, this.#say()),
       h("div", { className: "side" }, h("ol", { className: "people scores" })));
   }
@@ -229,7 +270,8 @@ export class Live {
     // Shown at once; host.js's answer confirms it.
     this.#mine = { t: "mine", id: v.id, n: v.n, pick: i };
     this.draw();
-    void this.#send({ t: "pick", n: v.n, pick: i });
+    // An answer that never left is given back, so it can be sent again.
+    void this.#send({ t: "pick", n: v.n, pick: i }).then((ok) => { if (!ok && this.#mine?.n === v.n && this.#mine.id === v.id) { this.#mine.pick = null; this.#drawn = ""; this.draw(); } });
   }
   key(e: KeyboardEvent): void {
     const i = LETTERS.indexOf(e.key.toUpperCase()), n = Number(e.key) - 1;

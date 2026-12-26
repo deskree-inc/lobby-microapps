@@ -4,7 +4,7 @@ import { Live } from "./live";
 import { canRead, folder, listNotes, readNotes, type Listing, type Note } from "./notes";
 import { isSample, sampleSet } from "./sample";
 import {
-  LEARNED, ROUND, STEP_NAMES, addDays, changeSet, dayOf, graded, isDue, isNew, learned, makeSet, readDay, readSets, removeSet, saveAnswer, saveSet, shuffled, spread, waiting, weakest,
+  LEARNED, NEW_PER_DAY, ROUND, STEP_NAMES, addDays, changeSet, dayOf, graded, isDue, isNew, learned, makeSet, readDay, readSets, removeSet, saveAnswer, question, saveSet, shuffled, spread, waiting, weakest,
   type Card, type Day, type Doc, type Grade, type Question, type StudySet,
 } from "./sets";
 import { serveTools } from "./tools";
@@ -25,6 +25,7 @@ const setOf = (id: string) => (isSample(id) ? sample : sets.find((s) => s.id ===
 async function load(): Promise<void> { [sets, day] = await Promise.all([readSets(), readDay()]); }
 
 function put(name: typeof view, ...kids: Node[]): void {
+  if (view === "home" && name !== "home") news = "";
   view = name;
   if (name !== "live") live.hide();
   $("view").className = name;
@@ -35,6 +36,8 @@ const names = (list: string[]) => (list.length < 2 ? (list[0] ?? "") : list.leng
 
 // ---- home ------------------------------------------------------------------------------------------------------------
 
+/** How a run of the agent ended while the person was elsewhere. Shown here until they go on to something else. */
+let news = "";
 function home(problem = ""): void {
   const list = waits(), n = list.length, own = sets.length > 0, all = shown().flatMap((s) => s.qs);
   const next = all.filter((q) => q.due && q.due > today()).map((q) => q.due!).sort()[0];
@@ -44,13 +47,19 @@ function home(problem = ""): void {
   put("home", h("section", { className: "hero" }, h("h1", {}, title), h("p", {}, sub),
     h("div", { className: "acts" },
       own ? n > 0 && button("Start", () => begin(list), "btn main") : button("Choose your notes", () => void ask(), "btn main"),
-      own ? button("New set", () => void ask(), n ? "btn" : "btn main") : button("Try the example", () => begin(list)),
+      own ? button("New set", () => void ask(), n ? "btn" : "btn main") : button("Try the example", example),
       window.lobby.shared && button("Live quiz", openLive)),
-    problem ? h("p", { className: "problem", role: "alert" }, problem) : null),
+    problem ? h("p", { className: "problem", role: "alert" }, problem) : null,
+    news ? h("p", { className: "note", role: "status" }, news) : null),
   h("ul", { className: "sets" }, ...shown().map((s) => {
     const due = list.filter((c) => c.set === s.id).length;
     return h("li", {}, h("button", { type: "button", onclick: () => openSet(s.id) }, swipe(s), h("small", {}, `${due ? `${due} today` : "None today"}, ${learned(s)} of ${s.qs.length} learned`)));
   })), shelf(shown()));
+}
+/** The example starts over once its questions for today are done. */
+function example(): void {
+  if (!waits().length) { sample = sampleSet(today()); sampleDay = undefined; }
+  begin(waits());
 }
 function when(d: string): string {
   const t = today();
@@ -86,14 +95,14 @@ function begin(list: Card[], one?: string): void {
 }
 const turn = () => round?.turns[round.at];
 
-async function record(t: Turn, how: Grade): Promise<void> {
+async function record(t: Card, how: Grade, correction = false): Promise<void> {
   const date = today();
   if (isSample(t.set)) {
-    if (isNew(t.q)) sampleDay = { date, fresh: (sampleDay?.date === date ? sampleDay.fresh : 0) + 1 };
+    if (isNew(t.q) && !correction) sampleDay = { date, fresh: (sampleDay?.date === date ? sampleDay.fresh : 0) + 1 };
     sample = { ...sample, qs: sample.qs.map((q) => (q.id === t.q.id ? graded(t.q, how, date) : q)) };
     return;
   }
-  const next = await saveAnswer(t.set, t.q.id, how, date);
+  const next = await saveAnswer(t.set, t.q, how, date, correction);
   if (next) sets = sets.map((s) => (s.id === next.id ? next : s));
   day = await readDay();
 }
@@ -107,37 +116,34 @@ function answer(i: number): void {
   if (!t.again) {
     round.asked++;
     if (ok) round.right++; else round.missed.push(t);
+    keepAnswer(t, ok ? "right" : "wrong");
   }
   // A miss is asked again before the round ends; that second try changes nothing about when it comes back.
   if (!ok) round.turns.push({ ...t, again: true, options: shuffled(t.options) });
   announce(ok ? "Right." : `The answer is ${t.q.right}`);
   drawTurn();
 }
-/** Saves the answer once the person moves on, since "I guessed" may still change it. */
-function settle(): void {
-  const t = turn();
-  if (!t || !picked || t.again) return;
-  const how = picked.how;
-  saving = saving.then(() => record(t, how)).catch((e: unknown) => { saveProblem = e instanceof Error ? e.message : "Your answer could not be saved."; });
+/** Saves an answer the moment it is given, so closing the page loses none. "I guessed" then saves it again. */
+function keepAnswer(t: Card, how: Grade, correction = false): void {
+  saving = saving.then(() => record(t, how, correction)).catch((e: unknown) => { saveProblem = e instanceof Error ? e.message : "Your answer could not be saved."; });
 }
 let saveProblem = "";
 function guessed(): void {
   const t = turn();
   if (!t || !picked || picked.how !== "right" || t.again || !moves(t.q)) return;
   picked = { ...picked, how: "guess", after: graded(t.q, "guess", today()) };
+  keepAnswer(t, "guess", true);
   drawTurn();
 }
 /** Whether an answer today can change when it comes back: it is new or due. */
 const moves = (q: Question) => isNew(q) || isDue(q, today());
 function onward(): void {
   if (!round || !picked) return;
-  settle();
   picked = undefined;
   round.at++;
   if (turn()) drawTurn(); else void saving.then(ended);
 }
 function leaveRound(): void {
-  settle();
   const one = round?.one;
   round = undefined;
   picked = undefined;
@@ -192,11 +198,13 @@ function ended(): void {
 // ---- one set ---------------------------------------------------------------------------------------------------------
 
 let writing: { set: string; found: number; checker: Checker } | undefined;
-let note = "";
+/** What to say on a set's page. One the person has not seen yet waits until they open that set. */
+let note = { set: "", text: "", seen: true };
+const say = (set: string, text: string) => { note = { set, text, seen: false }; };
 let changed: { set: string; paths: string[] } | undefined;
 
 function openSet(id: string): void {
-  note = "";
+  if (note.seen) note.text = "";
   drawSet(id);
   const s = setOf(id);
   if (s?.files.length && canRead()) void whatChanged(s);
@@ -216,16 +224,18 @@ function drawSet(id: string): void {
   const s = setOf(id);
   if (!s) return home();
   current = id;
+  const said = note.set === id ? note.text : "", practice = weakest(s);
+  if (said) note.seen = true;
   const due = waiting([s], today(), isSample(id) ? sampleDay : day), busy = writing?.set === id, by = spread(s.qs), stale = changed?.set === id ? changed.paths : [];
   put("set", h("header", { className: "bar" }, button("All sets", () => home(), "btn quiet"), h("span", {}),
     !s.sample && !busy && button("Rename", () => rename(s), "btn quiet"), !s.sample && !busy && button("Delete", () => erase(s), "btn quiet")),
   h("section", { className: "sheet" }, swipe(s, "h1"),
     h("p", {}, busy ? "" : `${many(s.qs.length, "question")}, ${by[0]} not started, ${learned(s)} learned.`),
     busy ? h("div", { className: "writing" }, h("p", {}, h("b", { id: "found" }, foundText())), button("Stop", () => writer.stop())) :
-    h("div", { className: "acts" }, s.qs.length ? due.length ? button(`Start, ${due.length} today`, () => begin(due, id), "btn main") : button("Practise anyway", () => begin(weakest(s), id), "btn main") : null,
+    h("div", { className: "acts" }, s.qs.length ? due.length ? button(`Start, ${due.length} today`, () => begin(due, id), "btn main") : practice.length ? button("Practise anyway", () => begin(practice, id), "btn main") : null : null,
       s.sample ? button("Choose your notes", () => void ask()) : button("More questions", () => void ask(s), s.qs.length ? "btn" : "btn main")),
-    !busy && s.qs.length && !due.length ? h("p", { className: "small" }, "Nothing is due. Practising early doesn't move a question further, but a miss brings it back tomorrow.") : null,
-    note ? h("p", { className: "note", role: "status" }, note) : null,
+    !busy && s.qs.length && !due.length ? h("p", { className: "small" }, `${by[0] ? `You've started today's ${NEW_PER_DAY} new questions, so the rest here can wait until tomorrow.` : "Nothing is due."}${practice.length ? " Practising early doesn't move a question further, but a miss brings it back tomorrow." : ""}`) : null,
+    said ? h("p", { className: "note", role: "status" }, said) : null,
     stale.length ? h("p", { className: "note" }, `You edited ${names(stale.map(short))} after these questions were written. More questions covers what is new.`) : null,
     s.doubts.length ? h("div", { className: "doubts" }, h("h2", {}, "Check these in your notes"), h("p", { className: "small" }, "Your agent thinks they may be wrong, so it asked nothing about them. It can be mistaken too."),
       h("ul", {}, ...s.doubts.map((d) => h("li", {}, h("div", {}, h("div", {}, h("q", {}, d.quote)), h("p", {}, d.why), h("small", {}, short(d.from))), button("Remove", () => void edit(id, (x) => ({ ...x, doubts: x.doubts.filter((y) => y.quote !== d.quote) })), "btn quiet"))))) : null,
@@ -240,15 +250,17 @@ async function edit(id: string, change: (s: StudySet) => StudySet): Promise<void
   try {
     const next = await changeSet(id, change);
     if (next) sets = sets.map((s) => (s.id === id ? next : s));
-    note = "";
-  } catch (e) { note = e instanceof Error ? e.message : "That could not be saved."; }
+    say(id, "");
+  } catch (e) { say(id, e instanceof Error ? e.message : "That could not be saved."); }
   drawSet(id);
 }
 
 // ---- dialogs ---------------------------------------------------------------------------------------------------------
 
 const dialog = $<HTMLDialogElement>("dialog");
-function open(...kids: Node[]): void { dialog.replaceChildren(...kids); if (!dialog.open) dialog.showModal(); }
+/** Goes up with each dialog, so work a dialog started can tell the person has left it. */
+let opened = 0;
+function open(...kids: Node[]): void { opened++; dialog.replaceChildren(...kids); if (!dialog.open) dialog.showModal(); }
 const shut = () => dialog.close();
 const foot = (...kids: (Node | null)[]) => h("div", { className: "foot" }, button("Cancel", shut), ...kids);
 
@@ -268,7 +280,7 @@ function erase(s: StudySet): void {
 async function ask(to?: StudySet): Promise<void> {
   if (writer.busy) { home("Your agent is still writing questions. Wait for it, or stop it on its set's page."); return; }
   const chosen = new Set<string>(), usable = canRead();
-  let listing: Listing | undefined, count = 10, problem = "", named = "";
+  let listing: Listing | undefined, count = 10, named = "";
   const paste = h("textarea", { id: "paste", rows: 2, maxLength: MAX_TEXT, placeholder: "Paste a page of notes" });
   const name = h("input", { type: "text", id: "name", maxLength: 80, autocomplete: "off", placeholder: "My notes" });
   const files = h("div", { className: "files" }), say = h("p", { className: "problem", role: "alert" }), go = button("Write questions", () => void start(), "btn main");
@@ -287,16 +299,16 @@ async function ask(to?: StudySet): Promise<void> {
     if (!listing) { files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "Recall only reads it. PDF, Word, PowerPoint, Markdown and text files work.")); return; }
     const groups = new Map<string, Note[]>();
     for (const n of listing.notes) { const g = groups.get(group(n.path)); if (g) g.push(n); else groups.set(group(n.path), [n]); }
-    const box = (label: string, on: boolean, some: boolean, className: string, set: (v: boolean) => void) => {
-      const i = h("input", { type: "checkbox", checked: on, onchange: () => { set(i.checked); suggest(); drawFiles(); files.querySelector<HTMLElement>(`[data-at="${CSS.escape(label)}"]`)?.focus(); }, "data-at": label });
+    const box = (label: string, on: boolean, some: boolean, className: string, set: (v: boolean) => void, key = label) => {
+      const i = h("input", { type: "checkbox", checked: on, onchange: () => { set(i.checked); suggest(); drawFiles(); files.querySelector<HTMLElement>(`[data-at="${CSS.escape(key)}"]`)?.focus(); }, "data-at": key });
       i.indeterminate = some && !on;
       return h("label", { className }, i, h("span", {}, label));
     };
     const stale = new Set(to && changed?.set === to.id ? changed.paths : []);
     files.replaceChildren(h("div", { className: "in" }, h("span", {}, `In ${listing.name}`), button("Change folder", () => void pick(), "btn quiet")),
       listing.notes.length ? h("div", { className: "list" }, ...[...groups].flatMap(([g, list]) => [
-        g ? box(g, list.every((n) => chosen.has(n.path)), list.some((n) => chosen.has(n.path)), "group", (v) => list.forEach((n) => (v ? chosen.add(n.path) : chosen.delete(n.path)))) : null,
-        ...list.map((n) => box(g ? n.path.slice(g.length + 1) + (stale.has(n.path) ? " (edited)" : "") : n.path + (stale.has(n.path) ? " (edited)" : ""), chosen.has(n.path), false, g ? "file inner" : "file", (v) => (v ? chosen.add(n.path) : chosen.delete(n.path)))),
+        g ? box(g, list.every((n) => chosen.has(n.path)), list.some((n) => chosen.has(n.path)), "group", (v) => list.forEach((n) => (v ? chosen.add(n.path) : chosen.delete(n.path))), `${g}/`) : null,
+        ...list.map((n) => box(g ? n.path.slice(g.length + 1) + (stale.has(n.path) ? " (edited)" : "") : n.path + (stale.has(n.path) ? " (edited)" : ""), chosen.has(n.path), false, g ? "file inner" : "file", (v) => (v ? chosen.add(n.path) : chosen.delete(n.path)), n.path)),
       ]).filter((x) => x !== null)) : h("p", {}, "There are no notes Recall can read in this folder."),
       h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: Recall can't read photos or scans yet.` : ""].filter(Boolean).join(" ")));
     const box2 = files.querySelector(".list");
@@ -316,19 +328,22 @@ async function ask(to?: StudySet): Promise<void> {
     if (r.ok) { chosen.clear(); await list(); } else if (r.reason !== "No folder was picked.") say.textContent = r.reason;
   }
   async function start(): Promise<void> {
-    say.textContent = problem = "";
+    say.textContent = "";
     if (!chosen.size && !paste.value.trim()) { say.textContent = usable ? "Tick a file, or paste some notes." : "Paste some notes first."; return; }
-    // Asked on this click, since Lobby shows its own question only right after one.
-    if (!(await window.lobby.permissions.request(["agent-read"]).catch(() => true))) { say.textContent = "Recall needs your agent to write the questions. You can allow it under Read files with your agent."; return; }
+    // Cancelled while Lobby asks or the notes are read: nothing is sent.
+    const mine = opened, left = () => opened !== mine || !dialog.open;
+    const ready = (problem = "") => { go.disabled = false; go.textContent = "Write questions"; say.textContent = problem; };
     go.disabled = true;
+    // Asked on this click, since Lobby shows its own question only right after one.
+    if (!(await window.lobby.permissions.request(["agent-read"]).catch(() => true))) return ready("Recall needs your agent to write the questions. You can allow it under Read files with your agent.");
+    if (left()) return;
     go.textContent = "Reading your notes";
     const picked = (listing?.notes ?? []).filter((n) => chosen.has(n.path)), { docs, problems } = await readNotes(picked);
+    if (left()) return;
     if (paste.value.trim()) docs.push({ name: "Pasted notes", text: paste.value.trim() });
     const size = docs.reduce((n, d) => n + d.text.length, 0);
-    problem = !docs.length ? problems.join(" ") : size > MAX_TEXT ? `That is too much for one go. Leave out about ${Math.ceil((1 - MAX_TEXT / size) * 100)}% of it and add the rest afterwards.` : "";
-    go.disabled = false;
-    go.textContent = "Write questions";
-    if (problem) { say.textContent = problem; return; }
+    if (!docs.length) return ready(problems.join(" "));
+    if (size > MAX_TEXT) return ready(`That is too much for one go. Leave out about ${Math.ceil((1 - MAX_TEXT / size) * 100)}% of it and add the rest afterwards.`);
     shut();
     const read = new Set(docs.map((d) => d.name));
     await write(to, name.value, docs, count, picked.filter((n) => read.has(n.path)).map(({ path, modified }) => ({ path, modified })), problems);
@@ -349,8 +364,9 @@ const foundText = () => (writing?.found ? `${many(writing.found, "question")} so
 async function write(to: StudySet | undefined, name: string, docs: Doc[], count: number, files: StudySet["files"], problems: string[]): Promise<void> {
   const s = to ?? makeSet(name, sets);
   const checker = new Checker(docs, s.qs);
-  writing = { set: s.id, found: 0, checker };
-  note = "";
+  const run = { set: s.id, found: 0, checker };
+  writing = run;
+  say(s.id, "");
   try {
     if (!to) { await saveSet(s); sets = [s, ...sets]; }
   } catch (e) { writing = undefined; return home(e instanceof Error ? e.message : "The set could not be saved."); }
@@ -363,12 +379,12 @@ async function write(to: StudySet | undefined, name: string, docs: Doc[], count:
       const next = await changeSet(s.id, (x) => ("q" in got ? { ...x, qs: [...x.qs, got.q] } : { ...x, doubts: [...x.doubts.filter((d) => d.quote !== got.doubt.quote), got.doubt].slice(-12) }));
       if (!next) return;
       sets = sets.map((x) => (x.id === s.id ? next : x));
-      if ("q" in got && writing) writing.found++;
+      if ("q" in got) run.found++;
       if (view === "set" && current === s.id) { $("found").textContent = foundText(); if ("q" in got) $("questions").append(row(next, got.q)); }
     }).catch((e: unknown) => { full = e instanceof Error ? e.message : "The questions could not be saved."; writer.stop(); });
   });
   await kept;
-  const found = writing.found;
+  const found = run.found, lost = writer.lost;
   writing = undefined;
   changed = undefined;
   if (found && (out.ok || files.length)) {
@@ -381,21 +397,27 @@ async function write(to: StudySet | undefined, name: string, docs: Doc[], count:
   if (!found && !to) {
     await removeSet(s.id).catch(() => undefined);
     sets = sets.filter((x) => x.id !== s.id);
-    if (view === "set" && current === s.id) home(why || (!out.ok ? "" : checker.unproven ? "Your agent wrote questions, but none rested on a line in your notes. Try again." : "Your agent found nothing to ask in those notes. Try a file with more in it."));
+    const text = why || (!out.ok ? "" : checker.unproven ? "Your agent wrote questions, but none rested on a line in your notes. Try again." : lost ? "Your agent's questions could not be read. Try again." : "Your agent found nothing to ask in those notes. Try a file with more in it.");
+    if (view === "set" && current === s.id) home(text);
+    else { news = text && `${s.name}: ${text}`; if (view === "home") home(); }
     return;
   }
-  note = [why, found ? `${many(found, "new question")}.` : "No new questions.", checker.unproven ? `${many(checker.unproven, "more was", "more were")} thrown away because the line behind ${checker.unproven === 1 ? "it" : "them"} is not in your notes.` : "", ...problems].filter(Boolean).join(" ");
-  if (view === "set" && current === s.id) drawSet(s.id); else if (view === "home") home();
+  say(s.id, [why, found ? `${many(found, "new question")}.` : "No new questions.", checker.unproven ? `${many(checker.unproven, "more was", "more were")} thrown away because the line behind ${checker.unproven === 1 ? "it" : "them"} is not in your notes.` : "",
+    lost ? `${lost} more could not be read.` : "", ...problems].filter(Boolean).join(" "));
+  if (view === "set" && current === s.id) drawSet(s.id); else { news = `${s.name}: ${note.text}`; if (view === "home") home(); }
 }
 
 // ---- the live quiz ---------------------------------------------------------------------------------------------------
 
 const live = new Live({
   sets: () => shown().filter((s) => s.qs.length),
-  missed: (set, id) => { const s = setOf(set), q = s?.qs.find((x) => x.id === id); if (q) saving = saving.then(() => record({ set, q, again: false, options: [] }, "wrong")).catch(() => undefined); },
+  missed: (set, id) => { const s = setOf(set), q = s?.qs.find((x) => x.id === id); if (q) saving = saving.then(() => record({ set, q }, "wrong")).catch(() => undefined); },
   keep: async (title, qs) => {
     try {
-      const s = makeSet(`From a live quiz: ${title}`, sets, { qs: qs.map((m) => ({ id: Math.random().toString(36).slice(2, 10), q: m.q, right: m.options[m.answer]!, wrong: m.options.filter((_, i) => i !== m.answer), why: m.why, quote: m.quote, around: ["", ""] as [string, string], from: m.from, step: null, due: null, misses: 0, seen: 0, by: "quiz" as const })) });
+      // Someone else's page sent these, so they pass the same check as any question.
+      const kept = qs.map((m) => question({ q: m.q, right: m.options[m.answer], wrong: m.options.filter((_, i) => i !== m.answer), why: m.why, quote: String(m.quote), from: m.from, by: "quiz" })).filter((q) => q !== undefined);
+      if (!kept.length) return false;
+      const s = makeSet(`From a live quiz: ${title}`, sets, { qs: kept });
       await saveSet(s);
       await load();
       return true;

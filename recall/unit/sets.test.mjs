@@ -52,7 +52,8 @@ test("today holds everything due, then new ones from each set in turn, up to the
 
 test("a question needs one right answer and three others that differ", () => {
   assert.equal(S.question({ q: "Q?", right: "a", wrong: ["b", "c"] }), undefined);
-  assert.equal(S.question({ q: "Q?", right: "a", wrong: ["b", "A", "c"] }), undefined);
+  assert.equal(S.question({ q: "Q?", right: "a", wrong: ["b", "a", "c"] }), undefined);
+  assert.equal(S.question({ q: "Q?", right: "Yes", wrong: ["b", "yes", "c"] }), undefined);
   assert.equal(S.question({ q: "", right: "a", wrong: ["b", "c", "d"] }), undefined);
   assert.equal(S.question({ q: "Q?", right: 4, wrong: "bcd" }), undefined);
   assert.equal(S.question({ q: " Q\n? ", right: "a", wrong: ["b", "c", "d", "e"] }).wrong.length, 3);
@@ -75,6 +76,66 @@ test("a quote is found whatever its case, line breaks, marks and quotation marks
 test("a quote with a word, a number or a sign changed is not found", () => {
   for (const q of ["The Krebs cycle happens in the membrane", "Fisher v Bell, 1962", "If x = 1 the rate falls", "matrix", ""]) assert.equal(S.findQuote(DOCS, q), undefined, q);
 });
+test("a quote is found in notes that hold accents, Korean or Japanese as separate signs", () => {
+  for (const t of ["L’été, la fièvre jaune gagne tout le Québec.", "세포는 생명의 기본 단위이다.", "デンプンはグルコースからできている。", "Tiếng Việt có sáu thanh điệu."]) {
+    assert.ok(S.findQuote([{ name: "n", text: `x\n${t.normalize("NFD")}\ny` }], t.normalize("NFC")), t);
+    assert.ok(S.findQuote([{ name: "n", text: `x\n${t.normalize("NFC")}\ny` }], t.normalize("NFD")), t);
+  }
+});
+test("a quote is found across a word cut at a line's end, a link, and in scripts with no spaces", () => {
+  const one = (text, q) => S.findQuote([{ name: "n", text }], q)?.quote;
+  assert.equal(one("After the Franco-\nPrussian War came the Third Republic.", "the Franco-Prussian War came"), "the Franco-Prussian War came");
+  assert.equal(one("See [the Calvin cycle](https://example.org/a_b) for how sugar is made.", "the Calvin cycle for how sugar is made"), "the Calvin cycle for how sugar is made.");
+  assert.equal(one("光合作用在叶绿体中进行。线粒体产生能量。", "线粒体产生能量"), "线粒体产生能量");
+  assert.ok(one("- Water boils at 100 °C\n- Ice melts at 0 °C", "Water boils at 100 °C\nIce melts at 0 °C"));
+});
+test("a quote that starts or stops inside a word or a number is not found", () => {
+  const no = (text, q) => assert.equal(S.findQuote([{ name: "n", text }], q), undefined, q);
+  no("The enzyme is inactive below pH 5.", "active below pH 5");
+  no("Give 15 mg per day at most.", "5 mg per day at most");
+  no("Give 1.5 mg per day at most.", "Give 15 mg per day");
+  no("Give 1.5 mg per day at most.", "5 mg per day at most");
+  no("So x ∈ A ∪ B holds here.", "So x ∈ A ∩ B holds here");
+  no("Take the sum a + b of both.", "Take the sum a - b of both");
+});
+test("a faithful quote is found beside footnotes, signs typed another way, dashes and Korean endings", () => {
+  for (const [text, q] of [
+    ["The Krebs cycle happens in the matrix¹ and gives CO₂.", "The Krebs cycle happens in the matrix"],
+    ["The Krebs cycle happens in the matrix2. It gives CO₂.", "The Krebs cycle happens in the matrix"],
+    ["Bayes: P(A∣B) = P(B∣A) P(A) / P(B)", "P(A|B) = P(B|A) P(A) / P(B)"],
+    ["A cell is ∼10 µm wide on average.", "A cell is ~10 µm wide on average"],
+    ["Work is W = F ⋅ d for a constant force.", "Work is W = F · d for a constant force"],
+    ["Area is a ∗ b for a rectangle.", "Area is a * b for a rectangle"],
+    ["∙ Water boils at 100 °C\n∙ Ice melts at 0 °C", "Water boils at 100 °C\nIce melts at 0 °C"],
+    ["세포는 생명의 기본 단위이다.", "세포는 생명의 기본 단위"],
+    ["Genes hold the infor-\nmation for proteins.", "Genes hold the infor- mation for proteins"],
+    ["This B12-\ndependent enzyme needs help.", "This B12-dependent enzyme needs help"],
+    ["It took a 20-\nyear study to show it.", "It took a 20-year study to show it"],
+    ["The Michaelis–Menten equation gives the rate.", "The Michaelis-Menten equation gives the rate"],
+    ["The sulfate ion is SO₄²⁻ in water.", "The sulfate ion is SO42- in water"],
+    ["Chloride (Cl⁻) leaves the cell first.", "Chloride (Cl-) leaves the cell first"],
+    ["Use E = a\n+ b for the energy.", "Use E = a + b for the energy"],
+    ["Memory fades — unless you recall it often.", "Memory fades - unless you recall it often"],
+    ["Pre- and post-war Europe were very different.", "Pre- and post-war Europe were very different"],
+    ["COVID-\n19 spread in early 2020.", "COVID-19 spread in early 2020"],
+  ]) assert.ok(S.findQuote([{ name: "n", text }], q), q);
+});
+test("signs that shape a line are left out, and ones that mean something stay", () => {
+  const one = (text, q) => { const f = S.findQuote([{ name: "n", text }], q); return `${f.around[0]}[${f.quote}]${f.around[1]}`; };
+  assert.equal(one("The best pH is > 7 here.", "The best pH is"), "[The best pH is] > 7 here.");
+  assert.equal(one("> The __Krebs cycle__ runs\n> in the matrix.", "The Krebs cycle runs in the matrix"), "[The Krebs cycle runs in the matrix.]");
+  assert.equal(one("It rains. The Krebs cycle runs here.", "Krebs cycle runs"), "It rains. The [Krebs cycle runs] here.");
+});
+test("a long file, or one full of broken links, is still searched quickly", () => {
+  const at = Date.now();
+  for (const text of ["](:".repeat(66000), "a-\n".repeat(66000), "- ".repeat(100000), `[x](${"a".repeat(199000)}`]) S.findQuote([{ name: "n", text }], "nothing like this is in there");
+  assert.ok(Date.now() - at < 3000);
+});
+test("code in a quote is shown as it is", () => {
+  const one = (text, q) => S.findQuote([{ name: "n", text }], q)?.quote;
+  assert.equal(one("In Python 2**10 is 1024.", "In Python 2**10 is 1024"), "In Python 2**10 is 1024.");
+  assert.equal(one("A class runs __init__ when it is made.", "A class runs __init__ when it is made"), "A class runs __init__ when it is made.");
+});
 test("what stands around a quote is kept, back to the start of its sentence", () => {
   const text = `${"Filler words here. ".repeat(20)}Before it. The heart of the matter is this, and then more. ${"After words there. ".repeat(20)}`;
   const f = S.findQuote([{ name: "n", text }], "heart of the matter is this");
@@ -87,6 +148,24 @@ test("objects are found in pieces, over several lines, among other words", () =>
   const got = [], o = new W.Objects((x) => got.push(x));
   for (const c of 'Here:\n```json\n[{"q":"a } \\" {","n":{"m":1}},\n{\n "q": "two"\n}]\n``` {broken}{"q":"three"}') o.push(c);
   assert.deepEqual(got, [{ q: 'a } " {', n: { m: 1 } }, { q: "two" }, { q: "three" }]);
+});
+test("a line that is not valid is counted, and takes none of the next with it", () => {
+  const got = [], o = new W.Objects((x) => got.push(x.q));
+  o.push('{"q":"one"}\n{"q":"what does "x mean?"}\n{"q":"two"}\n{"q":"a "b" c"}\n{"q":"three"}');
+  assert.deepEqual([got, o.lost], [["one", "two", "three"], 2]);
+});
+test("a line with a brace too many or too few takes none of the next with it", () => {
+  const got = [], o = new W.Objects((x) => got.push(x.q));
+  o.push('{"q":"what does "{" open?","n":1}\n{"q":"one"}\n{"q":"cut", "n":{"m":1}\n  {"q":"two","n":{\n"m":1}}\n{"q":"three"}\n{"q":"half');
+  o.end();
+  assert.deepEqual([got, o.lost], [["one", "two", "three"], 3]);
+});
+test("questions that differ by one sign, and answers by letter case, are different", () => {
+  const c = new W.Checker(DOCS, []), base = { right: "CO", wrong: ["Co", "C", "O"], why: "", file: "n1", quote: "The Krebs cycle happens in the matrix" };
+  for (const q of ["7 + 3?", "7 - 3?", "Is x > 0?", "Is x < 0?", "What is C?", "What is C++?"]) assert.ok(c.take({ ...base, q })?.q, q);
+});
+test("practising early only holds questions asked before", () => {
+  assert.deepEqual(S.weakest(set("a", [made({ id: "new" }), made({ id: "old", step: 1, due: "2027-01-01", seen: 1 })])).map((c) => c.q.id), ["old"]);
 });
 test("half an object is dropped when a new message starts", () => {
   const got = [], o = new W.Objects((x) => got.push(x));

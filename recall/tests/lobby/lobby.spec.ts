@@ -147,8 +147,11 @@ test("two people in two Lobbys play a live quiz over the relay", async () => {
   const keep = g.page.getByRole("button", { name: /^Keep the/ });
   if (await keep.count()) {
     await keep.click();
-    await expect(g.page.getByText("They are in your sets now")).toBeVisible(LOADED);
+    await expect(g.page.getByText("What you missed is in your sets now")).toBeVisible(LOADED);
   }
+  // Lobby runs a second, unseen copy of each page during the session; the count kept is the one of the page on show.
+  const tally = await h.page.evaluate(() => window.lobby.state.get("live")) as unknown as { ids: unknown[]; seen: number[] };
+  expect([tally.ids.length, tally.seen]).toEqual([5, [0, 1, 2, 3, 4]]);
   await h.page.getByRole("button", { name: "End session" }).click();
   await expect(g.page.getByRole("alert")).toHaveText("The quiz session has ended.", LOADED);
   await g.page.getByRole("button", { name: "Back" }).click();

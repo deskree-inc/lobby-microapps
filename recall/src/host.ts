@@ -7,8 +7,9 @@ const host = window.lobby.host!;
 const RETRY_MS = 250;   // how often an update Lobby refused is sent again
 const GRACE_MS = 400;   // an answer sent as the clock ran out still counts
 
-type Person = { name: string; score: number; pick: number | null; left: number; gained: number | null; joined: number };
+type Person = { name: string; score: number; pick: number | null; left: number; gained: number | null; told: number };
 const people = new Map<number, Person>();
+const session = Date.now().toString(36);   // so no quiz of another session has the same id
 const quiz = { run: 0, phase: "lobby" as Phase, title: "", seconds: 20, questions: [] as Asked[], n: 0, ends: 0 };
 let clock: ReturnType<typeof setTimeout> | undefined;
 
@@ -18,7 +19,7 @@ const nameOf = (p: number) => people.get(p)?.name || (p === 0 ? "Host" : `Guest 
 function view(): View {
   const now = quiz.questions[quiz.n], shown = quiz.phase === "shown", asking = quiz.phase === "question" || shown;
   return {
-    t: "quiz", id: String(quiz.run), phase: quiz.phase, title: quiz.title, n: quiz.n, total: quiz.questions.length, seconds: quiz.seconds,
+    t: "quiz", id: `${session}-${quiz.run}`, phase: quiz.phase, title: quiz.title, n: quiz.n, total: quiz.questions.length, seconds: quiz.seconds,
     left: quiz.phase === "question" ? Math.max(0, quiz.ends - Date.now()) : 0,
     q: asking && now ? now.q : "", options: asking && now ? now.options : [],
     players: [...people].map(([p, x]) => ({ p, name: nameOf(p), score: x.score, answered: x.pick !== null, gained: shown ? x.gained : null })).sort((a, b) => b.score - a.score || a.p - b.p),
@@ -36,13 +37,13 @@ function tell(): void {
 }
 setInterval(() => { if (owed) tell(); }, RETRY_MS);
 function mine(p: number): void {
-  const m: Mine = { t: "mine", id: String(quiz.run), n: quiz.n, pick: people.get(p)?.pick ?? null };
+  const m: Mine = { t: "mine", id: `${session}-${quiz.run}`, n: quiz.n, pick: people.get(p)?.pick ?? null };
   void host.send(p, m as never).catch(() => undefined);
 }
 
 function join(p: number, name: unknown): void {
   if (people.has(p)) return;
-  people.set(p, { name: text(name, 32), score: 0, pick: null, left: 0, gained: null, joined: Date.now() });
+  people.set(p, { name: text(name, 32), score: 0, pick: null, left: 0, gained: null, told: 0 });
   tell();
 }
 function ask(n: number): void {
@@ -102,6 +103,9 @@ host.onMessage((from, data) => {
   const d = data as Record<string, unknown>, runs = from === 0;
   switch (d["t"]) {
     case "ask":
+      // (a page asks once a second at most; one that asks without end must not use up what everyone shares)
+      if (Date.now() - x.told < 200) return;
+      x.told = Date.now();
       void host.send(from, view() as never).catch(() => { owed = true; });
       return mine(from);
     case "pick": {

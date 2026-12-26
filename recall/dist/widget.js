@@ -29,10 +29,10 @@ var newId = () => Math.random().toString(36).slice(2, 10);
 var line = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
 function question(d) {
   const q = line(d.q, 300), right = line(d.right, 160), wrong = (Array.isArray(d.wrong) ? d.wrong : []).map((w) => line(w, 160)).filter(Boolean).slice(0, 3);
-  if (!q || !right || wrong.length !== 3 || new Set([right, ...wrong].map((s) => s.toLowerCase())).size !== 4) return void 0;
+  if (!q || !right || wrong.length !== 3 || new Set([right, ...wrong].map((s) => s.length < 3 ? s : s.toLowerCase())).size !== 4) return void 0;
   return { id: newId(), q, right, wrong, why: line(d.why, 300), quote: d.quote ?? "", around: d.around ?? ["", ""], from: line(d.from, 160), step: null, due: null, misses: 0, seen: 0, ...d.by ? { by: d.by } : {} };
 }
-var same = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var same = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}\p{M}+\-=<>*/^#%\u2200-\u22ff]+/gu, " ").trim();
 var asksTheSame = (qs, q) => qs.some((x) => same(x.q) === same(q.q));
 var KEY = "set.";
 var isSet = (v) => typeof v === "object" && v !== null && Array.isArray(v.qs) && typeof v.name === "string";
@@ -79,13 +79,14 @@ function serveTools(after) {
       if (set?.trim() && !one) return { error: `There is no set called ${set}.`, sets: all.map((s) => s.name) };
       const today = dayOf(/* @__PURE__ */ new Date());
       return {
+        ...!one && all.length > 40 ? { sets_not_shown: all.length - 40 } : {},
         sets: (one ? [one] : all).slice(0, 40).map((s) => ({
           name: s.name,
           questions: s.qs.length,
           due_today: s.qs.filter((q) => isDue(q, today)).length,
           not_started: s.qs.filter(isNew).length,
           learned: learned(s),
-          missed_most: s.qs.filter((q) => q.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, one ? 20 : 5).map((q) => ({ question: q.q, right_answer: q.right, times_missed: q.misses, times_asked: q.seen, ...q.quote ? { line_in_notes: q.quote } : {}, ...q.from ? { from: q.from } : {} }))
+          missed_most: s.qs.filter((q) => q.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, one ? 20 : 3).map((q) => ({ question: q.q, right_answer: q.right, times_missed: q.misses, times_asked: q.seen, ...q.quote ? { line_in_notes: q.quote } : {}, ...q.from ? { from: q.from } : {}, ...q.by ? { added_by: q.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {} }))
         }))
       };
     }

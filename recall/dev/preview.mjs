@@ -6,6 +6,7 @@
 // The notes folder is dev/notes; ?nofolder starts with none picked. The stand-in agent answers what
 // window.script(request) returns, by default the lines of dev/answers.jsonl whose quote is in the notes it was given.
 // ?fail makes every task fail, ?off starts with the agent switched off, ?old is a Lobby with no folder calls.
+// ?unseen is the copy of the page Lobby keeps running out of sight during a session.
 // ?as=host is a live quiz you host with three made-up classmates, ?as=guest one you joined, with host.js in the page.
 import fs from "node:fs";
 import http from "node:http";
@@ -82,6 +83,7 @@ window.lobby = {
     entries: (_, dir) => folder("entries", dir),
     read: async (_, p) => (await folder("read", p)).data,
   } }),
+  surface: async () => (q.has("unseen") ? "background" : "page"),
   openPage: async () => { window.opened = true; return true; },
   shared: {
     open: async () => ({ ok: false, reason: "Set a relay in settings first." }),

@@ -22,28 +22,42 @@ If the notes say something you are confident is wrong, do not ask about it. Writ
 Write in the language the notes are in. Write formulas as plain text with Unicode signs, such as x² or CO₂, never as LaTeX.
 If the notes hold too little for the number asked for, write fewer. The question and its right answer come from the notes alone; only the wrong answers may draw on what you know of the subject.`;
 
-/** Finds whole JSON objects in text that arrives in pieces, whatever stands around or between them. */
+/** Finds whole JSON objects in text that arrives in pieces, whatever stands around or between them. One that is not valid
+ *  is given up at the end of its line, or where the next line opens a new one, so it takes none of the next with it. */
 export class Objects {
   #text = "";
   #depth = 0;
   #quoted = false;
   #escaped = false;
+  #opens = false;
+  /** Questions that could not be read. */
+  lost = 0;
   readonly #on: (o: Record<string, unknown>) => void;
   constructor(on: (o: Record<string, unknown>) => void) { this.#on = on; }
   push(piece: string): void {
     for (const c of piece) {
+      const opens = this.#opens;
+      this.#opens = c === "\n" || (opens && /\s/.test(c));
+      if (this.#depth > 0 && opens && c === "{") this.#drop();
       if (this.#depth === 0) { if (c === "{") { this.#depth = 1; this.#text = c; } continue; }
+      // A line never ends inside a JSON text, so a quotation mark in it was not escaped.
+      if (this.#quoted && c === "\n") { this.#drop(); continue; }
       this.#text += c;
       if (this.#escaped) this.#escaped = false;
       else if (this.#quoted) { if (c === "\\") this.#escaped = true; else if (c === '"') this.#quoted = false; }
       else if (c === '"') this.#quoted = true;
       else if (c === "{") this.#depth++;
       else if (c === "}" && --this.#depth === 0) {
-        try { this.#on(JSON.parse(this.#text) as Record<string, unknown>); } catch { /* not an object of ours */ }
+        let o: Record<string, unknown> | undefined;
+        try { o = JSON.parse(this.#text) as Record<string, unknown>; } catch { this.#drop(); continue; }
         this.#text = "";
+        this.#on(o);
       }
     }
   }
+  /** No more comes: half a question at the end is one that could not be read. */
+  end(): void { if (this.#depth > 0) this.#drop(); }
+  #drop(): void { if (/"q"\s*:/.test(this.#text)) this.lost++; this.cut(); }
   /** A new message starts: half an object from the last one is not continued. */
   cut(): void { this.#depth = 0; this.#text = ""; this.#quoted = this.#escaped = false; }
 }
@@ -75,8 +89,11 @@ export class Writer {
   #task: string | undefined;
   #stopping = false;
   busy = false;
+  /** Questions of the last run that could not be read. */
+  lost = 0;
 
   async write(docs: readonly Doc[], had: readonly Question[], count: number, on: (o: Record<string, unknown>) => void): Promise<Outcome> {
+    if (this.busy) return { ok: false, reason: "Your agent is still writing questions." };
     this.busy = true;
     this.#stopping = false;
     const objects = new Objects(on);
@@ -92,7 +109,7 @@ export class Writer {
         if (e.type === "text") {
           if ((e.message ?? 0) !== message) { message = e.message ?? 0; objects.cut(); }
           objects.push(e.text);
-        } else if (e.outcome === "completed") end({ ok: true });
+        } else if (e.outcome === "completed") { objects.end(); end({ ok: true }); }
         else if (e.outcome === "cancelled") end({ ok: false, reason: "Stopped.", stopped: true });
         else end({ ok: false, reason: e.reason ?? "Your agent stopped before it finished. Try again." });
       });
@@ -104,6 +121,7 @@ export class Writer {
       return { ok: false, reason: "Lobby could not start your agent. Try again." };
     } finally {
       this.busy = false;
+      this.lost = objects.lost;
       this.#task = undefined;
     }
   }

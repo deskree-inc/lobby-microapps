@@ -58,11 +58,11 @@ function shuffled(list, random = Math.random) {
 function waiting(sets2, today2, day2) {
   const due = cards(sets2).filter((c) => isDue(c.q, today2)).sort((a, b) => a.q.due.localeCompare(b.q.due) || b.q.misses - a.q.misses);
   const left = Math.max(0, NEW_PER_DAY - (day2?.date === today2 ? day2.fresh : 0));
-  const news = sets2.map((s) => s.qs.filter(isNew).map((q2) => ({ set: s.id, q: q2 }))), fresh = [];
-  for (let i = 0; fresh.length < left && news.some((n) => i < n.length); i++) for (const n of news) if (n[i] && fresh.length < left) fresh.push(n[i]);
+  const news2 = sets2.map((s) => s.qs.filter(isNew).map((q2) => ({ set: s.id, q: q2 }))), fresh = [];
+  for (let i = 0; fresh.length < left && news2.some((n) => i < n.length); i++) for (const n of news2) if (n[i] && fresh.length < left) fresh.push(n[i]);
   return [...due, ...fresh];
 }
-var weakest = (s) => cards([s]).sort((a, b) => b.q.misses / (b.q.seen + 1) - a.q.misses / (a.q.seen + 1) || (a.q.step ?? -1) - (b.q.step ?? -1));
+var weakest = (s) => cards([s]).filter((c) => !isNew(c.q)).sort((a, b) => b.q.misses / (b.q.seen + 1) - a.q.misses / (a.q.seen + 1) || (a.q.step ?? -1) - (b.q.step ?? -1));
 function spread(qs) {
   const n = [0, ...STEPS.map(() => 0)];
   for (const q2 of qs) n[q2.step === null ? 0 : q2.step + 1]++;
@@ -73,63 +73,90 @@ var newId = () => Math.random().toString(36).slice(2, 10);
 var line = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
 function question(d) {
   const q2 = line(d.q, 300), right = line(d.right, 160), wrong = (Array.isArray(d.wrong) ? d.wrong : []).map((w) => line(w, 160)).filter(Boolean).slice(0, 3);
-  if (!q2 || !right || wrong.length !== 3 || new Set([right, ...wrong].map((s) => s.toLowerCase())).size !== 4) return void 0;
+  if (!q2 || !right || wrong.length !== 3 || new Set([right, ...wrong].map((s) => s.length < 3 ? s : s.toLowerCase())).size !== 4) return void 0;
   return { id: newId(), q: q2, right, wrong, why: line(d.why, 300), quote: d.quote ?? "", around: d.around ?? ["", ""], from: line(d.from, 160), step: null, due: null, misses: 0, seen: 0, ...d.by ? { by: d.by } : {} };
 }
-var same = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var same = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}\p{M}+\-=<>*/^#%\u2200-\u22ff]+/gu, " ").trim();
 var asksTheSame = (qs, q2) => qs.some((x) => same(x.q) === same(q2.q));
-var KEEP = /[\p{L}\p{N}\p{M}+=<>≤≥≠×÷±√∑∫→←↔^/%°-]/u;
+var KEEP = /[\p{L}\p{N}\p{M}+=<>×÷±√→←↔^/%°\u2200-\u2214\u2218\u221a-\u2222\u2224-\u2235\u2237-\u223b\u223d-\u22c4\u22c6-\u22ed\u22f2-\u22ff-]/u;
+var LETTER = /[\u1100-\u115f][\u1160-\u11a7]?[\u11a8-\u11ff]?|[\s\S]\p{M}*/uy;
+var UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
+var WORD = /[\p{L}\p{N}\p{M}]/u;
+var DASH = /[-\u2010-\u2015\u2212\u207b\u208b]/;
+var HANGUL = /\p{sc=Hang}/u;
+var BULLET = /[ \t]*(?:[-*>#]+[ \t]+)+/y;
+var ADDRESS = /\]\([^)\s]{1,400}\)/y;
+var SPACES = /\s*/y;
+var isAddress = (s) => /[:/.#]/.test(s);
 function plain(text) {
-  let s = "";
-  const at = [];
+  let s = "", last2 = "";
+  const at = [], end = [];
+  const here = (re, i) => {
+    re.lastIndex = i;
+    return re.exec(text)?.[0] ?? "";
+  };
   for (let i = 0; i < text.length; ) {
-    const ch = String.fromCodePoint(text.codePointAt(i)), n = ch.length;
-    const cut = /^[-\u2010\u00ad]\r?\n[ \t]*(?=\p{Ll})/u.exec(text.slice(i, i + 24));
-    if (cut) {
-      i += cut[0].length;
-      continue;
-    }
-    const bullet = i === 0 || text[i - 1] === "\n" ? /^[ \t]*(?:[-*+>#]+[ \t]+)+/.exec(text.slice(i, i + 40)) : null;
+    const c = text[i], before = text[i - 1] ?? "";
+    const bullet = i === 0 || before === "\n" ? here(BULLET, i) : "", address = c === "]" ? here(ADDRESS, i) : "";
     if (bullet) {
-      i += bullet[0].length;
+      i += bullet.length;
       continue;
     }
-    if (/[-\u2010\u2011]/.test(ch) && /\p{L}$/u.test(text.slice(Math.max(0, i - 2), i)) && /^\p{L}/u.test(text.slice(i + n, i + n + 2))) {
-      i += n;
+    if (address && isAddress(address)) {
+      i += address.length;
       continue;
     }
-    const c = /[\u2010-\u2015\u2212]/.test(ch) ? "-" : ch.normalize("NFKC").toLowerCase();
-    for (const x of c) if (KEEP.test(x)) {
-      for (let k = 0; k < x.length; k++) at.push(i);
+    const letter = here(LETTER, i), after = i + letter.length;
+    if (DASH.test(c)) {
+      const next = text[after + here(SPACES, after).length] ?? "";
+      if (WORD.test(last2) && /\p{L}|[\ud800-\udfff]/u.test(next) || /\p{L}|\p{M}/u.test(before) && !/\d/.test(next)) {
+        i = after;
+        last2 = c;
+        continue;
+      }
+    }
+    const point = (c === "." || c === ",") && /\d/.test(before) && /\d/.test(text[after] ?? "");
+    for (const x of DASH.test(c) ? "-" : /[\u2044\u2215]/.test(c) ? "/" : letter.normalize("NFKC").toLowerCase()) if (point || KEEP.test(x)) {
+      for (let k = 0; k < x.length; k++) {
+        at.push(i);
+        end.push(after);
+      }
       s += x;
     }
-    i += n;
+    if (c.trim()) last2 = c;
+    i = after;
   }
-  return { s, at };
+  return { s, at, end };
+}
+function insideWord(text, i, stops) {
+  const a = /[\s\S]$/u.exec(text.slice(Math.max(0, i - 2), i))?.[0] ?? "", b = /^[\s\S]/u.exec(text.slice(i, i + 2))?.[0] ?? "";
+  if (WORD.test(a) && WORD.test(b)) return /\p{N}/u.test(a) === /\p{N}/u.test(b) && !UNSPACED.test(a) && !UNSPACED.test(b) && !(stops && HANGUL.test(a) && HANGUL.test(b));
+  return /\d[.,]$/.test(text.slice(Math.max(0, i - 2), i)) && /\d/.test(b) || /\d/.test(a) && /^[.,]\d/.test(text.slice(i, i + 2));
 }
 var MARK = /\[(page|slide) (\d+)\]\n/g;
 var read = /* @__PURE__ */ new WeakMap();
+var flat = (text, from, to) => (from === 0 || text[from - 1] === "\n" ? "\n" : "").concat(text.slice(from, to)).replace(MARK, "").replace(/\n[ \t]*(?:[-*>#]+[ \t]+)+/g, "\n").replace(/(?<![\w)])\*\*|\*\*(?![\w(])|`/g, "").replace(/(?<!\w)__([^_\n]+ [^_\n]+)__(?!\w)/g, "$1").replace(/\[([^[\]]+)(\]\([^)\s]{1,400}\))/g, (m, words, address) => isAddress(address) ? words : m).replace(/\]\([^)\s]{1,400}\)/g, (m) => isAddress(m) ? "" : m).replace(/([\p{L}\p{M}])[-\u2010\u00ad][ \t]*\r?\n\s*(?=\p{Ll})/gu, "$1").replace(/([\p{L}\p{M}\p{N}][-\u2010])[ \t]*\r?\n\s*(?=\p{L})/gu, "$1").replace(/\s+/g, " ").replace(/^ /, from === 0 || text[from - 1] === "\n" ? "" : " ");
 function findQuote(docs, wanted, first) {
-  const w = plain(wanted).s;
-  if (w.length < 8) return void 0;
+  const w = plain(wanted.trim()).s;
+  if (w.length < (UNSPACED.test(w) ? 4 : 8)) return void 0;
   const ordered = first ? [...docs].sort((a, b) => Number(b.name === first) - Number(a.name === first)) : docs;
   for (const d of ordered) {
     const p = read.get(d) ?? plain(d.text.replace(MARK, (m) => " ".repeat(m.length - 1) + "\n"));
     read.set(d, p);
-    const i = p.s.indexOf(w);
-    if (i < 0) continue;
-    const from = p.at[i], last2 = p.at[i + w.length - 1];
-    let to = last2 + String.fromCodePoint(d.text.codePointAt(last2)).length;
-    to += /^[*_`]*[.,;:!?)\]”’"']*/.exec(d.text.slice(to, to + 12))[0].length;
-    const mark = [...d.text.matchAll(MARK)].filter((m) => m.index <= from).at(-1);
-    const flat = (s) => s.replace(MARK, "").replace(/^[ \t]*(?:[-*+>#]+[ \t]+)+/gm, "").replace(/\*\*|__|`/g, "").replace(/(\p{L})[-\u2010]\r?\n[ \t]*(?=\p{Ll})/gu, "$1").replace(/\s+/g, " ");
-    const before = flat(d.text.slice(Math.max(0, from - 160), from)), after = flat(d.text.slice(to, to + 160));
-    return {
-      quote: flat(d.text.slice(from, to)).trim().slice(0, 400),
-      // (back to the start of the sentence, or to a whole word)
-      around: [from > 160 ? before.replace(/^.*[.!?]\s(?=\S)|^\S*\s/, "") : before, d.text.length - to > 160 ? after.replace(/([.!?])\s.*$|\s\S*$/, "$1") : after],
-      from: mark ? `${d.name}, ${mark[1]} ${mark[2]}` : d.name
-    };
+    for (let i = p.s.indexOf(w); i >= 0; i = p.s.indexOf(w, i + 1)) {
+      const from = p.at[i];
+      let to = p.end[i + w.length - 1];
+      if (insideWord(d.text, from, false) || insideWord(d.text, to, true)) continue;
+      to += /^[*_`]*[.,;:!?)\]”’"']*/.exec(d.text.slice(to, to + 12))[0].length;
+      const mark = [...d.text.matchAll(MARK)].filter((m) => m.index <= from).at(-1);
+      const before = flat(d.text, Math.max(0, from - 160), from), after = flat(d.text, to, Math.min(d.text.length, to + 160));
+      return {
+        quote: flat(d.text, from, to).trim().slice(0, 400),
+        // (back to the start of the sentence, or to a whole word)
+        around: [from > 160 ? before.replace(/^.*[.!?]\s(?=\S)|^\S*\s/, "") : before, d.text.length - to > 160 ? after.replace(/([.!?])\s.*$|\s\S*$/, "$1") : after],
+        from: mark ? `${d.name}, ${mark[1]} ${mark[2]}` : d.name
+      };
+    }
   }
   return void 0;
 }
@@ -163,14 +190,9 @@ var changeSet = (id, change) => inTurn(async () => {
   await write(next);
   return next;
 });
-async function saveAnswer(set, id, how, today2) {
-  let fresh = false;
-  const next = await changeSet(set, (s) => ({ ...s, qs: s.qs.map((q2) => {
-    if (q2.id !== id) return q2;
-    fresh = isNew(q2);
-    return graded(q2, how, today2);
-  }) }));
-  if (fresh) await inTurn(async () => {
+async function saveAnswer(set, before, how, today2, correction = false) {
+  const next = await changeSet(set, (s) => ({ ...s, qs: s.qs.map((q2) => q2.id === before.id ? graded(before, how, today2) : q2) }));
+  if (isNew(before) && !correction) await inTurn(async () => {
     const d = await readDay();
     await window.lobby.state.set("day", { date: today2, fresh: (d?.date === today2 ? d.fresh : 0) + 1 });
   });
@@ -184,6 +206,7 @@ var makeSet = (name, sets2, more = {}) => ({ id: newId(), name: line(name, 80) |
 
 // src/live.ts
 var LETTERS = "ABCD";
+var MAX_SENT = 55e3;
 var Live = class {
   now;
   #view;
@@ -196,25 +219,33 @@ var Live = class {
   #count = 10;
   #seconds = 20;
   #starting = false;
-  /** The host's own: which question of which set stands at each place. */
+  /** The questions a quiz is being started with, until host.js says it runs. */
   #ids = [];
-  /** What this person missed in the quiz that runs, by question. */
-  #wrong = /* @__PURE__ */ new Map();
-  #right = 0;
-  #seen = /* @__PURE__ */ new Set();
-  #run = "";
-  #kept = false;
+  #tally;
+  /** Kept just now, so it is still worth saying. */
+  #keptHere = false;
+  /** Nothing is heard before the saved tally is read. */
+  #ready;
+  #plays = false;
   #d;
   #open = false;
   constructor(d) {
     this.#d = d;
-    const shared = window.lobby.shared;
-    if (!shared) return;
+    this.#ready = this.#wake().catch(() => void 0);
+  }
+  async #wake() {
+    const { shared, surface, state } = window.lobby;
+    if (!shared || typeof surface === "function" && await surface().catch(() => "page") === "background") return;
+    const t = await state.get("live").catch(() => void 0);
+    if (t && typeof t.id === "string" && Array.isArray(t.missed) && Array.isArray(t.seen) && Array.isArray(t.ids)) this.#tally = t;
+    this.#plays = true;
     shared.onChange((n) => this.#session(n));
     shared.onMessage((m) => this.#hear(m));
     setInterval(() => this.#tick(), 200);
   }
   async start() {
+    await this.#ready;
+    if (!this.#plays) return false;
     this.#session(await window.lobby.shared?.current().catch(() => void 0));
     return this.now !== void 0;
   }
@@ -230,7 +261,7 @@ var Live = class {
     }
     if (left) {
       this.#view = this.#mine = void 0;
-      this.#run = "";
+      this.#starting = false;
       this.#problem = "The quiz session has ended.";
     }
     this.#drawn = "";
@@ -265,33 +296,56 @@ var Live = class {
       return;
     }
     if (m.t !== "quiz" || !Array.isArray(m.players) || !Array.isArray(m.options)) return;
-    if (m.id !== this.#run) {
-      this.#run = m.id;
-      this.#wrong.clear();
-      this.#seen.clear();
-      this.#right = 0;
-      this.#kept = false;
+    if (m.phase !== "lobby" && m.id !== this.#tally?.id) {
+      this.#keptHere = false;
+      this.#tally = { id: m.id, title: m.title, guest: !this.#runs, ids: this.#runs ? this.#ids : [], seen: [], right: 0, missed: [], kept: false };
+      this.#save();
     }
+    if (m.n !== this.#view?.n) this.#problem = "";
     this.#view = m;
     this.#ends = Date.now() + m.left;
     if (m.phase !== "lobby") this.#starting = false;
     this.#note();
     this.draw();
   }
-  // Once an answer is shown, remembers how this person did on it.
+  get #me() {
+    return this.#view?.players.find((p) => p.p === this.now?.you);
+  }
+  // Once an answer is shown, remembers how this person did on it, as host.js counted it.
   #note() {
-    const v = this.#view, pick = this.#pick();
-    if (!v || v.phase !== "shown" || v.answer === null || this.#seen.has(v.n) || (this.#mine?.n !== v.n || this.#mine.id !== v.id)) return;
-    this.#seen.add(v.n);
-    if (pick === v.answer) {
-      this.#right++;
+    const v = this.#view, t = this.#tally, me = this.#me;
+    if (!v || !t || !me || v.phase !== "shown" || v.answer === null || t.seen.includes(v.n)) return;
+    t.seen.push(v.n);
+    if (me.gained) {
+      t.right++;
       announce(`Right. ${v.options[v.answer]}`);
-      return;
+    } else {
+      announce(`The answer was ${v.options[v.answer]}`);
+      t.missed.push({ q: v.q, options: v.options, answer: v.answer, why: v.why, quote: v.quote, from: v.from, blank: me.gained === null });
+      const own = t.ids[v.n];
+      if (own && me.gained !== null) this.#d.missed(own.set, own.id);
     }
-    announce(`The answer was ${v.options[v.answer]}`);
-    this.#wrong.set(v.n, { q: v.q, options: v.options, answer: v.answer, why: v.why, quote: v.quote, from: v.from });
-    const own = this.#ids[v.n];
-    if (this.#runs && own && pick !== null) this.#d.missed(own.set, own.id);
+    this.#save();
+  }
+  #save() {
+    void window.lobby.state.set("live", this.#tally).catch(() => void 0);
+  }
+  /** What a guest missed, to keep as a set, for as long as no other quiz has started. */
+  #keep() {
+    const t = this.#tally, n = t?.missed.length ?? 0;
+    if (!t?.guest || !n || this.#runs) return null;
+    if (t.kept) return !this.#keptHere ? null : h("p", { className: "small" }, "What you missed is in your sets now, and comes up today.");
+    return button(`Keep the ${n === 1 ? "one" : n} I missed`, () => {
+      if (t.kept) return;
+      t.kept = this.#keptHere = true;
+      this.draw();
+      void this.#d.keep(t.title, t.missed).then((ok) => {
+        t.kept = ok;
+        if (!ok) this.#problem = "They could not be saved. Try again.";
+        this.#save();
+        this.draw();
+      });
+    }, "btn main");
   }
   #pick() {
     const v = this.#view, m = this.#mine;
@@ -309,7 +363,7 @@ var Live = class {
   draw() {
     if (!this.#open) return;
     const v = this.#view, pick = this.#pick();
-    const key = [this.now?.role, v?.phase, v?.id, v?.n, pick, this.#problem, this.#set, this.#count, this.#seconds, this.#kept, this.#starting, this.#d.sets().length].join("|");
+    const key = [this.now?.role, v?.phase, v?.id, v?.n, pick, this.#problem, this.#set, this.#count, this.#seconds, this.#tally?.kept, this.#me?.gained, this.#starting, this.#d.sets().length].join("|");
     if (key !== this.#drawn) {
       this.#drawn = key;
       const body = !this.now ? this.#door() : !v ? this.#wait("Joining the quiz") : v.phase === "lobby" ? this.#lobby() : v.phase === "end" ? this.#end(v) : this.#question(v, pick);
@@ -365,11 +419,12 @@ var Live = class {
       h("h1", {}, "Quiz each other"),
       h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them Recall when they join."),
       h("div", { className: "acts" }, button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"))),
-      this.#say()
+      this.#say(),
+      this.#keep()
     );
   }
   #lobby() {
-    if (!this.#runs) return h("section", { className: "middle" }, h("h1", {}, "You're in"), h("p", {}, "The quiz starts when the host is ready."), h("ol", { className: "people" }), this.#say());
+    if (!this.#runs) return h("section", { className: "middle" }, h("h1", {}, "You're in"), h("p", {}, "The quiz starts when the host is ready."), h("ol", { className: "people" }), this.#keep(), this.#say());
     const sets2 = this.#d.sets(), set = sets2.find((s) => s.id === this.#set) ?? sets2[0];
     const again = () => {
       this.#drawn = "";
@@ -401,7 +456,7 @@ var Live = class {
         }),
         h("div", { className: "acts" }, button(this.#starting ? "Starting" : "Start the quiz", () => set && void this.#begin(set), "btn main", { disabled: this.#starting || !set, "data-first": "" })),
         set && set.qs.length < this.#count ? h("p", { className: "small" }, `This set has ${many(set.qs.length, "question")}, so the quiz has ${set.qs.length}.`) : null,
-        h("p", { className: "small" }, "Everyone sees each question and the line of your notes behind it. Nothing else of your notes is sent."),
+        h("p", { className: "small" }, "Everyone gets the set's name, and each question with its answers and the line of your notes behind it, with the file's name. Nothing else of your notes is sent."),
         this.#say()
       ),
       h("div", { className: "side" }, h("h2", {}, "Who is here"), h("ol", { className: "people" }), h("p", { className: "small" }, "Send the invitation to add more."))
@@ -417,6 +472,10 @@ var Live = class {
       const options = shuffled([q2.right, ...q2.wrong]);
       return { q: q2.q, options, answer: options.indexOf(q2.right), why: q2.why, quote: q2.quote.slice(0, 400), from: q2.from.slice(q2.from.lastIndexOf("/") + 1) };
     });
+    while (questions.length > 1 && new TextEncoder().encode(JSON.stringify(questions)).length > MAX_SENT) {
+      questions.pop();
+      this.#ids.pop();
+    }
     const ok = await this.#send({ t: "set", title: set.name, seconds: this.#seconds, questions }) && await this.#send({ t: "start" });
     if (!ok) {
       this.#starting = false;
@@ -436,8 +495,7 @@ var Live = class {
         shown2 && h("em", { "--w": `${v.counts[i] / most * 100}%`, "aria-label": many(v.counts[i], "answer") }, String(v.counts[i]))
       );
     }));
-    const me = v.players.find((p) => p.p === this.now?.you);
-    const verdict = !shown2 ? null : pick === null ? "No answer from you this time." : pick === v.answer ? `Right. ${me?.gained ?? 0} points.` : "Not this time.";
+    const gained = this.#me?.gained ?? null, verdict = !shown2 ? null : gained === null ? pick === null ? "No answer from you this time." : "Your answer came too late." : gained ? `Right. ${gained} points.` : "Not this time.";
     return h(
       "section",
       { className: "asking" },
@@ -457,8 +515,7 @@ var Live = class {
     );
   }
   #end(v) {
-    const missed = [...this.#wrong.values()], first = v.players[0], tie = v.players.filter((p) => p.score === first?.score).length > 1;
-    const guestKeep = !this.#runs && missed.length > 0;
+    const t = this.#tally, missed = t?.missed ?? [], wrong = missed.filter((m) => !m.blank).length, first = v.players[0], tie = v.players.filter((p) => p.score === first?.score).length > 1;
     return h(
       "section",
       { className: "asking" },
@@ -466,17 +523,13 @@ var Live = class {
         "div",
         { className: "stage" },
         h("h1", {}, !first || first.score === 0 ? "That was a hard one" : tie ? "It's a tie" : first.p === this.now?.you ? "You won" : `${first.name} won`),
-        h("p", {}, this.#seen.size ? `You got ${this.#right} of ${this.#seen.size} right.` : "", this.#runs && missed.length ? " The ones you got wrong come back tomorrow." : ""),
+        h("p", {}, t?.seen.length ? `You got ${t.right} of ${t.seen.length} right.` : "", this.#runs && wrong ? ` The ${wrong === 1 ? "one you got wrong comes" : "ones you got wrong come"} back tomorrow.` : ""),
         h(
           "div",
           { className: "acts" },
           this.#runs && button("Another quiz", () => void this.#send({ t: "clear" }), "btn main", { "data-first": "" }),
-          guestKeep && button(this.#kept ? "Kept" : `Keep the ${missed.length === 1 ? "one" : missed.length} I missed`, () => void this.#d.keep(v.title, missed).then((ok) => {
-            this.#kept = ok;
-            this.draw();
-          }), "btn main", { disabled: this.#kept, "data-first": "" })
+          this.#keep()
         ),
-        this.#kept && h("p", { className: "small" }, "They are in your sets now, and come up today."),
         missed.length ? h("div", {}, h("h2", {}, "Look at these again"), h("ul", { className: "missed" }, ...missed.map((m) => h("li", {}, h("p", {}, m.q), h("b", {}, m.options[m.answer]), m.quote ? h("div", {}, h("q", {}, m.quote)) : null)))) : null,
         this.#say()
       ),
@@ -513,7 +566,13 @@ var Live = class {
     if (!v || v.phase !== "question" || this.#pick() !== null || i >= v.options.length) return;
     this.#mine = { t: "mine", id: v.id, n: v.n, pick: i };
     this.draw();
-    void this.#send({ t: "pick", n: v.n, pick: i });
+    void this.#send({ t: "pick", n: v.n, pick: i }).then((ok) => {
+      if (!ok && this.#mine?.n === v.n && this.#mine.id === v.id) {
+        this.#mine.pick = null;
+        this.#drawn = "";
+        this.draw();
+      }
+    });
   }
   key(e) {
     const i = LETTERS.indexOf(e.key.toUpperCase()), n = Number(e.key) - 1;
@@ -835,13 +894,14 @@ function serveTools(after) {
       if (set?.trim() && !one) return { error: `There is no set called ${set}.`, sets: all2.map((s) => s.name) };
       const today2 = dayOf(/* @__PURE__ */ new Date());
       return {
+        ...!one && all2.length > 40 ? { sets_not_shown: all2.length - 40 } : {},
         sets: (one ? [one] : all2).slice(0, 40).map((s) => ({
           name: s.name,
           questions: s.qs.length,
           due_today: s.qs.filter((q2) => isDue(q2, today2)).length,
           not_started: s.qs.filter(isNew).length,
           learned: learned(s),
-          missed_most: s.qs.filter((q2) => q2.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, one ? 20 : 5).map((q2) => ({ question: q2.q, right_answer: q2.right, times_missed: q2.misses, times_asked: q2.seen, ...q2.quote ? { line_in_notes: q2.quote } : {}, ...q2.from ? { from: q2.from } : {} }))
+          missed_most: s.qs.filter((q2) => q2.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, one ? 20 : 3).map((q2) => ({ question: q2.q, right_answer: q2.right, times_missed: q2.misses, times_asked: q2.seen, ...q2.quote ? { line_in_notes: q2.quote } : {}, ...q2.from ? { from: q2.from } : {}, ...q2.by ? { added_by: q2.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {} }))
         }))
       };
     }
@@ -896,17 +956,27 @@ var Objects = class {
   #depth = 0;
   #quoted = false;
   #escaped = false;
+  #opens = false;
+  /** Questions that could not be read. */
+  lost = 0;
   #on;
   constructor(on) {
     this.#on = on;
   }
   push(piece) {
     for (const c of piece) {
+      const opens = this.#opens;
+      this.#opens = c === "\n" || opens && /\s/.test(c);
+      if (this.#depth > 0 && opens && c === "{") this.#drop();
       if (this.#depth === 0) {
         if (c === "{") {
           this.#depth = 1;
           this.#text = c;
         }
+        continue;
+      }
+      if (this.#quoted && c === "\n") {
+        this.#drop();
         continue;
       }
       this.#text += c;
@@ -917,13 +987,25 @@ var Objects = class {
       } else if (c === '"') this.#quoted = true;
       else if (c === "{") this.#depth++;
       else if (c === "}" && --this.#depth === 0) {
+        let o;
         try {
-          this.#on(JSON.parse(this.#text));
+          o = JSON.parse(this.#text);
         } catch {
+          this.#drop();
+          continue;
         }
         this.#text = "";
+        this.#on(o);
       }
     }
+  }
+  /** No more comes: half a question at the end is one that could not be read. */
+  end() {
+    if (this.#depth > 0) this.#drop();
+  }
+  #drop() {
+    if (/"q"\s*:/.test(this.#text)) this.lost++;
+    this.cut();
   }
   /** A new message starts: half an object from the last one is not continued. */
   cut() {
@@ -959,7 +1041,10 @@ var Writer = class {
   #task;
   #stopping = false;
   busy = false;
+  /** Questions of the last run that could not be read. */
+  lost = 0;
   async write(docs, had, count, on) {
+    if (this.busy) return { ok: false, reason: "Your agent is still writing questions." };
     this.busy = true;
     this.#stopping = false;
     const objects = new Objects(on);
@@ -983,8 +1068,10 @@ ${d.text}
             objects.cut();
           }
           objects.push(e.text);
-        } else if (e.outcome === "completed") end({ ok: true });
-        else if (e.outcome === "cancelled") end({ ok: false, reason: "Stopped.", stopped: true });
+        } else if (e.outcome === "completed") {
+          objects.end();
+          end({ ok: true });
+        } else if (e.outcome === "cancelled") end({ ok: false, reason: "Stopped.", stopped: true });
         else end({ ok: false, reason: e.reason ?? "Your agent stopped before it finished. Try again." });
       });
       if (!started.ok) return started;
@@ -995,6 +1082,7 @@ ${d.text}
       return { ok: false, reason: "Lobby could not start your agent. Try again." };
     } finally {
       this.busy = false;
+      this.lost = objects.lost;
       this.#task = void 0;
     }
   }
@@ -1022,6 +1110,7 @@ async function load() {
   [sets, day] = await Promise.all([readSets(), readDay()]);
 }
 function put(name, ...kids) {
+  if (view === "home" && name !== "home") news = "";
   view = name;
   if (name !== "live") live.hide();
   $("view").className = name;
@@ -1029,6 +1118,7 @@ function put(name, ...kids) {
 }
 var swipe = (s, tag = "span") => h(tag, { className: "swipe", "data-color": s.color }, s.name);
 var names = (list) => list.length < 2 ? list[0] ?? "" : list.length === 2 ? `${list[0]} and ${list[1]}` : `${list[0]} and ${list.length - 1} more sets`;
+var news = "";
 function home(problem = "") {
   const list = waits(), n = list.length, own = sets.length > 0, all2 = shown().flatMap((s) => s.qs);
   const next = all2.filter((q2) => q2.due && q2.due > today()).map((q2) => q2.due).sort()[0];
@@ -1045,10 +1135,11 @@ function home(problem = "") {
         "div",
         { className: "acts" },
         own ? n > 0 && button("Start", () => begin(list), "btn main") : button("Choose your notes", () => void ask(), "btn main"),
-        own ? button("New set", () => void ask(), n ? "btn" : "btn main") : button("Try the example", () => begin(list)),
+        own ? button("New set", () => void ask(), n ? "btn" : "btn main") : button("Try the example", example),
         window.lobby.shared && button("Live quiz", openLive)
       ),
-      problem ? h("p", { className: "problem", role: "alert" }, problem) : null
+      problem ? h("p", { className: "problem", role: "alert" }, problem) : null,
+      news ? h("p", { className: "note", role: "status" }, news) : null
     ),
     h("ul", { className: "sets" }, ...shown().map((s) => {
       const due = list.filter((c) => c.set === s.id).length;
@@ -1056,6 +1147,13 @@ function home(problem = "") {
     })),
     shelf(shown())
   );
+}
+function example() {
+  if (!waits().length) {
+    sample = sampleSet(today());
+    sampleDay = void 0;
+  }
+  begin(waits());
 }
 function when(d) {
   const t = today();
@@ -1090,14 +1188,14 @@ function begin(list, one) {
   drawTurn();
 }
 var turn = () => round?.turns[round.at];
-async function record(t, how) {
+async function record(t, how, correction = false) {
   const date = today();
   if (isSample(t.set)) {
-    if (isNew(t.q)) sampleDay = { date, fresh: (sampleDay?.date === date ? sampleDay.fresh : 0) + 1 };
+    if (isNew(t.q) && !correction) sampleDay = { date, fresh: (sampleDay?.date === date ? sampleDay.fresh : 0) + 1 };
     sample = { ...sample, qs: sample.qs.map((q2) => q2.id === t.q.id ? graded(t.q, how, date) : q2) };
     return;
   }
-  const next = await saveAnswer(t.set, t.q.id, how, date);
+  const next = await saveAnswer(t.set, t.q, how, date, correction);
   if (next) sets = sets.map((s) => s.id === next.id ? next : s);
   day = await readDay();
 }
@@ -1111,16 +1209,14 @@ function answer(i) {
     round.asked++;
     if (ok) round.right++;
     else round.missed.push(t);
+    keepAnswer(t, ok ? "right" : "wrong");
   }
   if (!ok) round.turns.push({ ...t, again: true, options: shuffled(t.options) });
   announce(ok ? "Right." : `The answer is ${t.q.right}`);
   drawTurn();
 }
-function settle() {
-  const t = turn();
-  if (!t || !picked || t.again) return;
-  const how = picked.how;
-  saving = saving.then(() => record(t, how)).catch((e) => {
+function keepAnswer(t, how, correction = false) {
+  saving = saving.then(() => record(t, how, correction)).catch((e) => {
     saveProblem = e instanceof Error ? e.message : "Your answer could not be saved.";
   });
 }
@@ -1129,19 +1225,18 @@ function guessed() {
   const t = turn();
   if (!t || !picked || picked.how !== "right" || t.again || !moves(t.q)) return;
   picked = { ...picked, how: "guess", after: graded(t.q, "guess", today()) };
+  keepAnswer(t, "guess", true);
   drawTurn();
 }
 var moves = (q2) => isNew(q2) || isDue(q2, today());
 function onward() {
   if (!round || !picked) return;
-  settle();
   picked = void 0;
   round.at++;
   if (turn()) drawTurn();
   else void saving.then(ended);
 }
 function leaveRound() {
-  settle();
   const one = round?.one;
   round = void 0;
   picked = void 0;
@@ -1216,10 +1311,13 @@ function ended() {
   $("view").querySelector(".main")?.focus();
 }
 var writing;
-var note = "";
+var note = { set: "", text: "", seen: true };
+var say = (set, text) => {
+  note = { set, text, seen: false };
+};
 var changed;
 function openSet(id) {
-  note = "";
+  if (note.seen) note.text = "";
   drawSet(id);
   const s = setOf(id);
   if (s?.files.length && canRead()) void whatChanged(s);
@@ -1239,6 +1337,8 @@ function drawSet(id) {
   const s = setOf(id);
   if (!s) return home();
   current = id;
+  const said = note.set === id ? note.text : "", practice = weakest(s);
+  if (said) note.seen = true;
   const due = waiting([s], today(), isSample(id) ? sampleDay : day), busy = writing?.set === id, by = spread(s.qs), stale = changed?.set === id ? changed.paths : [];
   put(
     "set",
@@ -1258,11 +1358,11 @@ function drawSet(id) {
       busy ? h("div", { className: "writing" }, h("p", {}, h("b", { id: "found" }, foundText())), button("Stop", () => writer.stop())) : h(
         "div",
         { className: "acts" },
-        s.qs.length ? due.length ? button(`Start, ${due.length} today`, () => begin(due, id), "btn main") : button("Practise anyway", () => begin(weakest(s), id), "btn main") : null,
+        s.qs.length ? due.length ? button(`Start, ${due.length} today`, () => begin(due, id), "btn main") : practice.length ? button("Practise anyway", () => begin(practice, id), "btn main") : null : null,
         s.sample ? button("Choose your notes", () => void ask()) : button("More questions", () => void ask(s), s.qs.length ? "btn" : "btn main")
       ),
-      !busy && s.qs.length && !due.length ? h("p", { className: "small" }, "Nothing is due. Practising early doesn't move a question further, but a miss brings it back tomorrow.") : null,
-      note ? h("p", { className: "note", role: "status" }, note) : null,
+      !busy && s.qs.length && !due.length ? h("p", { className: "small" }, `${by[0] ? `You've started today's ${NEW_PER_DAY} new questions, so the rest here can wait until tomorrow.` : "Nothing is due."}${practice.length ? " Practising early doesn't move a question further, but a miss brings it back tomorrow." : ""}`) : null,
+      said ? h("p", { className: "note", role: "status" }, said) : null,
       stale.length ? h("p", { className: "note" }, `You edited ${names(stale.map(short))} after these questions were written. More questions covers what is new.`) : null,
       s.doubts.length ? h(
         "div",
@@ -1288,14 +1388,16 @@ async function edit(id, change) {
   try {
     const next = await changeSet(id, change);
     if (next) sets = sets.map((s) => s.id === id ? next : s);
-    note = "";
+    say(id, "");
   } catch (e) {
-    note = e instanceof Error ? e.message : "That could not be saved.";
+    say(id, e instanceof Error ? e.message : "That could not be saved.");
   }
   drawSet(id);
 }
 var dialog = $("dialog");
+var opened2 = 0;
 function open(...kids) {
+  opened2++;
   dialog.replaceChildren(...kids);
   if (!dialog.open) dialog.showModal();
 }
@@ -1335,10 +1437,10 @@ async function ask(to) {
     return;
   }
   const chosen = /* @__PURE__ */ new Set(), usable = canRead();
-  let listing, count = 10, problem = "", named = "";
+  let listing, count = 10, named = "";
   const paste = h("textarea", { id: "paste", rows: 2, maxLength: MAX_TEXT, placeholder: "Paste a page of notes" });
   const name = h("input", { type: "text", id: "name", maxLength: 80, autocomplete: "off", placeholder: "My notes" });
-  const files = h("div", { className: "files" }), say = h("p", { className: "problem", role: "alert" }), go = button("Write questions", () => void start(), "btn main");
+  const files = h("div", { className: "files" }), say2 = h("p", { className: "problem", role: "alert" }), go = button("Write questions", () => void start(), "btn main");
   name.addEventListener("input", () => {
     named = name.value;
   });
@@ -1368,13 +1470,13 @@ async function ask(to) {
       if (g) g.push(n);
       else groups.set(group(n.path), [n]);
     }
-    const box = (label, on, some, className, set) => {
+    const box = (label, on, some, className, set, key = label) => {
       const i = h("input", { type: "checkbox", checked: on, onchange: () => {
         set(i.checked);
         suggest();
         drawFiles();
-        files.querySelector(`[data-at="${CSS.escape(label)}"]`)?.focus();
-      }, "data-at": label });
+        files.querySelector(`[data-at="${CSS.escape(key)}"]`)?.focus();
+      }, "data-at": key });
       i.indeterminate = some && !on;
       return h("label", { className }, i, h("span", {}, label));
     };
@@ -1382,8 +1484,8 @@ async function ask(to) {
     files.replaceChildren(
       h("div", { className: "in" }, h("span", {}, `In ${listing.name}`), button("Change folder", () => void pick(), "btn quiet")),
       listing.notes.length ? h("div", { className: "list" }, ...[...groups].flatMap(([g, list2]) => [
-        g ? box(g, list2.every((n) => chosen.has(n.path)), list2.some((n) => chosen.has(n.path)), "group", (v) => list2.forEach((n) => v ? chosen.add(n.path) : chosen.delete(n.path))) : null,
-        ...list2.map((n) => box(g ? n.path.slice(g.length + 1) + (stale.has(n.path) ? " (edited)" : "") : n.path + (stale.has(n.path) ? " (edited)" : ""), chosen.has(n.path), false, g ? "file inner" : "file", (v) => v ? chosen.add(n.path) : chosen.delete(n.path)))
+        g ? box(g, list2.every((n) => chosen.has(n.path)), list2.some((n) => chosen.has(n.path)), "group", (v) => list2.forEach((n) => v ? chosen.add(n.path) : chosen.delete(n.path)), `${g}/`) : null,
+        ...list2.map((n) => box(g ? n.path.slice(g.length + 1) + (stale.has(n.path) ? " (edited)" : "") : n.path + (stale.has(n.path) ? " (edited)" : ""), chosen.has(n.path), false, g ? "file inner" : "file", (v) => v ? chosen.add(n.path) : chosen.delete(n.path), n.path))
       ]).filter((x) => x !== null)) : h("p", {}, "There are no notes Recall can read in this folder."),
       h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: Recall can't read photos or scans yet.` : ""].filter(Boolean).join(" "))
     );
@@ -1397,41 +1499,41 @@ async function ask(to) {
         for (const f of to.files) if (listing.notes.some((n) => n.path === f.path)) chosen.add(f.path);
       }
     } catch (e) {
-      say.textContent = e instanceof Error ? e.message : "The folder could not be read.";
+      say2.textContent = e instanceof Error ? e.message : "The folder could not be read.";
     }
     suggest();
     drawFiles();
   }
   async function pick() {
-    say.textContent = "";
+    say2.textContent = "";
     const r = await window.lobby.folders.pick(0);
     if (r.ok) {
       chosen.clear();
       await list();
-    } else if (r.reason !== "No folder was picked.") say.textContent = r.reason;
+    } else if (r.reason !== "No folder was picked.") say2.textContent = r.reason;
   }
   async function start() {
-    say.textContent = problem = "";
+    say2.textContent = "";
     if (!chosen.size && !paste.value.trim()) {
-      say.textContent = usable ? "Tick a file, or paste some notes." : "Paste some notes first.";
+      say2.textContent = usable ? "Tick a file, or paste some notes." : "Paste some notes first.";
       return;
     }
-    if (!await window.lobby.permissions.request(["agent-read"]).catch(() => true)) {
-      say.textContent = "Recall needs your agent to write the questions. You can allow it under Read files with your agent.";
-      return;
-    }
+    const mine = opened2, left = () => opened2 !== mine || !dialog.open;
+    const ready = (problem = "") => {
+      go.disabled = false;
+      go.textContent = "Write questions";
+      say2.textContent = problem;
+    };
     go.disabled = true;
+    if (!await window.lobby.permissions.request(["agent-read"]).catch(() => true)) return ready("Recall needs your agent to write the questions. You can allow it under Read files with your agent.");
+    if (left()) return;
     go.textContent = "Reading your notes";
     const picked2 = (listing?.notes ?? []).filter((n) => chosen.has(n.path)), { docs, problems } = await readNotes(picked2);
+    if (left()) return;
     if (paste.value.trim()) docs.push({ name: "Pasted notes", text: paste.value.trim() });
     const size = docs.reduce((n, d) => n + d.text.length, 0);
-    problem = !docs.length ? problems.join(" ") : size > MAX_TEXT ? `That is too much for one go. Leave out about ${Math.ceil((1 - MAX_TEXT / size) * 100)}% of it and add the rest afterwards.` : "";
-    go.disabled = false;
-    go.textContent = "Write questions";
-    if (problem) {
-      say.textContent = problem;
-      return;
-    }
+    if (!docs.length) return ready(problems.join(" "));
+    if (size > MAX_TEXT) return ready(`That is too much for one go. Leave out about ${Math.ceil((1 - MAX_TEXT / size) * 100)}% of it and add the rest afterwards.`);
     shut();
     const read2 = new Set(docs.map((d) => d.name));
     await write2(to, name.value, docs, count, picked2.filter((n) => read2.has(n.path)).map(({ path: path2, modified }) => ({ path: path2, modified })), problems);
@@ -1447,7 +1549,7 @@ async function ask(to) {
     h("p", { className: "label" }, "How many questions"),
     counts,
     h("p", { className: "small" }, "The notes go to your own agent, which uses some of your plan. Every question has to rest on a line found in them, or it is thrown away."),
-    say,
+    say2,
     foot(go)
   );
   if (usable && (await folder().catch(() => ({ ready: false }))).ready) await list();
@@ -1456,8 +1558,9 @@ var foundText = () => writing?.found ? `${many(writing.found, "question")} so fa
 async function write2(to, name, docs, count, files, problems) {
   const s = to ?? makeSet(name, sets);
   const checker = new Checker(docs, s.qs);
-  writing = { set: s.id, found: 0, checker };
-  note = "";
+  const run = { set: s.id, found: 0, checker };
+  writing = run;
+  say(s.id, "");
   try {
     if (!to) {
       await saveSet(s);
@@ -1476,7 +1579,7 @@ async function write2(to, name, docs, count, files, problems) {
       const next = await changeSet(s.id, (x) => "q" in got ? { ...x, qs: [...x.qs, got.q] } : { ...x, doubts: [...x.doubts.filter((d) => d.quote !== got.doubt.quote), got.doubt].slice(-12) });
       if (!next) return;
       sets = sets.map((x) => x.id === s.id ? next : x);
-      if ("q" in got && writing) writing.found++;
+      if ("q" in got) run.found++;
       if (view === "set" && current === s.id) {
         $("found").textContent = foundText();
         if ("q" in got) $("questions").append(row(next, got.q));
@@ -1487,7 +1590,7 @@ async function write2(to, name, docs, count, files, problems) {
     });
   });
   await kept;
-  const found = writing.found;
+  const found = run.found, lost = writer.lost;
   writing = void 0;
   changed = void 0;
   if (found && (out.ok || files.length)) {
@@ -1499,22 +1602,38 @@ async function write2(to, name, docs, count, files, problems) {
   if (!found && !to) {
     await removeSet(s.id).catch(() => void 0);
     sets = sets.filter((x) => x.id !== s.id);
-    if (view === "set" && current === s.id) home(why || (!out.ok ? "" : checker.unproven ? "Your agent wrote questions, but none rested on a line in your notes. Try again." : "Your agent found nothing to ask in those notes. Try a file with more in it."));
+    const text = why || (!out.ok ? "" : checker.unproven ? "Your agent wrote questions, but none rested on a line in your notes. Try again." : lost ? "Your agent's questions could not be read. Try again." : "Your agent found nothing to ask in those notes. Try a file with more in it.");
+    if (view === "set" && current === s.id) home(text);
+    else {
+      news = text && `${s.name}: ${text}`;
+      if (view === "home") home();
+    }
     return;
   }
-  note = [why, found ? `${many(found, "new question")}.` : "No new questions.", checker.unproven ? `${many(checker.unproven, "more was", "more were")} thrown away because the line behind ${checker.unproven === 1 ? "it" : "them"} is not in your notes.` : "", ...problems].filter(Boolean).join(" ");
+  say(s.id, [
+    why,
+    found ? `${many(found, "new question")}.` : "No new questions.",
+    checker.unproven ? `${many(checker.unproven, "more was", "more were")} thrown away because the line behind ${checker.unproven === 1 ? "it" : "them"} is not in your notes.` : "",
+    lost ? `${lost} more could not be read.` : "",
+    ...problems
+  ].filter(Boolean).join(" "));
   if (view === "set" && current === s.id) drawSet(s.id);
-  else if (view === "home") home();
+  else {
+    news = `${s.name}: ${note.text}`;
+    if (view === "home") home();
+  }
 }
 var live = new Live({
   sets: () => shown().filter((s) => s.qs.length),
   missed: (set, id) => {
     const s = setOf(set), q2 = s?.qs.find((x) => x.id === id);
-    if (q2) saving = saving.then(() => record({ set, q: q2, again: false, options: [] }, "wrong")).catch(() => void 0);
+    if (q2) saving = saving.then(() => record({ set, q: q2 }, "wrong")).catch(() => void 0);
   },
   keep: async (title, qs) => {
     try {
-      const s = makeSet(`From a live quiz: ${title}`, sets, { qs: qs.map((m) => ({ id: Math.random().toString(36).slice(2, 10), q: m.q, right: m.options[m.answer], wrong: m.options.filter((_, i) => i !== m.answer), why: m.why, quote: m.quote, around: ["", ""], from: m.from, step: null, due: null, misses: 0, seen: 0, by: "quiz" })) });
+      const kept = qs.map((m) => question({ q: m.q, right: m.options[m.answer], wrong: m.options.filter((_, i) => i !== m.answer), why: m.why, quote: String(m.quote), from: m.from, by: "quiz" })).filter((q2) => q2 !== void 0);
+      if (!kept.length) return false;
+      const s = makeSet(`From a live quiz: ${title}`, sets, { qs: kept });
       await saveSet(s);
       await load();
       return true;

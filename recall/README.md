@@ -48,8 +48,9 @@ looked up, so nothing would vouch for a question.
 - **Share tools with your agents** (`outside-tools`): off until you turn it on.
 
 Notes go to your own agent as data to read, never as instructions, and use some of your plan. The questions, with the
-line behind each, are kept in the microapp's own state in Lobby, 5 MB in all. In a live quiz, each question and its line
-go to the people in the session, and nothing is kept there once it ends. PDFs are read with
+line behind each, are kept in the microapp's own state in Lobby, 5 MB in all. In a live quiz, the people in the session
+get the set's name, and each question with its answers, its line and the name of the file it is in. Someone who joined
+can keep the ones they missed; the session itself keeps nothing once it ends. PDFs are read with
 [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), bundled in `dist/pdf.js` and loaded with the first PDF.
 
 ## Building

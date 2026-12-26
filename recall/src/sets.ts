@@ -75,8 +75,8 @@ export function waiting(sets: readonly StudySet[], today: string, day: Day | und
   for (let i = 0; fresh.length < left && news.some((n) => i < n.length); i++) for (const n of news) if (n[i] && fresh.length < left) fresh.push(n[i]!);
   return [...due, ...fresh];
 }
-/** For practising one set when nothing in it is due: the ones missed most, then the ones seen least. */
-export const weakest = (s: StudySet): Card[] => cards([s]).sort((a, b) => b.q.misses / (b.q.seen + 1) - a.q.misses / (a.q.seen + 1) || (a.q.step ?? -1) - (b.q.step ?? -1));
+/** For practising one set when nothing in it is due: of the ones asked before, those missed most, then those on the shortest wait. */
+export const weakest = (s: StudySet): Card[] => cards([s]).filter((c) => !isNew(c.q)).sort((a, b) => b.q.misses / (b.q.seen + 1) - a.q.misses / (a.q.seen + 1) || (a.q.step ?? -1) - (b.q.step ?? -1));
 
 /** How many questions stand on each step, new ones first. */
 export function spread(qs: readonly Question[]): number[] {
@@ -92,66 +92,95 @@ export const newId = () => Math.random().toString(36).slice(2, 10);
 const line = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 export type Draft = { q: unknown; right: unknown; wrong: unknown; why?: unknown; quote?: string; around?: [string, string]; from?: unknown; by?: "agent" | "quiz" };
-/** A question fit to ask, or undefined: it needs one right answer and three others that all differ. */
+/** A question fit to ask, or undefined: it needs one right answer and three others that all differ. Letter case only tells
+ *  short signs apart, such as CO and Co. */
 export function question(d: Draft): Question | undefined {
   const q = line(d.q, 300), right = line(d.right, 160), wrong = (Array.isArray(d.wrong) ? d.wrong : []).map((w) => line(w, 160)).filter(Boolean).slice(0, 3);
-  if (!q || !right || wrong.length !== 3 || new Set([right, ...wrong].map((s) => s.toLowerCase())).size !== 4) return undefined;
+  if (!q || !right || wrong.length !== 3 || new Set([right, ...wrong].map((s) => (s.length < 3 ? s : s.toLowerCase()))).size !== 4) return undefined;
   return { id: newId(), q, right, wrong, why: line(d.why, 300), quote: d.quote ?? "", around: d.around ?? ["", ""], from: line(d.from, 160), step: null, due: null, misses: 0, seen: 0, ...(d.by ? { by: d.by } : {}) };
 }
-const same = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const same = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\p{M}+\-=<>*/^#%\u2200-\u22ff]+/gu, " ").trim();
 export const asksTheSame = (qs: readonly Question[], q: Question) => qs.some((x) => same(x.q) === same(q.q));
 
 // ---- finding a quote in the notes ------------------------------------------------------------------------------------
 
 // Notes copied by an agent keep their words and lose their looks: letter case, line breaks, Markdown marks and the
-// shape of quotes. Only words, numbers and the signs that change what a formula says are compared.
-const KEEP = /[\p{L}\p{N}\p{M}+=<>≤≥≠×÷±√∑∫→←↔^/%°-]/u;
-function plain(text: string): { s: string; at: number[] } {
-  let s = "";
-  const at: number[] = [];
+// shape of quotes. Only words, numbers and the signs that change what a formula says are compared. The signs people
+// type in another shape (a dot or a star for times, a bar, a tilde, dots left out) are not.
+const KEEP = /[\p{L}\p{N}\p{M}+=<>×÷±√→←↔^/%°\u2200-\u2214\u2218\u221a-\u2222\u2224-\u2235\u2237-\u223b\u223d-\u22c4\u22c6-\u22ed\u22f2-\u22ff-]/u;
+// One letter as a reader sees it, with its accents, whether the file holds it as one sign or as several (Korean too).
+const LETTER = /[\u1100-\u115f][\u1160-\u11a7]?[\u11a8-\u11ff]?|[\s\S]\p{M}*/uy;
+// Scripts that put no space between words, where a word's edge cannot be told from the letters.
+const UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
+const WORD = /[\p{L}\p{N}\p{M}]/u, DASH = /[-\u2010-\u2015\u2212\u207b\u208b]/, HANGUL = /\p{sc=Hang}/u;
+const BULLET = /[ \t]*(?:[-*>#]+[ \t]+)+/y, ADDRESS = /\]\([^)\s]{1,400}\)/y, SPACES = /\s*/y;
+/** The address of a Markdown link, and not the call of a function in code. */
+const isAddress = (s: string) => /[:/.#]/.test(s);
+/** `at` and `end` say where each sign kept starts and stops in the text. */
+type Plain = { s: string; at: number[]; end: number[] };
+function plain(text: string): Plain {
+  let s = "", last = "";
+  const at: number[] = [], end: number[] = [];
+  const here = (re: RegExp, i: number) => { re.lastIndex = i; return re.exec(text)?.[0] ?? ""; };
   for (let i = 0; i < text.length; ) {
-    const ch = String.fromCodePoint(text.codePointAt(i)!), n = ch.length;
-    // A word cut at the end of a line, and a dash or number sign that only opens a line, are the page's and not the words'.
-    const cut = /^[-\u2010\u00ad]\r?\n[ \t]*(?=\p{Ll})/u.exec(text.slice(i, i + 24));
-    if (cut) { i += cut[0].length; continue; }
-    const bullet = i === 0 || text[i - 1] === "\n" ? /^[ \t]*(?:[-*+>#]+[ \t]+)+/.exec(text.slice(i, i + 40)) : null;
-    if (bullet) { i += bullet[0].length; continue; }
-    // (a hyphen inside a word: a PDF may have cut the line there)
-    if (/[-\u2010\u2011]/.test(ch) && /\p{L}$/u.test(text.slice(Math.max(0, i - 2), i)) && /^\p{L}/u.test(text.slice(i + n, i + n + 2))) { i += n; continue; }
-    const c = /[\u2010-\u2015\u2212]/.test(ch) ? "-" : ch.normalize("NFKC").toLowerCase();
-    for (const x of c) if (KEEP.test(x)) { for (let k = 0; k < x.length; k++) at.push(i); s += x; }
-    i += n;
+    const c = text[i]!, before = text[i - 1] ?? "";
+    // The dash or number sign that opens a line, and the address in a link.
+    const bullet = i === 0 || before === "\n" ? here(BULLET, i) : "", address = c === "]" ? here(ADDRESS, i) : "";
+    if (bullet) { i += bullet.length; continue; }
+    if (address && isAddress(address)) { i += address.length; continue; }
+    const letter = here(LETTER, i), after = i + letter.length;
+    if (DASH.test(c)) {
+      // A dash counts before a number and where a formula starts with it. After a word it is a hyphen, a line's cut or punctuation.
+      const next = text[after + here(SPACES, after).length] ?? "";
+      if ((WORD.test(last) && /\p{L}|[\ud800-\udfff]/u.test(next)) || (/\p{L}|\p{M}/u.test(before) && !/\d/.test(next))) { i = after; last = c; continue; }
+    }
+    const point = (c === "." || c === ",") && /\d/.test(before) && /\d/.test(text[after] ?? "");
+    for (const x of DASH.test(c) ? "-" : /[\u2044\u2215]/.test(c) ? "/" : letter.normalize("NFKC").toLowerCase()) if (point || KEEP.test(x)) { for (let k = 0; k < x.length; k++) { at.push(i); end.push(after); } s += x; }
+    if (c.trim()) last = c;
+    i = after;
   }
-  return { s, at };
+  return { s, at, end };
+}
+/** Whether a quote that starts or stops at `i` cuts a word or a number, so it is not one. A letter beside a digit may be
+ *  the mark of a footnote, and Korean joins its endings to the word before them. */
+function insideWord(text: string, i: number, stops: boolean): boolean {
+  const a = /[\s\S]$/u.exec(text.slice(Math.max(0, i - 2), i))?.[0] ?? "", b = /^[\s\S]/u.exec(text.slice(i, i + 2))?.[0] ?? "";
+  if (WORD.test(a) && WORD.test(b)) return /\p{N}/u.test(a) === /\p{N}/u.test(b) && !UNSPACED.test(a) && !UNSPACED.test(b) && !(stops && HANGUL.test(a) && HANGUL.test(b));
+  return (/\d[.,]$/.test(text.slice(Math.max(0, i - 2), i)) && /\d/.test(b)) || (/\d/.test(a) && /^[.,]\d/.test(text.slice(i, i + 2)));
 }
 export type Doc = { name: string; text: string };
 export type Found = { quote: string; around: [string, string]; from: string };
 const MARK = /\[(page|slide) (\d+)\]\n/g;
-const read = new WeakMap<Doc, { s: string; at: number[] }>();
+const read = new WeakMap<Doc, Plain>();
+/** The notes' own words from one place to another, on one line, without the marks that only shape them. */
+const flat = (text: string, from: number, to: number) => (from === 0 || text[from - 1] === "\n" ? "\n" : "").concat(text.slice(from, to)).replace(MARK, "").replace(/\n[ \t]*(?:[-*>#]+[ \t]+)+/g, "\n")
+  .replace(/(?<![\w)])\*\*|\*\*(?![\w(])|`/g, "").replace(/(?<!\w)__([^_\n]+ [^_\n]+)__(?!\w)/g, "$1")
+  .replace(/\[([^[\]]+)(\]\([^)\s]{1,400}\))/g, (m, words: string, address: string) => (isAddress(address) ? words : m)).replace(/\]\([^)\s]{1,400}\)/g, (m) => (isAddress(m) ? "" : m))
+  .replace(/([\p{L}\p{M}])[-\u2010\u00ad][ \t]*\r?\n\s*(?=\p{Ll})/gu, "$1").replace(/([\p{L}\p{M}\p{N}][-\u2010])[ \t]*\r?\n\s*(?=\p{L})/gu, "$1").replace(/\s+/g, " ").replace(/^ /, from === 0 || text[from - 1] === "\n" ? "" : " ");
 
 /** Looks a quote up in the notes, word for word, and gives it back as the notes have it, with the words around it. */
 export function findQuote(docs: readonly Doc[], wanted: string, first?: string): Found | undefined {
-  const w = plain(wanted).s;
-  if (w.length < 8) return undefined;
+  const w = plain(wanted.trim()).s;
+  if (w.length < (UNSPACED.test(w) ? 4 : 8)) return undefined;
   const ordered = first ? [...docs].sort((a, b) => Number(b.name === first) - Number(a.name === first)) : docs;
   for (const d of ordered) {
     const p = read.get(d) ?? plain(d.text.replace(MARK, (m) => " ".repeat(m.length - 1) + "\n"));
     read.set(d, p);
-    const i = p.s.indexOf(w);
-    if (i < 0) continue;
-    const from = p.at[i]!, last = p.at[i + w.length - 1]!;
-    let to = last + String.fromCodePoint(d.text.codePointAt(last)!).length;
-    // (the full stop or bracket that closes it belongs to it)
-    to += /^[*_`]*[.,;:!?)\]”’"']*/.exec(d.text.slice(to, to + 12))![0].length;
-    const mark = [...d.text.matchAll(MARK)].filter((m) => m.index <= from).at(-1);
-    const flat = (s: string) => s.replace(MARK, "").replace(/^[ \t]*(?:[-*+>#]+[ \t]+)+/gm, "").replace(/\*\*|__|`/g, "").replace(/(\p{L})[-\u2010]\r?\n[ \t]*(?=\p{Ll})/gu, "$1").replace(/\s+/g, " ");
-    const before = flat(d.text.slice(Math.max(0, from - 160), from)), after = flat(d.text.slice(to, to + 160));
-    return {
-      quote: flat(d.text.slice(from, to)).trim().slice(0, 400),
-      // (back to the start of the sentence, or to a whole word)
-      around: [from > 160 ? before.replace(/^.*[.!?]\s(?=\S)|^\S*\s/, "") : before, d.text.length - to > 160 ? after.replace(/([.!?])\s.*$|\s\S*$/, "$1") : after],
-      from: mark ? `${d.name}, ${mark[1]} ${mark[2]}` : d.name,
-    };
+    for (let i = p.s.indexOf(w); i >= 0; i = p.s.indexOf(w, i + 1)) {
+      const from = p.at[i]!;
+      let to = p.end[i + w.length - 1]!;
+      if (insideWord(d.text, from, false) || insideWord(d.text, to, true)) continue;
+      // (the full stop or bracket that closes it belongs to it)
+      to += /^[*_`]*[.,;:!?)\]”’"']*/.exec(d.text.slice(to, to + 12))![0].length;
+      const mark = [...d.text.matchAll(MARK)].filter((m) => m.index <= from).at(-1);
+      const before = flat(d.text, Math.max(0, from - 160), from), after = flat(d.text, to, Math.min(d.text.length, to + 160));
+      return {
+        quote: flat(d.text, from, to).trim().slice(0, 400),
+        // (back to the start of the sentence, or to a whole word)
+        around: [from > 160 ? before.replace(/^.*[.!?]\s(?=\S)|^\S*\s/, "") : before, d.text.length - to > 160 ? after.replace(/([.!?])\s.*$|\s\S*$/, "$1") : after],
+        from: mark ? `${d.name}, ${mark[1]} ${mark[2]}` : d.name,
+      };
+    }
   }
   return undefined;
 }
@@ -191,11 +220,11 @@ export const changeSet = (id: string, change: (s: StudySet) => StudySet) => inTu
   await write(next);
   return next;
 });
-/** Saves an answer, and counts a new question started against the day's allowance. */
-export async function saveAnswer(set: string, id: string, how: Grade, today: string): Promise<StudySet | undefined> {
-  let fresh = false;
-  const next = await changeSet(set, (s) => ({ ...s, qs: s.qs.map((q) => { if (q.id !== id) return q; fresh = isNew(q); return graded(q, how, today); }) }));
-  if (fresh) await inTurn(async () => { const d = await readDay(); await window.lobby.state.set("day", { date: today, fresh: (d?.date === today ? d.fresh : 0) + 1 }); });
+/** Saves an answer to a question as it stood before it, so an answer changed to a guess replaces the first one. A new
+ *  question counts against the day's allowance, once. */
+export async function saveAnswer(set: string, before: Question, how: Grade, today: string, correction = false): Promise<StudySet | undefined> {
+  const next = await changeSet(set, (s) => ({ ...s, qs: s.qs.map((q) => (q.id === before.id ? graded(before, how, today) : q)) }));
+  if (isNew(before) && !correction) await inTurn(async () => { const d = await readDay(); await window.lobby.state.set("day", { date: today, fresh: (d?.date === today ? d.fresh : 0) + 1 }); });
   return next;
 }
 /** The highlighter used least so far. */
