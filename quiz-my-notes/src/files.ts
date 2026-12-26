@@ -48,7 +48,7 @@ async function pdf(bytes: Uint8Array): Promise<string> {
   catch (e) {
     throw new FileProblem((e as Error)?.name === "PasswordException" ? "It has a password. Save a copy without one first." : "This PDF is damaged and could not be opened.");
   }
-  if (pages.join("").replace(/\s/g, "").length < 20) throw new FileProblem("A scan, with no text in it. Recall can only read PDFs whose text you can select.");
+  if (pages.join("").replace(/\s/g, "").length < 20) throw new FileProblem("A scan, with no text in it. Only PDFs whose text you can select can be read.");
   return pages.map((p, i) => `[page ${i + 1}]\n${p}`).join("\n\n");
 }
 

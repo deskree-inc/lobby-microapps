@@ -296,7 +296,7 @@ async function ask(to?: StudySet): Promise<void> {
   function drawFiles(): void {
     const keep = files.querySelector(".list")?.scrollTop ?? 0;
     if (!usable) { files.replaceChildren(h("p", { className: "small" }, "This Lobby is too old to let an app read a folder. Update Lobby, or paste your notes below.")); return; }
-    if (!listing) { files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "Recall only reads it. PDF, Word, PowerPoint, Markdown and text files work.")); return; }
+    if (!listing) { files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "It is only read, never changed. PDF, Word, PowerPoint, Markdown and text files work.")); return; }
     const groups = new Map<string, Note[]>();
     for (const n of listing.notes) { const g = groups.get(group(n.path)); if (g) g.push(n); else groups.set(group(n.path), [n]); }
     const box = (label: string, on: boolean, some: boolean, className: string, set: (v: boolean) => void, key = label) => {
@@ -309,8 +309,8 @@ async function ask(to?: StudySet): Promise<void> {
       listing.notes.length ? h("div", { className: "list" }, ...[...groups].flatMap(([g, list]) => [
         g ? box(g, list.every((n) => chosen.has(n.path)), list.some((n) => chosen.has(n.path)), "group", (v) => list.forEach((n) => (v ? chosen.add(n.path) : chosen.delete(n.path))), `${g}/`) : null,
         ...list.map((n) => box(g ? n.path.slice(g.length + 1) + (stale.has(n.path) ? " (edited)" : "") : n.path + (stale.has(n.path) ? " (edited)" : ""), chosen.has(n.path), false, g ? "file inner" : "file", (v) => (v ? chosen.add(n.path) : chosen.delete(n.path)), n.path)),
-      ]).filter((x) => x !== null)) : h("p", {}, "There are no notes Recall can read in this folder."),
-      h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: Recall can't read photos or scans yet.` : ""].filter(Boolean).join(" ")));
+      ]).filter((x) => x !== null)) : h("p", {}, "There are no notes in this folder that can be read."),
+      h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: photos and scans can't be read yet.` : ""].filter(Boolean).join(" ")));
     const box2 = files.querySelector(".list");
     if (box2) box2.scrollTop = keep;
   }
@@ -335,7 +335,7 @@ async function ask(to?: StudySet): Promise<void> {
     const ready = (problem = "") => { go.disabled = false; go.textContent = "Write questions"; say.textContent = problem; };
     go.disabled = true;
     // Asked on this click, since Lobby shows its own question only right after one.
-    if (!(await window.lobby.permissions.request(["agent-read"]).catch(() => true))) return ready("Recall needs your agent to write the questions. You can allow it under Read files with your agent.");
+    if (!(await window.lobby.permissions.request(["agent-read"]).catch(() => true))) return ready("Your agent writes the questions, so it has to be allowed first. You can allow it under Read files with your agent.");
     if (left()) return;
     go.textContent = "Reading your notes";
     const picked = (listing?.notes ?? []).filter((n) => chosen.has(n.path)), { docs, problems } = await readNotes(picked);

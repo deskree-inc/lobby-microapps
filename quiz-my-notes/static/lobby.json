@@ -1,6 +1,6 @@
 {
-  "id": "recall",
-  "name": "Recall",
+  "id": "quiz-my-notes",
+  "name": "Quiz my notes",
   "version": "1.0.0",
   "description": "Quizzes you on your own notes, brings back what you missed on later days, and turns the same questions into a live quiz with classmates.",
   "icon": "icon.svg",
@@ -13,7 +13,7 @@
   "tools": [
     {
       "name": "get_progress",
-      "description": "Gives the person's study sets in Recall: how many questions each has, how many are due today, and the questions they miss most, with the right answer and the line of their notes it rests on. Use it to see what they find hard before you explain a topic.",
+      "description": "Gives the person's study sets in Quiz my notes: how many questions each has, how many are due today, and the questions they miss most, with the right answer and the line of their notes it rests on. Use it to see what they find hard before you explain a topic.",
       "inputSchema": {
         "type": "object",
         "properties": { "set": { "type": "string", "maxLength": 80, "description": "A set's name or part of it. Leave it out for all of them." } },
@@ -22,7 +22,7 @@
     },
     {
       "name": "add_questions",
-      "description": "Adds multiple-choice questions to one of the person's study sets in Recall, when they ask to be quizzed on something you worked on together. They come up from today on. Makes the set if there is none with that name.",
+      "description": "Adds multiple-choice questions to one of the person's study sets in Quiz my notes, when they ask to be quizzed on something you worked on together. They come up from today on. Makes the set if there is none with that name.",
       "inputSchema": {
         "type": "object",
         "properties": {

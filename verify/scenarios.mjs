@@ -73,4 +73,15 @@ export const SCENARIOS = {
     check("PDF, Word and Excel files are read in the page", read.length === 3 && read.every((t) => /words/.test(t)), read.join("; "));
     await page.click("#addNo");
   },
+  // The example needs no notes and no agent, and is never saved.
+  "quiz-my-notes": async ({ page, check }) => {
+    await page.getByRole("button", { name: "Try the example" }).click();
+    await page.keyboard.press("a");
+    await page.waitForSelector(".after").catch(() => undefined);
+    check("an answer shows the line of the notes behind it", (await page.locator(".passage mark").count()) === 1);
+    for (let i = 0; i < 200 && (await page.locator(".round").count()); i++) { await page.keyboard.press("ArrowRight"); await page.keyboard.press("a"); }
+    const end = await page.textContent("h1").catch(() => "");
+    check("the round ends with a score", /of 4 right/.test(end), end);
+    check("the example is not saved", (await page.evaluate(() => window.lobby.state.keys())).every((k) => !k.startsWith("set.")));
+  },
 };

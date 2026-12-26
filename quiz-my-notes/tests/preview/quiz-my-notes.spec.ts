@@ -367,7 +367,7 @@ test("a guest plays along and keeps what they missed", async ({ page }) => {
 
 test("the widget says how many wait, then that the day is done", async ({ page }) => {
   await go(page, "", "widget.html");
-  await expect(page.locator("#text")).toHaveText("Get quizzed on your own notes");
+  await expect(page.locator("#open")).toHaveText("Quizfrom your own notes");
   await go(page);
   await makeSet(page, "French Revolution.txt");
   await go(page, "", "widget.html");

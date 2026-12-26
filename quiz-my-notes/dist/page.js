@@ -417,7 +417,7 @@ var Live = class {
       "section",
       { className: "middle" },
       h("h1", {}, "Quiz each other"),
-      h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them Recall when they join."),
+      h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them this app when they join."),
       h("div", { className: "acts" }, button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"))),
       this.#say(),
       this.#keep()
@@ -629,7 +629,7 @@ async function pdf(bytes) {
   } catch (e) {
     throw new FileProblem(e?.name === "PasswordException" ? "It has a password. Save a copy without one first." : "This PDF is damaged and could not be opened.");
   }
-  if (pages.join("").replace(/\s/g, "").length < 20) throw new FileProblem("A scan, with no text in it. Recall can only read PDFs whose text you can select.");
+  if (pages.join("").replace(/\s/g, "").length < 20) throw new FileProblem("A scan, with no text in it. Only PDFs whose text you can select can be read.");
   return pages.map((p, i) => `[page ${i + 1}]
 ${p}`).join("\n\n");
 }
@@ -1461,7 +1461,7 @@ async function ask(to) {
       return;
     }
     if (!listing) {
-      files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "Recall only reads it. PDF, Word, PowerPoint, Markdown and text files work."));
+      files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "It is only read, never changed. PDF, Word, PowerPoint, Markdown and text files work."));
       return;
     }
     const groups = /* @__PURE__ */ new Map();
@@ -1486,8 +1486,8 @@ async function ask(to) {
       listing.notes.length ? h("div", { className: "list" }, ...[...groups].flatMap(([g, list2]) => [
         g ? box(g, list2.every((n) => chosen.has(n.path)), list2.some((n) => chosen.has(n.path)), "group", (v) => list2.forEach((n) => v ? chosen.add(n.path) : chosen.delete(n.path)), `${g}/`) : null,
         ...list2.map((n) => box(g ? n.path.slice(g.length + 1) + (stale.has(n.path) ? " (edited)" : "") : n.path + (stale.has(n.path) ? " (edited)" : ""), chosen.has(n.path), false, g ? "file inner" : "file", (v) => v ? chosen.add(n.path) : chosen.delete(n.path), n.path))
-      ]).filter((x) => x !== null)) : h("p", {}, "There are no notes Recall can read in this folder."),
-      h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: Recall can't read photos or scans yet.` : ""].filter(Boolean).join(" "))
+      ]).filter((x) => x !== null)) : h("p", {}, "There are no notes in this folder that can be read."),
+      h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: photos and scans can't be read yet.` : ""].filter(Boolean).join(" "))
     );
     const box2 = files.querySelector(".list");
     if (box2) box2.scrollTop = keep;
@@ -1525,7 +1525,7 @@ async function ask(to) {
       say2.textContent = problem;
     };
     go.disabled = true;
-    if (!await window.lobby.permissions.request(["agent-read"]).catch(() => true)) return ready("Recall needs your agent to write the questions. You can allow it under Read files with your agent.");
+    if (!await window.lobby.permissions.request(["agent-read"]).catch(() => true)) return ready("Your agent writes the questions, so it has to be allowed first. You can allow it under Read files with your agent.");
     if (left()) return;
     go.textContent = "Reading your notes";
     const picked2 = (listing?.notes ?? []).filter((n) => chosen.has(n.path)), { docs, problems } = await readNotes(picked2);

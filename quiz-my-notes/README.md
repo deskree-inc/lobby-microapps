@@ -1,4 +1,4 @@
-# Recall
+# Quiz my notes
 
 A study app that asks instead of telling. Pick your notes, your agent writes the questions, and the ones you miss come
 back on later days until you know them. The same questions make a live quiz with classmates.
@@ -43,7 +43,7 @@ looked up, so nothing would vouch for a question.
 ## Permissions
 
 - **Read files with your agent** (`agent-read`): to write questions. Every task is read-only and starts on your click.
-- **Read a folder** (`folder:0`): your notes. Recall never writes to it. Off until you pick one.
+- **Read a folder** (`folder:0`): your notes, which are only read. Off until you pick one.
 - **Shared sessions**: for the live quiz. Off until you turn it on.
 - **Share tools with your agents** (`outside-tools`): off until you turn it on.
 

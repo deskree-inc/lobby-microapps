@@ -195,6 +195,33 @@
       ]
     },
     {
+      "path": "quiz-my-notes/dist",
+      "about": "Reading your notes again feels like learning; being asked is what makes them stick. Pick your notes and your agent writes the questions. The ones you miss come back tomorrow, and the ones you know wait longer each time, up to two months.\n\nEvery answer shows the line of your notes it rests on, looked up word for word, and a question without one is thrown away. It reads PDF, Word, PowerPoint, Markdown and text, but not photos or scans yet.\n\nBefore an exam, turn the same questions into a live quiz: send classmates the invitation and everyone answers at once. An example is ready to try with no notes at all.",
+      "screens": [
+        "quiz-my-notes/screens/1.jpg",
+        "quiz-my-notes/screens/2.jpg",
+        "quiz-my-notes/screens/3.jpg"
+      ],
+      "group": "think",
+      "line": "Get quizzed on what you wrote down.",
+      "search": [
+        "study",
+        "exam",
+        "student",
+        "school",
+        "flashcards",
+        "revise",
+        "learn",
+        "remember",
+        "test",
+        "memory"
+      ],
+      "needs": [
+        "agent"
+      ],
+      "lobby": "0.1.13"
+    },
+    {
       "path": "round-table/dist",
       "about": "Put a decision to five advisers with different jobs, such as Money, Law, Parents and a Skeptic, and see where each one stands between against and for. Then put a fact on the table, a real one or a what-if, and watch who changes their mind. Take it off again and they walk back.\n\nEach adviser is a separate run of your own agent, so they can't copy each other. Every one names what would move them most, and the table tells you which unknown is most worth finding out. Drag an adviser to where you want them, and they say what it would take. Argue with one, let them hear each other, then keep what you decided and copy the whole table as text.\n\nIt opens on a sample you can play with right away. For your own decision, type it as a question and pick who sits there.",
       "screens": [
