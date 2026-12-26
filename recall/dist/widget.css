@@ -1,0 +1,24 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+/* Marker yellow while questions wait, plain once the day is done. */
+html, body { height: 100%; margin: 0; }
+button { display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; width: 100%; height: 100%; padding: 12px 14px 14px; border: 0; background: #ffe14d; color: #14131a; font: 500 14px/1.25 var(--lobby-font-ui), "Space Grotesk", system-ui, sans-serif; text-align: left; cursor: pointer; -webkit-font-smoothing: antialiased; }
+button:focus-visible { outline: 3px solid currentColor; outline-offset: -5px; }
+button.idle { background: var(--lobby-color-surface-raised); color: var(--lobby-color-text); }
+.words { display: grid; gap: 2px; }
+b { font-size: 44px; line-height: 1; font-weight: 600; letter-spacing: -.03em; }
+.idle b { font-size: 28px; line-height: 1.15; }
+#bars { display: flex; align-items: flex-end; gap: 4px; height: 38px; border-bottom: 2px solid currentColor; }
+#bars[hidden] { display: none; }
+#bars i { flex: 1; background: currentColor; }
+@media (min-width: 250px) {
+  button { flex-direction: row; align-items: stretch; gap: 20px; padding: 16px 18px 18px; }
+  .words { align-content: center; flex: 1; font-size: 16px; }
+  b { font-size: 60px; }
+  .idle b { font-size: 34px; }
+  #bars { flex: 1; height: auto; }
+}
