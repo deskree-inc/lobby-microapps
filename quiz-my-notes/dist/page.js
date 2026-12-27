@@ -84,9 +84,10 @@ var UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khme
 var WORD = /[\p{L}\p{N}\p{M}]/u;
 var DASH = /[-\u2010-\u2015\u2212\u207b\u208b]/;
 var HANGUL = /\p{sc=Hang}/u;
-var BULLET = /[ \t]*(?:[-*>#]+[ \t]+)+/y;
+var ENDS = /[.,:;!?)\]"'\u2019\u201d\u3002\uff01\uff1a\uff1f]/;
+var BULLET = /[ \t]*(?:[-*>#\u2013\u2014]+[ \t]+)+/y;
 var ADDRESS = /\]\([^)\s]{1,400}\)/y;
-var SPACES = /\s*/y;
+var SPACES = /[\s*_`]*/y;
 var isAddress = (s) => /[:/.#]/.test(s);
 function plain(text) {
   let s = "", last2 = "";
@@ -107,6 +108,10 @@ function plain(text) {
       continue;
     }
     const letter = here(LETTER, i), after = i + letter.length;
+    if ((DASH.test(c) || c === ">") && /^\s?$/.test(before) && /^\s?$/.test(text[after] ?? "") && (!last2 || ENDS.test(last2))) {
+      i = after;
+      continue;
+    }
     if (DASH.test(c)) {
       const next = text[after + here(SPACES, after).length] ?? "";
       if (WORD.test(last2) && /\p{L}|[\ud800-\udfff]/u.test(next) || /\p{L}|\p{M}/u.test(before) && !/\d/.test(next)) {
@@ -131,11 +136,12 @@ function plain(text) {
 function insideWord(text, i, stops) {
   const a = /[\s\S]$/u.exec(text.slice(Math.max(0, i - 2), i))?.[0] ?? "", b = /^[\s\S]/u.exec(text.slice(i, i + 2))?.[0] ?? "";
   if (WORD.test(a) && WORD.test(b)) return /\p{N}/u.test(a) === /\p{N}/u.test(b) && !UNSPACED.test(a) && !UNSPACED.test(b) && !(stops && HANGUL.test(a) && HANGUL.test(b));
+  if (stops ? /\d/.test(a) && /^[\u207b^]/.test(b) : /\b(?:non|anti|un)[-\u2010\u2011]$/i.test(text.slice(Math.max(0, i - 5), i)) || /\d/.test(b) && /(?:^|[^\p{L}\p{N}\p{M})])[-\u2212]$/u.test(text.slice(Math.max(0, i - 2), i))) return true;
   return /\d[.,]$/.test(text.slice(Math.max(0, i - 2), i)) && /\d/.test(b) || /\d/.test(a) && /^[.,]\d/.test(text.slice(i, i + 2));
 }
 var MARK = /\[(page|slide) (\d+)\]\n/g;
 var read = /* @__PURE__ */ new WeakMap();
-var flat = (text, from, to) => (from === 0 || text[from - 1] === "\n" ? "\n" : "").concat(text.slice(from, to)).replace(MARK, "").replace(/\n[ \t]*(?:[-*>#]+[ \t]+)+/g, "\n").replace(/(?<![\w)])\*\*|\*\*(?![\w(])|`/g, "").replace(/(?<!\w)__([^_\n]+ [^_\n]+)__(?!\w)/g, "$1").replace(/\[([^[\]]+)(\]\([^)\s]{1,400}\))/g, (m, words, address) => isAddress(address) ? words : m).replace(/\]\([^)\s]{1,400}\)/g, (m) => isAddress(m) ? "" : m).replace(/([\p{L}\p{M}])[-\u2010\u00ad][ \t]*\r?\n\s*(?=\p{Ll})/gu, "$1").replace(/([\p{L}\p{M}\p{N}][-\u2010])[ \t]*\r?\n\s*(?=\p{L})/gu, "$1").replace(/\s+/g, " ").replace(/^ /, from === 0 || text[from - 1] === "\n" ? "" : " ");
+var flat = (text, from, to) => (from === 0 || text[from - 1] === "\n" ? "\n" : "").concat(text.slice(from, to)).replace(MARK, "").replace(/\n[ \t]*(?:[-*>#\u2013\u2014]+[ \t]+)+/g, "\n").replace(/(?<![\w)])\*\*|\*\*(?![\w(])|`/g, "").replace(/(?<!\w)__([^_\n]+ [^_\n]+)__(?!\w)/g, "$1").replace(/\[([^[\]]+)(\]\([^)\s]{1,400}\))/g, (m, words, address) => isAddress(address) ? words : m).replace(/\]\([^)\s]{1,400}\)/g, (m) => isAddress(m) ? "" : m).replace(/([\p{L}\p{M}])[-\u2010\u00ad][ \t]*\r?\n\s*(?=\p{Ll})/gu, "$1").replace(/([\p{L}\p{M}\p{N}][-\u2010])[ \t]*\r?\n\s*(?=\p{L})/gu, "$1").replace(/\s+/g, " ").replace(/^ /, from === 0 || text[from - 1] === "\n" ? "" : " ");
 function findQuote(docs, wanted, first) {
   const w = plain(wanted.trim()).s;
   if (w.length < (UNSPACED.test(w) ? 4 : 8)) return void 0;
@@ -417,7 +423,7 @@ var Live = class {
       "section",
       { className: "middle" },
       h("h1", {}, "Quiz each other"),
-      h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them Recall when they join."),
+      h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them this app when they join."),
       h("div", { className: "acts" }, button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"))),
       this.#say(),
       this.#keep()
@@ -629,7 +635,7 @@ async function pdf(bytes) {
   } catch (e) {
     throw new FileProblem(e?.name === "PasswordException" ? "It has a password. Save a copy without one first." : "This PDF is damaged and could not be opened.");
   }
-  if (pages.join("").replace(/\s/g, "").length < 20) throw new FileProblem("A scan, with no text in it. Recall can only read PDFs whose text you can select.");
+  if (pages.join("").replace(/\s/g, "").length < 20) throw new FileProblem("A scan, with no text in it. Only PDFs whose text you can select can be read.");
   return pages.map((p, i) => `[page ${i + 1}]
 ${p}`).join("\n\n");
 }
@@ -725,7 +731,7 @@ async function pptx(zip) {
   for (const n of slides) {
     const doc = xml(await zip.read(`ppt/slides/slide${n}.xml`) ?? "<x/>");
     out.push(`[slide ${n}]
-${all(doc, "p").map((p) => all(p, "t").map((t) => t.textContent).join("")).filter(Boolean).join("\n")}`);
+${all(doc, "p").map((p) => runs(p).trim()).filter(Boolean).join("\n")}`);
   }
   return out.join("\n\n");
 }
@@ -893,7 +899,7 @@ function serveTools(after) {
       const all2 = await readSets(), one = set?.trim() ? find(all2, set.trim()) : void 0;
       if (set?.trim() && !one) return { error: `There is no set called ${set}.`, sets: all2.map((s) => s.name) };
       const today2 = dayOf(/* @__PURE__ */ new Date());
-      return {
+      const told = (most) => ({
         ...!one && all2.length > 40 ? { sets_not_shown: all2.length - 40 } : {},
         sets: (one ? [one] : all2).slice(0, 40).map((s) => ({
           name: s.name,
@@ -901,9 +907,13 @@ function serveTools(after) {
           due_today: s.qs.filter((q2) => isDue(q2, today2)).length,
           not_started: s.qs.filter(isNew).length,
           learned: learned(s),
-          missed_most: s.qs.filter((q2) => q2.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, one ? 20 : 3).map((q2) => ({ question: q2.q, right_answer: q2.right, times_missed: q2.misses, times_asked: q2.seen, ...q2.quote ? { line_in_notes: q2.quote } : {}, ...q2.from ? { from: q2.from } : {}, ...q2.by ? { added_by: q2.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {} }))
+          missed_most: s.qs.filter((q2) => q2.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, most).map((q2) => ({ question: q2.q, right_answer: q2.right, times_missed: q2.misses, times_asked: q2.seen, ...q2.quote ? { line_in_notes: q2.quote } : {}, ...q2.from ? { from: q2.from } : {}, ...q2.by ? { added_by: q2.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {} }))
         }))
-      };
+      });
+      for (let most = one ? 20 : 3; ; most--) {
+        const r = told(most);
+        if (most === 0 || new TextEncoder().encode(JSON.stringify(r)).length < 9e4) return r;
+      }
     }
   });
   document.modelContext.registerTool({
@@ -1183,7 +1193,7 @@ var round;
 var picked;
 function begin(list, one) {
   if (!list.length) return;
-  round = { turns: shuffled(list.slice(0, ROUND)).map((c) => ({ ...c, again: false, options: shuffled([c.q.right, ...c.q.wrong]) })), at: 0, right: 0, asked: 0, missed: [], ...one ? { one } : {} };
+  round = { turns: shuffled(list.slice(0, ROUND)).map((c) => ({ ...c, again: false, options: shuffled([c.q.right, ...c.q.wrong]) })), at: 0, right: 0, asked: 0, further: 0, missed: [], ...one ? { one } : {} };
   picked = void 0;
   drawTurn();
 }
@@ -1209,6 +1219,7 @@ function answer(i) {
     round.asked++;
     if (ok) round.right++;
     else round.missed.push(t);
+    if (ok && moves(t.q)) round.further++;
     keepAnswer(t, ok ? "right" : "wrong");
   }
   if (!ok) round.turns.push({ ...t, again: true, options: shuffled(t.options) });
@@ -1224,6 +1235,7 @@ var saveProblem = "";
 function guessed() {
   const t = turn();
   if (!t || !picked || picked.how !== "right" || t.again || !moves(t.q)) return;
+  round.further--;
   picked = { ...picked, how: "guess", after: graded(t.q, "guess", today()) };
   keepAnswer(t, "guess", true);
   drawTurn();
@@ -1287,13 +1299,13 @@ function path(step, color) {
 }
 function ended() {
   if (!round) return home();
-  const { right, asked, missed, one } = round, more = one ? [] : waits();
+  const { right, asked, further, missed, one } = round, more = one ? [] : waits();
   round = void 0;
   put("end", h(
     "section",
     { className: "middle" },
     h("h1", {}, `${right} of ${asked} right`),
-    h("p", {}, missed.length ? `The ${missed.length === 1 ? "one" : missed.length} you missed ${missed.length === 1 ? "comes" : "come"} back tomorrow.` : "Each one waits longer now before it comes back."),
+    h("p", {}, missed.length ? `The ${missed.length === 1 ? "one" : missed.length} you missed ${missed.length === 1 ? "comes" : "come"} back tomorrow.` : further === asked ? "Each one waits longer now before it comes back." : further ? `${further} of them ${further === 1 ? "waits" : "wait"} longer now before coming back.` : "None of them waits longer now: the ones you guessed come back tomorrow, and any you practised early keep their day."),
     h(
       "div",
       { className: "acts" },
@@ -1461,7 +1473,7 @@ async function ask(to) {
       return;
     }
     if (!listing) {
-      files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "Recall only reads it. PDF, Word, PowerPoint, Markdown and text files work."));
+      files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "It is only read, never changed. PDF, Word, PowerPoint, Markdown and text files work."));
       return;
     }
     const groups = /* @__PURE__ */ new Map();
@@ -1486,8 +1498,8 @@ async function ask(to) {
       listing.notes.length ? h("div", { className: "list" }, ...[...groups].flatMap(([g, list2]) => [
         g ? box(g, list2.every((n) => chosen.has(n.path)), list2.some((n) => chosen.has(n.path)), "group", (v) => list2.forEach((n) => v ? chosen.add(n.path) : chosen.delete(n.path)), `${g}/`) : null,
         ...list2.map((n) => box(g ? n.path.slice(g.length + 1) + (stale.has(n.path) ? " (edited)" : "") : n.path + (stale.has(n.path) ? " (edited)" : ""), chosen.has(n.path), false, g ? "file inner" : "file", (v) => v ? chosen.add(n.path) : chosen.delete(n.path), n.path))
-      ]).filter((x) => x !== null)) : h("p", {}, "There are no notes Recall can read in this folder."),
-      h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: Recall can't read photos or scans yet.` : ""].filter(Boolean).join(" "))
+      ]).filter((x) => x !== null)) : h("p", {}, "There are no notes in this folder that can be read."),
+      h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: photos and scans can't be read yet.` : ""].filter(Boolean).join(" "))
     );
     const box2 = files.querySelector(".list");
     if (box2) box2.scrollTop = keep;
@@ -1525,7 +1537,7 @@ async function ask(to) {
       say2.textContent = problem;
     };
     go.disabled = true;
-    if (!await window.lobby.permissions.request(["agent-read"]).catch(() => true)) return ready("Recall needs your agent to write the questions. You can allow it under Read files with your agent.");
+    if (!await window.lobby.permissions.request(["agent-read"]).catch(() => true)) return ready("Your agent writes the questions, so it has to be allowed first. You can allow it under Read files with your agent.");
     if (left()) return;
     go.textContent = "Reading your notes";
     const picked2 = (listing?.notes ?? []).filter((n) => chosen.has(n.path)), { docs, problems } = await readNotes(picked2);
@@ -1548,7 +1560,7 @@ async function ask(to) {
     ...to ? [] : [h("label", { for: "name" }, "Name of the set"), name],
     h("p", { className: "label" }, "How many questions"),
     counts,
-    h("p", { className: "small" }, "The notes go to your own agent, which uses some of your plan. Every question has to rest on a line found in them, or it is thrown away."),
+    h("p", { className: "small" }, "The notes go to your own agent, which uses some of your plan. Every question has to rest on a line found in them, or it is thrown away. Lobby lets your agent read the whole folder you picked, not only the files you tick."),
     say2,
     foot(go)
   );

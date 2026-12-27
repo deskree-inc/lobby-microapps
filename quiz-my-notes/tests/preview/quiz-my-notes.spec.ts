@@ -127,6 +127,19 @@ test("an answer is saved as it is given, and a guess replaces it without countin
   await expect(page.locator("h1")).toHaveText("8 questions today");
 });
 
+test("the end of a round only says a question waits longer when it does", async ({ page }) => {
+  await go(page);
+  await makeSet(page);
+  const round = async () => { for (let i = 0; i < 10; i++) { await answer(page, true); await button(page, "Next").click(); } };
+  await button(page, "Start, 10 today").click();
+  await round();
+  await expect(page.locator(".middle p").first()).toHaveText("Each one waits longer now before it comes back.");
+  await button(page, "Done").click();
+  await button(page, "Practise anyway").click();
+  await round();
+  await expect(page.locator(".middle p").first()).toContainText("None of them waits longer now");
+});
+
 test("the example can be tried again, and a set whose new questions must wait says so", async ({ page }) => {
   await go(page);
   for (let round = 0; round < 2; round++) {
@@ -367,7 +380,7 @@ test("a guest plays along and keeps what they missed", async ({ page }) => {
 
 test("the widget says how many wait, then that the day is done", async ({ page }) => {
   await go(page, "", "widget.html");
-  await expect(page.locator("#text")).toHaveText("Get quizzed on your own notes");
+  await expect(page.locator("#open")).toHaveText("Quizfrom your own notes");
   await go(page);
   await makeSet(page, "French Revolution.txt");
   await go(page, "", "widget.html");

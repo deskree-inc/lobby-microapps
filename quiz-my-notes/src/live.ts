@@ -184,7 +184,7 @@ export class Live {
       this.draw();
     };
     return h("section", { className: "middle" }, h("h1", {}, "Quiz each other"),
-      h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them Recall when they join."),
+      h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them this app when they join."),
       h("div", { className: "acts" }, button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"))), this.#say(), this.#keep());
   }
 

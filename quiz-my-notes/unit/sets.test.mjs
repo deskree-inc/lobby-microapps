@@ -96,6 +96,10 @@ test("a quote that starts or stops inside a word or a number is not found", () =
   no("Give 1.5 mg per day at most.", "Give 15 mg per day");
   no("Give 1.5 mg per day at most.", "5 mg per day at most");
   no("So x ∈ A ∪ B holds here.", "So x ∈ A ∩ B holds here");
+  no("It is non-toxic to humans at this dose.", "toxic to humans at this dose");
+  no("Keep it at −5 °C for a week.", "5 °C for a week");
+  no("The rate constant is 10⁻³ per second.", "The rate constant is 10");
+  no("Then y = - x for all of them.", "Then y = x for all of them");
   no("Take the sum a + b of both.", "Take the sum a - b of both");
 });
 test("a faithful quote is found beside footnotes, signs typed another way, dashes and Korean endings", () => {
@@ -117,6 +121,11 @@ test("a faithful quote is found beside footnotes, signs typed another way, dashe
     ["Use E = a\n+ b for the energy.", "Use E = a + b for the energy"],
     ["Memory fades — unless you recall it often.", "Memory fades - unless you recall it often"],
     ["Pre- and post-war Europe were very different.", "Pre- and post-war Europe were very different"],
+    ["Stages of mitosis:\n- Prophase: chromosomes condense", "Stages of mitosis: - Prophase: chromosomes condense"],
+    ["- Osmosis moves water.\n- Diffusion moves solutes.", "- Osmosis moves water. - Diffusion moves solutes."],
+    ["– Osmosis moves water.\n– Diffusion moves solutes.", "Osmosis moves water. – Diffusion moves solutes."],
+    ["> Osmosis moves water.\n> Diffusion moves solutes.", "Osmosis moves water. > Diffusion moves solutes."],
+    ["The well-known example is Fisher v Bell.", "known example is Fisher v Bell"],
     ["COVID-\n19 spread in early 2020.", "COVID-19 spread in early 2020"],
   ]) assert.ok(S.findQuote([{ name: "n", text }], q), q);
 });

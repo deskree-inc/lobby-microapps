@@ -83,13 +83,13 @@ function shelf(of: StudySet[]): HTMLElement {
 // ---- a round ---------------------------------------------------------------------------------------------------------
 
 type Turn = Card & { again: boolean; options: string[] };
-let round: { turns: Turn[]; at: number; right: number; asked: number; missed: Card[]; one?: string } | undefined;
+let round: { turns: Turn[]; at: number; right: number; asked: number; further: number; missed: Card[]; one?: string } | undefined;
 let picked: { i: number; how: Grade; before: number | null; after: Question } | undefined;
 
 function begin(list: Card[], one?: string): void {
   if (!list.length) return;
   // Mixed, so one set does not give the next answer away.
-  round = { turns: shuffled(list.slice(0, ROUND)).map((c) => ({ ...c, again: false, options: shuffled([c.q.right, ...c.q.wrong]) })), at: 0, right: 0, asked: 0, missed: [], ...(one ? { one } : {}) };
+  round = { turns: shuffled(list.slice(0, ROUND)).map((c) => ({ ...c, again: false, options: shuffled([c.q.right, ...c.q.wrong]) })), at: 0, right: 0, asked: 0, further: 0, missed: [], ...(one ? { one } : {}) };
   picked = undefined;
   drawTurn();
 }
@@ -116,6 +116,7 @@ function answer(i: number): void {
   if (!t.again) {
     round.asked++;
     if (ok) round.right++; else round.missed.push(t);
+    if (ok && moves(t.q)) round.further++;
     keepAnswer(t, ok ? "right" : "wrong");
   }
   // A miss is asked again before the round ends; that second try changes nothing about when it comes back.
@@ -131,6 +132,7 @@ let saveProblem = "";
 function guessed(): void {
   const t = turn();
   if (!t || !picked || picked.how !== "right" || t.again || !moves(t.q)) return;
+  round!.further--;
   picked = { ...picked, how: "guess", after: graded(t.q, "guess", today()) };
   keepAnswer(t, "guess", true);
   drawTurn();
@@ -183,10 +185,10 @@ function path(step: number | null, color: number): HTMLElement {
 
 function ended(): void {
   if (!round) return home();
-  const { right, asked, missed, one } = round, more = one ? [] : waits();
+  const { right, asked, further, missed, one } = round, more = one ? [] : waits();
   round = undefined;
   put("end", h("section", { className: "middle" }, h("h1", {}, `${right} of ${asked} right`),
-    h("p", {}, missed.length ? `The ${missed.length === 1 ? "one" : missed.length} you missed ${missed.length === 1 ? "comes" : "come"} back tomorrow.` : "Each one waits longer now before it comes back."),
+    h("p", {}, missed.length ? `The ${missed.length === 1 ? "one" : missed.length} you missed ${missed.length === 1 ? "comes" : "come"} back tomorrow.` : further === asked ? "Each one waits longer now before it comes back." : further ? `${further} of them ${further === 1 ? "waits" : "wait"} longer now before coming back.` : "None of them waits longer now: the ones you guessed come back tomorrow, and any you practised early keep their day."),
     h("div", { className: "acts" }, more.length ? button(`Go on, ${more.length} left today`, () => begin(more), "btn main") : null, button("Done", () => (one && setOf(one) ? openSet(one) : home()), more.length ? "btn" : "btn main"),
       !sets.length && button("Choose your notes", () => { home(); void ask(); })),
     saveProblem ? h("p", { className: "problem", role: "alert" }, saveProblem) : null,
@@ -296,7 +298,7 @@ async function ask(to?: StudySet): Promise<void> {
   function drawFiles(): void {
     const keep = files.querySelector(".list")?.scrollTop ?? 0;
     if (!usable) { files.replaceChildren(h("p", { className: "small" }, "This Lobby is too old to let an app read a folder. Update Lobby, or paste your notes below.")); return; }
-    if (!listing) { files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "Recall only reads it. PDF, Word, PowerPoint, Markdown and text files work.")); return; }
+    if (!listing) { files.replaceChildren(button("Choose your notes folder", () => void pick(), "btn"), h("p", { className: "small" }, "It is only read, never changed. PDF, Word, PowerPoint, Markdown and text files work.")); return; }
     const groups = new Map<string, Note[]>();
     for (const n of listing.notes) { const g = groups.get(group(n.path)); if (g) g.push(n); else groups.set(group(n.path), [n]); }
     const box = (label: string, on: boolean, some: boolean, className: string, set: (v: boolean) => void, key = label) => {
@@ -309,8 +311,8 @@ async function ask(to?: StudySet): Promise<void> {
       listing.notes.length ? h("div", { className: "list" }, ...[...groups].flatMap(([g, list]) => [
         g ? box(g, list.every((n) => chosen.has(n.path)), list.some((n) => chosen.has(n.path)), "group", (v) => list.forEach((n) => (v ? chosen.add(n.path) : chosen.delete(n.path))), `${g}/`) : null,
         ...list.map((n) => box(g ? n.path.slice(g.length + 1) + (stale.has(n.path) ? " (edited)" : "") : n.path + (stale.has(n.path) ? " (edited)" : ""), chosen.has(n.path), false, g ? "file inner" : "file", (v) => (v ? chosen.add(n.path) : chosen.delete(n.path)), n.path)),
-      ]).filter((x) => x !== null)) : h("p", {}, "There are no notes Recall can read in this folder."),
-      h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: Recall can't read photos or scans yet.` : ""].filter(Boolean).join(" ")));
+      ]).filter((x) => x !== null)) : h("p", {}, "There are no notes in this folder that can be read."),
+      h("p", { className: "small" }, [listing.more ? "Only the first 500 files are shown." : "", listing.pictures ? `${many(listing.pictures, "picture")} left out: photos and scans can't be read yet.` : ""].filter(Boolean).join(" ")));
     const box2 = files.querySelector(".list");
     if (box2) box2.scrollTop = keep;
   }
@@ -335,7 +337,7 @@ async function ask(to?: StudySet): Promise<void> {
     const ready = (problem = "") => { go.disabled = false; go.textContent = "Write questions"; say.textContent = problem; };
     go.disabled = true;
     // Asked on this click, since Lobby shows its own question only right after one.
-    if (!(await window.lobby.permissions.request(["agent-read"]).catch(() => true))) return ready("Recall needs your agent to write the questions. You can allow it under Read files with your agent.");
+    if (!(await window.lobby.permissions.request(["agent-read"]).catch(() => true))) return ready("Your agent writes the questions, so it has to be allowed first. You can allow it under Read files with your agent.");
     if (left()) return;
     go.textContent = "Reading your notes";
     const picked = (listing?.notes ?? []).filter((n) => chosen.has(n.path)), { docs, problems } = await readNotes(picked);
@@ -354,7 +356,7 @@ async function ask(to?: StudySet): Promise<void> {
     h("label", { for: "paste" }, "Or paste some notes"), paste,
     ...(to ? [] : [h("label", { for: "name" }, "Name of the set"), name]),
     h("p", { className: "label" }, "How many questions"), counts,
-    h("p", { className: "small" }, "The notes go to your own agent, which uses some of your plan. Every question has to rest on a line found in them, or it is thrown away."), say, foot(go));
+    h("p", { className: "small" }, "The notes go to your own agent, which uses some of your plan. Every question has to rest on a line found in them, or it is thrown away. Lobby lets your agent read the whole folder you picked, not only the files you tick."), say, foot(go));
   if (usable && (await folder().catch(() => ({ ready: false }))).ready) await list();
 }
 

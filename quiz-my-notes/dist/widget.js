@@ -78,7 +78,7 @@ function serveTools(after) {
       const all = await readSets(), one = set?.trim() ? find(all, set.trim()) : void 0;
       if (set?.trim() && !one) return { error: `There is no set called ${set}.`, sets: all.map((s) => s.name) };
       const today = dayOf(/* @__PURE__ */ new Date());
-      return {
+      const told = (most) => ({
         ...!one && all.length > 40 ? { sets_not_shown: all.length - 40 } : {},
         sets: (one ? [one] : all).slice(0, 40).map((s) => ({
           name: s.name,
@@ -86,9 +86,13 @@ function serveTools(after) {
           due_today: s.qs.filter((q) => isDue(q, today)).length,
           not_started: s.qs.filter(isNew).length,
           learned: learned(s),
-          missed_most: s.qs.filter((q) => q.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, one ? 20 : 3).map((q) => ({ question: q.q, right_answer: q.right, times_missed: q.misses, times_asked: q.seen, ...q.quote ? { line_in_notes: q.quote } : {}, ...q.from ? { from: q.from } : {}, ...q.by ? { added_by: q.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {} }))
+          missed_most: s.qs.filter((q) => q.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, most).map((q) => ({ question: q.q, right_answer: q.right, times_missed: q.misses, times_asked: q.seen, ...q.quote ? { line_in_notes: q.quote } : {}, ...q.from ? { from: q.from } : {}, ...q.by ? { added_by: q.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {} }))
         }))
-      };
+      });
+      for (let most = one ? 20 : 3; ; most--) {
+        const r = told(most);
+        if (most === 0 || new TextEncoder().encode(JSON.stringify(r)).length < 9e4) return r;
+      }
     }
   });
   document.modelContext.registerTool({
@@ -125,8 +129,8 @@ async function refresh() {
   try {
     const sets = await readSets(), today = dayOf(/* @__PURE__ */ new Date()), n = waiting(sets, today, await readDay()).length;
     const all = sets.flatMap((s) => s.qs), tomorrow = all.filter((q) => isDue(q, addDays(today, 1))).length;
-    $("count").textContent = all.length ? n ? String(n) : "Done" : "Recall";
-    $("text").textContent = !all.length ? "Get quizzed on your own notes" : n ? `${n === 1 ? "question" : "questions"} today` : tomorrow ? `${tomorrow} back tomorrow` : "for today";
+    $("count").textContent = all.length ? n ? String(n) : "Done" : "Quiz";
+    $("text").textContent = !all.length ? "from your own notes" : n ? `${n === 1 ? "question" : "questions"} today` : tomorrow ? `${tomorrow} back tomorrow` : "for today";
     $("open").classList.toggle("idle", n === 0);
     const by = spread(all), most = Math.max(1, ...by);
     $("bars").replaceChildren(...by.map((v) => {
@@ -136,7 +140,7 @@ async function refresh() {
     }));
     $("bars").hidden = !all.length;
   } catch (e) {
-    $("count").textContent = "Recall";
+    $("count").textContent = "Quiz";
     $("text").textContent = e instanceof Error ? e.message : "Your questions could not be read.";
   }
 }

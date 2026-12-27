@@ -7,14 +7,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
-// Recall inside a real Lobby: its Electron app, built from a checkout (LOBBY_DIR, its apps/lobby folder; default a
+// Quiz my notes inside a real Lobby: its Electron app, built from a checkout (LOBBY_DIR, its apps/lobby folder; default a
 // sibling checkout). Each Lobby gets a profile, a home and a notes folder of its own in a temporary folder, and a
 // stand-in for `claude` first on its PATH (fake-claude.mjs), so nothing of the person's is read and no plan is used.
 // The live quiz needs Lobby's relay, built with cargo: LOBBY_RELAY_BIN names it, and without it that test is skipped.
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, "../..");
 const lobbyDir = path.resolve(process.env.LOBBY_DIR ?? path.join(root, "../../lobby/apps/lobby"));
 const electron = createRequire(path.join(lobbyDir, "package.json"))("electron") as string;
-const RELAY = process.env.LOBBY_RELAY_BIN, PAGE = "lobby-app://m-recall/page.html", LOADED = { timeout: 15_000 };
+const RELAY = process.env.LOBBY_RELAY_BIN, PAGE = "lobby-app://m-quiz-my-notes/page.html", LOADED = { timeout: 15_000 };
 type Lobby = { app: ElectronApplication; board: Page; dir: string; asked: string };
 let running: Lobby[] = [], relay: ChildProcess | undefined;
 
@@ -28,13 +28,13 @@ test.afterEach(async () => {
 });
 
 async function launch(name: string, relayAt = "", grants: Record<string, boolean> = {}): Promise<Lobby> {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "recall-lobby-"))), at = (...p: string[]) => path.join(dir, ...p);
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "quiz-my-notes-lobby-"))), at = (...p: string[]) => path.join(dir, ...p);
   for (const d of ["profile", "home", "bin", "apps", "claude"]) fs.mkdirSync(at(d));
-  fs.cpSync(path.join(root, "dist"), at("apps", "recall"), { recursive: true });
+  fs.cpSync(path.join(root, "dist"), at("apps", "quiz-my-notes"), { recursive: true });
   fs.cpSync(path.join(root, "dev/notes"), at("Uni notes"), { recursive: true });
   fs.writeFileSync(at("bin", "claude"), `#!/bin/sh\nexec "${process.execPath}" "${path.join(here, "fake-claude.mjs")}" "$@"\n`, { mode: 0o755 });
-  fs.writeFileSync(at("profile", "board.json"), JSON.stringify({ widgets: [{ id: "recall", size: "medium" }] }));
-  fs.writeFileSync(at("profile", "grants.json"), JSON.stringify({ recall: { "agent-read": true, ...grants } }));
+  fs.writeFileSync(at("profile", "board.json"), JSON.stringify({ widgets: [{ id: "quiz-my-notes", size: "medium" }] }));
+  fs.writeFileSync(at("profile", "grants.json"), JSON.stringify({ "quiz-my-notes": { "agent-read": true, ...grants } }));
   if (relayAt) fs.writeFileSync(at("profile", "sessions.json"), JSON.stringify({ relay: relayAt, discovery: "", name, relayOnly: true }), { mode: 0o600 });
   const app = await _electron.launch({
     executablePath: electron, args: ["."], cwd: lobbyDir,
@@ -49,7 +49,7 @@ async function launch(name: string, relayAt = "", grants: Record<string, boolean
 async function openPage(l: Lobby): Promise<{ page: Page; errors: string[] }> {
   const errors: string[] = [], hook = (p: Page) => { p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/allow-scripts and allow-same-origin/.test(m.text())) errors.push(m.text()); }); };
   l.app.on("window", hook);
-  expect(await l.board.evaluate(`window.lobbyBoard.run("open_microapp", { id: "recall" })`)).toMatchObject({ ok: true });
+  expect(await l.board.evaluate(`window.lobbyBoard.run("open_microapp", { id: "quiz-my-notes" })`)).toMatchObject({ ok: true });
   await expect.poll(() => l.app.windows().some((p) => p.url() === PAGE), LOADED).toBe(true);
   const page = l.app.windows().find((p) => p.url() === PAGE)!;
   await expect(page.locator("h1").first()).toBeVisible(LOADED);
@@ -74,8 +74,8 @@ async function makeSet(l: Lobby, page: Page, files: string): Promise<void> {
 
 test("picks a folder, has the agent write questions, asks them, and the board says what is left", async () => {
   const l = await launch("Alex");
-  const widget = l.board.frameLocator('iframe[data-microapp="recall"]');
-  await expect(widget.locator("#text")).toHaveText("Get quizzed on your own notes", LOADED);
+  const widget = l.board.frameLocator('iframe[data-microapp="quiz-my-notes"]');
+  await expect(widget.locator("#text")).toHaveText("from your own notes", LOADED);
   const { page, errors } = await openPage(l);
   await makeSet(l, page, "Biology");
   await expect(page.locator(".questions li")).toHaveCount(11);
@@ -95,7 +95,7 @@ test("picks a folder, has the agent write questions, asks them, and the board sa
   await page.getByRole("button", { name: "All sets" }).click();
   await expect(page.locator("h1")).toHaveText("9 questions today");
   await picture(l, page, "lobby-home.png");
-  await l.board.evaluate(`window.lobbyBoard.run("close_microapp", { id: "recall" })`);
+  await l.board.evaluate(`window.lobbyBoard.run("close_microapp", { id: "quiz-my-notes" })`);
   await expect(widget.locator("#count")).toHaveText("9", LOADED);
   await picture(l, l.board, "lobby-board.png");
   expect(errors).toEqual([]);
@@ -106,6 +106,7 @@ test("picks a folder, has the agent write questions, asks them, and the board sa
 });
 
 test("two people in two Lobbys play a live quiz over the relay", async () => {
+  test.setTimeout(150_000);   // two Electron apps, slow on a computer with no graphics card
   test.skip(!RELAY, "LOBBY_RELAY_BIN is not set");
   const port = await new Promise<number>((ok) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = (s.address() as net.AddressInfo).port; s.close(() => ok(p)); }); });
   relay = spawn(RELAY!, [], { env: { ...process.env, LOBBY_RELAY_LISTEN: `127.0.0.1:${port}` }, stdio: "ignore" });
@@ -120,7 +121,7 @@ test("two people in two Lobbys play a live quiz over the relay", async () => {
   await expect(h.page.locator("h1")).toHaveText("Set up the quiz", LOADED);
 
   // The guest joins in Lobby's settings with the host's invitation, as a person pastes it there.
-  const invitation = await host.app.evaluate(() => (globalThis as unknown as { lobbyE2eSessions: { invitation(id: string): string | undefined } }).lobbyE2eSessions.invitation("recall"));
+  const invitation = await host.app.evaluate(() => (globalThis as unknown as { lobbyE2eSessions: { invitation(id: string): string | undefined } }).lobbyE2eSessions.invitation("quiz-my-notes"));
   await guest.board.evaluate("window.lobbyBoard.openSettings()");
   const settings = (code: string) => guest.app.evaluate(({ webContents }, js) => webContents.getAllWebContents().find((w: { getURL(): string }) => w.getURL().startsWith("lobby-app://settings/"))?.executeJavaScript(js) as unknown, code);
   await expect.poll(() => settings("typeof window.lobbySettings").catch(() => ""), LOADED).toBe("object");

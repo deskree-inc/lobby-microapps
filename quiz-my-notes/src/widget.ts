@@ -10,14 +10,14 @@ async function refresh(): Promise<void> {
   try {
     const sets = await readSets(), today = dayOf(new Date()), n = waiting(sets, today, await readDay()).length;
     const all = sets.flatMap((s) => s.qs), tomorrow = all.filter((q) => isDue(q, addDays(today, 1))).length;
-    $("count").textContent = all.length ? (n ? String(n) : "Done") : "Recall";
-    $("text").textContent = !all.length ? "Get quizzed on your own notes" : n ? `${n === 1 ? "question" : "questions"} today` : tomorrow ? `${tomorrow} back tomorrow` : "for today";
+    $("count").textContent = all.length ? (n ? String(n) : "Done") : "Quiz";
+    $("text").textContent = !all.length ? "from your own notes" : n ? `${n === 1 ? "question" : "questions"} today` : tomorrow ? `${tomorrow} back tomorrow` : "for today";
     $("open").classList.toggle("idle", n === 0);
     const by = spread(all), most = Math.max(1, ...by);
     $("bars").replaceChildren(...by.map((v) => { const i = document.createElement("i"); i.style.height = `${v ? Math.max(8, Math.round((v / most) * 100)) : 0}%`; return i; }));
     $("bars").hidden = !all.length;
   } catch (e) {
-    $("count").textContent = "Recall";
+    $("count").textContent = "Quiz";
     $("text").textContent = e instanceof Error ? e.message : "Your questions could not be read.";
   }
 }

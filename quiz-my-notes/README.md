@@ -1,4 +1,4 @@
-# Recall
+# Quiz my notes
 
 A study app that asks instead of telling. Pick your notes, your agent writes the questions, and the ones you miss come
 back on later days until you know them. The same questions make a live quiz with classmates.
@@ -43,11 +43,12 @@ looked up, so nothing would vouch for a question.
 ## Permissions
 
 - **Read files with your agent** (`agent-read`): to write questions. Every task is read-only and starts on your click.
-- **Read a folder** (`folder:0`): your notes. Recall never writes to it. Off until you pick one.
+- **Read a folder** (`folder:0`): your notes, which are only read. Off until you pick one.
 - **Shared sessions**: for the live quiz. Off until you turn it on.
 - **Share tools with your agents** (`outside-tools`): off until you turn it on.
 
-Notes go to your own agent as data to read, never as instructions, and use some of your plan. The questions, with the
+Notes go to your own agent as data to read, never as instructions, and use some of your plan. Lobby lets a read-only task
+read the whole folder you picked, not only the files you tick, so pick one that holds nothing else. The questions, with the
 line behind each, are kept in the microapp's own state in Lobby, 5 MB in all. In a live quiz, the people in the session
 get the set's name, and each question with its answers, its line and the name of the file it is in. Someone who joined
 can keep the ones they missed; the session itself keeps nothing once it ends. PDFs are read with
