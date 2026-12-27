@@ -11,14 +11,16 @@ export function serveTools(after: () => void): void {
       const all = await readSets(), one = set?.trim() ? find(all, set.trim()) : undefined;
       if (set?.trim() && !one) return { error: `There is no set called ${set}.`, sets: all.map((s) => s.name) };
       const today = dayOf(new Date());
-      return {
+      const told = (most: number) => ({
         ...(!one && all.length > 40 ? { sets_not_shown: all.length - 40 } : {}),
         sets: (one ? [one] : all).slice(0, 40).map((s) => ({
           name: s.name, questions: s.qs.length, due_today: s.qs.filter((q) => isDue(q, today)).length, not_started: s.qs.filter(isNew).length, learned: learned(s),
-          missed_most: s.qs.filter((q) => q.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, one ? 20 : 3)
+          missed_most: s.qs.filter((q) => q.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, most)
             .map((q) => ({ question: q.q, right_answer: q.right, times_missed: q.misses, times_asked: q.seen, ...(q.quote ? { line_in_notes: q.quote } : {}), ...(q.from ? { from: q.from } : {}), ...(q.by ? { added_by: q.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {}) })),
         })),
-      };
+      });
+      // Lobby takes a result of 100 KB at most, so long questions in many sets mean fewer from each.
+      for (let most = one ? 20 : 3; ; most--) { const r = told(most); if (most === 0 || new TextEncoder().encode(JSON.stringify(r)).length < 90_000) return r; }
     },
   });
   document.modelContext.registerTool({

@@ -131,7 +131,7 @@ async function pptx(zip: Zip): Promise<string> {
   const out: string[] = [];
   for (const n of slides) {
     const doc = xml((await zip.read(`ppt/slides/slide${n}.xml`)) ?? "<x/>");
-    out.push(`[slide ${n}]\n${all(doc, "p").map((p) => all(p, "t").map((t) => t.textContent).join("")).filter(Boolean).join("\n")}`);
+    out.push(`[slide ${n}]\n${all(doc, "p").map((p) => runs(p).trim()).filter(Boolean).join("\n")}`);
   }
   return out.join("\n\n");
 }

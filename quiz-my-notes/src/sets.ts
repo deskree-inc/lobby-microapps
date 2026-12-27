@@ -112,8 +112,8 @@ const KEEP = /[\p{L}\p{N}\p{M}+=<>×÷±√→←↔^/%°\u2200-\u2214\u2218\u22
 const LETTER = /[\u1100-\u115f][\u1160-\u11a7]?[\u11a8-\u11ff]?|[\s\S]\p{M}*/uy;
 // Scripts that put no space between words, where a word's edge cannot be told from the letters.
 const UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
-const WORD = /[\p{L}\p{N}\p{M}]/u, DASH = /[-\u2010-\u2015\u2212\u207b\u208b]/, HANGUL = /\p{sc=Hang}/u;
-const BULLET = /[ \t]*(?:[-*>#]+[ \t]+)+/y, ADDRESS = /\]\([^)\s]{1,400}\)/y, SPACES = /\s*/y;
+const WORD = /[\p{L}\p{N}\p{M}]/u, DASH = /[-\u2010-\u2015\u2212\u207b\u208b]/, HANGUL = /\p{sc=Hang}/u, ENDS = /[.,:;!?)\]"'\u2019\u201d\u3002\uff01\uff1a\uff1f]/;
+const BULLET = /[ \t]*(?:[-*>#\u2013\u2014]+[ \t]+)+/y, ADDRESS = /\]\([^)\s]{1,400}\)/y, SPACES = /[\s*_`]*/y;
 /** The address of a Markdown link, and not the call of a function in code. */
 const isAddress = (s: string) => /[:/.#]/.test(s);
 /** `at` and `end` say where each sign kept starts and stops in the text. */
@@ -129,6 +129,8 @@ function plain(text: string): Plain {
     if (bullet) { i += bullet.length; continue; }
     if (address && isAddress(address)) { i += address.length; continue; }
     const letter = here(LETTER, i), after = i + letter.length;
+    // A list copied on one line: its dash, or a quoted line's mark, stands alone after a sentence, a colon or at the start.
+    if ((DASH.test(c) || c === ">") && /^\s?$/.test(before) && /^\s?$/.test(text[after] ?? "") && (!last || ENDS.test(last))) { i = after; continue; }
     if (DASH.test(c)) {
       // A dash counts before a number and where a formula starts with it. After a word it is a hyphen, a line's cut or punctuation.
       const next = text[after + here(SPACES, after).length] ?? "";
@@ -146,6 +148,8 @@ function plain(text: string): Plain {
 function insideWord(text: string, i: number, stops: boolean): boolean {
   const a = /[\s\S]$/u.exec(text.slice(Math.max(0, i - 2), i))?.[0] ?? "", b = /^[\s\S]/u.exec(text.slice(i, i + 2))?.[0] ?? "";
   if (WORD.test(a) && WORD.test(b)) return /\p{N}/u.test(a) === /\p{N}/u.test(b) && !UNSPACED.test(a) && !UNSPACED.test(b) && !(stops && HANGUL.test(a) && HANGUL.test(b));
+  // What stands right beside it would turn the meaning round: "non-toxic", "-5 °C", "10⁻³".
+  if (stops ? /\d/.test(a) && /^[\u207b^]/.test(b) : /\b(?:non|anti|un)[-\u2010\u2011]$/i.test(text.slice(Math.max(0, i - 5), i)) || (/\d/.test(b) && /(?:^|[^\p{L}\p{N}\p{M})])[-\u2212]$/u.test(text.slice(Math.max(0, i - 2), i)))) return true;
   return (/\d[.,]$/.test(text.slice(Math.max(0, i - 2), i)) && /\d/.test(b)) || (/\d/.test(a) && /^[.,]\d/.test(text.slice(i, i + 2)));
 }
 export type Doc = { name: string; text: string };
@@ -153,7 +157,7 @@ export type Found = { quote: string; around: [string, string]; from: string };
 const MARK = /\[(page|slide) (\d+)\]\n/g;
 const read = new WeakMap<Doc, Plain>();
 /** The notes' own words from one place to another, on one line, without the marks that only shape them. */
-const flat = (text: string, from: number, to: number) => (from === 0 || text[from - 1] === "\n" ? "\n" : "").concat(text.slice(from, to)).replace(MARK, "").replace(/\n[ \t]*(?:[-*>#]+[ \t]+)+/g, "\n")
+const flat = (text: string, from: number, to: number) => (from === 0 || text[from - 1] === "\n" ? "\n" : "").concat(text.slice(from, to)).replace(MARK, "").replace(/\n[ \t]*(?:[-*>#\u2013\u2014]+[ \t]+)+/g, "\n")
   .replace(/(?<![\w)])\*\*|\*\*(?![\w(])|`/g, "").replace(/(?<!\w)__([^_\n]+ [^_\n]+)__(?!\w)/g, "$1")
   .replace(/\[([^[\]]+)(\]\([^)\s]{1,400}\))/g, (m, words: string, address: string) => (isAddress(address) ? words : m)).replace(/\]\([^)\s]{1,400}\)/g, (m) => (isAddress(m) ? "" : m))
   .replace(/([\p{L}\p{M}])[-\u2010\u00ad][ \t]*\r?\n\s*(?=\p{Ll})/gu, "$1").replace(/([\p{L}\p{M}\p{N}][-\u2010])[ \t]*\r?\n\s*(?=\p{L})/gu, "$1").replace(/\s+/g, " ").replace(/^ /, from === 0 || text[from - 1] === "\n" ? "" : " ");
