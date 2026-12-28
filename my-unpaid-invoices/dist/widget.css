@@ -1,0 +1,23 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/_lobby/fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+/* The pink copy of the invoice while something is overdue, plain when nothing is. */
+html, body { height: 100%; margin: 0; }
+button { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; box-sizing: border-box; width: 100%; height: 100%; padding: 13px 14px; border: 0; background: var(--lobby-color-surface-raised); color: var(--lobby-color-text); font: 500 14px/1.25 var(--lobby-font-ui), "Space Grotesk", system-ui, sans-serif; text-align: left; cursor: pointer; -webkit-font-smoothing: antialiased; }
+button.late { background: #ffb3cb; color: #2a0614; }
+button:focus-visible { outline: 3px solid currentColor; outline-offset: -5px; }
+#big { display: grid; gap: 2px; }
+b { font-size: 25px; line-height: 1.08; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#big[data-size=s] b { font-size: 19px; letter-spacing: -.02em; }
+.words { display: grid; gap: 3px; }
+#check:empty, #text:empty { display: none; }
+#check { font-size: 13px; }
+@media (min-width: 250px) {
+  button { padding: 16px 18px; font-size: 16px; }
+  b { font-size: 42px; }
+  #big[data-size=s] b { font-size: 27px; }
+  #check { font-size: 14px; }
+}

@@ -84,4 +84,13 @@ export const SCENARIOS = {
     check("the round ends with a score", /of 4 right/.test(end), end);
     check("the example is not saved", (await page.evaluate(() => window.lobby.state.keys())).every((k) => !k.startsWith("set.")));
   },
+  // It opens empty. What it does with a folder is in its own tests (npm run e2e:lobby there).
+  "my-unpaid-invoices": async ({ page, check }) => {
+    check("it asks for the invoices folder", (await page.getByRole("button", { name: "Choose your invoices folder" }).count()) === 1);
+    await page.getByRole("button", { name: "Enter one by hand" }).click();
+    for (const [label, value] of [["Customer", "Lantern Theatre"], ["Still owed", "1950.00"], ["Currency", "EUR"], ["Due", "2026-01-31"]]) await page.getByLabel(label, { exact: true }).fill(value);
+    await page.getByRole("button", { name: "Add it" }).click();
+    await page.waitForSelector(".sum").catch(() => undefined);
+    check("an invoice entered by hand is overdue, and kept", /1,950\.00/.test((await page.locator(".sum").allInnerTexts()).join()) && (await page.evaluate(() => window.lobby.state.keys())).filter((k) => k.startsWith("inv.")).length === 1);
+  },
 };

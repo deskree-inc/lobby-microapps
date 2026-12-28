@@ -1,0 +1,29 @@
+{
+  "Cobalt Cycles GmbH": {
+    "subject": "Offene Rechnung {numbers}: bitte jetzt begleichen",
+    "line": "Rechnung {number}: {amount}, fällig am {due}",
+    "body": "Guten Tag Cobalt Cycles GmbH,\n\ndiese Rechnung ist seit Langem überfällig, und bisher ist bei uns keine Zahlung eingegangen:\n\n{invoices}\n\nBitte begleichen Sie den offenen Betrag jetzt oder teilen Sie uns umgehend mit, wann die Zahlung kommt.\n\nFalls Sie bereits bezahlt haben, betrachten Sie diese Nachricht bitte als gegenstandslos.\n\nVielen Dank und freundliche Grüße\nFern & Fable Studio"
+  },
+  "Blue Heron Bakery": {
+    "subject": "A quick reminder about invoice {numbers}",
+    "line": "Invoice {number}: {amount}, due {due}",
+    "body": "Hello Blue Heron Bakery,\n\nI hope all is well with you. This one may have slipped by, so here is a quick nudge:\n\n{invoices}\n\nCould you send the payment, or let me know when to expect it? If you have already paid, please ignore this message.\n\nThank you, it was a pleasure working with you.\n\nBest wishes,\nFern & Fable Studio"
+  },
+  "Casa Limón S.L.": {
+    "subject": "Facturas pendientes: {numbers}",
+    "line": "Factura {number}: {amount}, vencimiento {due}",
+    "body": "Hola, Casa Limón S.L.:\n\nLes escribo de nuevo porque estas facturas siguen pendientes:\n\n{invoices}\n\nMe dijeron que pagarían el viernes que me indicaron, pero todavía no me consta el pago. ¿Pueden hacerlo ya o decirme cuándo llegará?\n\nSi ya han pagado, no tengan en cuenta este mensaje.\n\nGracias y un saludo,\nFern & Fable Studio",
+    "noted": "Me dijeron que pagarían el viernes que me indicaron, pero todavía no me consta el pago. "
+  },
+  "Lantern Theatre": {
+    "subject": "Invoice {numbers} is overdue",
+    "line": "Invoice {number}: {amount}, due {due}",
+    "body": "Hello Lantern Theatre,\n\nThis invoice is now overdue:\n\n{invoices}\n\nPlease send the payment, or let me know when it will come. If it helps, I'm happy to split it in two payments.\n\nIf you have already paid, please ignore this message.\n\nThank you,\nFern & Fable Studio",
+    "noted": " If it helps, I'm happy to split it in two payments."
+  },
+  "*": {
+    "subject": "A quick reminder about invoice {numbers}",
+    "line": "Invoice {number}: {amount}, due {due}",
+    "body": "Hello,\n\nI hope all is well with you. This one may have slipped by, so here is a quick nudge:\n\n{invoices}\n\nCould you send the payment, or let me know when to expect it? If you have already paid, please ignore this message.\n\nThank you, it was a pleasure working with you.\n\nBest wishes,\nFern & Fable Studio"
+  }
+}

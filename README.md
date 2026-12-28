@@ -30,6 +30,7 @@ Microapps for Lobby.
 | [What-if lab](what-if-lab/) | A decision as hundreds of possible futures: drag your doubts, move the goal, throw in a surprise, and watch the odds change. |
 | [Rehearsal](rehearsal/) | Practise a hard conversation with a character your agent plays, whose face and room change with what you say. Went badly? Go back and try another line. |
 | [Quiz my notes](quiz-my-notes/) | Quizzes you on your own notes, brings back what you missed on later days, and turns the same questions into a live quiz with classmates. |
+| [My unpaid invoices](my-unpaid-invoices/) | Who still owes you, how much and since when, read from your invoices folder, with a reminder drafted for you to send. |
 | [One desk](one-desk/) | One mouse and keyboard for your Mac, Windows and Linux computers: push the pointer off one screen and it lands on the next. |
 
 ## Install
