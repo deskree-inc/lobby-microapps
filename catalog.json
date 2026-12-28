@@ -506,24 +506,24 @@
       "lobby": "0.1.13"
     },
     {
-      "path": "paid-yet/dist",
-      "about": "Pick the folder you keep your invoices in. Your agent reads it, and Paid yet shows who still owes you, how much, and for how many days. When someone is late, it drafts the reminder in the language of the invoice, for you to copy into your mail. It sends nothing and pays nothing.\n\nYour agent only points at the line; the app reads the number off your invoice itself and marks it on the page. Anything it isn't sure of, such as a photo, a missing due date or two files that disagree, waits for you and isn't counted. Currencies are never added together.\n\nIt reads PDF, Word, Excel, emails, photos and scans. It can't see your bank, so you mark what was paid, or move the file to a folder called Paid. An example with made-up invoices is ready to try.",
+      "path": "my-unpaid-invoices/dist",
+      "about": "Pick the folder you keep your invoices in. Your agent reads it, and the app shows who still owes you, how much, and for how many days. When someone is late, it drafts the reminder in the language of the invoice, for you to copy into your mail. It sends nothing and pays nothing.\n\nYour agent only points at the line; the app reads the number off your invoice itself and marks it on the page. Anything it isn't sure of, such as a photo, a missing due date or two files that disagree, waits for you and isn't counted. Currencies are never added together.\n\nIt reads PDF, Word, Excel, emails, photos and scans. It can't see your bank, so you mark what was paid, or move the file to a folder called Paid.",
       "screens": [
-        "paid-yet/screens/1.jpg",
-        "paid-yet/screens/2.jpg",
-        "paid-yet/screens/3.jpg"
+        "my-unpaid-invoices/screens/1.jpg",
+        "my-unpaid-invoices/screens/2.jpg",
+        "my-unpaid-invoices/screens/3.jpg"
       ],
       "group": "think",
       "line": "See who still owes you, and since when.",
       "search": [
-        "invoice",
-        "unpaid",
+        "billing",
         "overdue",
+        "late payment",
         "freelance",
         "small business",
-        "payment",
         "reminder",
-        "billing",
+        "clients",
+        "customers",
         "money"
       ],
       "needs": [
