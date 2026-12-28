@@ -84,4 +84,11 @@ export const SCENARIOS = {
     check("the round ends with a score", /of 4 right/.test(end), end);
     check("the example is not saved", (await page.evaluate(() => window.lobby.state.keys())).every((k) => !k.startsWith("set.")));
   },
+  "paid-yet": async ({ page, check }) => {
+    check("the example says what is overdue, each currency by itself", (await page.locator(".sum").count()) === 2);
+    await page.locator("button.row", { hasText: "2026-101" }).click();
+    await page.waitForSelector(".mark[data-key=amount]", { state: "attached" }).catch(() => undefined);
+    check("the amount is marked on the invoice's own page", (await page.locator(".mark[data-key=amount]").count()) === 1);
+    check("the example is not saved", (await page.evaluate(() => window.lobby.state.keys())).every((k) => !k.startsWith("inv.")));
+  },
 };

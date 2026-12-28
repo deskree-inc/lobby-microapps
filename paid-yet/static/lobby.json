@@ -1,0 +1,23 @@
+{
+  "id": "paid-yet",
+  "name": "Paid yet",
+  "version": "1.0.0",
+  "description": "Your agent reads your invoices folder, and the app shows who still owes you, since when, and a reminder to send. It never counts an amount it couldn't find in the invoice.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": { "file": "widget.html", "sizes": ["small", "medium"] },
+  "permissions": ["agent-read", "background", "notifications"],
+  "wake": { "every": 60 },
+  "folders": [{ "purpose": "the invoices you sent", "write": false }],
+  "tools": [
+    {
+      "name": "list_unpaid",
+      "description": "Lists the person's unpaid invoices in Paid yet: customer, number, what is still owed with its currency, due date, days late, and when they were last reminded. Use it when they ask who owes them money or want help chasing payment. It only reads: it can't mark an invoice paid or send anything.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "customer": { "type": "string", "maxLength": 120, "description": "A customer's name or part of it. Leave it out for everyone." } },
+        "additionalProperties": false
+      }
+    }
+  ]
+}
