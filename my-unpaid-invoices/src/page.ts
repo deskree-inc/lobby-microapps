@@ -79,7 +79,7 @@ function start(): void {
     canRead() ? null : h("p", { className: "problem" }, "This Lobby is too old to let an app read a folder. Update Lobby, or enter your invoices by hand."),
     news ? h("p", { className: "problem", role: "status" }, news) : null,
     h("div", { className: "acts" }, canRead() ? button("Choose your invoices folder", () => void choose(), "btn main") : null, button("Enter one by hand", () => byHand(), canRead() ? "btn quiet" : "btn main")),
-    h("ul", {}, h("li", {}, h("b", {}, "The folder is only read."), " Nothing in it is changed, and nothing is sent."), h("li", {}, h("b", {}, "Doubtful amounts wait for you."), " They aren't counted until you've looked."), h("li", {}, h("b", {}, "It words the reminder."), " You copy it into your mail and send it yourself."))));
+    h("ul", {}, h("li", {}, h("b", {}, "The folder is only read."), " Nothing in it is changed. What your agent reads goes to the company behind it."), h("li", {}, h("b", {}, "Doubtful amounts wait for you."), " They aren't counted until you've looked."), h("li", {}, h("b", {}, "It words the reminder."), " You copy it into your mail and send it yourself."))));
 }
 const WHY: Record<Field, string> = { amount: "an amount", due: "a due date", customer: "a name", from: "who sent one", copy: "two files that disagree", credit: "a credit note", part: "a part already paid", picture: "a picture or a scan", currency: "a currency" };
 function reasons(of: Row[]): string {
@@ -131,7 +131,7 @@ function footer(): HTMLElement {
   const items = [me.length ? h("span", {}, `Invoices from ${me.join(", ")}`) : null, set.me ? button("Change who you are", () => void settle((s) => without(without(s, "me"), "others")).then(home), "link") : null,
     button("Enter one by hand", () => byHand(), "link"), canRead() ? button("Change folder", () => void choose(), "link") : null,
       canTell() ? button(set.tell ? "Stop telling me when one is overdue" : "Tell me when one is overdue", () => void tell(), "link") : null];
-  return h("footer", { className: "foot" }, ...items, h("p", { className: "small" }, "It can't see your bank, so mark an invoice when it's paid. It sends nothing."));
+  return h("footer", { className: "foot" }, ...items, h("p", { className: "small" }, "It can't see your bank, so mark an invoice when it's paid. It sends no mail."));
 }
 async function tell(): Promise<void> {
   if (!set.tell && !(await window.lobby.permissions.request(["background", "notifications"]).catch(() => false))) { news = "Lobby has to be allowed to wake this app and to notify you first."; undo = undefined; return home(); }
@@ -347,7 +347,7 @@ async function remind(asked: Customer): Promise<void> {
   draw();
   pop(h("h2", { id: "dialogTitle" }, `A reminder for ${c.name}`), h("div", { className: "tone" }, chips, h("div", { className: "field" }, h("label", { for: "r-note" }, "Anything to work in?"), h("div", { className: "inline" }, note, button("Reword", () => void write())))), how,
     h("div", { className: "field" }, h("label", { for: "r-subject" }, "Subject"), h("div", { className: "inline" }, subject, button("Copy", () => copy(subject, "The subject is")))), h("div", { className: "field" }, h("label", { for: "r-body" }, "Message"), body), said,
-    h("div", { className: "foot" }, h("span", { className: "small" }, "This app sends nothing."), button("Close", shut), button("I sent it", sent), button("Copy the message", () => copy(body, "The message is"), "btn main")));
+    h("div", { className: "foot" }, h("span", { className: "small" }, "This app sends no mail."), button("Close", shut), button("I sent it", sent), button("Copy the message", () => copy(body, "The message is"), "btn main")));
   void write();
 }
 function sender(): string {
