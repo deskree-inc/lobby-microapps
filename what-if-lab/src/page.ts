@@ -429,7 +429,7 @@ function drawSums(): void {
     return `${what} ${[e.times !== undefined ? `× ${e.times}` : "", e.plus !== undefined ? `${e.plus < 0 ? "−" : "+"} ${Math.abs(e.plus).toLocaleString("en-US")}` : ""].filter(Boolean).join(" ")}, ${from === to ? `in ${m.time.unit} ${from}` : to === m.time.steps ? `from ${m.time.unit} ${from} on` : `${m.time.unit}s ${from} to ${to}`}`;
   }).join("; "));
   body.replaceChildren(
-    el("p", "soft", `400 futures of ${length(m)}. In each, every doubt lands somewhere in its range, more often near the middle, and stays there. Luck then nudges each ${m.time.unit}. The odds are only as good as the guesses: this is a way to think, not a forecast.${d!.example ? " This example's numbers are made up." : ""}`),
+    el("p", "soft", `400 futures of ${length(m)}. In each, every doubt lands somewhere in its range, more often near the middle, and stays there. Luck then nudges each ${m.time.unit}. The odds are only as good as the guesses: this is a way to think, not a forecast.`),
     terms, ...(m.notes ?? []).map((n) => el("p", "soft", n)),
   );
 }
@@ -468,7 +468,7 @@ function drawTabs(): void {
   tabs.replaceChildren(...all.map((x) => {
     const b = el("button", `tab${fresh.has(x.id) ? " fresh" : ""}`, x.model.title);
     b.dataset.id = x.id;
-    b.title = x.example ? `${x.model.question} An example, with made-up numbers.` : x.model.question;
+    b.title = x.model.question;
     if (x.id === d?.id && !lab.hidden) b.setAttribute("aria-current", "true");
     b.append(el("small", "", String(odds(x.model, x.now.goal, futures(x.model, x.now)))));
     b.addEventListener("click", () => open(x.id));
@@ -721,9 +721,10 @@ const dream = (() => {
 
 void (async () => {
   try {
+    await store.clearExamples();
     all = await store.readAll();
     const last = await store.lastOpened();
-    if (all.length) open(all.some((x) => x.id === last) ? last! : all.find((x) => !x.example)?.id ?? all[0].id); else compose();
+    if (all.length) open(all.some((x) => x.id === last) ? last! : all[0].id); else compose();
   } catch (e) {
     compose();
     trouble.classList.add("on");

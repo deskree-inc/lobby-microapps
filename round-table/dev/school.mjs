@@ -1,15 +1,15 @@
-// The table everyone meets first. Its answers were written by hand, so all five facts can be tried at once without
-// asking an agent; a fact the person types themselves goes to real advisers.
-import { FACES, Move, Seat, Table } from "./table";
+// A made-up decision for the tests and for the pictures in screens/: a school thinking about a four-day week, with every
+// answer already given. Nothing here is built into dist/.
+const FACES = ["dana", "omar", "ines", "kai", "ivo"];
 
-const PEOPLE: [name: string, cares: string, base: number, say: string, why: string][] = [
+const PEOPLE = [
   ["Money", "The school's budget, now and in three years.", -15, "I see small savings and one big unknown. I can't back this on hope.", "Heating and buses cost less with four days, but salaries stay the same. Until someone puts a number on it, the savings are a guess."],
   ["Law", "The hours and rules the school must keep.", -50, "Pupils must get a set number of hours a year. Five days into four doesn't fit yet.", "Drop a day and the hours have to go somewhere. Without a plan for them, the inspectors will stop this in the first term."],
   ["Teachers", "The people in front of the class.", 45, "A free day to plan lessons would keep good people here.", "Most of us plan at night and on Sundays. A quiet day would do more for us than a small raise."],
   ["Parents", "Families who work five days a week.", -75, "I work Fridays. Who looks after my kids?", "A day off for the school is a day of paid childcare for me. Not every family can carry that, and nobody has asked us yet."],
   ["Skeptic", "What everyone else is too hopeful about.", -60, "Everyone loves an idea until year two. Show me a school that kept it.", "Trials look good because everyone tries hard. I want to see what is left once the excitement has worn off."],
 ];
-const FACTS: [text: string, by: number, moves: Record<number, [shift: number, say: string]>][] = [
+const FACTS = [
   ["Friday childcare is free", 3, {
     0: [-45, "Free childcare is lovely, and I have to pay for it. That eats the savings."],
     3: [105, "If Fridays are covered, I'm happy to try it."],
@@ -33,15 +33,19 @@ const FACTS: [text: string, by: number, moves: Record<number, [shift: number, sa
   }],
 ];
 
-export function example(): Table {
-  const seats: Seat[] = PEOPLE.map(([name, cares, base, say, why], i) => ({ id: `s${i}`, face: FACES[i], name, cares, in: true, base, say, why, talk: [] }));
+/** The table as Lobby keeps it, with none of its facts on it. */
+export function school() {
+  const seats = PEOPLE.map(([name, cares, base, say, why], i) => ({ id: `s${i}`, face: FACES[i], name, cares, in: true, base, say, why, talk: [] }));
   return {
-    id: "example", example: true, created: 0, updated: 0, seats,
+    id: "school", created: 1, updated: 1, seats,
     question: "Should our school move to a four-day week?",
     details: "A primary school with 240 pupils and 14 teachers. The idea is to close on Fridays, starting next September.",
     facts: FACTS.map(([text, by, moves], k) => ({
       id: `e${k}`, text, by: `s${by}`, on: 0,
-      moves: Object.fromEntries(seats.map((s, i): [string, Move] => [s.id, { shift: moves[i]?.[0] ?? 0, say: moves[i]?.[1] ?? "" }])),
+      moves: Object.fromEntries(seats.map((s, i) => [s.id, { shift: moves[i]?.[0] ?? 0, say: moves[i]?.[1] ?? "" }])),
     })),
   };
 }
+
+/** The state of a Round table that holds only this one. */
+export const state = () => ({ current: "school", "t.school": school() });

@@ -104,6 +104,9 @@ button { padding: 0; border: 0; background: none; text-align: inherit; cursor: p
 .casting { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 20px 6px 20px 30px; }
 .casting h1 { font-size: clamp(24px, 3vw, 36px); max-width: 14ch; }
 .casting p { max-width: 36ch; }
+#empty { gap: 16px; }
+#empty h1 { max-width: 18ch; font-size: clamp(28px, 3.6vw, 46px); }
+#empty p { max-width: 46ch; font-size: 17px; }
 
 /* Every try, as a path that forks where the person went back. */
 .tree { padding: 12px 24px 14px; background: var(--ink); color: #fff; }

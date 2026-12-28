@@ -6,10 +6,11 @@ the ones that disagree.
 
 ## How to use it
 
-- **It opens on a made-up case**, a flooded storeroom, so there is something to touch before you add anything.
-- **New board** takes PDF, Word, Excel, PowerPoint, email, web page and text files, dropped or chosen, or pasted text.
+- **It opens on a blank wall.** Press **Add documents**, or drop files anywhere, to start your first board. **New board**
+  starts the next one.
+- It takes PDF, Word, Excel, PowerPoint, email, web page and text files, dropped or chosen, or pasted text.
   Say what you want to find out, if you know. Cards appear as your agent writes them, then hang from oldest to newest.
-  Files dropped on a board of yours are added to it, and checked against what is already there.
+  Files dropped on a board are added to it, and checked against what is already there.
 - **A red label** opens both quotes in their documents, side by side. **Trust this one** settles it and strikes the
   other out; **Both can be true** settles it too; **Ask what would settle it** puts the question to your agent. A
   settled label opens again to unsettle it.

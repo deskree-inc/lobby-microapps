@@ -2,6 +2,7 @@
 // fails its test, which is how a break of Lobby's content security policy shows.
 import { readFileSync } from "node:fs";
 import { expect, test as base, type Page } from "@playwright/test";
+import * as flood from "../dev/flood.mjs";
 
 type Preview = Window & { tasks: { req: { prompt: string; data?: string; after?: string } }[]; asked: string[]; tools: Record<string, (i: unknown) => Promise<unknown>>; script: unknown; refuse?: boolean; pace?: number; opened?: boolean; settingsOpened: number };
 const test = base.extend<{ quiet: void }>({
@@ -15,7 +16,16 @@ const test = base.extend<{ quiet: void }>({
 });
 const DOCS = new URL("../dev/sample-folder", import.meta.url).pathname;
 let n = 0;
-async function go(page: Page, more = "", store = `t${process.pid}-${n++}`): Promise<string> {
+/** Puts this in the state Lobby keeps, and gives the name the preview keeps it under. */
+async function kept(page: Page, state: object): Promise<string> {
+  const store = `t${process.pid}-${n++}`;
+  for (const [set, value] of Object.entries(state)) await page.request.post(`/_preview/state?store=${store}`, { data: JSON.stringify({ set, value }) });
+  return store;
+}
+const keys = async (page: Page, store: string) => ((await (await page.request.post(`/_preview/state?store=${store}`, { data: "{}" })).json()) as { keys: string[] }).keys.sort();
+/** Opens the page on the made-up case, or on what a store holds. */
+async function go(page: Page, more = "", store?: string): Promise<string> {
+  store ??= await kept(page, flood.state());
   await page.goto(`/page.html?store=${store}${more}`);
   await expect(page.locator(".fact").first()).toBeVisible();
   await page.waitForTimeout(500);
@@ -44,12 +54,84 @@ async function read(page: Page): Promise<void> {
   await page.waitForTimeout(600);
 }
 
-test("opens on a made-up case with three disagreements", async ({ page }) => {
-  await go(page);
-  await expect(page.locator("#title")).toHaveText("Who pays for the flooded storeroom?");
-  await expect(page.locator(".fact")).toHaveCount(8);
-  await expect(page.locator(".tag.red")).toHaveCount(3);
-  await expect(page.locator("#settle")).toHaveText("3 disagreements to settle");
+test("a new Evidence board holds nothing, says what it does and asks for documents", async ({ page }) => {
+  const store = await kept(page, {});
+  await page.goto(`/page.html?store=${store}`);
+  await expect(page.locator("#intro")).toContainText("Find where your documents disagree");
+  await expect(page.locator(".fact")).toHaveCount(0);
+  for (const id of ["new", "docs", "settle", "question", "byTime", "time"]) await expect(page.locator(`#${id}`)).toBeHidden();
+  await expect(page.locator("#boards")).toBeDisabled();
+  expect(await page.evaluate(() => (window as unknown as Preview).tools["get_board"]!({}))).toMatchObject({ error: expect.stringContaining("no board yet") });
+  // A note given up leaves nothing behind, and one that says something is the first board.
+  await page.click("#note");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#intro")).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(await keys(page, store)).toEqual([]);
+  await page.click("#note");
+  await page.fill("#cardNote", "Tom phoned me that night");
+  await page.click("#cardOk");
+  await expect(page.locator("#title")).toHaveText("New board");
+  await expect(page.locator("#intro")).toBeHidden();
+  await expect(page.locator("#question")).toBeVisible();
+  await page.waitForTimeout(600);
+  await go(page, "", store);
+  await expect(page.locator(".fact.note")).toContainText("Tom phoned me that night");
+  await page.click("#boards");
+  await page.click("#delete");
+  await page.click("#delete");
+  await expect(page.locator("#intro")).toBeVisible();
+});
+
+test("a first read that fails leaves the wall as blank as it was, with the files still picked", async ({ page }) => {
+  const store = await kept(page, {});
+  await page.goto(`/page.html?store=${store}&fail`);
+  await page.click("#first");
+  await page.setInputFiles("#pick", `${DOCS}/Email from Priya.txt`);
+  await page.click("#addGo");
+  await expect(page.locator("#addSay")).toContainText("usage limit");
+  await expect(page.locator("#files li")).toHaveCount(1);
+  await page.click("#addNo");
+  await expect(page.locator("#intro")).toBeVisible();
+  await page.goto(`/page.html?store=${store}`);
+  await expect(page.locator("#intro")).toBeVisible();
+  await page.click("#first");
+  await page.setInputFiles("#pick", `${DOCS}/Email from Priya.txt`);
+  await page.click("#addGo");
+  await expect(page.locator(".fact").first()).toBeVisible();
+  await expect(page.locator("#say")).toContainText("from 1 document");
+});
+
+test("the made-up case of version 1.0.0 goes, unless the person changed it", async ({ page }) => {
+  // As that version kept it: the board alone, marked, with its documents in the app.
+  const old = (change: (b: ReturnType<typeof flood.board> & { sample: true }) => void) => {
+    const b = { ...flood.board(), id: "sample", sample: true as const, updatedAt: 0 };
+    change(b);
+    return { current: "sample", boards: [{ id: "sample", title: b.title, updatedAt: b.updatedAt, facts: b.facts.length, open: 3, sample: true }], "board.sample": b };
+  };
+  for (const change of [() => {}, (b: ReturnType<typeof flood.board>) => { b.updatedAt = 5; b.facts[0]!.x += 60; }]) {
+    const store = await kept(page, old(change));
+    await page.goto(`/widget.html?store=${store}`);
+    await expect(page.locator(".open")).toHaveText("Pin your documents");
+    await page.goto(`/page.html?store=${store}`);
+    await expect(page.locator("#intro")).toBeVisible();
+    expect(await keys(page, store)).toEqual(["boards", "current"]);
+  }
+  const store = await kept(page, old((b) => { b.updatedAt = 5; b.links.find((l) => l.id === "l8")!.trust = "f6"; }));
+  await go(page, "", store);
+  await expect(page.locator("#settle")).toHaveText("2 disagreements to settle");
+  await page.locator(".fact", { hasText: "Pipe checked" }).click();
+  await expect(page.locator("#cardPlace")).toHaveText("Pipe checked, no fault found");
+  await page.click("#cardOk");
+  // It is a board like any other now: documents can be added to it, and it can be deleted.
+  await page.click("#docs");
+  await expect(page.locator("#more")).toHaveText("Add documents");
+  await page.click("#boards");
+  await expect(page.locator("#boardList li")).toHaveCount(1);
+  await page.click("#delete");
+  await page.click("#delete");
+  await expect(page.locator("#intro")).toBeVisible();
+  expect(await keys(page, store)).toEqual(["boards", "current"]);
 });
 
 test("a card is dragged, stays where it was put, and can be put back", async ({ page }) => {
@@ -267,13 +349,13 @@ test("agents list, read and add to boards, and never settle one", async ({ page 
   await go(page);
   await read(page);
   const call = (name: string, input: unknown = {}) => page.evaluate(([t, i]) => (window as unknown as Preview).tools[t as string]!(i), [name, input] as const);
-  expect(await call("list_boards")).toMatchObject({ boards: [{ name: "Was the claim honest?", facts: 3, disagreements_to_settle: 1 }, { made_up_sample: true }] });
+  expect(await call("list_boards")).toMatchObject({ boards: [{ name: "Was the claim honest?", facts: 3, disagreements_to_settle: 1 }, { name: "Who pays for the flooded storeroom?", facts: 8 }] });
   const b = (await call("get_board")) as { facts: { id: string }[]; disagreements: unknown[] };
   expect(b.disagreements).toMatchObject([{ settled: "not yet" }]);
   expect(await call("add_fact", { quote: "Bay 4 was dry", source: "Site visit", disagrees_with: b.facts[0]!.id, why: "Was bay 4 wet?" })).toMatchObject({ board: "Was the claim honest?" });
   await expect(page.locator(".fact", { hasText: "Bay 4 was dry" })).toBeVisible();
   await expect(page.locator("#settle")).toHaveText("2 disagreements to settle");
-  expect(await call("add_fact", { board: "flooded", quote: "x", source: "y" })).toMatchObject({ error: expect.stringContaining("sample") });
+  expect(await call("add_fact", { board: "flooded", quote: "x", source: "y" })).toMatchObject({ board: "Who pays for the flooded storeroom?" });
   expect(await call("get_board", { board: "nope" })).toMatchObject({ error: expect.stringContaining("No board") });
 });
 

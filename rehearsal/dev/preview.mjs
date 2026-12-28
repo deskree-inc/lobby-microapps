@@ -74,7 +74,7 @@ window.lobby = {
     end: async (id) => { window.ended.push(id); },
     cancel: async (id) => { window.tasks.find((t) => t.id === id)?.cancel(); },
   },
-  permissions: { request: async (names) => { window.asked.push(...names); granted = true; return true; } },
+  permissions: { request: async (names) => { window.asked.push(...names); if (window.refuse) return false; granted = true; return true; } },
   openPage: async () => { window.opened = true; return true; },
 };
 window.tools = {};

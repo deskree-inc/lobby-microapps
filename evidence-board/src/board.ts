@@ -14,15 +14,14 @@ export type Fact = {
 export type Link = { id: string; a: string; b: string; kind: "link" | "clash"; text: string; trust?: string; doubt?: string };
 export type Question = { q: string; a: string; facts: string[] };
 export type Board = {
-  id: string; title: string; updatedAt: number; sample?: true; folder?: true; next: number;
+  id: string; title: string; updatedAt: number; folder?: true; next: number;
   docs: Doc[]; facts: Fact[]; links: Link[]; questions: Question[];
 };
-export type BoardEntry = { id: string; title: string; updatedAt: number; facts: number; open: number; sample?: true };
+export type BoardEntry = { id: string; title: string; updatedAt: number; facts: number; open: number };
 export type Texts = Record<string, string>;
 
 export const MAX_FACTS = 120;
 export const MAX_LINKS = 240;
-export const SAMPLE_ID = "sample";
 
 const clip = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
 export const newId = (): string => Math.random().toString(36).slice(2, 10);
@@ -297,10 +296,25 @@ const state = () => window.lobby.state;
 export const boardKey = (id: string) => `board.${id}`;
 const textKey = (id: string) => `text.${id}`;
 
-export const entry = (b: Board): BoardEntry => ({ id: b.id, title: b.title, updatedAt: b.updatedAt, facts: b.facts.length, open: openClashes(b).length, ...(b.sample ? { sample: true as const } : {}) });
+export const entry = (b: Board): BoardEntry => ({ id: b.id, title: b.title, updatedAt: b.updatedAt, facts: b.facts.length, open: openClashes(b).length });
 
+// Version 1.0.0 opened on a made-up case and kept it like a board. As long as nothing on it was changed but where its
+// cards hang, which this mark of its words tells, it is not a board of the person's; once it was, it is.
+const OLD = "sample", OLD_MARK = 1544696318;
+function leftOver(b: Board): boolean {
+  const words = JSON.stringify([b.title, b.docs, b.facts.map((f) => ({ ...f, x: 0, y: 0 })), b.links, b.questions]);
+  let mark = 0;
+  for (let i = 0; i < words.length; i++) mark = (Math.imul(mark, 31) + words.charCodeAt(i)) | 0;
+  return b.updatedAt === 0 || mark === OLD_MARK;
+}
 export async function listBoards(): Promise<BoardEntry[]> {
-  return ((await state().get("boards")) as BoardEntry[] | undefined) ?? [];
+  const all = ((await state().get("boards")) as BoardEntry[] | undefined) ?? [], old = all.some((e) => e.id === OLD) ? await loadBoard(OLD) : undefined;
+  return old && leftOver(old) ? all.filter((e) => e.id !== OLD) : all;
+}
+/** Takes that made-up case out of the state, unless the person changed it. */
+export async function clearSample(): Promise<void> {
+  const old = await loadBoard(OLD);
+  if (old && leftOver(old)) await deleteBoard(OLD);
 }
 export async function loadBoard(id: string): Promise<Board | undefined> {
   return (await state().get(boardKey(id))) as Board | undefined;

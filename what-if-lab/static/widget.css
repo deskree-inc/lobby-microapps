@@ -12,6 +12,7 @@ p { margin: 0; }
 .title { position: relative; font-size: 13px; line-height: 16px; color: var(--lobby-color-text-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .odds { position: relative; display: flex; align-items: baseline; gap: 6px; font-size: 13px; line-height: 16px; }
 .odds b { font-size: 34px; line-height: 34px; font-weight: 600; letter-spacing: -0.03em; }
+.odds b:empty { display: none !important; }
 @media (min-width: 250px) and (max-height: 200px) {
   .widget { padding-right: 172px; }
   .chart { left: auto; right: 0; top: 0; width: 164px; height: 100%; }

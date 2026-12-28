@@ -1,8 +1,7 @@
-// The decisions a new lab opens with, so there is something to touch at once. The numbers are made up.
-import { Model, readModel } from "./model";
-
-export const EXAMPLES: { id: string; model: Model }[] = [
-  { id: "example-cafe", model: readModel({
+// Made-up decisions for the tests and for the pictures in screens/. Nothing here is built into dist/. Each is the model
+// an agent would hand to create_decision.
+export const DECISIONS = {
+  cafe: {
     title: "Second café",
     question: "Should I open a second café?",
     time: { unit: "month", steps: 24 },
@@ -29,8 +28,8 @@ export const EXAMPLES: { id: string; model: Model }[] = [
       { label: "I raise prices 8%", effects: [{ on: "spend", times: 1.08, from: 3 }] },
     ],
     notes: ["Open 26 days a month.", "Sales wobble by about a tenth from month to month."],
-  }) },
-  { id: "example-thesis", model: readModel({
+  },
+  thesis: {
     title: "Thesis by June",
     question: "Will I finish my thesis if I keep my job?",
     time: { unit: "week", steps: 26 },
@@ -54,8 +53,8 @@ export const EXAMPLES: { id: string; model: Model }[] = [
       { label: "I can reuse my conference paper", effects: [{ on: "outcome", plus: 22, from: 5 }] },
     ],
     notes: ["You already have 40 pages that will stay."],
-  }) },
-  { id: "example-clinic", model: readModel({
+  },
+  clinic: {
     title: "Our own scanner",
     question: "Should our clinic get its own scanner?",
     time: { unit: "month", steps: 36 },
@@ -81,8 +80,8 @@ export const EXAMPLES: { id: string; model: Model }[] = [
       { label: "Insurers cut the fee 10%", effects: [{ on: "fee", times: 0.9, from: 10 }] },
       { label: "A second doctor joins", effects: [{ on: "scans", times: 1.25, from: 9 }] },
     ],
-  }) },
-  { id: "example-hire", model: readModel({
+  },
+  hire: {
     title: "First employee",
     question: "Should I hire my first employee?",
     time: { unit: "month", steps: 18 },
@@ -102,5 +101,8 @@ export const EXAMPLES: { id: string; model: Model }[] = [
       { label: "I raise my rate 8%", effects: [{ on: "rate", times: 1.08, from: 4 }] },
     ],
     notes: ["$8,000 to find them and set them up."],
-  }) },
-];
+  },
+};
+
+/** The state of a lab that holds all four, the café opened last. */
+export const LAB = { last: "cafe", ...Object.fromEntries(Object.entries(DECISIONS).map(([id, model], i) => [`d:${id}`, { id, created: 9 - i, changed: 9, model, talk: [] }])) };

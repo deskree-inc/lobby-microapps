@@ -1,7 +1,7 @@
 {
   "id": "evidence-board",
   "name": "Evidence board",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Turns a pile of documents into a wall of facts you can move around, with red string where two of them disagree.",
   "icon": "icon.svg",
   "page": "page.html",

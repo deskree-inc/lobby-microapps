@@ -147,57 +147,6 @@ function face(name) {
   return { svg, mood };
 }
 
-// src/example.ts
-var PEOPLE = [
-  ["Money", "The school's budget, now and in three years.", -15, "I see small savings and one big unknown. I can't back this on hope.", "Heating and buses cost less with four days, but salaries stay the same. Until someone puts a number on it, the savings are a guess."],
-  ["Law", "The hours and rules the school must keep.", -50, "Pupils must get a set number of hours a year. Five days into four doesn't fit yet.", "Drop a day and the hours have to go somewhere. Without a plan for them, the inspectors will stop this in the first term."],
-  ["Teachers", "The people in front of the class.", 45, "A free day to plan lessons would keep good people here.", "Most of us plan at night and on Sundays. A quiet day would do more for us than a small raise."],
-  ["Parents", "Families who work five days a week.", -75, "I work Fridays. Who looks after my kids?", "A day off for the school is a day of paid childcare for me. Not every family can carry that, and nobody has asked us yet."],
-  ["Skeptic", "What everyone else is too hopeful about.", -60, "Everyone loves an idea until year two. Show me a school that kept it.", "Trials look good because everyone tries hard. I want to see what is left once the excitement has worn off."]
-];
-var FACTS = [
-  ["Friday childcare is free", 3, {
-    0: [-45, "Free childcare is lovely, and I have to pay for it. That eats the savings."],
-    3: [105, "If Fridays are covered, I'm happy to try it."],
-    4: [10, "That removes one complaint. Not the main one."]
-  }],
-  ["Test scores held steady at nearby schools", 4, {
-    2: [15, "It matches what we expected. Rested classes learn better."],
-    3: [30, "Good to know their results won't suffer."],
-    4: [95, "Real results from schools like ours. I didn't expect to change my mind."]
-  }],
-  ["School days get 70 minutes longer", 1, {
-    1: [85, "Longer days solve the hours problem. That was my main objection."],
-    2: [-65, "Seventy more minutes a day? The youngest are done by two o'clock."],
-    3: [-10, "Longer days help with pick-up, but my youngest will be tired."]
-  }],
-  ["Buses cost 18% less", 0, { 0: [70, "Now there is a real saving to point at. I'm in favor."] }],
-  ["Two teachers leave if nothing changes", 2, {
-    0: [35, "Replacing two teachers costs more than people think."],
-    2: [30, "This is the part nobody wants to say out loud. People will go."],
-    4: [15, "Fair. Doing nothing has a cost too."]
-  }]
-];
-function example() {
-  const seats = PEOPLE.map(([name, cares, base, say, why], i) => ({ id: `s${i}`, face: FACES[i], name, cares, in: true, base, say, why, talk: [] }));
-  return {
-    id: "example",
-    example: true,
-    created: 0,
-    updated: 0,
-    seats,
-    question: "Should our school move to a four-day week?",
-    details: "A primary school with 240 pupils and 14 teachers. The idea is to close on Fridays, starting next September.",
-    facts: FACTS.map(([text, by, moves], k) => ({
-      id: `e${k}`,
-      text,
-      by: `s${by}`,
-      on: 0,
-      moves: Object.fromEntries(seats.map((s, i) => [s.id, { shift: moves[i]?.[0] ?? 0, say: moves[i]?.[1] ?? "" }]))
-    }))
-  };
-}
-
 // src/store.ts
 var KEY = "t.";
 var CURRENT = "current";
@@ -207,9 +156,15 @@ function isTable(v) {
   const t = v;
   return typeof t.id === "string" && typeof t.question === "string" && Array.isArray(t.seats) && t.seats.length > 0 && Array.isArray(t.facts) && t.seats.every((s) => s && typeof s.id === "string" && Array.isArray(s.talk)) && t.facts.every((f) => f && typeof f.text === "string" && typeof f.moves === "object" && f.moves !== null);
 }
+var leftOver = (t) => t.id === "example" && !t.decided && t.facts.every((f) => /^e\d$/.test(f.id)) && t.seats.every((s) => s.in && !s.talk.length);
 async function readTable(id) {
   const v = await window.lobby.state.get(KEY + id);
-  return isTable(v) ? v : id === "example" ? example() : void 0;
+  return isTable(v) && !leftOver(v) ? v : void 0;
+}
+async function readTables() {
+  const ids = (await window.lobby.state.keys()).filter((k) => k.startsWith(KEY)).map((k) => k.slice(KEY.length));
+  const all = (await Promise.all(ids.map(readTable))).filter((t) => t !== void 0);
+  return all.sort((a, b) => b.updated - a.updated);
 }
 async function saveTable(t) {
   t.updated = Date.now();
@@ -217,7 +172,7 @@ async function saveTable(t) {
 }
 async function readCurrent() {
   const id = await window.lobby.state.get(CURRENT);
-  return (typeof id === "string" ? await readTable(id) : void 0) ?? await readTable("example");
+  return (typeof id === "string" ? await readTable(id) : void 0) ?? (await readTables())[0];
 }
 async function readOffer() {
   const v = await window.lobby.state.get(OFFER);
@@ -232,10 +187,10 @@ function serveTools(own) {
     name: "read_table",
     execute: async () => {
       const t = await current();
+      if (!t) return { question: null, note: "The person has no decision on the table yet. offer_decision drafts one for them." };
       return {
         question: t.question,
         details: t.details,
-        example: !!t.example,
         verdict: verdict(t),
         advisers: t.seats.filter((s) => s.in).map((s) => ({ name: s.name, looksAfter: s.cares, lean: s.base === null ? null : Math.round(lean(t, s)), stands: s.base === null ? "not asked yet" : stands(lean(t, s)), says: lastWords(t, s).say })),
         onTheTable: onTable(t).map((f) => ({ fact: f.text, source: f.source ?? null })),
@@ -249,7 +204,7 @@ function serveTools(own) {
     execute: async (input) => {
       const { fact, source } = input;
       const t = await current();
-      if (t.example) return { ok: false, reason: "Only the sample is on the table. Use offer_decision to draft the person's own decision first." };
+      if (!t) return { ok: false, reason: "Nothing is on the table yet. Use offer_decision to draft the person's decision first." };
       let f;
       try {
         f = addFact(t, { text: fact, by: "agent", ...source?.trim() ? { source: tidy(source, 200) } : {} });
@@ -284,15 +239,16 @@ var faces = [];
 async function refresh() {
   try {
     const [t, offer] = await Promise.all([readCurrent(), readOffer()]);
-    $(".q").textContent = t.question;
-    $(".sum").textContent = offer ? "New draft from your agent" : t.decided ? { yes: "Decided: go ahead", no: "Decided: don't", wait: "Decided: not yet" }[t.decided.choice] : verdict(t) || "Not asked yet";
-    if (faces.length !== t.seats.length) {
-      faces = t.seats.map((s) => face(s.face));
+    $(".q").textContent = t?.question ?? "What are you deciding?";
+    $(".sum").textContent = offer ? "New draft from your agent" : !t ? "Ask five advisers" : t.decided ? { yes: "Decided: go ahead", no: "Decided: don't", wait: "Decided: not yet" }[t.decided.choice] : verdict(t) || "Not asked yet";
+    const seats = t ? t.seats.map((s) => ({ face: s.face, in: s.in, v: s.base === null ? 0 : lean(t, s) })) : FACES.map((f, i) => ({ face: f, in: true, v: i * 50 - 100 }));
+    if (faces.length !== seats.length) {
+      faces = seats.map((s) => face(s.face));
       line.replaceChildren(...faces.map((f) => f.svg));
     }
     const W = line.clientWidth, wide = W > 200, w = wide ? 58 : 40, gap = Math.min(w * 0.72, (W - w) / 4);
     line.style.setProperty("--w", `${w}px`);
-    const order = t.seats.map((s, i) => ({ s, f: faces[i], v: s.base === null ? 0 : lean(t, s), x: 0 }));
+    const order = seats.map((s, i) => ({ s, f: faces[i], v: s.v, x: 0 }));
     for (const o of order) o.x = w / 2 + (o.v + 100) / 200 * (W - w);
     order.sort((a, b) => a.x - b.x);
     for (let n = 0; n < 60; n++) {
@@ -306,7 +262,7 @@ async function refresh() {
       for (const o of order) o.x = clamp(o.x, w / 2, W - w / 2);
     }
     for (const o of order) {
-      o.f.mood(o.v / 100);
+      o.f.mood(t ? o.v / 100 : 0.3);
       o.f.svg.style.left = `${o.x}px`;
       o.f.svg.style.opacity = o.s.in ? "1" : "0.3";
     }

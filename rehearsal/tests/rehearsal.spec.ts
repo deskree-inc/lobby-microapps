@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { discount, news, raise, state } from "../dev/talks.mjs";
 
 const quiet = (page: Page) => {
   const errors: string[] = [];
@@ -6,6 +7,13 @@ const quiet = (page: Page) => {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   return errors;
 };
+/** Opens the page on what Lobby has kept so far: three rehearsals, unless told otherwise. */
+const openWith = async (page: Page, path = "/", kept: object = state(raise(), discount(), news())) => {
+  await page.goto("/_preview/lobby.js");
+  await page.evaluate((s) => sessionStorage.setItem("state", JSON.stringify(s)), kept);
+  await page.goto(path);
+};
+const keys = (page: Page) => page.evaluate("window.lobby.state.keys()") as Promise<string[]>;
 const setScene = async (page: Page) => {
   await page.getByRole("button", { name: "New conversation" }).click();
   await page.getByLabel("What it is about").fill("I have to tell Sam that the project is late.");
@@ -15,34 +23,88 @@ const setScene = async (page: Page) => {
 const moments = (page: Page) => page.locator("#tree g[role=button]");
 const tasks = (page: Page) => page.evaluate("window.tasks.map((t) => ({ prompt: t.req.prompt, data: t.req.data, keep: !!t.req.keep, of: t.of }))") as Promise<{ prompt: string; data: string; keep: boolean; of?: string }[]>;
 
-test("opens on an example already in play, and its lines need no agent", async ({ page }) => {
+test("a new Rehearsal holds nothing, says what it does and leads to a first conversation", async ({ page }) => {
   const errors = quiet(page);
-  await page.goto("/?off");
-  await expect(page.locator("#say")).toContainText("You did. I noticed that");
-  await expect(moments(page)).toHaveCount(4);
-  const room = () => page.evaluate("getComputedStyle(document.body).backgroundColor");
-  const before = await room();
-  await page.locator("#opts").getByRole("button", { name: /Whatever you think is fair/ }).click();
-  await expect(page.locator("#say")).toContainText("standard rise is three percent");
-  await expect(moments(page)).toHaveCount(5);
-  await expect.poll(room).not.toBe(before);
-  await page.locator("#opts").getByRole("button", { name: /15 January/ }).click();
-  expect(await tasks(page)).toHaveLength(0);
+  await page.goto("/");
+  await expect(page.locator("#empty h1")).toHaveText("Practise a hard conversation before you have it");
+  await expect(page.locator("#scenes button")).toHaveCount(0);
+  for (const id of ["talk", "treeBox", "mind", "casting", "review"]) await expect(page.locator(`#${id}`)).toBeHidden();
+  await page.locator("#face").click();
+  expect(await keys(page)).toEqual([]);
+  expect(await page.evaluate("window.tools.list_rehearsals({})")).toEqual({ rehearsals: [] });
+  await page.getByRole("button", { name: "Set up a conversation" }).click();
+  await page.getByLabel("What it is about").fill("I have to tell Sam that the project is late.");
+  await page.getByRole("button", { name: "Set the scene", exact: true }).click();
+  await expect(page.locator("#say")).toHaveText("Tell me we're still on for Friday.");
+  await expect(page.locator("#empty")).toBeHidden();
+  await expect(page.locator("#treeBox")).toBeVisible();
+  // Deleted, it is as empty as it was.
+  await page.getByRole("button", { name: "Change the scene" }).click();
+  await page.getByRole("button", { name: "Delete this rehearsal" }).click();
+  await page.getByRole("button", { name: /Press again/ }).click();
+  await expect(page.locator("#empty")).toBeVisible();
+  await expect.poll(() => keys(page)).toEqual([]);
+  // One an agent sets up goes on stage by itself.
+  await page.evaluate(`window.tools.create_rehearsal({ title: "Tell Ana no", name: "Ana", role: "your cousin", goal: "Say no", situation: "Ana wants a loan.", opener: "You said you'd think about it?" })`);
+  await expect(page.locator("#say")).toHaveText("You said you'd think about it?");
   expect(errors).toEqual([]);
 });
 
+test("a first conversation that fails or is stopped keeps the person's words", async ({ page }) => {
+  await page.goto("/?fail");
+  const words = page.getByLabel("What it is about"), start = page.getByRole("button", { name: "Set the scene", exact: true });
+  await page.getByRole("button", { name: "Set up a conversation" }).click();
+  await words.fill("I have to tell Sam that the project is late.");
+  await start.click();
+  await expect(page.locator("#setupProblem")).toContainText("usage limit is reached");
+  await expect(words).toHaveValue("I have to tell Sam that the project is late.");
+  await page.goto("/?off&wait=5000");
+  await page.getByRole("button", { name: "Set up a conversation" }).click();
+  await words.fill("I have to tell Sam that the project is late.");
+  await page.evaluate("window.refuse = true");
+  await start.click();
+  await expect(page.locator("#setupProblem")).toContainText("has to be allowed first");
+  await page.evaluate("window.refuse = false");
+  await start.click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.locator("#empty")).toBeVisible();
+});
+
+test("the examples of version 1.0.0 go, but for the ones the person made theirs", async ({ page }) => {
+  // As that version kept them: the lines with an answer written in advance are marked.
+  const old = (s: ReturnType<typeof raise>) => ({ ...s, id: `sample-${s.id}`, moments: s.moments.map((m) => ({ ...m, options: m.options.map((o, i) => ({ ...o, script: [0, i] })) })) });
+  const clicked = old(raise([[1, 1], [0, 0, 0]])), own = old(discount());
+  own.moments.push({ ...own.moments[3]!, id: 4, parent: 3, label: "", line: "We could start in March", reply: "March could work.", options: [] });
+  own.at = 4;
+  await openWith(page, "/", { last: clicked.id, [`scene.${clicked.id}`]: clicked, [`scene.${own.id}`]: own });
+  await expect(page.locator("#scenes button")).toHaveText(["A client wants a discount"]);
+  await expect(page.locator("#say")).toHaveText("March could work.");
+  expect((await keys(page)).sort()).toEqual(["last", `scene.${own.id}`]);
+  // Its suggested lines go to the agent now, as in any other.
+  await moments(page).first().click();
+  await page.locator("#opts").getByRole("button", { name: /Our price is our price/ }).click();
+  await expect(page.locator("#coach")).toHaveText("The news came first, so Sam could start solving it.");
+  expect(await tasks(page)).toHaveLength(1);
+});
+
 test("going back to a moment and saying something else starts a new try", async ({ page }) => {
-  await page.goto("/");
+  await openWith(page);
+  const room = () => page.evaluate("getComputedStyle(document.body).backgroundColor");
+  await expect(moments(page)).toHaveCount(4);
   await moments(page).first().click();
   await expect(page.locator("#say")).toContainText("ten minutes before the budget call");
   await expect(page.locator("#opts button").first()).toContainText("already tried");
+  await page.waitForTimeout(1200);
+  const before = await room();
   await page.locator("#opts").getByRole("button", { name: /I have another offer/ }).click();
-  await expect(page.locator("#say")).toContainText("think about which one you want");
+  await expect(page.locator("#say")).toHaveText("Okay. Two weeks I can explain. Thank you for telling me now.");
   await expect(moments(page)).toHaveCount(5);
+  await expect.poll(room).not.toBe(before);
   // The same line from the same moment goes to the try that is there.
   await moments(page).first().press("Enter");
   await page.locator("#opts").getByRole("button", { name: /I have another offer/ }).click();
   await expect(moments(page)).toHaveCount(5);
+  expect(await tasks(page)).toHaveLength(1);
 });
 
 test("the agent plays a character of the person's own, and keeps the thread", async ({ page }) => {
@@ -75,7 +137,7 @@ test("the agent plays a character of the person's own, and keeps the thread", as
 });
 
 test("a line can be taken back while the character answers", async ({ page }) => {
-  await page.goto("/?wait=5000");
+  await openWith(page, "/?wait=5000");
   await page.getByLabel("Say it your way").fill("Hmm, wait");
   await page.getByRole("button", { name: "Say", exact: true }).click();
   await page.getByRole("button", { name: "Take it back" }).click();
@@ -85,7 +147,7 @@ test("a line can be taken back while the character answers", async ({ page }) =>
 });
 
 test("an answer to a line that was left is dropped", async ({ page }) => {
-  await page.goto("/?wait=400");
+  await openWith(page, "/?wait=400");
   await page.getByLabel("Say it your way").fill("Hello there");
   await page.getByRole("button", { name: "Say", exact: true }).click();
   await page.getByRole("button", { name: "A client wants a discount" }).click();
@@ -105,17 +167,17 @@ test("a kept session that closed starts again with the whole conversation", asyn
 });
 
 test("says what went wrong and offers the way on", async ({ page }) => {
-  await page.goto("/?off");
+  await openWith(page, "/?off");
   await page.getByLabel("Say it your way").fill("My own words");
   await page.getByRole("button", { name: "Say", exact: true }).click();
   await expect(page.getByRole("alert").first()).toContainText("that switch is off");
   await page.getByRole("button", { name: "Let my agent play" }).click();
   await expect(page.locator("#coach")).toContainText("The news came first");
-  await page.goto("/?fail");
+  await openWith(page, "/?fail");
   await page.getByLabel("Say it your way").fill("Again");
   await page.getByRole("button", { name: "Say", exact: true }).click();
   await expect(page.locator("#problemText")).toContainText("usage limit is reached");
-  await page.goto("/?garbled");
+  await openWith(page, "/?garbled");
   await page.getByLabel("Say it your way").fill("And again");
   await page.getByRole("button", { name: "Say", exact: true }).click();
   await expect(page.locator("#problemText")).toContainText("could not be read");
@@ -139,14 +201,14 @@ test("the review names the moment that mattered and goes back to it", async ({ p
 });
 
 test("reads the character's mind", async ({ page }) => {
-  await page.goto("/");
+  await openWith(page, "/");
   await expect(page.locator("#thought")).toBeHidden();
   await page.getByRole("button", { name: "Read Dana's mind" }).click();
   await expect(page.locator("#thought")).toHaveText("Good. That's something I can repeat upstairs.");
 });
 
-test("deletes a rehearsal on a second press, and keeps the examples", async ({ page }) => {
-  await page.goto("/");
+test("deletes a rehearsal on a second press, and keeps the others", async ({ page }) => {
+  await openWith(page);
   await setScene(page);
   await page.getByRole("button", { name: "Change the scene" }).click();
   await page.getByRole("button", { name: "Delete this rehearsal" }).click();
@@ -172,7 +234,7 @@ test("an agent sets up a rehearsal, and the widget shows its character", async (
 
 test("every line fits in Lobby's window, with answers as long as an agent gives", async ({ page }) => {
   await page.setViewportSize({ width: 1220, height: 696 });
-  await page.goto("/?long");
+  await openWith(page, "/?long");
   await page.getByLabel("Say it your way").fill("What did you tell the press exactly? I'd like to draft the correction for you today.");
   await page.getByRole("button", { name: "Say", exact: true }).click();
   await expect(page.locator("#coach")).toContainText("real fear");
@@ -186,7 +248,7 @@ test("every line fits in Lobby's window, with answers as long as an agent gives"
 });
 
 test("an answer in another language is asked for once more, and never shown", async ({ page }) => {
-  await page.goto("/?spanish&ms=40");
+  await openWith(page, "/?spanish&ms=40");
   await page.getByLabel("Say it your way").fill("The date has moved and I want to tell you why.");
   await page.getByRole("button", { name: "Say", exact: true }).click();
   await page.waitForTimeout(500);

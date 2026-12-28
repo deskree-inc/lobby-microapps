@@ -20,6 +20,8 @@ export function svg(tag: string, attrs: Record<string, string | number> = {}, ..
 }
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+/** The face that waits before there is a character. */
+export const NOBODY: Look = { skin: 3, hair: 1, cut: "bob", top: 0, beard: false, glasses: false };
 export function randomLook(): Look {
   const n = (k: number) => Math.floor(Math.random() * k);
   const cut = CUTS[n(CUTS.length)], canBeard = cut === "short" || cut === "bald" || cut === "curly";

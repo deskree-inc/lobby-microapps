@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { school } from "../dev/school.mjs";
 import { load } from "./load.mjs";
 
-const T = await load("table.ts"), P = await load("prompts.ts"), L = await load("language.ts"), { example } = await load("example.ts");
+const T = await load("table.ts"), P = await load("prompts.ts"), L = await load("language.ts");
 const fresh = () => {
   const t = T.newTable("Should we?", "", T.fiveRoles());
   t.seats.forEach((s, i) => { s.base = [-50, 0, 40, 90, -90][i]; s.say = `opening ${i}`; });
@@ -62,7 +63,7 @@ test("a short list of roles is filled up to five, with no role twice", () => {
 });
 
 test("the write-up says what was decided, who stands where and what is still unknown", () => {
-  const t = example();
+  const t = school();
   T.putOn(t, t.facts[1]);
   t.decided = { choice: "wait", why: "After the summer", at: 1 };
   const w = T.writeUp(t);

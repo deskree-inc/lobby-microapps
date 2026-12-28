@@ -2,7 +2,6 @@
 import { $, announce, button, h, many, passage, short } from "./dom";
 import { Live } from "./live";
 import { canRead, folder, listNotes, readNotes, type Listing, type Note } from "./notes";
-import { isSample, sampleSet } from "./sample";
 import {
   LEARNED, NEW_PER_DAY, ROUND, STEP_NAMES, addDays, changeSet, dayOf, graded, isDue, isNew, learned, makeSet, readDay, readSets, removeSet, saveAnswer, question, saveSet, shuffled, spread, waiting, weakest,
   type Card, type Day, type Doc, type Grade, type Question, type StudySet,
@@ -13,23 +12,21 @@ import { Checker, MAX_TEXT, Writer } from "./write";
 // The tools come first, so they are registered before anything waits (as `lobby check --tools` needs).
 serveTools(() => void load().then(() => { if (view === "home") home(); }));
 
-let sets: StudySet[] = [], day: Day | undefined, sample = sampleSet(dayOf(new Date())), sampleDay: Day | undefined;
+let sets: StudySet[] = [], day: Day | undefined;
 let view: "home" | "round" | "end" | "set" | "live" = "home";
 const writer = new Writer();
 
 const today = () => dayOf(new Date());
-/** Without a set of their own, the person sees the example. */
-const shown = () => (sets.length ? sets : [sample]);
-const waits = () => waiting(shown(), today(), sets.length ? day : sampleDay);
-const setOf = (id: string) => (isSample(id) ? sample : sets.find((s) => s.id === id));
+const waits = () => waiting(sets, today(), day);
+const setOf = (id: string) => sets.find((s) => s.id === id);
 async function load(): Promise<void> { [sets, day] = await Promise.all([readSets(), readDay()]); }
 
-function put(name: typeof view, ...kids: Node[]): void {
+function put(name: typeof view, ...kids: (Node | false)[]): void {
   if (view === "home" && name !== "home") news = "";
   view = name;
   if (name !== "live") live.hide();
   $("view").className = name;
-  $("view").replaceChildren(...kids);
+  $("view").replaceChildren(...kids.filter((k) => k !== false));
 }
 const swipe = (s: StudySet, tag: "span" | "h1" = "span") => h(tag, { className: "swipe", "data-color": s.color }, s.name);
 const names = (list: string[]) => (list.length < 2 ? (list[0] ?? "") : list.length === 2 ? `${list[0]} and ${list[1]}` : `${list[0]} and ${list.length - 1} more sets`);
@@ -39,7 +36,7 @@ const names = (list: string[]) => (list.length < 2 ? (list[0] ?? "") : list.leng
 /** How a run of the agent ended while the person was elsewhere. Shown here until they go on to something else. */
 let news = "";
 function home(problem = ""): void {
-  const list = waits(), n = list.length, own = sets.length > 0, all = shown().flatMap((s) => s.qs);
+  const list = waits(), n = list.length, own = sets.length > 0, all = sets.flatMap((s) => s.qs);
   const next = all.filter((q) => q.due && q.due > today()).map((q) => q.due!).sort()[0];
   const title = !own ? "Get quizzed on your own notes" : n ? `${many(n, "question")} today` : all.length ? "Done for today" : "No questions yet";
   const sub = !own ? "Pick your notes and your agent writes the questions. The ones you miss come back on later days, until you know them."
@@ -47,19 +44,14 @@ function home(problem = ""): void {
   put("home", h("section", { className: "hero" }, h("h1", {}, title), h("p", {}, sub),
     h("div", { className: "acts" },
       own ? n > 0 && button("Start", () => begin(list), "btn main") : button("Choose your notes", () => void ask(), "btn main"),
-      own ? button("New set", () => void ask(), n ? "btn" : "btn main") : button("Try the example", example),
+      own && button("New set", () => void ask(), n ? "btn" : "btn main"),
       window.lobby.shared && button("Live quiz", openLive)),
     problem ? h("p", { className: "problem", role: "alert" }, problem) : null,
     news ? h("p", { className: "note", role: "status" }, news) : null),
-  h("ul", { className: "sets" }, ...shown().map((s) => {
+  own && h("ul", { className: "sets" }, ...sets.map((s) => {
     const due = list.filter((c) => c.set === s.id).length;
     return h("li", {}, h("button", { type: "button", onclick: () => openSet(s.id) }, swipe(s), h("small", {}, `${due ? `${due} today` : "None today"}, ${learned(s)} of ${s.qs.length} learned`)));
-  })), shelf(shown()));
-}
-/** The example starts over once its questions for today are done. */
-function example(): void {
-  if (!waits().length) { sample = sampleSet(today()); sampleDay = undefined; }
-  begin(waits());
+  })), shelf(sets));
 }
 function when(d: string): string {
   const t = today();
@@ -97,11 +89,6 @@ const turn = () => round?.turns[round.at];
 
 async function record(t: Card, how: Grade, correction = false): Promise<void> {
   const date = today();
-  if (isSample(t.set)) {
-    if (isNew(t.q) && !correction) sampleDay = { date, fresh: (sampleDay?.date === date ? sampleDay.fresh : 0) + 1 };
-    sample = { ...sample, qs: sample.qs.map((q) => (q.id === t.q.id ? graded(t.q, how, date) : q)) };
-    return;
-  }
   const next = await saveAnswer(t.set, t.q, how, date, correction);
   if (next) sets = sets.map((s) => (s.id === next.id ? next : s));
   day = await readDay();
@@ -190,7 +177,7 @@ function ended(): void {
   put("end", h("section", { className: "middle" }, h("h1", {}, `${right} of ${asked} right`),
     h("p", {}, missed.length ? `The ${missed.length === 1 ? "one" : missed.length} you missed ${missed.length === 1 ? "comes" : "come"} back tomorrow.` : further === asked ? "Each one waits longer now before it comes back." : further ? `${further} of them ${further === 1 ? "waits" : "wait"} longer now before coming back.` : "None of them waits longer now: the ones you guessed come back tomorrow, and any you practised early keep their day."),
     h("div", { className: "acts" }, more.length ? button(`Go on, ${more.length} left today`, () => begin(more), "btn main") : null, button("Done", () => (one && setOf(one) ? openSet(one) : home()), more.length ? "btn" : "btn main"),
-      !sets.length && button("Choose your notes", () => { home(); void ask(); })),
+),
     saveProblem ? h("p", { className: "problem", role: "alert" }, saveProblem) : null,
     missed.length ? h("ul", { className: "missed" }, ...missed.map((c) => h("li", {}, h("p", {}, c.q.q), h("b", {}, c.q.right), c.q.quote ? h("div", {}, h("q", {}, c.q.quote)) : null))) : null));
   saveProblem = "";
@@ -228,14 +215,14 @@ function drawSet(id: string): void {
   current = id;
   const said = note.set === id ? note.text : "", practice = weakest(s);
   if (said) note.seen = true;
-  const due = waiting([s], today(), isSample(id) ? sampleDay : day), busy = writing?.set === id, by = spread(s.qs), stale = changed?.set === id ? changed.paths : [];
+  const due = waiting([s], today(), day), busy = writing?.set === id, by = spread(s.qs), stale = changed?.set === id ? changed.paths : [];
   put("set", h("header", { className: "bar" }, button("All sets", () => home(), "btn quiet"), h("span", {}),
-    !s.sample && !busy && button("Rename", () => rename(s), "btn quiet"), !s.sample && !busy && button("Delete", () => erase(s), "btn quiet")),
+    !busy && button("Rename", () => rename(s), "btn quiet"), !busy && button("Delete", () => erase(s), "btn quiet")),
   h("section", { className: "sheet" }, swipe(s, "h1"),
     h("p", {}, busy ? "" : `${many(s.qs.length, "question")}, ${by[0]} not started, ${learned(s)} learned.`),
     busy ? h("div", { className: "writing" }, h("p", {}, h("b", { id: "found" }, foundText())), button("Stop", () => writer.stop())) :
     h("div", { className: "acts" }, s.qs.length ? due.length ? button(`Start, ${due.length} today`, () => begin(due, id), "btn main") : practice.length ? button("Practise anyway", () => begin(practice, id), "btn main") : null : null,
-      s.sample ? button("Choose your notes", () => void ask()) : button("More questions", () => void ask(s), s.qs.length ? "btn" : "btn main")),
+      button("More questions", () => void ask(s), s.qs.length ? "btn" : "btn main")),
     !busy && s.qs.length && !due.length ? h("p", { className: "small" }, `${by[0] ? `You've started today's ${NEW_PER_DAY} new questions, so the rest here can wait until tomorrow.` : "Nothing is due."}${practice.length ? " Practising early doesn't move a question further, but a miss brings it back tomorrow." : ""}`) : null,
     said ? h("p", { className: "note", role: "status" }, said) : null,
     stale.length ? h("p", { className: "note" }, `You edited ${names(stale.map(short))} after these questions were written. More questions covers what is new.`) : null,
@@ -246,7 +233,7 @@ function drawSet(id: string): void {
 function row(s: StudySet, q: Question): HTMLElement {
   const state = q.step === null ? "New" : isDue(q, today()) ? "Today" : `Back ${when(q.due!)}`;
   return h("li", {}, h("div", {}, h("p", {}, q.q), h("b", {}, q.right), h("small", {}, [state, q.misses ? `missed ${many(q.misses, "time")}` : "", q.step !== null && q.step >= LEARNED ? "learned" : "", q.by === "agent" ? "added by an agent" : q.by === "quiz" ? "from a live quiz" : "", q.from && short(q.from)].filter(Boolean).join(" · "))),
-    !s.sample && writing?.set !== s.id ? button("Remove", () => void edit(s.id, (x) => ({ ...x, qs: x.qs.filter((y) => y.id !== q.id) })), "btn quiet", { "aria-label": `Remove: ${q.q}` }) : null);
+    writing?.set !== s.id ? button("Remove", () => void edit(s.id, (x) => ({ ...x, qs: x.qs.filter((y) => y.id !== q.id) })), "btn quiet", { "aria-label": `Remove: ${q.q}` }) : null);
 }
 async function edit(id: string, change: (s: StudySet) => StudySet): Promise<void> {
   try {
@@ -412,7 +399,7 @@ async function write(to: StudySet | undefined, name: string, docs: Doc[], count:
 // ---- the live quiz ---------------------------------------------------------------------------------------------------
 
 const live = new Live({
-  sets: () => shown().filter((s) => s.qs.length),
+  sets: () => sets.filter((s) => s.qs.length),
   missed: (set, id) => { const s = setOf(set), q = s?.qs.find((x) => x.id === id); if (q) saving = saving.then(() => record({ set, q }, "wrong")).catch(() => undefined); },
   keep: async (title, qs) => {
     try {

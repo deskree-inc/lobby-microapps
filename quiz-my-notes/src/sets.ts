@@ -30,7 +30,7 @@ export type Question = {
   by?: "agent" | "quiz";
 };
 export type NoteFile = { path: string; modified: number };
-export type StudySet = { id: string; name: string; color: number; made: number; files: NoteFile[]; doubts: { quote: string; why: string; from: string }[]; qs: Question[]; sample?: true };
+export type StudySet = { id: string; name: string; color: number; made: number; files: NoteFile[]; doubts: { quote: string; why: string; from: string }[]; qs: Question[] };
 /** How many new questions were started on a day. */
 export type Day = { date: string; fresh: number };
 export type Grade = "right" | "guess" | "wrong";

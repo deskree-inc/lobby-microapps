@@ -3,7 +3,7 @@
 import { Advisers } from "./advisers";
 import { face, Face } from "./face";
 import { stage } from "./stage";
-import { clearOffer, Offer, readCurrent, readOffer, readTable, readTables, removeTable, saveCurrent, saveTable, trimTables } from "./store";
+import { clearExample, clearOffer, Offer, readCurrent, readOffer, readTable, readTables, removeTable, saveCurrent, saveTable, trimTables } from "./store";
 import {
   addFact, Choice, CHOICES, count, Fact, FACES, fiveRoles, lastWords, lean, MAX_FACT, missing, newTable, nextToCheck, onTable, putOn, reach, Role, ROLES,
   Seat, stands, Table, tidy, verdict, writeUp,
@@ -18,6 +18,7 @@ serveTools({
   changed: (what) => {
     if (what.offer) offer = what.offer;
     if (what.table && what.table.id === table?.id) fresh = what.table.facts.at(-1)?.id ?? null;
+    offered();
     render();
   },
 });
@@ -106,7 +107,6 @@ function render(): void {
   const title = $(".question");
   title.textContent = t.question;
   title.classList.toggle("is-long", t.question.length > 64);
-  $(".sample").hidden = !t.example;
   const stamp = $(".stamp");
   stamp.hidden = !t.decided;
   if (t.decided) stamp.textContent = `You decided: ${CHOICES[t.decided.choice].toLowerCase()}`;
@@ -202,7 +202,7 @@ function renderFacts(t: Table): void {
       b.append(line);
     }
     card.append(b);
-    if (!f.on && !t.example) {
+    if (!f.on) {
       const x = button("card-x", "×", () => { t.facts = t.facts.filter((o) => o !== f); save(t); render(); });
       x.setAttribute("aria-label", `Remove: ${f.text}`);
       card.append(x);
@@ -421,9 +421,9 @@ async function openList(): Promise<void> {
   $(".list-items").replaceChildren(...all.map((t) => {
     const li = el("li"), item = button("item", t.question, () => void show(t.id));
     li.classList.toggle("is-here", t.id === table?.id);
-    item.append(el("small", "", [t.example ? "Sample" : "", t.decided ? `You decided: ${CHOICES[t.decided.choice].toLowerCase()}` : verdict(t) || "Not asked yet"].filter(Boolean).join(". ")));
+    item.append(el("small", "", t.decided ? `You decided: ${CHOICES[t.decided.choice].toLowerCase()}` : verdict(t) || "Not asked yet"));
     li.append(item);
-    if (!t.example && advisers.work?.table !== t) {
+    if (advisers.work?.table !== t) {
       const x = button("item-x", "Delete", () => {
         if (!x.classList.contains("is-sure")) { x.classList.add("is-sure"); x.textContent = "Delete it"; return; }
         void drop(t);
@@ -441,8 +441,11 @@ async function drop(t: Table): Promise<void> {
   dirty.delete(t.id);
   loaded.delete(t.id);
   await removeTable(t.id);
-  if (table?.id === t.id) await show((await readTables())[0].id);
-  await openList();
+  if (table?.id !== t.id) return openList();
+  const next = (await readTables())[0];
+  if (next) { await show(next.id); return openList(); }
+  table = undefined;
+  startNew(offer);
 }
 listButton.addEventListener("click", () => { if (listBox.hidden) void openList(); else closeList(); });
 document.addEventListener("pointerdown", (e) => {
@@ -497,10 +500,14 @@ function startNew(from?: Offer): void {
   seat = 0;
   newProblem.textContent = "";
   $(".from-agent").hidden = !from;
+  $(".about").hidden = !!from || table !== undefined;
+  $(".back").hidden = !table;
   view("new");
   renderNew();
   qField.focus();
 }
+/** With no table to show a draft beside, it goes straight into the form, unless the person is writing there. */
+function offered(): void { if (offer && !table && !qField.value.trim()) startNew(offer); }
 qField.addEventListener("input", () => renderNew(true));
 qField.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); dField.focus(); } });
 caresField.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
@@ -580,13 +587,16 @@ $(".copy").addEventListener("click", () => {
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible") { flush(); return; }
   offer = await readOffer();
+  offered();
   render();
 });
 
 void (async () => {
   try {
+    await clearExample();
     const [t, o] = await Promise.all([readCurrent(), readOffer()]);
     offer = o;
+    if (!t) return startNew(o);
     loaded.set(t.id, t);
     table = t;
     // The one furthest from yes speaks first: they have the most to be won over by.

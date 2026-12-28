@@ -119,8 +119,10 @@ for (const a of apps) {
     const opened = await board.evaluate((id) => window.lobbyBoard.run("open_microapp", { id }), id);
     check("Lobby opens it", opened?.ok === true, opened?.ok ? "" : opened?.reason);
     if (!opened?.ok) continue;
-    let page;
-    for (let i = 0; i < 80 && !page; i++) { page = all().find((p) => p.url().startsWith(`lobby-app://m-${id}/page.html`)); if (!page) await sleep(250); }
+    const find = async (but) => {
+      for (let i = 0; i < 80; i++) { const p = all().find((p) => p !== but && p.url().startsWith(`lobby-app://m-${id}/page.html`)); if (p) return p; await sleep(250); }
+    };
+    let page = await find();
     check("the page loads", !!page);
     if (!page) continue;
     await sleep(1500);
@@ -129,7 +131,18 @@ for (const a of apps) {
     if (flag("text")) r.notes.push(`page says: ${text.trim().replace(/\s+/g, " ").slice(0, 400)}`);
     const scenario = SCENARIOS[id];
     if (scenario) {
-      try { await scenario({ page, check, world, NOW, sleep, note: (n) => r.notes.push(n) }); } catch (e) { check("scenario", false, String(e.message ?? e).split("\n")[0].slice(0, 300)); }
+      // (closed and opened as a person does it: a page that reloads itself loses its line to Lobby)
+      const reopen = async () => {
+        const old = page;
+        await board.evaluate((id) => window.lobbyBoard.run("close_microapp", { id }), id);
+        for (let i = 0; i < 40 && !old.isClosed(); i++) await sleep(100);
+        await board.evaluate((id) => window.lobbyBoard.run("open_microapp", { id }), id);
+        page = await find(old);
+        if (!page) throw new Error("the page did not open again");
+        await page.waitForLoadState();
+        return page;
+      };
+      try { await scenario({ page, reopen, check, world, NOW, sleep, note: (n) => r.notes.push(n) }); } catch (e) { check("scenario", false, String(e.message ?? e).split("\n")[0].slice(0, 300)); }
     }
     if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, `${id}.png`), timeout: 8000 }).catch(() => r.notes.push("no screenshot")); }
     const log = seen.get(id) ?? { errors: [], warnings: [] };

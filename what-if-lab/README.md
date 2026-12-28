@@ -5,9 +5,7 @@ you cannot know yet. Then drag your doubts, move the goal line or throw in a sur
 
 ## How to use it
 
-- **It opens on examples** (a second café, a thesis, a clinic's scanner, a first employee) with made-up numbers, so there
-  is something to touch at once.
-- **New decision**: tell it like you would tell a friend, with any numbers you know. Your agent turns it into a model: the
+- **It opens by asking what you are deciding**, and **New decision** asks again for the next one. Tell it like you would tell a friend, with any numbers you know. Your agent turns it into a model: the
   one number that matters, a goal, 3 to 5 doubts, ways to go when you are weighing some, and things that could happen.
   It takes about a minute, and you can look at another decision meanwhile.
 - **Each line is one future.** Blue ones reach your goal, orange ones do not, and the bars on the right show where they all
@@ -40,7 +38,7 @@ are as good as the guesses: this is a way to think, not a forecast.
 | Tool | What it does |
 | --- | --- |
 | `create_decision` | Puts a decision in the lab from a whole model, and gives its odds and what matters most. |
-| `list_decisions` | Lists the person's decisions with their odds. The examples are left out. |
+| `list_decisions` | Lists the person's decisions with their odds. |
 | `get_decision` | Gives one decision as it is set now: the odds of each way to go, what each doubt does to them, and the model. |
 | `add_surprise` | Throws something that could happen into a decision, and gives the odds before and after. |
 | `set_doubt` | Sets a doubt's range when something was learned, and gives the odds before and after. |
@@ -62,7 +60,7 @@ Decisions are kept in the microapp's own state in Lobby, at most 60.
 npm install
 npm run build        # dist/, the folder Lobby installs
 npm run typecheck
-npm test             # unit tests of the formulas, the model and the examples
+npm test             # unit tests of the formulas and the model
 npm run check        # build, then Lobby's own check with --tools (needs the Lobby app built; LOBBY_DIR is its apps/lobby)
 npm run e2e          # end-to-end tests in a preview with a stand-in for Lobby (PW_CHROMIUM names a Chromium)
 npm run preview      # the page at http://localhost:4412

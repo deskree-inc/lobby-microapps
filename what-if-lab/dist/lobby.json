@@ -1,7 +1,7 @@
 {
   "id": "what-if-lab",
   "name": "What-if lab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A decision as hundreds of possible futures: drag your doubts, move the goal, throw in a surprise, and watch the odds change.",
   "icon": "icon.svg",
   "page": "page.html",

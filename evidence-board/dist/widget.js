@@ -1,7 +1,6 @@
 // src/board.ts
 var MAX_FACTS = 120;
 var MAX_LINKS = 240;
-var SAMPLE_ID = "sample";
 var openClashes = (b) => b.links.filter((l) => l.kind === "clash" && !l.trust);
 var factOf = (b, id) => b.facts.find((f) => f.id === id);
 var docOf = (b, f) => b.docs.find((d) => d.id === f.doc);
@@ -16,53 +15,6 @@ function day(v) {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return void 0;
   const d = /* @__PURE__ */ new Date(`${v}T00:00:00Z`);
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? void 0 : v;
-}
-function flatten(s) {
-  let text2 = "";
-  const at = [];
-  const put = (c, i) => {
-    for (const u of c) {
-      text2 += u;
-      for (let k = 0; k < u.length; k++) at.push(i);
-    }
-  };
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === "[") {
-      const mark = /^\[(?:page|slide|sheet) [^\]\n]{1,80}\]/.exec(s.slice(i, i + 100));
-      if (mark) {
-        i += mark[0].length - 1;
-        if (!text2.endsWith(" ")) put(" ", i);
-        continue;
-      }
-    }
-    if (c === "\xAD") continue;
-    if (c === "-" && /[A-Za-z]/.test(s[i - 1] ?? "") && /^-[ \t]*\r?\n[ \t]*[a-z]/.test(s.slice(i, i + 40))) {
-      while (/[\s-]/.test(s[i + 1] ?? "")) i++;
-      continue;
-    }
-    if (/[\s|\u00a0]/.test(c)) {
-      if (!text2.endsWith(" ")) put(" ", i);
-      continue;
-    }
-    if (/[\u2018\u2019\u201b\u2032]/.test(c)) put("'", i);
-    else if (/[\u201c\u201d\u201f\u2033]/.test(c)) put('"', i);
-    else if (/[\u2010-\u2015\u2212]/.test(c)) put("-", i);
-    else put(c.toLowerCase(), i);
-  }
-  return { text: text2, at };
-}
-function findQuote(doc, quote) {
-  const q = flatten(quote).text.trim();
-  if (q === "") return null;
-  const d = flatten(doc);
-  const edge = (c) => c === void 0 || !/[\p{L}\p{N}]/u.test(c);
-  for (let i = d.text.indexOf(q); i >= 0; i = d.text.indexOf(q, i + 1)) {
-    if ((edge(q[0]) || edge(d.text[i - 1])) && (edge(q[q.length - 1]) || edge(d.text[i + q.length]))) {
-      return [d.at[i], d.at[i + q.length - 1] + 1];
-    }
-  }
-  return null;
 }
 function connect(b, from, to, kind, text2) {
   if (from === to || !factOf(b, from) || !factOf(b, to) || b.links.length >= MAX_LINKS) return void 0;
@@ -79,9 +31,18 @@ function connect(b, from, to, kind, text2) {
 }
 var state = () => window.lobby.state;
 var boardKey = (id) => `board.${id}`;
-var entry = (b) => ({ id: b.id, title: b.title, updatedAt: b.updatedAt, facts: b.facts.length, open: openClashes(b).length, ...b.sample ? { sample: true } : {} });
+var entry = (b) => ({ id: b.id, title: b.title, updatedAt: b.updatedAt, facts: b.facts.length, open: openClashes(b).length });
+var OLD = "sample";
+var OLD_MARK = 1544696318;
+function leftOver(b) {
+  const words = JSON.stringify([b.title, b.docs, b.facts.map((f) => ({ ...f, x: 0, y: 0 })), b.links, b.questions]);
+  let mark = 0;
+  for (let i = 0; i < words.length; i++) mark = Math.imul(mark, 31) + words.charCodeAt(i) | 0;
+  return b.updatedAt === 0 || mark === OLD_MARK;
+}
 async function listBoards() {
-  return await state().get("boards") ?? [];
+  const all = await state().get("boards") ?? [], old = all.some((e) => e.id === OLD) ? await loadBoard(OLD) : void 0;
+  return old && leftOver(old) ? all.filter((e) => e.id !== OLD) : all;
 }
 async function loadBoard(id) {
   return await state().get(boardKey(id));
@@ -186,65 +147,6 @@ function freeSpot(board, height, id, x, y) {
   return { x, y };
 }
 
-// src/sample.ts
-var DOCS = [
-  ["d1", "Lease", "2026-02-01", "Lease: storeroom, Harbor Street. Signed 1 February 2026.\n11. The tenant keeps the storeroom clean and dry.\n12. The landlord repairs pipes within 7 days of written notice.\n13. The tenant insures its own stock."],
-  ["d2", "Email from Priya", "2026-03-03", "Date: 3 March 2026\nTo: Tom, the landlord\n\nHi Tom, there is water on the floor by bay 4 again. Can someone look at the pipe this week?\nPriya"],
-  ["d3", "Maintenance log", "2026-03-05", "5 March 2026 | Harbor Street, bay 4\nPipe checked, no fault found. No further action. T."],
-  ["d4", "Alarm company call", "2026-03-14", "Call log, 14 March 2026, 02:10\nWater sensor triggered at Harbor Street. Guard on site at 02:31 reports the storeroom flooded, 20 cm deep."],
-  ["d5", "Plumber's report", "2026-03-16", "16 March 2026, Harbor Street storeroom.\nFailed joint above bay 4. The joint had been corroded for months, and rust was easy to see."],
-  ["d6", "Claim form", "2026-03-20", "Claim form, 20 March 2026\n[page 2] When did you first notice the problem? No sign of a leak before 14 March. We acted at once.\n[page 4] Value of stock lost in the flood: $61,500. See attached list."],
-  ["d7", "Supplier invoices", "2026-02-28", "Supplier invoices, February 2026\nShelving stock | $30,200\nBoxed stock | $18,000\nTotal delivered to the storeroom: $48,200. Paid in full."]
-];
-var FACTS = [
-  ["there is water on the floor by bay 4 again", "d2", "", "2026-03-03", 40, 40],
-  ["Pipe checked, no fault found", "d3", "", "2026-03-05", 270, 232],
-  ["The landlord repairs pipes within 7 days of written notice", "d1", "clause 12", void 0, 30, 420],
-  ["the storeroom flooded, 20 cm deep", "d4", "02:31", "2026-03-14", 415, 480],
-  ["No sign of a leak before 14 March", "d6", "page 2", "2026-03-20", 960, 40],
-  ["Total delivered to the storeroom: $48,200", "d7", "", void 0, 690, 470],
-  ["Value of stock lost in the flood: $61,500", "d6", "page 4", "2026-03-20", 1010, 290],
-  ["The joint had been corroded for months", "d5", "", "2026-03-16", 655, 190]
-];
-var sampleTexts = () => Object.fromEntries(DOCS.map(([id, , , text2]) => [id, text2]));
-function sampleBoard() {
-  const texts = sampleTexts();
-  const facts = FACTS.map(([quote, doc, where, date, x, y], i) => ({
-    id: `f${i + 1}`,
-    quote,
-    doc,
-    ...where ? { where } : {},
-    ...date ? { date } : {},
-    check: findQuote(texts[doc], quote) ? "found" : "missing",
-    x,
-    y
-  }));
-  return {
-    id: SAMPLE_ID,
-    sample: true,
-    title: "Who pays for the flooded storeroom?",
-    updatedAt: 0,
-    next: 100,
-    docs: DOCS.map(([id, name, date]) => ({ id, name, date })),
-    facts,
-    links: [
-      { id: "l1", a: "f1", b: "f3", kind: "link", text: "starts the 7 days" },
-      { id: "l2", a: "f1", b: "f2", kind: "link", text: "answered by this visit" },
-      { id: "l3", a: "f3", b: "f4", kind: "link", text: "the repair was late" },
-      { id: "l4", a: "f8", b: "f4", kind: "link", text: "the cause" },
-      { id: "l5", a: "f4", b: "f7", kind: "link", text: "what was lost" },
-      { id: "l6", a: "f2", b: "f8", kind: "clash", text: "Was the pipe fine on 5 March?" },
-      { id: "l7", a: "f1", b: "f5", kind: "clash", text: "Was there a leak before the flood?" },
-      { id: "l8", a: "f6", b: "f7", kind: "clash", text: "How much stock was really there?" }
-    ],
-    questions: [
-      { q: "Who knew first?", a: "Priya reported water on 3 March. The landlord knew by 5 March at the latest, because the maintenance log records a visit that day.", facts: ["f1", "f2"] },
-      { q: "Was the landlord late?", a: "The email of 3 March started the 7 days, so the repair was due by 10 March. The storeroom flooded on 14 March.", facts: ["f1", "f3", "f4"] },
-      { q: "What's the weakest part of the claim?", a: "The claim form is contradicted twice: by Priya's email about an earlier leak, and by invoices $13,300 below the amount claimed.", facts: ["f5", "f1", "f7", "f6"] }
-    ]
-  };
-}
-
 // src/tools.ts
 var text = (v) => typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
 async function find(name) {
@@ -265,14 +167,13 @@ function serveTools(hooks = {}) {
     await hooks.before?.();
     return execute(i);
   } });
-  tool("list_boards", async () => ({ boards: (await listBoards()).map((e) => ({ name: e.title, facts: e.facts, disagreements_to_settle: e.open, ...e.sample ? { made_up_sample: true } : {} })) }));
+  tool("list_boards", async () => ({ boards: (await listBoards()).map((e) => ({ name: e.title, facts: e.facts, disagreements_to_settle: e.open })) }));
   tool("get_board", async (i) => {
     const b = await find(i["board"]);
     if ("error" in b) return b;
     const lost = distrusted(b);
     return {
       name: b.title,
-      ...b.sample ? { made_up_sample: true } : {},
       facts: b.facts.map((f) => ({ id: f.id, quote: f.quote, source: sourceLine(b, f), ...f.date ? { date: f.date } : {}, quote_checked: f.check, ...lost.has(f.id) ? { person_does_not_trust: true } : {} })),
       connections: b.links.filter((l) => l.kind === "link").map((l) => ({ between: [l.a, l.b], why: l.text })),
       disagreements: b.links.filter((l) => l.kind === "clash").map((l) => ({ between: [l.a, l.b], question: l.text, settled: l.trust === void 0 ? "not yet" : l.trust === "both" ? "both can be true" : `the person trusts ${l.trust}` }))
@@ -282,7 +183,6 @@ function serveTools(hooks = {}) {
     if (hooks.busy?.()) return { error: "The person's agent is working on that board right now. Try again in a minute." };
     const b = await find(i["board"]);
     if ("error" in b) return b;
-    if (b.sample) return { error: "That is the made-up sample board. Ask the person to make a board of their own first." };
     if (b.facts.length >= MAX_FACTS) return { error: `The board is full: ${MAX_FACTS} facts.` };
     const quote = text(i["quote"]), source = text(i["source"]), date = day(i["date"]);
     if (!quote || !source) return { error: "A fact needs a quote and a source." };
@@ -333,7 +233,13 @@ function draw(b) {
 async function refresh() {
   try {
     const id = await currentId();
-    draw(id && await loadBoard(id) || sampleBoard());
+    const b = id ? await loadBoard(id) : void 0;
+    if (b) return draw(b);
+    mini.replaceChildren();
+    $(".title").textContent = "Evidence board";
+    $(".open").textContent = "Pin your documents";
+    $(".open").classList.remove("red");
+    widget.setAttribute("aria-label", "Evidence board: pin your documents");
   } catch (e) {
     mini.replaceChildren();
     $(".title").textContent = "";

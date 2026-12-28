@@ -29,8 +29,11 @@ Electron, never an installed Lobby, so it runs the Lobby you are about to ship.
   console as an error. Lobby's own console noise is listed as a note, not a failure (`NOT_THE_APP` in `run.mjs`).
 - Drives the apps that read git or gh as a person does (`scenarios.mjs`): PR radar's Watch all on a renamed
   repository, Code city's Build city, Change replay's sessions in and outside git, Agent standup's session list.
+- Checks that the apps that once opened on an example open with nothing made up, then puts the made-up data of their own
+  tests (`<app>/dev/`) into the state and drives that.
 
-Add a scenario for an app by adding its id to `SCENARIOS`: it gets the page, `check(name, ok, detail)` and the world.
+Add a scenario for an app by adding its id to `SCENARIOS`: it gets the page, `check(name, ok, detail)`, `reopen()`
+(closes the app, opens it again and gives the new page) and the world.
 An app without one is only checked to open and run quietly, which is the least it should do, not proof that it works.
 
 ## Trust

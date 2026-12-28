@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { LAB } from "../dev/decisions.mjs";
 
 type W = Window & { tools: Record<string, (i: unknown) => Promise<any>>; answers: unknown[]; tasks: { req: { prompt: string; data: string; keep?: boolean }; after?: string }[]; ended: string[]; asked: string[]; opened?: boolean };
 const call = (page: Page, name: string, input: unknown) => page.evaluate(([n, i]) => (window as unknown as W).tools[n as string](i), [name, input] as const);
@@ -26,10 +27,44 @@ const MODEL = {
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => { throw e; });
-  await page.goto("/page.html");
+  await start(page, LAB);
+});
+/** Opens the page on a lab that holds this. */
+async function start(page: Page, lab: object, path = "/page.html"): Promise<void> {
+  await page.goto("/_preview/lobby.js");
+  await page.evaluate((s) => sessionStorage.setItem("state", JSON.stringify(s)), lab);
+  await page.goto(path);
+}
+const saved = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("state") ?? "{}") as Record<string, { example?: boolean }>);
+
+test("a new lab holds nothing, says what it does and asks for a decision", async ({ page }) => {
+  await start(page, {});
+  await expect(page.getByLabel("What are you deciding?")).toBeFocused();
+  await expect(page.locator(".telling")).toContainText("draws hundreds of ways it could go");
+  await expect(page.locator(".tab")).toHaveCount(0);
+  await expect(page.locator(".lab")).toBeHidden();
+  expect(await call(page, "list_decisions", {})).toEqual({ decisions: [] });
+  expect(Object.keys(await saved(page))).toEqual([]);
+  for (const [w, h] of [[150, 150], [314, 150], [314, 314]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto("/widget.html");
+    await expect(page.locator(".widget")).toContainText("What are you deciding?");
+  }
 });
 
-test("opens on a working example, and a doubt dragged up raises the odds", async ({ page }) => {
+test("the examples of version 1.0.0 go, but for the ones the person changed", async ({ page }) => {
+  const old = (id: string, changed: number, more = {}) => ({ ...(LAB as never as Record<string, object>)[`d:${id}`], id: `example-${id}`, example: true, created: 0, changed, ...more });
+  const mine = { ...(LAB as never as Record<string, object>)["d:hire"], id: "mine", created: 5 };
+  await start(page, { seeded: true, last: "example-cafe", "d:example-cafe": old("cafe", 0), "d:example-clinic": old("clinic", 0), "d:example-thesis": old("thesis", 7, { talk: [{ who: "you", text: "I write on Mondays", at: 7 }] }), "d:mine": mine });
+  await expect(page.locator(".question")).toHaveText("Should I hire my first employee?");
+  await expect(page.locator(".tab")).toHaveText([/^First employee/, /^Thesis by June/]);
+  expect(Object.keys(await saved(page)).sort()).toEqual(["d:example-thesis", "d:mine", "last"]);
+  await page.locator(".tab").nth(1).click();
+  await expect(page.locator(".said")).toContainText("I write on Mondays");
+  expect((await call(page, "list_decisions", {})).decisions).toHaveLength(2);
+});
+
+test("opens on the decision last opened, and a doubt dragged up raises the odds", async ({ page }) => {
   await expect(page.locator(".question")).toHaveText("Should I open a second café?");
   await expect(page.locator(".tab")).toHaveCount(4);
   await page.waitForTimeout(1200);
@@ -143,7 +178,7 @@ test("the agent turns words into a decision, and an answer that cannot be used g
 });
 
 test("an answer sent back for its sums keeps what it first said to the person", async ({ page }) => {
-  const model = (await call(page, "get_decision", { id: "example-cafe" })).model;
+  const model = (await call(page, "get_decision", { id: "cafe" })).model;
   const sales = (ramp: string) => ({ ...model, parts: model.parts.map((p: { id: string }) => (p.id === "sales" ? { ...p, formula: `customers * size / 100 * ${ramp} * (t <= 3 ? 0.5 : 1) * 26 * spend` } : p)) });
   await answer(page, { say: "I made the first three months slower.", model: sales("ramp(fill)") }, { say: "I corrected the sum.", model: sales("ramp(fill, 3)") });
   const tell = page.getByLabel("Tell your agent something about this decision");
@@ -213,7 +248,7 @@ test("telling the agent adds a surprise, changes the model, answers, and can be 
   expect(await odds(page)).toBe(before);
 
   await page.getByRole("button", { name: "A rival opens next door", exact: true }).click();
-  const model = (await call(page, "get_decision", { id: "example-cafe" })).model;
+  const model = (await call(page, "get_decision", { id: "cafe" })).model;
   await answer(page, { say: "Your rent is fixed now.", model: { ...model, doubts: model.doubts.map((x: { id: string }) => (x.id === "costs" ? { ...x, low: 15000, high: 15000 } : x)) } });
   await tell.fill("costs are exactly 15000"); await tell.press("Enter");
   await expect(page.locator(".doubt .value").nth(2)).toHaveText("$15k");
@@ -224,7 +259,7 @@ test("telling the agent adds a surprise, changes the model, answers, and can be 
   await expect(page.getByRole("button", { name: "Undo your agent's last change" })).toBeVisible();
 
   // A way to go the agent adds is the one shown, and an answer in between leaves the change undoable.
-  const now = (await call(page, "get_decision", { id: "example-cafe" })).model;
+  const now = (await call(page, "get_decision", { id: "cafe" })).model;
   const third = { label: "Market stall", set: now.choices[1].set.map((s: { id: string; value: number }) => ({ ...s, value: s.id === "upfront" ? 4000 : 20 })) };
   await answer(page, { say: "Added a stall.", model: { ...now, choices: [...now.choices, third] } });
   await tell.fill("or just a market stall"); await tell.press("Enter");
@@ -234,7 +269,7 @@ test("telling the agent adds a surprise, changes the model, answers, and can be 
 });
 
 test("agents make, read and change decisions with the tools", async ({ page }) => {
-  expect(await call(page, "list_decisions", {})).toEqual({ decisions: [] });
+  await start(page, {});
   const made = await call(page, "create_decision", MODEL);
   expect(made).toMatchObject({ ok: true, matters_most: "Lunches a day" });
   await expect(page.locator(".tab.fresh")).toContainText("Food truck");

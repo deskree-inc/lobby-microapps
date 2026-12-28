@@ -1,6 +1,22 @@
 // What the person does in the apps that read git or gh, against the made-up world in fixture.mjs. Each takes the
-// app's page, `check(name, ok, detail)`, and the world.
+// app's page, `check(name, ok, detail)`, `reopen()` (closes the app, opens it again and gives the new page), and the world.
+import { LAB } from "../what-if-lab/dev/decisions.mjs";
+import { state as flood } from "../evidence-board/dev/flood.mjs";
+import { raise, state as talks } from "../rehearsal/dev/talks.mjs";
+import { state as school } from "../round-table/dev/school.mjs";
+
 const within = (page, fn, arg, timeout = 30000) => page.waitForFunction(fn, arg, { timeout });
+
+/**
+ * An app carries no demo data, so it opens with none of its own. Then the made-up data its tests use (in its dev/) goes
+ * into the state, as if the person had made it, and the app opens again on that. Gives the new page.
+ */
+const fill = async ({ page, check, reopen }, keys, state) => {
+  const kept = await page.evaluate(() => window.lobby.state.keys());
+  check("it opens with nothing made up", !kept.some((k) => keys.test(k)), kept.join(", "));
+  await page.evaluate(async (s) => { for (const [k, v] of Object.entries(s)) await window.lobby.state.set(k, v); }, state);
+  return reopen();
+};
 
 export const SCENARIOS = {
   // The repository's remote says the name GitHub has since changed: the radar has to follow it, not show nothing.
@@ -39,14 +55,20 @@ export const SCENARIOS = {
   "agent-standup": async ({ page, check }) => {
     check("lists today's sessions from Lobby", (await page.evaluate(() => document.body.innerText)).includes("Add the shop pages"));
   },
-  // The example's own lines have prepared answers, so no agent is started.
-  rehearsal: async ({ page, check }) => {
-    await page.locator("#opts button").first().click();
-    await within(page, () => /Twelve is a lot/.test(document.querySelector("#say")?.textContent ?? "")).then(() => check("the example answers a line", true), () => check("the example answers a line", false));
-    check("the new moment is on the path", (await page.locator("#tree g[role=button]").count()) === 5);
+  // No agent is started: only the setup is looked at, and a saved try is gone back to.
+  rehearsal: async ({ page, reopen, check }) => {
+    check("it starts with nobody on stage", await page.getByRole("button", { name: "Set up a conversation" }).isVisible());
+    page = await fill({ page, check, reopen }, /^scene\./, talks(raise()));
+    await within(page, () => document.querySelector("#say")?.textContent).catch(() => undefined);
+    check("a rehearsal comes back with every try on the path", (await page.locator("#tree g[role=button]").count()) === 4);
+    await page.locator("#tree g[role=button]").first().click();
+    await within(page, () => document.querySelectorAll("#tree g[role=button]").length === 4).catch(() => undefined);
+    check("going back a moment offers its lines again", (await page.locator("#opts button").count()) === 3);
   },
-  // Opens on an example; a surprise thrown in moves the odds, and the decision is kept in the real state.
-  "what-if-lab": async ({ page, check, sleep }) => {
+  // Asks for a decision first. A surprise thrown in moves the odds, and the change is kept in the real state.
+  "what-if-lab": async ({ page, reopen, check, sleep }) => {
+    check("it asks what you are deciding", await page.getByRole("heading", { name: "What are you deciding?" }).isVisible());
+    page = await fill({ page, check, reopen }, /^d:/, { last: "cafe", "d:cafe": LAB["d:cafe"] });
     await page.waitForSelector(".surprises .chip");
     await sleep(1500);
     const odds = async () => { await sleep(700); return Number(await page.textContent(".number")); };
@@ -55,34 +77,50 @@ export const SCENARIOS = {
     const after = await odds();
     check("a surprise lowers the odds", after < before, `${before} to ${after}`);
     check("the surprise is a flag on the chart", (await page.locator(".flag").count()) === 1);
-    const saved = await page.evaluate(async () => (await window.lobby.state.get("d:example-cafe"))?.now?.on?.length);
+    const saved = await page.evaluate(async () => (await window.lobby.state.get("d:cafe"))?.now?.on?.length);
     check("the decision is kept", saved === 1, String(saved));
   },
-  // Opens on its sample, and reads a PDF, a Word and an Excel file inside the page, under Lobby's own policy and sandbox.
-  "evidence-board": async ({ page, check }) => {
-    await page.waitForSelector(".fact");
-    check("opens on the made-up case, with its disagreements", (await page.locator(".fact").count()) === 8 && (await page.locator(".tag.red").count()) === 3);
-    await page.locator(".tag.red").first().click();
-    check("a red label compares the two quotes", (await page.locator("#compare[open] mark").count()) === 2);
-    await page.click("#compareNo");
-    await page.click("#new");
+  // Asks for a decision first. A saved table comes back with its five advisers.
+  "round-table": async ({ page, reopen, check }) => {
+    check("it asks what you are deciding", await page.getByRole("heading", { name: "What are you deciding?" }).isVisible());
+    page = await fill({ page, check, reopen }, /^(current|t\.)/, school());
+    await page.waitForSelector(".per").catch(() => undefined);
+    check("a table comes back with its five advisers", (await page.locator(".per").count()) === 5);
+  },
+  // Opens on a blank wall, and reads a PDF, a Word and an Excel file inside the page, under Lobby's own policy and sandbox.
+  "evidence-board": async ({ page, reopen, check }) => {
+    check("it opens on a blank wall that says what to give it", (await page.locator("#first").isVisible()) && (await page.locator(".fact").count()) === 0);
+    await page.click("#first");
     const docs = new URL("../evidence-board/dev/sample-folder/", import.meta.url).pathname;
     await page.setInputFiles("#pick", ["Lease.pdf", "Plumber's report.docx", "Supplier invoices.xlsx"].map((f) => docs + f));
     await within(page, () => !document.querySelector("#addGo").disabled, null, 15000).catch(() => undefined);
     const read = await page.locator("#files li").allInnerTexts();
     check("PDF, Word and Excel files are read in the page", read.length === 3 && read.every((t) => /words/.test(t)), read.join("; "));
     await page.click("#addNo");
+    page = await fill({ page, check, reopen }, /^(board\.|text\.)/, flood());
+    await page.waitForSelector(".fact").catch(() => undefined);
+    check("a board comes back with its disagreements", (await page.locator(".fact").count()) === 8 && (await page.locator(".tag.red").count()) === 3);
+    await page.locator(".tag.red").first().click();
+    check("a red label compares the two quotes", (await page.locator("#compare[open] mark").count()) === 2);
+    await page.click("#compareNo");
   },
-  // The example needs no notes and no agent, and is never saved.
-  "quiz-my-notes": async ({ page, check }) => {
-    await page.getByRole("button", { name: "Try the example" }).click();
-    await page.keyboard.press("a");
+  // Asks for notes first. A set the person has is asked, marked and kept, with no agent.
+  "quiz-my-notes": async ({ page, reopen, check }) => {
+    check("it asks for your notes", await page.getByRole("button", { name: "Choose your notes" }).isVisible());
+    const q = (id, text, right) => ({ id, q: text, right, wrong: ["Red", "Blue", "Green"], why: "", quote: "the line it rests on", around: ["Here is ", "."], from: "Notes.md", step: null, due: null, misses: 0, seen: 0 });
+    page = await fill({ page, check, reopen }, /^set\./, { "set.a": { id: "a", name: "Notes", color: 0, made: 1, files: [], doubts: [], qs: [q("1", "First?", "Right one"), q("2", "Second?", "Right two")] } });
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await page.locator(".opt", { hasText: "Right" }).click();
     await page.waitForSelector(".after").catch(() => undefined);
     check("an answer shows the line of the notes behind it", (await page.locator(".passage mark").count()) === 1);
-    for (let i = 0; i < 200 && (await page.locator(".round").count()); i++) { await page.keyboard.press("ArrowRight"); await page.keyboard.press("a"); }
+    await page.keyboard.press("ArrowRight");
+    await page.locator(".opt", { hasText: "Right" }).click();
+    await page.waitForSelector(".after").catch(() => undefined);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => /right/.test(document.querySelector("h1")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => undefined);
     const end = await page.textContent("h1").catch(() => "");
-    check("the round ends with a score", /of 4 right/.test(end), end);
-    check("the example is not saved", (await page.evaluate(() => window.lobby.state.keys())).every((k) => !k.startsWith("set.")));
+    check("the round ends with a score", /of 2 right/.test(end), end);
+    check("the answers are kept", (await page.evaluate(async () => (await window.lobby.state.get("set.a")).qs.every((x) => x.seen === 1))));
   },
   // It opens empty. What it does with a folder is in its own tests (npm run e2e:lobby there).
   "my-unpaid-invoices": async ({ page, check }) => {

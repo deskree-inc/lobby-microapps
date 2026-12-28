@@ -1,15 +1,16 @@
 // The page: a character who reacts to what the person says, and every try as a path they can go back along.
-import { Face, randomLook, svg, tone } from "./face";
+import { Face, NOBODY, randomLook, svg, tone } from "./face";
 import { castScene, letGo, reviewScene, sayLine, stop, type Failure, type Partial } from "./actor";
 import {
-  MAX_SCENES, addMoment, childWith, here, isSample, moment, moodWords, newId, pathTo, playScript, quotes, readScene, readScenes, removeScene, saveScene, serveTools, tries,
+  MAX_SCENES, addMoment, childWith, clearSamples, here, moment, moodWords, newId, pathTo, quotes, readScenes, removeScene, saveScene, serveTools, tries,
   type Moment, type Option, type Scene, type Toughness,
 } from "./scenes";
 
 // The tools come first, so they are registered before anything waits (as `lobby check --tools` needs).
 serveTools((s) => {
   scenes = [s, ...scenes.filter((x) => x.id !== s.id)];
-  drawScenes();
+  if (scene || busy || setup.open) drawScenes();
+  else void open(s);
 });
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,6 +20,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
   return e;
 }
 
+/** scene: the one on show, which there is from the first conversation on. */
 let scenes: Scene[] = [], scene: Scene;
 /** What the agent is doing: answering a line, casting a character, or writing a review. */
 let busy: "" | "answer" | "cast" | "review" = "";
@@ -45,16 +47,28 @@ const meter = (mood: number) => {
 };
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) || /^[A-Z] /.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
 
+/** With no conversation yet: what this is, and the way to the first one. */
+function drawEmpty(): void {
+  face.look(NOBODY, "Someone to practise with");
+  face.feel("calm", 0.2);
+  for (const id of ["talk", "review", "casting", "treeBox", "mind", "thought"]) $(id).hidden = true;
+  $("empty").hidden = false;
+  drawScenes();
+}
 function draw(): void {
-  const m = here(scene), casting = busy === "cast", said = m.line;
+  if (!scene && busy !== "cast") return drawEmpty();
+  const casting = busy === "cast";
+  $("empty").hidden = true;
   $("talk").hidden = casting || reviewOpen;
   $("review").hidden = casting || !reviewOpen;
   $("casting").hidden = !casting;
   $("treeBox").hidden = casting;
-  $("mind").hidden = casting || !m.thought;
+  $("mind").hidden = casting;
   if (casting) return drawScenes();
+  const m = here(scene), said = m.line;
+  $("mind").hidden = !m.thought;
   $("goal").textContent = scene.goal ? `Your goal: ${lower(scene.goal)}` : scene.title;
-  $("edit").textContent = isSample(scene.id) ? "Practise your own version" : "Change the scene";
+  $("edit").textContent = "Change the scene";
   $("mind").textContent = mindOpen ? "Stop reading" : `Read ${scene.name}'s mind`;
   $("mind").setAttribute("aria-pressed", String(mindOpen));
   $("thought").hidden = !mindOpen || !m.thought || busy === "answer";
@@ -198,11 +212,14 @@ const save = (s: Scene) => {
   if (!scenes.includes(s)) return;
   void Promise.all([saveScene(s), window.lobby.state.set("last", s.id)]).catch((e) => problem(e instanceof Error ? e.message : "This could not be saved."));
 };
-function settle(atOnce = false): void {
-  const m = here(scene);
+function settleFace(): void {
   face.talk(false);
   face.think(false);
   $("halo").classList.remove("on");
+}
+function settle(atOnce = false): void {
+  const m = here(scene);
+  settleFace();
   face.feel(m.feeling, m.mood, atOnce);
 }
 /** Leaves what the agent is doing, if anything, and clears what went wrong. */
@@ -266,16 +283,6 @@ async function say(o: Option): Promise<void> {
   if (been) return goTo(been.id);
   $<HTMLInputElement>("line").value = "";
   $("problem").hidden = true;
-  if (playScript(s, o)) {
-    s.review = null;
-    settle();
-    draw();
-    const t = ++turn;
-    if (voiceOn) return aloud(here(s).reply), save(s);
-    face.talk(true);
-    setTimeout(() => t === turn && face.talk(false), Math.min(2600, here(s).reply.length * 38));
-    return save(s);
-  }
   busy = "answer";
   const mine = ++turn;
   // The line is on stage at once, and the character is listening.
@@ -366,7 +373,7 @@ $("line").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing) own();
 });
 const mind = () => {
-  if (!here(scene).thought || busy === "cast") return;
+  if (!scene || busy === "cast" || !here(scene).thought) return;
   mindOpen = !mindOpen;
   $("thought").hidden = !mindOpen || busy === "answer";
   $("mind").textContent = mindOpen ? "Stop reading" : `Read ${scene.name}'s mind`;
@@ -424,9 +431,9 @@ function drawTough(): void {
     return b;
   }));
 }
-/** Opens the setup, empty or from a scene; a sample's becomes a new rehearsal and the person's own is set again. */
+/** Opens the setup, empty or to set a scene again. */
 function ask(from: Scene | null): void {
-  editing = from && !isSample(from.id) ? from : null;
+  editing = from;
   about.value = from?.situation ?? "";
   withWho.value = from ? [from.name, from.role].filter(Boolean).join(", ") : "";
   toughness = from?.toughness ?? "realistic";
@@ -442,6 +449,7 @@ function ask(from: Scene | null): void {
   about.focus();
 }
 $("new").addEventListener("click", () => ask(null));
+$("first").addEventListener("click", () => ask(null));
 $("edit").addEventListener("click", () => ask(scene));
 $("cancel").addEventListener("click", () => setup.close());
 setup.addEventListener("click", (e) => { if (e.target === setup) setup.close(); });
@@ -455,10 +463,11 @@ $("remove").addEventListener("click", async () => {
   setup.close();
   scenes = scenes.filter((s) => s !== gone);
   letGo();
-  await open(scenes[0]!);
+  if (scenes[0]) await open(scenes[0]);
+  else nobody();
   await removeScene(gone.id);
 });
-$("start").addEventListener("click", () => {
+$("start").addEventListener("click", async () => {
   const situation = about.value.replace(/\s+/g, " ").trim();
   if (situation.length < 10) {
     $("setupProblem").textContent = "Say in a sentence what the conversation is about.";
@@ -466,10 +475,16 @@ $("start").addEventListener("click", () => {
   }
   // (one never practised is replaced; one with tries stays, and this becomes a new one)
   const replace = editing && editing.moments.length === 1 ? editing : null;
-  if (!replace && scenes.filter((s) => !isSample(s.id)).length >= MAX_SCENES) {
+  if (!replace && scenes.length >= MAX_SCENES) {
     $("setupProblem").textContent = `You have ${MAX_SCENES} rehearsals. Delete one first.`;
     return;
   }
+  // Asked on this click, since Lobby shows its own question only right after one.
+  if (!(await window.lobby.permissions.request(["agent-read"]).catch(() => true))) {
+    $("setupProblem").textContent = "Your agent plays the other person, so it has to be allowed first.";
+    return;
+  }
+  if (!setup.open) return;
   setup.close();
   void cast({ situation, who: withWho.value.trim(), toughness }, replace);
 });
@@ -489,6 +504,14 @@ async function cast(b: { situation: string; who: string; toughness: Toughness },
   const r = await castScene({ id: replace?.id ?? newId(), ...b });
   if (mine !== turn) return;
   if (!r.ok) {
+    if (!before) {
+      // (back in the setup, with their words still there)
+      nobody();
+      if (r.stopped) return;
+      setup.showModal();
+      $("setupProblem").textContent = r.reason;
+      return;
+    }
     await open(before);
     return failed(r, () => void cast(b, replace));
   }
@@ -499,17 +522,29 @@ async function cast(b: { situation: string; who: string; toughness: Toughness },
   $("line").focus({ preventScroll: true });
 }
 $("castStop").addEventListener("click", () => {
-  void open(scene);
+  if (scene) void open(scene);
+  else nobody();
 });
+/** Back to the start, with no conversation on show. */
+function nobody(): void {
+  leave();
+  scene = undefined!;
+  reviewOpen = mindOpen = false;
+  settleFace();
+  draw();
+  void window.lobby.state.remove("last").catch(() => {});
+}
 
 addEventListener("pagehide", () => { stop(); letGo(); });
 addEventListener("resize", () => { fit(); more(); if (scene && !busy) drawTree(); });
 
+await clearSamples().catch(() => {});
 const known = scenes; // (added by a tool call while the page was reading)
 scenes = await readScenes().catch(() => []);
-if (!scenes.length) scenes = [(await readScene("sample-raise"))!];
 scenes = [...known.filter((s) => !scenes.some((x) => x.id === s.id)), ...scenes];
 const last = await window.lobby.state.get("last").catch(() => undefined);
 voiceOn = (await window.lobby.state.get("voice").catch(() => false)) === true;
 drawVoice();
-await open(scenes.find((s) => s.id === last) ?? scenes.find((s) => s.id === "sample-raise")!);
+const first = scenes.find((s) => s.id === last) ?? scenes[0];
+if (first) await open(first);
+else draw();

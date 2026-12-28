@@ -26,14 +26,14 @@ export const roughHeight = (b: Board) => (id: string): number => 74 + Math.ceil(
 export function serveTools(hooks: Hooks = {}): void {
   const tool = (name: string, execute: (input: Input) => Promise<unknown>) => document.modelContext.registerTool({ name, execute: async (i: unknown) => { await hooks.before?.(); return execute(i as Input); } });
 
-  tool("list_boards", async () => ({ boards: (await listBoards()).map((e) => ({ name: e.title, facts: e.facts, disagreements_to_settle: e.open, ...(e.sample ? { made_up_sample: true } : {}) })) }));
+  tool("list_boards", async () => ({ boards: (await listBoards()).map((e) => ({ name: e.title, facts: e.facts, disagreements_to_settle: e.open })) }));
 
   tool("get_board", async (i) => {
     const b = await find(i["board"]);
     if ("error" in b) return b;
     const lost = distrusted(b);
     return {
-      name: b.title, ...(b.sample ? { made_up_sample: true } : {}),
+      name: b.title,
       facts: b.facts.map((f) => ({ id: f.id, quote: f.quote, source: sourceLine(b, f), ...(f.date ? { date: f.date } : {}), quote_checked: f.check, ...(lost.has(f.id) ? { person_does_not_trust: true } : {}) })),
       connections: b.links.filter((l) => l.kind === "link").map((l) => ({ between: [l.a, l.b], why: l.text })),
       disagreements: b.links.filter((l) => l.kind === "clash").map((l) => ({ between: [l.a, l.b], question: l.text, settled: l.trust === undefined ? "not yet" : l.trust === "both" ? "both can be true" : `the person trusts ${l.trust}` })),
@@ -45,7 +45,6 @@ export function serveTools(hooks: Hooks = {}): void {
     if (hooks.busy?.()) return { error: "The person's agent is working on that board right now. Try again in a minute." };
     const b = await find(i["board"]);
     if ("error" in b) return b;
-    if (b.sample) return { error: "That is the made-up sample board. Ask the person to make a board of their own first." };
     if (b.facts.length >= MAX_FACTS) return { error: `The board is full: ${MAX_FACTS} facts.` };
     const quote = text(i["quote"]), source = text(i["source"]), date = day(i["date"]);
     if (!quote || !source) return { error: "A fact needs a quote and a source." };

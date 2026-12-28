@@ -1,17 +1,10 @@
-// The three conversations the app opens with. Their suggested lines have answers written in advance, so the first
-// tries need no agent; a line in the person's own words goes to their agent, which carries on from there.
-import type { Look, Feeling } from "./face";
+// Three made-up rehearsals for the tests and for the pictures in screens/, with every line already answered. Nothing here
+// is built into dist/.
+const s = (label, line, shift, feeling, reply, thought, coach) => ({ label, line, shift, feeling, reply, thought, coach });
 
-export type ScriptLine = { label: string; line: string; shift: number; reply: string; coach: string; feeling: Feeling; thought: string };
-export type Sample = {
-  id: string; title: string; name: string; role: string; goal: string; situation: string; secret: string; look: Look;
-  mood: number; feeling: Feeling; opener: string; thought: string; turns: ScriptLine[][]; ends: [string, string, string];
-};
-const s = (label: string, line: string, shift: number, feeling: Feeling, reply: string, thought: string, coach: string): ScriptLine => ({ label, line, shift, feeling, reply, thought, coach });
-
-export const SAMPLES: Sample[] = [
+const TALKS = [
   {
-    id: "sample-raise", title: "Ask for a raise", name: "Dana", role: "your manager", goal: "Leave with a date and a number",
+    id: "raise", title: "Ask for a raise", name: "Dana", role: "your manager", goal: "Leave with a date and a number",
     situation: "I want to ask my manager Dana for a raise. I ran the Lisbon project alone and it shipped two weeks early. Dana is fair but busy, and avoids promises about money.",
     secret: "Dana has a small budget left this quarter and wants to use it on someone they can defend to finance, but nobody has given them the argument.",
     look: { skin: 3, hair: 1, cut: "bob", top: 0, beard: false, glasses: false }, mood: -0.15, feeling: "calm",
@@ -36,7 +29,7 @@ export const SAMPLES: Sample[] = [
     ends: ["You got a date, and Dana is on your side.", "Not a no, but nothing is fixed. Go back and push for a date.", "Dana has closed up. Go back to the first turn that went cold."],
   },
   {
-    id: "sample-discount", title: "A client wants a discount", name: "Omar", role: "your biggest client", goal: "Keep the client without cutting your price",
+    id: "discount", title: "A client wants a discount", name: "Omar", role: "your biggest client", goal: "Keep the client without cutting your price",
     situation: "Omar, my biggest client, wants 25% off to renew the contract. I can't afford to work for that, and I can't afford to lose the client.",
     secret: "Omar's whole budget was cut by a fifth and Omar has to show savings on every supplier, but would hate to start over with someone new.",
     look: { skin: 2, hair: 2, cut: "short", top: 1, beard: true, glasses: false }, mood: -0.3, feeling: "doubtful",
@@ -61,7 +54,7 @@ export const SAMPLES: Sample[] = [
     ends: ["Omar stays, and your price held.", "Omar might stay. Go back and give a clearer choice.", "Omar is shopping around. Go back and ask what changed first."],
   },
   {
-    id: "sample-news", title: "Give a patient hard news", name: "Inês", role: "your patient", goal: "Be clear, and let Inês feel heard",
+    id: "news", title: "Give a patient hard news", name: "Inês", role: "your patient", goal: "Be clear, and let Inês feel heard",
     situation: "I'm a doctor and I have to tell my patient Inês that the biopsy shows breast cancer. It was found early. Inês came alone and has two children.",
     secret: "Inês already suspects it and is less afraid of the treatment than of telling the children.",
     look: { skin: 4, hair: 0, cut: "bun", top: 2, beard: false, glasses: false }, mood: -0.05, feeling: "worried",
@@ -86,3 +79,29 @@ export const SAMPLES: Sample[] = [
     ends: ["Inês knows what's next and doesn't feel alone.", "Inês understood some of it. Go back and leave more room.", "Inês left confused. Go back and use plainer words."],
   },
 ];
+
+const options = (p, turn) => (p.turns[turn] ?? []).map(({ label, line }) => ({ label, line }));
+/** A rehearsal as Lobby keeps it. tries: which line was said at each turn, one list for each try; the last is the one on show. */
+function scene(p, tries) {
+  const { opener, thought, turns, ends, mood, feeling, ...rest } = p;
+  const s = { ...rest, toughness: "realistic", lang: "en", review: null, changed: 1, at: 0,
+    moments: [{ id: 0, parent: -1, label: "", line: "", reply: opener, thought, coach: "Pick a line, or say it your way.", mood, feeling, options: options(p, 0), over: false }] };
+  for (const path of tries) {
+    s.at = 0;
+    path.forEach((pick, turn) => {
+      const { shift, ...l } = turns[turn][pick], from = s.moments.find((m) => m.id === s.at), been = s.moments.find((m) => m.parent === s.at && m.line === l.line);
+      if (!been) {
+        const at = Math.max(-1, Math.min(1, from.mood + shift)), last = turn === turns.length - 1;
+        s.moments.push({ id: s.moments.length, parent: s.at, ...l, coach: last ? `${l.coach} ${ends[at > 0.45 ? 0 : at > -0.1 ? 1 : 2]}` : l.coach, mood: at, options: options(p, turn + 1), over: false });
+      }
+      s.at = (been ?? s.moments.at(-1)).id;
+    });
+  }
+  return s;
+}
+const START = [[1, 1], [0]];
+export const raise = (tries = START) => scene(TALKS[0], tries);
+export const discount = (tries = START) => scene(TALKS[1], tries);
+export const news = (tries = START) => scene(TALKS[2], tries);
+/** The state of a Rehearsal that holds these, the first of them on show. */
+export const state = (...scenes) => ({ last: scenes[0]?.id, ...Object.fromEntries(scenes.map((s, i) => [`scene.${s.id}`, { ...s, changed: 9 - i }])) });

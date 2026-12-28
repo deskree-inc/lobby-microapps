@@ -9,7 +9,7 @@
 <script type="module" src="page.js"></script>
 </head>
 <body>
-<div class="app">
+<div class="app blank quiet" id="app">
 <header class="top">
 <div class="head">
 <button type="button" class="title-btn" id="boards" aria-haspopup="true" aria-expanded="false"><h1 id="title"></h1><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="m4 7 5 5 5-5"/></svg></button>
@@ -48,7 +48,7 @@
 <button type="button" id="fit">Show all</button>
 <button type="button" id="in" aria-label="Zoom in">+</button>
 </div>
-<div class="nothing" id="nothing" hidden><p>Nothing is pinned here yet.</p><button type="button" class="c-btn primary" id="first">Add documents</button></div>
+<div class="nothing" id="nothing" hidden><div id="intro" hidden><h2>Find where your documents disagree</h2><p>Drop in contracts, emails, reports or notes. Your agent pins each fact that matters as a card with its exact quote, and ties red string between the ones that disagree.</p></div><p id="bare">Nothing is pinned here yet.</p><button type="button" class="c-btn primary" id="first">Add documents</button></div>
 </main>
 <footer class="foot">
 <div class="say"><p id="say" aria-live="polite"></p><button type="button" class="c-btn ghost" id="undo" hidden>Undo</button></div>

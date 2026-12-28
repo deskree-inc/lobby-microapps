@@ -3,9 +3,7 @@
 Put a decision to five advisers and see where each one stands, from against to for. Then add a fact, a real one or a
 what-if, and watch who changes their mind.
 
-- **Try it at once.** It opens on a sample, a school thinking about a four-day week. Its five facts work without an
-  agent.
-- **Your own decision.** Press New decision, write it as a question, add what the advisers should know, and choose who
+- **Your decision.** It opens by asking what you are deciding. Write it as a question, add what the advisers should know, and choose who
   sits there: pick from ready-made roles, write your own, or let your agent pick five that fit.
 - **Put a fact on the table.** Type anything you know or wonder about. Each adviser reacts and walks along the line.
   Tap the card again to take it off: everyone goes back, and nobody has to be asked twice.
