@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { school, state } from "../dev/school.mjs";
 
 const errors: string[] = [];
 test.beforeEach(({ page }) => {
@@ -11,15 +12,61 @@ test.afterEach(() => expect(errors).toEqual([]));
 const tasks = (page: Page) => page.evaluate(() => (window as never as { tasks: unknown[] }).tasks.length);
 const card = (page: Page, text: string) => page.locator(".card", { hasText: text });
 const person = (page: Page, name: string) => page.locator(".per", { hasText: name });
+/** Opens the page on what Lobby has kept so far. */
+async function openWith(page: Page, kept: object, path = "/page.html"): Promise<void> {
+  await page.goto("/_preview/lobby.js");
+  await page.evaluate((s) => sessionStorage.setItem("state", JSON.stringify(s)), kept);
+  await page.goto(path);
+}
 async function start(page: Page, query = ""): Promise<void> {
   await page.goto(`/page.html${query}`);
-  await page.getByRole("button", { name: "New decision" }).click();
   await page.getByLabel("Your decision").fill("Should we open a second shop?");
   await page.getByRole("button", { name: "Hear what they think" }).click();
 }
 
-test("the sample works at once, with no agent", async ({ page }) => {
+test("a new table holds nothing, says what it does and asks for a decision", async ({ page }) => {
   await page.goto("/page.html");
+  await expect(page.getByLabel("Your decision")).toBeFocused();
+  await expect(page.locator(".about")).toContainText("watch who changes their mind");
+  await expect(page.locator(".table-view")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Back to the table" })).toBeHidden();
+  const call = (name: string, input: object) => page.evaluate(([n, i]) => (window as never as { tools: Record<string, (i: unknown) => Promise<unknown>> }).tools[n as string](i), [name, input]);
+  expect(await call("read_table", {})).toMatchObject({ question: null });
+  expect(await call("offer_fact", { fact: "Rents fell" })).toMatchObject({ ok: false, reason: expect.stringContaining("offer_decision") });
+  expect(await page.evaluate(() => window.lobby.state.keys())).toEqual([]);
+  // A draft from an agent has no table to wait beside, so it is in the form, also after a reload.
+  await call("offer_decision", { question: "Should we hire a baker?" });
+  await expect(page.getByLabel("Your decision")).toHaveValue("Should we hire a baker?");
+  await page.reload();
+  await expect(page.getByLabel("Your decision")).toHaveValue("Should we hire a baker?");
+  await expect(page.locator(".from-agent")).toBeVisible();
+});
+
+test("the sample of version 1.0.0 goes, unless the person made it theirs", async ({ page }) => {
+  const old = () => ({ ...school(), id: "example", example: true }), keys = () => page.evaluate(() => window.lobby.state.keys());
+  // Only its own cards tapped.
+  const tapped = old();
+  tapped.facts[1]!.on = 5;
+  await openWith(page, { current: "example", "t.example": tapped });
+  await expect(page.getByLabel("Your decision")).toBeVisible();
+  expect(await keys()).toEqual(["current"]);
+  // Something said to an adviser: it stays, as a decision like any other, and can be deleted.
+  const said = old();
+  said.seats[0]!.talk.push({ you: "We have savings", say: "Then I worry less.", shift: 20, at: 6 });
+  await openWith(page, { current: "example", "t.example": said });
+  await expect(page.locator(".question")).toHaveText("Should our school move to a four-day week?");
+  await person(page, "Money").click();
+  await expect(page.locator(".bub-say")).toHaveText("Then I worry less.");
+  await page.getByRole("button", { name: "Your decisions" }).click();
+  await expect(page.locator(".list li small")).toHaveText("1 of 5 is for it.");
+  await page.getByRole("button", { name: /^Delete:/ }).click();
+  await page.getByText("Delete it").click();
+  await expect(page.locator(".about")).toBeVisible();
+  expect(await keys()).toEqual(["current"]);
+});
+
+test("facts already heard go on and off the table without asking anyone", async ({ page }) => {
+  await openWith(page, state());
   await expect(page.locator(".tally")).toHaveText("1 of 5 is for it.");
   await expect(page.locator(".bub-name")).toHaveText("Parents");
   await card(page, "Friday childcare is free").locator(".card-in").click();
@@ -161,7 +208,6 @@ test("an answer in the wrong form is a failure, not a made-up position", async (
 
 test("an answer in another language than the question is asked for again", async ({ page }) => {
   await page.goto("/page.html?stray");
-  await page.getByRole("button", { name: "New decision" }).click();
   await page.getByLabel("Your decision").fill("Should we open on the first of May?");
   await page.getByRole("button", { name: "Hear what they think" }).click();
   await expect(page.locator(".tally")).toHaveText("2 of 5 are for it.");
@@ -176,7 +222,7 @@ test("with agent tasks off, one button turns them on and carries on", async ({ p
 });
 
 test("stop leaves the table as it was", async ({ page }) => {
-  await page.goto("/page.html?slow");
+  await openWith(page, state(), "/page.html?slow");
   await page.getByLabel("A new fact").fill("The roof needs work");
   await page.getByLabel("A new fact").press("Enter");
   await page.getByRole("button", { name: "Stop" }).click();
@@ -185,7 +231,7 @@ test("stop leaves the table as it was", async ({ page }) => {
 });
 
 test("seats that fit, a decision on record, and the list of decisions", async ({ page }) => {
-  await page.goto("/page.html");
+  await openWith(page, state());
   await page.getByRole("button", { name: "New decision" }).click();
   await page.getByRole("button", { name: "Should the clinic open on Saturdays?" }).click();
   await page.getByRole("button", { name: "Pick five for this decision" }).click();
@@ -201,7 +247,7 @@ test("seats that fit, a decision on record, and the list of decisions", async ({
   await expect(page.locator(".stamp")).toHaveText("You decided: not yet");
   await page.getByRole("button", { name: "Your decisions" }).click();
   await expect(page.locator(".list li")).toHaveCount(2);
-  await page.getByRole("button", { name: /^Delete:/ }).click();
+  await page.getByRole("button", { name: /^Delete: Should the clinic/ }).click();
   await page.getByText("Delete it").click();
   await expect(page.locator(".list li")).toHaveCount(1);
   await expect(page.locator(".question")).toHaveText("Should our school move to a four-day week?");
@@ -225,6 +271,9 @@ test("agents read the table and hand things over, and nothing starts by itself",
 test("the widget shows the table and opens the page", async ({ page }) => {
   await page.setViewportSize({ width: 150, height: 150 });
   await page.goto("/widget.html");
+  await expect(page.locator(".q")).toHaveText("What are you deciding?");
+  await expect(page.locator(".sum")).toHaveText("Ask five advisers");
+  await openWith(page, state(), "/widget.html");
   await expect(page.locator(".sum")).toHaveText("1 of 5 is for it.");
   await expect(page.locator(".line svg")).toHaveCount(5);
   await page.locator(".widget").click();

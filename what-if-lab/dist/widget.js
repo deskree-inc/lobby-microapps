@@ -692,120 +692,19 @@ var span2 = (m, t) => {
   return s[0].toUpperCase() + s.slice(1);
 };
 
-// src/examples.ts
-var EXAMPLES = [
-  { id: "example-cafe", model: readModel({
-    title: "Second caf\xE9",
-    question: "Should I open a second caf\xE9?",
-    time: { unit: "month", steps: 24 },
-    outcome: { label: "Money made so far", before: "$", better: "more", start: "-upfront", formula: "outcome + sales - bills" },
-    goal: { value: 0, name: "Break even", words: "have earned it all back" },
-    choices: [
-      { label: "Full caf\xE9", set: [{ id: "upfront", label: "Money to open", value: 6e4, before: "$" }, { id: "size", label: "Of those customers, it can serve", value: 100, after: "%" }, { id: "running", label: "Of those costs, it has", value: 100, after: "%" }] },
-      { label: "Takeaway window", set: [{ id: "upfront", label: "Money to open", value: 18e3, before: "$" }, { id: "size", label: "Of those customers, it can serve", value: 55, after: "%" }, { id: "running", label: "Of those costs, it has", value: 50, after: "%" }] }
-    ],
-    doubts: [
-      { id: "customers", label: "Customers a day", min: 40, max: 260, low: 90, high: 170, whole: true, why: "Your first caf\xE9 is the best guide, but a new street is a new street." },
-      { id: "spend", label: "They spend", before: "$", min: 3, max: 14, low: 6, high: 9, why: "Coffee alone is near the low end, coffee and lunch near the high end." },
-      { id: "costs", label: "Costs a month", before: "$", min: 8e3, max: 3e4, low: 16500, high: 21500, why: "Rent, wages, and what you sell." },
-      { id: "fill", label: "Months until it fills up", min: 1, max: 18, low: 3, high: 12, whole: true, why: "Regulars take time to find." }
-    ],
-    parts: [
-      { id: "sales", label: "Sales a month", formula: "customers * size / 100 * ramp(fill) * max(0, 1 + 0.1 * luck) * 26 * spend" },
-      { id: "bills", label: "Bills a month", formula: "costs * running / 100" }
-    ],
-    surprises: [
-      { label: "A rival opens next door", effects: [{ on: "customers", times: 0.8, from: 7 }] },
-      { label: "Costs go up 15%", effects: [{ on: "costs", times: 1.15, from: 9 }] },
-      { label: "The street is dug up", effects: [{ on: "customers", times: 0.45, from: 4, to: 7 }] },
-      { label: "I raise prices 8%", effects: [{ on: "spend", times: 1.08, from: 3 }] }
-    ],
-    notes: ["Open 26 days a month.", "Sales wobble by about a tenth from month to month."]
-  }) },
-  { id: "example-thesis", model: readModel({
-    title: "Thesis by June",
-    question: "Will I finish my thesis if I keep my job?",
-    time: { unit: "week", steps: 26 },
-    outcome: { label: "Finished pages", after: "pages", better: "more", start: "40", formula: "outcome + written" },
-    goal: { value: 200, name: "Thesis done", words: "have all 200 pages" },
-    choices: [
-      { label: "Keep working full time", set: [{ id: "extra", label: "Extra writing days a week", value: 0 }] },
-      { label: "Drop to four days", set: [{ id: "extra", label: "Extra writing days a week", value: 1 }] }
-    ],
-    doubts: [
-      { id: "days", label: "Writing days a week", min: 1, max: 7, low: 2, high: 4, why: "Evenings and weekends that really happen, not the ones you plan." },
-      { id: "pages", label: "Pages on a good day", min: 0.5, max: 6, low: 1.5, high: 4 },
-      { id: "cut", label: "Cut when you revise", after: "%", min: 0, max: 60, low: 10, high: 30, whole: true, why: "Most drafts lose a tenth to a third." },
-      { id: "warm", label: "Weeks to get going", min: 0, max: 10, low: 1, high: 5, whole: true }
-    ],
-    parts: [{ id: "written", label: "Pages kept a week", formula: "(days + extra) * pages * (1 - cut / 100) * ramp(warm) * max(0, 1 + 0.35 * luck)" }],
-    surprises: [
-      { label: "I'm ill for two weeks", effects: [{ on: "written", times: 0, from: 10, to: 11 }] },
-      { label: "My advisor wants a chapter redone", effects: [{ on: "outcome", plus: -25, from: 16 }] },
-      { label: "I go on a writing retreat", effects: [{ on: "days", plus: 3, from: 8, to: 9 }] },
-      { label: "I can reuse my conference paper", effects: [{ on: "outcome", plus: 22, from: 5 }] }
-    ],
-    notes: ["You already have 40 pages that will stay."]
-  }) },
-  { id: "example-clinic", model: readModel({
-    title: "Our own scanner",
-    question: "Should our clinic get its own scanner?",
-    time: { unit: "month", steps: 36 },
-    outcome: { label: "Money made so far", before: "$", better: "more", start: "-upfront", formula: "outcome + fees - bills" },
-    goal: { value: 0, name: "Pays for itself", words: "see it pay for itself" },
-    choices: [
-      { label: "Buy it", set: [{ id: "upfront", label: "Paid on day one", value: 18e4, before: "$" }, { id: "lease", label: "Lease a month", value: 0, before: "$" }] },
-      { label: "Lease it", set: [{ id: "upfront", label: "Paid on day one", value: 2e4, before: "$" }, { id: "lease", label: "Lease a month", value: 5600, before: "$" }] }
-    ],
-    doubts: [
-      { id: "scans", label: "Scans a week", min: 5, max: 70, low: 16, high: 38, whole: true, why: "Count the ones you refer out today, then ask how many would stay." },
-      { id: "fee", label: "Paid per scan", before: "$", min: 80, max: 300, low: 140, high: 190 },
-      { id: "costs", label: "Running cost a month", before: "$", min: 4e3, max: 22e3, low: 9500, high: 14e3, why: "Staff, service contract, space." },
-      { id: "fill", label: "Months until it is busy", min: 1, max: 18, low: 2, high: 8, whole: true }
-    ],
-    parts: [
-      { id: "fees", label: "Fees a month", formula: "scans * ramp(fill) * max(0, 1 + 0.12 * luck) * 4.3 * fee" },
-      { id: "bills", label: "Bills a month", formula: "costs + lease" }
-    ],
-    surprises: [
-      { label: "The hospital gets one too", effects: [{ on: "scans", times: 0.75, from: 12 }] },
-      { label: "It breaks for three months", effects: [{ on: "scans", times: 0, from: 14, to: 16 }] },
-      { label: "Insurers cut the fee 10%", effects: [{ on: "fee", times: 0.9, from: 10 }] },
-      { label: "A second doctor joins", effects: [{ on: "scans", times: 1.25, from: 9 }] }
-    ]
-  }) },
-  { id: "example-hire", model: readModel({
-    title: "First employee",
-    question: "Should I hire my first employee?",
-    time: { unit: "month", steps: 18 },
-    outcome: { label: "Money made so far", before: "$", better: "more", start: "-8000", formula: "outcome + billed - salary" },
-    goal: { value: 0, name: "Break even", words: "leave me better off" },
-    doubts: [
-      { id: "days", label: "Days I can bill for them", min: 2, max: 22, low: 8, high: 17, whole: true, why: "Each month, once they are up to speed." },
-      { id: "rate", label: "Day rate", before: "$", min: 200, max: 1e3, low: 420, high: 620 },
-      { id: "salary", label: "Salary and costs a month", before: "$", min: 3e3, max: 9e3, low: 4800, high: 6200 },
-      { id: "busy", label: "Months until they are busy", min: 1, max: 12, low: 2, high: 7, whole: true }
-    ],
-    parts: [{ id: "billed", label: "Billed a month", formula: "days * ramp(busy) * max(0, 1 + 0.15 * luck) * rate" }],
-    surprises: [
-      { label: "My best client leaves", effects: [{ on: "days", times: 0.65, from: 6 }] },
-      { label: "They quit in month nine", effects: [{ on: "billed", times: 0, from: 9, to: 12 }, { on: "salary", times: 0.2, from: 9, to: 12 }, { on: "outcome", plus: -4e3, from: 12 }] },
-      { label: "A slow quarter", effects: [{ on: "days", times: 0.5, from: 4, to: 6 }] },
-      { label: "I raise my rate 8%", effects: [{ on: "rate", times: 1.08, from: 4 }] }
-    ],
-    notes: ["$8,000 to find them and set them up."]
-  }) }
-];
-
 // src/store.ts
 var MAX = 60;
 var KEY = "d:";
 var LAST = "last";
-var SEEDED = "seeded";
 var EVENT = "decision-changed";
 var state = () => window.lobby.state;
 var json = (v) => JSON.parse(JSON.stringify(v));
+var leftOver = (v) => {
+  const d = v;
+  return !!d?.example && !d.changed;
+};
 function revive(v) {
+  if (leftOver(v)) return null;
   try {
     const d = v, model = readModel(d.model);
     let before;
@@ -818,7 +717,6 @@ function revive(v) {
     }
     return {
       id: String(d.id),
-      ...d.example ? { example: true } : {},
       created: Number(d.created) || 0,
       changed: Number(d.changed) || 0,
       model,
@@ -831,15 +729,15 @@ function revive(v) {
   }
 }
 async function readAll() {
-  if (!await state().get(SEEDED)) {
-    for (const e of EXAMPLES) await state().set(KEY + e.id, json(fromExample(e)));
-    await state().set(SEEDED, true);
-  }
   const all = await Promise.all((await state().keys()).filter((k) => k.startsWith(KEY)).map((k) => state().get(k)));
-  const order = EXAMPLES.map((e) => e.id);
-  return all.map(revive).filter((d) => d !== null).sort((a, b) => Number(!!a.example) - Number(!!b.example) || (a.example ? order.indexOf(a.id) - order.indexOf(b.id) : b.created - a.created));
+  return all.map(revive).filter((d) => d !== null).sort((a, b) => b.created - a.created);
 }
-var fromExample = (e) => ({ id: e.id, example: true, created: 0, changed: 0, model: e.model, now: startOf(e.model), talk: [] });
+async function clearExamples() {
+  const keys = await state().keys();
+  if (!keys.includes("seeded")) return;
+  for (const k of keys.filter((k2) => k2.startsWith(KEY))) if (leftOver(await state().get(k))) await state().remove(k);
+  await state().remove("seeded");
+}
 async function read(id) {
   return revive(await state().get(KEY + id));
 }
@@ -850,6 +748,7 @@ async function save(d, from) {
   tell(d.id, from);
 }
 async function add(model, from, talk = []) {
+  await clearExamples();
   if ((await state().keys()).filter((k) => k.startsWith(KEY)).length >= MAX) throw new Error(`The lab holds ${MAX} decisions. Delete one first.`);
   const at = Date.now(), d = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: startOf(model), talk };
   await save(d, from);
@@ -914,7 +813,7 @@ function serveTools(from) {
     return { ok: true, id: d.id, ...results(d) };
   });
   serve("list_decisions", async () => ({
-    decisions: (await readAll()).filter((d) => !d.example).map((d) => ({ id: d.id, question: d.model.question, odds_in_100: odds(d.model, d.now.goal, futures(d.model, d.now)), changed: new Date(d.changed).toISOString() }))
+    decisions: (await readAll()).map((d) => ({ id: d.id, question: d.model.question, odds_in_100: odds(d.model, d.now.goal, futures(d.model, d.now)), changed: new Date(d.changed).toISOString() }))
   }));
   serve("get_decision", async ({ id }) => {
     const d = await found(id);
@@ -954,9 +853,9 @@ async function draw() {
   const [all, last] = await Promise.all([readAll(), lastOpened()]);
   const d = all.find((x) => x.id === last) ?? all[0];
   if (!d) {
-    title.textContent = "What-if lab";
+    title.textContent = "What are you deciding?";
     number.textContent = "";
-    says.textContent = "What are you deciding?";
+    says.textContent = "See hundreds of ways it could go.";
     box.setAttribute("aria-label", "Open What-if lab");
     return;
   }

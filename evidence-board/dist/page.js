@@ -1,7 +1,6 @@
 // src/board.ts
 var MAX_FACTS = 120;
 var MAX_LINKS = 240;
-var SAMPLE_ID = "sample";
 var clip = (v, n) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "";
 var newId = () => Math.random().toString(36).slice(2, 10);
 var openClashes = (b) => b.links.filter((l) => l.kind === "clash" && !l.trust);
@@ -237,18 +236,31 @@ function report(b) {
     const [x, y] = pair(l);
     return l.trust === "both" ? `- ${l.text} Both can be true: ${say2(x)} and ${say2(y)}` : `- ${l.text} Trusted: ${say2(l.trust === x.id ? x : y)}. Not trusted: ${say2(l.trust === x.id ? y : x)}`;
   }), "");
-  const dated = b.facts.filter((f) => f.date).sort((x, y) => x.date.localeCompare(y.date)), rest = b.facts.filter((f) => !f.date);
+  const dated = b.facts.filter((f) => f.date).sort((x, y) => x.date.localeCompare(y.date)), rest2 = b.facts.filter((f) => !f.date);
   if (dated.length) out.push("THE STORY BY DAY", ...dated.map((f) => `- ${dayWords(f.date)}: ${say2(f)}`), "");
-  if (rest.length) out.push("OTHER FACTS", ...rest.map((f) => `- ${say2(f)}`), "");
+  if (rest2.length) out.push("OTHER FACTS", ...rest2.map((f) => `- ${say2(f)}`), "");
   if (b.docs.length) out.push("DOCUMENTS", ...b.docs.map((d) => `- ${d.name}${d.problem ? ` (not read: ${d.problem})` : ""}`));
   return out.join("\n").trim();
 }
 var state = () => window.lobby.state;
 var boardKey = (id) => `board.${id}`;
 var textKey = (id) => `text.${id}`;
-var entry = (b) => ({ id: b.id, title: b.title, updatedAt: b.updatedAt, facts: b.facts.length, open: openClashes(b).length, ...b.sample ? { sample: true } : {} });
+var entry = (b) => ({ id: b.id, title: b.title, updatedAt: b.updatedAt, facts: b.facts.length, open: openClashes(b).length });
+var OLD = "sample";
+var OLD_MARK = 1544696318;
+function leftOver(b) {
+  const words3 = JSON.stringify([b.title, b.docs, b.facts.map((f) => ({ ...f, x: 0, y: 0 })), b.links, b.questions]);
+  let mark = 0;
+  for (let i = 0; i < words3.length; i++) mark = Math.imul(mark, 31) + words3.charCodeAt(i) | 0;
+  return b.updatedAt === 0 || mark === OLD_MARK;
+}
 async function listBoards() {
-  return await state().get("boards") ?? [];
+  const all2 = await state().get("boards") ?? [], old = all2.some((e) => e.id === OLD) ? await loadBoard(OLD) : void 0;
+  return old && leftOver(old) ? all2.filter((e) => e.id !== OLD) : all2;
+}
+async function clearSample() {
+  const old = await loadBoard(OLD);
+  if (old && leftOver(old)) await deleteBoard(OLD);
 }
 async function loadBoard(id) {
   return await state().get(boardKey(id));
@@ -818,65 +830,6 @@ function freeSpot(board2, height, id, x, y) {
   return { x, y };
 }
 
-// src/sample.ts
-var DOCS = [
-  ["d1", "Lease", "2026-02-01", "Lease: storeroom, Harbor Street. Signed 1 February 2026.\n11. The tenant keeps the storeroom clean and dry.\n12. The landlord repairs pipes within 7 days of written notice.\n13. The tenant insures its own stock."],
-  ["d2", "Email from Priya", "2026-03-03", "Date: 3 March 2026\nTo: Tom, the landlord\n\nHi Tom, there is water on the floor by bay 4 again. Can someone look at the pipe this week?\nPriya"],
-  ["d3", "Maintenance log", "2026-03-05", "5 March 2026 | Harbor Street, bay 4\nPipe checked, no fault found. No further action. T."],
-  ["d4", "Alarm company call", "2026-03-14", "Call log, 14 March 2026, 02:10\nWater sensor triggered at Harbor Street. Guard on site at 02:31 reports the storeroom flooded, 20 cm deep."],
-  ["d5", "Plumber's report", "2026-03-16", "16 March 2026, Harbor Street storeroom.\nFailed joint above bay 4. The joint had been corroded for months, and rust was easy to see."],
-  ["d6", "Claim form", "2026-03-20", "Claim form, 20 March 2026\n[page 2] When did you first notice the problem? No sign of a leak before 14 March. We acted at once.\n[page 4] Value of stock lost in the flood: $61,500. See attached list."],
-  ["d7", "Supplier invoices", "2026-02-28", "Supplier invoices, February 2026\nShelving stock | $30,200\nBoxed stock | $18,000\nTotal delivered to the storeroom: $48,200. Paid in full."]
-];
-var FACTS = [
-  ["there is water on the floor by bay 4 again", "d2", "", "2026-03-03", 40, 40],
-  ["Pipe checked, no fault found", "d3", "", "2026-03-05", 270, 232],
-  ["The landlord repairs pipes within 7 days of written notice", "d1", "clause 12", void 0, 30, 420],
-  ["the storeroom flooded, 20 cm deep", "d4", "02:31", "2026-03-14", 415, 480],
-  ["No sign of a leak before 14 March", "d6", "page 2", "2026-03-20", 960, 40],
-  ["Total delivered to the storeroom: $48,200", "d7", "", void 0, 690, 470],
-  ["Value of stock lost in the flood: $61,500", "d6", "page 4", "2026-03-20", 1010, 290],
-  ["The joint had been corroded for months", "d5", "", "2026-03-16", 655, 190]
-];
-var sampleTexts = () => Object.fromEntries(DOCS.map(([id, , , text2]) => [id, text2]));
-function sampleBoard() {
-  const texts2 = sampleTexts();
-  const facts = FACTS.map(([quote, doc, where, date, x, y], i) => ({
-    id: `f${i + 1}`,
-    quote,
-    doc,
-    ...where ? { where } : {},
-    ...date ? { date } : {},
-    check: findQuote(texts2[doc], quote) ? "found" : "missing",
-    x,
-    y
-  }));
-  return {
-    id: SAMPLE_ID,
-    sample: true,
-    title: "Who pays for the flooded storeroom?",
-    updatedAt: 0,
-    next: 100,
-    docs: DOCS.map(([id, name, date]) => ({ id, name, date })),
-    facts,
-    links: [
-      { id: "l1", a: "f1", b: "f3", kind: "link", text: "starts the 7 days" },
-      { id: "l2", a: "f1", b: "f2", kind: "link", text: "answered by this visit" },
-      { id: "l3", a: "f3", b: "f4", kind: "link", text: "the repair was late" },
-      { id: "l4", a: "f8", b: "f4", kind: "link", text: "the cause" },
-      { id: "l5", a: "f4", b: "f7", kind: "link", text: "what was lost" },
-      { id: "l6", a: "f2", b: "f8", kind: "clash", text: "Was the pipe fine on 5 March?" },
-      { id: "l7", a: "f1", b: "f5", kind: "clash", text: "Was there a leak before the flood?" },
-      { id: "l8", a: "f6", b: "f7", kind: "clash", text: "How much stock was really there?" }
-    ],
-    questions: [
-      { q: "Who knew first?", a: "Priya reported water on 3 March. The landlord knew by 5 March at the latest, because the maintenance log records a visit that day.", facts: ["f1", "f2"] },
-      { q: "Was the landlord late?", a: "The email of 3 March started the 7 days, so the repair was due by 10 March. The storeroom flooded on 14 March.", facts: ["f1", "f3", "f4"] },
-      { q: "What's the weakest part of the claim?", a: "The claim form is contradicted twice: by Priya's email about an earlier leak, and by invoices $13,300 below the amount claimed.", facts: ["f5", "f1", "f7", "f6"] }
-    ]
-  };
-}
-
 // src/tools.ts
 var text = (v) => typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
 async function find(name) {
@@ -897,14 +850,13 @@ function serveTools(hooks = {}) {
     await hooks.before?.();
     return execute(i);
   } });
-  tool("list_boards", async () => ({ boards: (await listBoards()).map((e) => ({ name: e.title, facts: e.facts, disagreements_to_settle: e.open, ...e.sample ? { made_up_sample: true } : {} })) }));
+  tool("list_boards", async () => ({ boards: (await listBoards()).map((e) => ({ name: e.title, facts: e.facts, disagreements_to_settle: e.open })) }));
   tool("get_board", async (i) => {
     const b = await find(i["board"]);
     if ("error" in b) return b;
     const lost = distrusted(b);
     return {
       name: b.title,
-      ...b.sample ? { made_up_sample: true } : {},
       facts: b.facts.map((f) => ({ id: f.id, quote: f.quote, source: sourceLine(b, f), ...f.date ? { date: f.date } : {}, quote_checked: f.check, ...lost.has(f.id) ? { person_does_not_trust: true } : {} })),
       connections: b.links.filter((l) => l.kind === "link").map((l) => ({ between: [l.a, l.b], why: l.text })),
       disagreements: b.links.filter((l) => l.kind === "clash").map((l) => ({ between: [l.a, l.b], question: l.text, settled: l.trust === void 0 ? "not yet" : l.trust === "both" ? "both can be true" : `the person trusts ${l.trust}` }))
@@ -914,7 +866,6 @@ function serveTools(hooks = {}) {
     if (hooks.busy?.()) return { error: "The person's agent is working on that board right now. Try again in a minute." };
     const b = await find(i["board"]);
     if ("error" in b) return b;
-    if (b.sample) return { error: "That is the made-up sample board. Ask the person to make a board of their own first." };
     if (b.facts.length >= MAX_FACTS) return { error: `The board is full: ${MAX_FACTS} facts.` };
     const quote = text(i["quote"]), source = text(i["source"]), date = day(i["date"]);
     if (!quote || !source) return { error: "A fact needs a quote and a source." };
@@ -1280,14 +1231,20 @@ var make = (tag, text2 = "", cls = "") => {
 };
 var count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 var REST = "Drag the cards to rearrange them. Pull the arrow on a card's corner to another card to connect them.";
-var board = sampleBoard();
-var texts = sampleTexts();
+var rest = () => openClashes(board).length ? `${REST} Click a red label to see why two facts disagree.` : REST;
+var board = emptyBoard("");
+var texts = {};
+var blank = () => board.title === "";
 var step = null;
 var lit = null;
 var undos = [];
 var agent = new Agent();
 var timer;
 function save() {
+  if (blank()) {
+    if (!board.facts.length) return;
+    board.title = "New board";
+  }
   clearTimeout(timer);
   timer = setTimeout(() => void flush(), 400);
 }
@@ -1316,7 +1273,9 @@ function remember() {
 function undo() {
   const last = agent.busy ? void 0 : undos.pop();
   if (!last) return;
+  const { title } = board;
   board = JSON.parse(last);
+  board.title ||= title;
   lit = null;
   save();
   draw();
@@ -1339,6 +1298,7 @@ var touched = false;
 function say(text2, wrong = false) {
   $("say").textContent = text2;
   $("say").classList.toggle("wrong", wrong);
+  $("app").classList.toggle("quiet", text2 === "");
   undoButton();
 }
 function undoButton() {
@@ -1354,11 +1314,15 @@ function draw() {
   const day2 = step === null ? null : all2[step];
   wall.show(board, { day: day2, lit: lit?.facts ?? null });
   const open2 = openClashes(board).length, clashes = board.links.filter((l) => l.kind === "clash").length;
-  $("title").textContent = board.title;
-  $("sub").textContent = `${board.sample ? "A made-up case to try. " : ""}${docCount()}, ${count(board.facts.length, "fact")}${clashes && !open2 ? ", every disagreement settled" : ""}`;
+  $("app").classList.toggle("blank", blank());
+  $("boards").disabled = blank();
+  $("title").textContent = board.title || "Evidence board";
+  $("sub").textContent = blank() ? "" : `${docCount()}, ${count(board.facts.length, "fact")}${clashes && !open2 ? ", every disagreement settled" : ""}`;
   $("settle").hidden = open2 === 0;
   $("settle").textContent = `${count(open2, "disagreement")} to settle`;
   $("nothing").hidden = board.facts.length > 0 || agent.busy;
+  $("intro").hidden = !blank();
+  $("bare").hidden = blank();
   $("docs").textContent = board.docs.length ? docCount() : "Documents";
   $("chips").replaceChildren(...board.questions.map((q) => {
     const b = make("button", q.q, "chip");
@@ -1370,7 +1334,7 @@ function draw() {
       const on = lit?.q === q.q;
       lit = on || !q.facts.length ? null : { q: q.q, facts: new Set(q.facts) };
       step = null;
-      say(on ? REST : q.a);
+      say(on ? rest() : q.a);
       draw();
     };
     return b;
@@ -1402,12 +1366,21 @@ async function open(id) {
     undos = [];
   }
   board = b;
-  texts = b.sample ? sampleTexts() : await loadTexts(id);
+  texts = await loadTexts(id);
   step = null;
   lit = null;
   await setCurrent(id);
   draw();
   wall.fit(false);
+}
+function noBoard() {
+  agent.forget();
+  board = emptyBoard("");
+  texts = {};
+  undos = [];
+  step = lit = null;
+  draw();
+  say("");
 }
 var playing;
 function stopPlaying() {
@@ -1709,14 +1682,14 @@ async function pin(folder) {
   else undos.pop();
   board = JSON.parse(was.board);
   texts = was.texts;
-  await setCurrent(board.id);
+  if (!blank()) await setCurrent(board.id);
   if (!fresh) {
     await saveBoard(board);
     await saveTexts(board.id, texts);
   }
   draw();
   wall.fit(false);
-  say(REST);
+  say(blank() ? "" : rest());
   openAdd(into);
   $("addSay").textContent = out.ok ? "Your agent found no facts to pin in these. Say what you want to find out, then try again." : outcome(out);
   if (!out.ok && out.reason === NO_FOLDER) $("folder").open = true;
@@ -1738,7 +1711,7 @@ $("addNo").onclick = () => {
   add.close();
 };
 $("new").onclick = () => openAdd("new");
-$("more").onclick = $("first").onclick = () => openAdd(board.sample ? "new" : "here");
+$("more").onclick = $("first").onclick = () => openAdd(blank() ? "new" : "here");
 document.addEventListener("dragover", (e) => {
   e.preventDefault();
   if (e.dataTransfer?.types.includes("Files")) $(add.open ? "drop" : "wall").classList.add("over");
@@ -1751,7 +1724,7 @@ document.addEventListener("drop", (e) => {
   unhover();
   const files = [...e.dataTransfer?.files ?? []];
   if (!files.length || agent.busy || !add.open && document.querySelector("dialog[open]")) return;
-  if (!add.open) openAdd(board.sample ? "new" : "here");
+  if (!add.open) openAdd(blank() ? "new" : "here");
   void take(files);
 });
 function unhover() {
@@ -1878,7 +1851,7 @@ $("note").onclick = () => {
   const f = { id: `f${board.next++}`, quote: BLANK, check: "unchecked", x: 0, y: 0 }, [x, y] = wall.centre();
   board.facts.push(f);
   Object.assign(f, freeSpot(board, wall.height, f.id, x, y));
-  save();
+  if (!blank()) save();
   draw();
   openCard(f);
   $("cardNote").select();
@@ -2015,10 +1988,10 @@ $("boards").onclick = async () => {
   if (!toggle("boardsPop", "boards")) return;
   await flush();
   $("boardSay").textContent = "";
-  $("delete").textContent = board.sample ? "Remove the sample" : "Delete this board";
+  $("delete").textContent = "Delete this board";
   $("name").value = board.title;
   const all2 = await listBoards();
-  $("boardList").replaceChildren(...[...all2, ...all2.some((b) => b.sample) ? [] : [{ id: "", title: "Try the sample", facts: 8, open: 3, updatedAt: 0 }]].map((b) => {
+  $("boardList").replaceChildren(...all2.map((b) => {
     const li = make("li"), go = make("button");
     go.type = "button";
     go.setAttribute("aria-current", String(b.id === board.id));
@@ -2030,9 +2003,8 @@ $("boards").onclick = async () => {
       }
       closePops();
       stopPlaying();
-      if (!b.id) await saveBoard(sampleBoard());
-      await open(b.id || SAMPLE_ID);
-      say(REST);
+      await open(b.id);
+      say(rest());
     };
     li.append(go);
     return li;
@@ -2064,7 +2036,7 @@ $("delete").onclick = async () => {
     $("boardSay").textContent = "Press Stop first.";
     return;
   }
-  if (!board.sample && $("delete").textContent !== "Press again to delete it for good") {
+  if ($("delete").textContent !== "Press again to delete it for good") {
     $("delete").textContent = "Press again to delete it for good";
     return;
   }
@@ -2073,18 +2045,14 @@ $("delete").onclick = async () => {
   await deleteBoard(board.id);
   closePops();
   const next = await currentId();
-  if (next) await open(next);
-  else {
-    await saveBoard(sampleBoard());
-    await open(SAMPLE_ID);
-  }
-  say(REST);
+  if (!next) return noBoard();
+  await open(next);
+  say(rest());
 };
 $("docs").onclick = () => {
   if (toggle("docsPop", "docs")) drawDocs();
 };
 function drawDocs() {
-  $("more").textContent = board.sample ? "Use my own documents" : "Add documents";
   $("docList").replaceChildren(...board.docs.map((d, i) => {
     const li = make("li"), b = make("button"), mine = board.facts.filter((f) => f.doc === d.id).map((f) => f.id), key = `doc:${d.id}`;
     b.type = "button";
@@ -2105,7 +2073,7 @@ $("wall").addEventListener("click", (e) => {
   if (wall.clicked(e)) return;
   if (e.target === $("wall") && lit) {
     lit = null;
-    say(REST);
+    say(rest());
     draw();
   }
 });
@@ -2133,13 +2101,12 @@ for (const d of document.querySelectorAll("dialog")) d.addEventListener("click",
 async function start() {
   if (await window.lobby.surface() === "background") return;
   try {
+    await clearSample();
     const id = await currentId();
-    if (id) await open(id);
-    else {
-      await saveBoard(board, false);
-      await open(board.id);
-    }
-    say(board.sample ? `${REST} Click a red label to see why two facts disagree.` : REST);
+    if (id) {
+      await open(id);
+      say(rest());
+    } else noBoard();
   } catch (e) {
     draw();
     wall.fit(false);

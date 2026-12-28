@@ -183,9 +183,11 @@ export class Live {
       this.#drawn = "";
       this.draw();
     };
+    const own = this.#d.sets().length > 0;
     return h("section", { className: "middle" }, h("h1", {}, "Quiz each other"),
       h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them this app when they join."),
-      h("div", { className: "acts" }, button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"))), this.#say(), this.#keep());
+      !own && h("p", {}, "To host one, choose your notes first, so there are questions to ask."),
+      h("div", { className: "acts" }, own && button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"), own ? "btn" : "btn main", own ? {} : { "data-first": "" })), this.#say(), this.#keep());
   }
 
   #lobby(): HTMLElement {
@@ -195,7 +197,7 @@ export class Live {
     const chips = <T,>(label: string, list: readonly T[], on: T | undefined, name: (t: T) => string, pick: (t: T) => void) => h("fieldset", {}, h("legend", {}, label), h("div", { className: "chips" },
       ...list.map((x) => button(name(x), () => { pick(x); again(); }, "chip", { "aria-pressed": x === on }))));
     return h("section", { className: "setup" }, h("div", { className: "choices" }, h("h1", {}, "Set up the quiz"),
-      chips("Questions from", sets, set, (s) => s.name, (s) => { this.#set = s.id; }),
+      set ? chips("Questions from", sets, set, (s) => s.name, (s) => { this.#set = s.id; }) : h("p", {}, "You have no questions to ask yet. End the session, choose your notes, then host again."),
       chips("How many", [5, 10, 20], this.#count, String, (n) => { this.#count = n; }),
       chips("Time for each", [...SECONDS], this.#seconds, (n) => `${n} seconds`, (n) => { this.#seconds = n; }),
       h("div", { className: "acts" }, button(this.#starting ? "Starting" : "Start the quiz", () => set && void this.#begin(set), "btn main", { disabled: this.#starting || !set, "data-first": "" })),

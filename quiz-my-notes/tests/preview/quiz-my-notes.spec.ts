@@ -36,13 +36,19 @@ async function answer(page: Page, ok: boolean): Promise<Q> {
   return q;
 }
 
-test("the example can be tried with nothing set up, and is never saved", async ({ page }) => {
+test("a new app holds nothing, and asks for the person's notes", async ({ page }) => {
   await go(page, "nofolder");
   await expect(page.locator("h1")).toHaveText("Get quizzed on your own notes");
-  await button(page, "Try the example").click();
-  for (let i = 0; i < 200 && (await page.locator(".round").count()); i++) { await page.keyboard.press("a"); await page.keyboard.press("ArrowRight"); }
-  await expect(page.locator("h1")).toContainText("of 4 right");
-  await button(page, "Done").click();
+  await expect(page.locator(".hero button")).toHaveText(["Choose your notes", "Live quiz"]);
+  await expect(page.locator(".sets")).toHaveCount(0);
+  // With no questions there is a quiz to join, and none to host.
+  await button(page, "Live quiz").click();
+  await expect(page.locator(".middle")).toContainText("To host one, choose your notes first");
+  await expect(button(page, "Host a quiz")).toHaveCount(0);
+  await expect(button(page, "Join a quiz")).toBeFocused();
+  await button(page, "Back").click();
+  await button(page, "Choose your notes").click();
+  await expect(button(page, "Choose your notes folder")).toBeVisible();
   expect(await saved(page)).toEqual([]);
 });
 
@@ -140,13 +146,8 @@ test("the end of a round only says a question waits longer when it does", async 
   await expect(page.locator(".middle p").first()).toContainText("None of them waits longer now");
 });
 
-test("the example can be tried again, and a set whose new questions must wait says so", async ({ page }) => {
+test("a set whose new questions must wait says so", async ({ page }) => {
   await go(page);
-  for (let round = 0; round < 2; round++) {
-    await button(page, "Try the example").click();
-    for (let i = 0; i < 200 && (await page.locator(".round").count()); i++) { await page.keyboard.press("a"); await page.keyboard.press("ArrowRight"); }
-    await button(page, "Done").click();
-  }
   await makeSet(page);
   await button(page, "All sets").click();
   await page.evaluate((date) => window.lobby.state.set("day", { date, fresh: 10 } as never), day(0));

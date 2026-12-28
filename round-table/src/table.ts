@@ -44,8 +44,6 @@ export interface Table {
   facts: Fact[];
   created: number;
   updated: number;
-  /** The sample every new person sees: its first answers were written by hand. */
-  example?: true;
   decided?: { choice: Choice; why: string; at: number };
 }
 
@@ -190,6 +188,5 @@ export function writeUp(t: Table): string {
   }
   const off = t.facts.filter((f) => !f.on && f.by !== "round");
   if (off.length) lines.push("", "Still to find out", ...off.map((f) => `- ${f.text}?`));
-  if (t.example) lines.push("", "This is the sample table: its first answers were written by hand.");
   return lines.join("\n");
 }

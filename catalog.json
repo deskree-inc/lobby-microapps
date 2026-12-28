@@ -456,7 +456,7 @@
     },
     {
       "path": "evidence-board/dist",
-      "about": "Turns a pile of documents into a wall of facts. Drop in contracts, emails, reports, invoices or notes, and your agent pins each fact that matters as a card with its exact quote. String joins the facts that belong together, and red string joins the ones that disagree. Click a red label to read both quotes in their documents and decide which one you trust.\n\nDrag the cards around, pull a string between two of them and have your agent test it, ask a question and see which cards the answer rests on, or press Play to watch the story build up day by day. Every quote is looked up in its document, and one that isn't there word for word is marked. It reads PDF, Word, Excel, PowerPoint, email and text itself; for scans and photos, your agent reads a folder you pick.\n\nIt opens on a made-up case you can play with, copies the board out as a report, and shows on Home what is left to settle. Your agents can read a board as evidence and pin facts to it.",
+      "about": "Turns a pile of documents into a wall of facts. Drop in contracts, emails, reports, invoices or notes, and your agent pins each fact that matters as a card with its exact quote. String joins the facts that belong together, and red string joins the ones that disagree. Click a red label to read both quotes in their documents and decide which one you trust.\n\nDrag the cards around, pull a string between two of them and have your agent test it, ask a question and see which cards the answer rests on, or press Play to watch the story build up day by day. Every quote is looked up in its document, and one that isn't there word for word is marked. It reads PDF, Word, Excel, PowerPoint, email and text itself; for scans and photos, your agent reads a folder you pick.\n\nIt copies the board out as a report, and shows on Home what is left to settle. Your agents can read a board as evidence and pin facts to it.",
       "screens": [
         "evidence-board/screens/1.jpg",
         "evidence-board/screens/2.jpg",
@@ -480,7 +480,7 @@
     },
     {
       "path": "quiz-my-notes/dist",
-      "about": "Reading your notes again feels like learning; being asked is what makes them stick. Pick your notes and your agent writes the questions. The ones you miss come back tomorrow, and the ones you know wait longer each time, up to two months.\n\nEvery answer shows the line of your notes it rests on, looked up word for word, and a question without one is thrown away. It reads PDF, Word, PowerPoint, Markdown and text, but not photos or scans yet.\n\nBefore an exam, turn the same questions into a live quiz: send classmates the invitation and everyone answers at once. An example is ready to try with no notes at all.",
+      "about": "Reading your notes again feels like learning; being asked is what makes them stick. Pick your notes and your agent writes the questions. The ones you miss come back tomorrow, and the ones you know wait longer each time, up to two months.\n\nEvery answer shows the line of your notes it rests on, looked up word for word, and a question without one is thrown away. It reads PDF, Word, PowerPoint, Markdown and text, but not photos or scans yet.\n\nBefore an exam, turn the same questions into a live quiz: send classmates the invitation and everyone answers at once.",
       "screens": [
         "quiz-my-notes/screens/1.jpg",
         "quiz-my-notes/screens/2.jpg",
@@ -533,7 +533,7 @@
     },
     {
       "path": "round-table/dist",
-      "about": "Put a decision to five advisers with different jobs, such as Money, Law, Parents and a Skeptic, and see where each one stands between against and for. Then put a fact on the table, a real one or a what-if, and watch who changes their mind. Take it off again and they walk back.\n\nEach adviser is a separate run of your own agent, so they can't copy each other. Every one names what would move them most, and the table tells you which unknown is most worth finding out. Drag an adviser to where you want them, and they say what it would take. Argue with one, let them hear each other, then keep what you decided and copy the whole table as text.\n\nIt opens on a sample you can play with right away. For your own decision, type it as a question and pick who sits there.",
+      "about": "Put a decision to five advisers with different jobs, such as Money, Law, Parents and a Skeptic, and see where each one stands between against and for. Then put a fact on the table, a real one or a what-if, and watch who changes their mind. Take it off again and they walk back.\n\nEach adviser is a separate run of your own agent, so they can't copy each other. Every one names what would move them most, and the table tells you which unknown is most worth finding out. Drag an adviser to where you want them, and they say what it would take. Argue with one, let them hear each other, then keep what you decided and copy the whole table as text.\n\nType your decision as a question, pick who sits there, or let your agent pick five that fit.",
       "screens": [
         "round-table/screens/1.jpg",
         "round-table/screens/2.jpg",
@@ -555,7 +555,7 @@
     },
     {
       "path": "what-if-lab/dist",
-      "about": "A decision as hundreds of possible futures. Say what you are deciding in your own words, such as opening a second café, buying a flat or finishing a thesis, and your agent works out what you cannot know yet. Each line on the chart is one way it could go: blue ones reach your goal, orange ones do not.\n\nThen play with it. Drag your doubts, move the goal line, compare ways to go, or throw in a surprise and drag it to when it happens, and the odds follow your hand. It marks the doubt that matters most, so you know what to find out first. Tell your agent what it got wrong and it changes the model. It opens on four examples, and your agent sessions can build and change decisions with its tools.",
+      "about": "A decision as hundreds of possible futures. Say what you are deciding in your own words, such as opening a second café, buying a flat or finishing a thesis, and your agent works out what you cannot know yet. Each line on the chart is one way it could go: blue ones reach your goal, orange ones do not.\n\nThen play with it. Drag your doubts, move the goal line, compare ways to go, or throw in a surprise and drag it to when it happens, and the odds follow your hand. It marks the doubt that matters most, so you know what to find out first. Tell your agent what it got wrong and it changes the model. Your agent sessions can build and change decisions with its tools.",
       "screens": [
         "what-if-lab/screens/1.jpg",
         "what-if-lab/screens/2.jpg",
@@ -580,7 +580,7 @@
     },
     {
       "path": "rehearsal/dist",
-      "about": "Practise a hard conversation before you have it: asking for a raise, losing a client, giving bad news, saying no. Describe it in a sentence and your agent plays the other person, whose face and room change with what you say. Pick a line or type your own, and read their mind to see what they aren't telling you.\n\nWhen it goes badly, go back to any earlier moment and say something else; every try stays on a path that forks. Then ask how you did: what worked, the moment that mattered, and the lines to take into the real conversation. Three examples are ready to play, no setup needed.",
+      "about": "Practise a hard conversation before you have it: asking for a raise, losing a client, giving bad news, saying no. Describe it in a sentence and your agent plays the other person, whose face and room change with what you say. Pick a line or type your own, and read their mind to see what they aren't telling you.\n\nWhen it goes badly, go back to any earlier moment and say something else; every try stays on a path that forks. Then ask how you did: what worked, the moment that mattered, and the lines to take into the real conversation.",
       "screens": [
         "rehearsal/screens/1.jpg",
         "rehearsal/screens/2.jpg",

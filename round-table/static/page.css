@@ -32,7 +32,6 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, auto); gap: 12px 40px; padding: 22px max(20px, 3vw) 0; }
 .question { max-width: 22ch; font-size: clamp(26px, 3.5vw, 44px); overflow-wrap: anywhere; }
 .question.is-long { max-width: 40ch; font-size: clamp(20px, 2.3vw, 28px); line-height: 1.18; }
-.sample { margin-top: 8px; font-size: 15px; font-weight: 500; color: var(--soft); }
 .stamp { margin-top: 12px; padding: 5px 14px; border: 3px solid var(--ink); border-radius: 8px; font-weight: 700; font-size: 17px; transform: rotate(-2deg); transform-origin: left; }
 .side-col { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
 .nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -124,6 +123,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
 .new-in { max-width: 860px; margin: 0 auto; }
 .new-in h1 { margin: 8px 0 12px; font-size: clamp(30px, 4.6vw, 52px); }
 .from-agent { margin-bottom: 10px; font-weight: 600; }
+.about { max-width: 62ch; margin: 0 0 16px; font-size: 18px; font-weight: 500; text-wrap: pretty; }
 .q, .d, .wu { display: block; width: 100%; border: 2px solid var(--ink); border-radius: 18px; background: var(--paper); resize: none; }
 .q { field-sizing: content; min-height: 0; padding: 14px 18px; font-size: 24px; font-weight: 500; line-height: 1.25; }
 .d { padding: 12px 16px; resize: vertical; }
@@ -167,7 +167,7 @@ input::placeholder, textarea::placeholder { color: #6d6845; opacity: 1; }
   .card-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } .card small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 @media (max-height: 820px) and (min-width: 821px) {
-  .top { padding-top: 14px; } .question:not(.is-long) { max-width: 38ch; font-size: clamp(24px, 2.6vw, 32px); } .question.is-long { font-size: 21px; } .side-col { gap: 8px; } .verdict { font-size: 16px; } .sample, .stamp { margin-top: 6px; }
+  .top { padding-top: 14px; } .question:not(.is-long) { max-width: 38ch; font-size: clamp(24px, 2.6vw, 32px); } .question.is-long { font-size: 21px; } .side-col { gap: 8px; } .verdict { font-size: 16px; } .stamp { margin-top: 6px; }
   .bub-slot { min-height: 144px; margin-top: 8px; } .bub { padding: 10px 16px; } .bub-say { font-size: 17px; } .bub-foot { margin-top: 5px; } .floor { margin-top: 10px; }
   .facts { padding-top: 10px; padding-bottom: 8px; } .fact-form { margin: 6px 0 6px; } .fact-form input { height: 42px; } .card-in { min-height: 78px; padding: 9px 13px; }
   .new-view { padding: 14px 20px 20px; } .new-in h1 { margin: 2px 0 8px; font-size: 38px; } .q { font-size: 21px; padding: 11px 16px; } .lab { margin-top: 14px; } .d { height: 66px; }

@@ -1,6 +1,5 @@
 // The decisions, kept in the microapp's own state: one key each, so two frames changing two decisions never undo each
 // other. The tools other agents call are here too, since they change the same things.
-import { EXAMPLES } from "./examples";
 import {
   bake, clamp, fitNow, futures, held, length, mattersMost, middle, Model, Now, odds, readModel, readSurprise, show, startOf, Surprise, swings,
 } from "./model";
@@ -8,7 +7,6 @@ import {
 export interface Line { who: "you" | "agent"; text: string; at: number }
 export interface Decision {
   id: string;
-  example?: boolean;
   created: number;
   changed: number;
   model: Model;
@@ -18,37 +16,42 @@ export interface Decision {
   before?: { model: Model; now: Now };
 }
 export const MAX = 60;
-const KEY = "d:", LAST = "last", SEEDED = "seeded", EVENT = "decision-changed";
+const KEY = "d:", LAST = "last", EVENT = "decision-changed";
 const state = () => window.lobby.state;
 type Json = Parameters<typeof window.lobby.state.set>[1];
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Json;
 
+/** Version 1.0.0 put four made-up examples in the lab. One nobody changed is not a decision of the person's; one they
+ *  changed is theirs, and read like any other. */
+const leftOver = (v: unknown): boolean => { const d = v as { example?: unknown; changed?: unknown } | null | undefined; return !!d?.example && !d.changed; };
+
 /** What was saved, or null when it is not a decision this version can read. */
 function revive(v: unknown): Decision | null {
+  if (leftOver(v)) return null;
   try {
     const d = v as Decision, model = readModel(d.model);
     let before: Decision["before"];
     try { if (d.before) { const m = readModel(d.before.model); before = { model: m, now: fitNow(m, d.before.now) }; } } catch { /* nothing to go back to */ }
     return {
-      id: String(d.id), ...(d.example ? { example: true } : {}), created: Number(d.created) || 0, changed: Number(d.changed) || 0, model, now: fitNow(model, d.now),
+      id: String(d.id), created: Number(d.created) || 0, changed: Number(d.changed) || 0, model, now: fitNow(model, d.now),
       talk: (Array.isArray(d.talk) ? d.talk : []).filter((l) => l && typeof l.text === "string").map((l) => ({ who: l.who === "you" ? "you" as const : "agent" as const, text: l.text, at: Number(l.at) || 0 })),
       ...(before ? { before } : {}),
     };
   } catch { return null; }
 }
 
-/** Every decision: the person's own first, the last made first, then the examples. Puts the examples in the first time. */
+/** Every decision, the last made first. */
 export async function readAll(): Promise<Decision[]> {
-  if (!(await state().get(SEEDED))) {
-    for (const e of EXAMPLES) await state().set(KEY + e.id, json(fromExample(e)));
-    await state().set(SEEDED, true);
-  }
   const all = await Promise.all((await state().keys()).filter((k) => k.startsWith(KEY)).map((k) => state().get(k)));
-  const order = EXAMPLES.map((e) => e.id);
-  return all.map(revive).filter((d) => d !== null)
-    .sort((a, b) => Number(!!a.example) - Number(!!b.example) || (a.example ? order.indexOf(a.id) - order.indexOf(b.id) : b.created - a.created));
+  return all.map(revive).filter((d) => d !== null).sort((a, b) => b.created - a.created);
 }
-const fromExample = (e: { id: string; model: Model }): Decision => ({ id: e.id, example: true, created: 0, changed: 0, model: e.model, now: startOf(e.model), talk: [] });
+/** Takes out what version 1.0.0 left in the state: the examples nobody changed, and the note that they were put in. */
+export async function clearExamples(): Promise<void> {
+  const keys = await state().keys();
+  if (!keys.includes("seeded")) return;
+  for (const k of keys.filter((k) => k.startsWith(KEY))) if (leftOver(await state().get(k))) await state().remove(k);
+  await state().remove("seeded");
+}
 export async function read(id: string): Promise<Decision | null> { return revive(await state().get(KEY + id)); }
 
 /** Saves a decision and tells the microapp's other frames. from: a name for the frame, so it can skip its own news. */
@@ -59,6 +62,7 @@ export async function save(d: Decision, from: string): Promise<void> {
   tell(d.id, from);
 }
 export async function add(model: Model, from: string, talk: Line[] = []): Promise<Decision> {
+  await clearExamples();
   if ((await state().keys()).filter((k) => k.startsWith(KEY)).length >= MAX) throw new Error(`The lab holds ${MAX} decisions. Delete one first.`);
   const at = Date.now(), d: Decision = { id: `${at.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, "0")}`, created: at, changed: at, model, now: startOf(model), talk };
   await save(d, from);
@@ -135,7 +139,7 @@ export function serveTools(from: string): void {
     return { ok: true, id: d.id, ...results(d) };
   });
   serve("list_decisions", async () => ({
-    decisions: (await readAll()).filter((d) => !d.example).map((d) => ({ id: d.id, question: d.model.question, odds_in_100: odds(d.model, d.now.goal, futures(d.model, d.now)), changed: new Date(d.changed).toISOString() })),
+    decisions: (await readAll()).map((d) => ({ id: d.id, question: d.model.question, odds_in_100: odds(d.model, d.now.goal, futures(d.model, d.now)), changed: new Date(d.changed).toISOString() })),
   }));
   serve("get_decision", async ({ id }) => { const d = await found(id); return { ok: true, id: d.id, question: d.model.question, ...results(d), model: bake(d.model, d.now) }; });
   serve("add_surprise", async ({ id, label, effects }) => {

@@ -1,13 +1,12 @@
 // The page: one board on the wall, and everything a person does to it.
 import { Agent, MAX_TEXT, NO_FOLDER, textSize, type Outcome } from "./agent";
 import {
-  connect, currentId, day as realDay, days, dayWords, deleteBoard, docOf, emptyBoard, factOf, inPlace, isOffice, listBoards, loadBoard, loadTexts,
-  openClashes, Reader, removeFact, report, SAMPLE_ID, saveBoard, saveTexts, setCurrent, sourceLine,
+  clearSample, connect, currentId, day as realDay, days, dayWords, deleteBoard, docOf, emptyBoard, factOf, inPlace, isOffice, listBoards, loadBoard, loadTexts,
+  openClashes, Reader, removeFact, report, saveBoard, saveTexts, setCurrent, sourceLine,
   type Added, type Board, type Fact, type Link, type Texts,
 } from "./board";
 import { ACCEPT, FileProblem, readFile } from "./files";
 import { byDocument, byTime, freeSpot } from "./layout";
-import { sampleBoard, sampleTexts } from "./sample";
 import { serveTools } from "./tools";
 import { PINS, Wall } from "./wall";
 
@@ -23,9 +22,13 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""
 };
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const REST = "Drag the cards to rearrange them. Pull the arrow on a card's corner to another card to connect them.";
+/** What the line under the wall says when nothing else does. */
+const rest = () => (openClashes(board).length ? `${REST} Click a red label to see why two facts disagree.` : REST);
 
-let board: Board = sampleBoard();
-let texts: Texts = sampleTexts();
+/** The board on the wall. Before the person has one it is blank: it has no name, and is saved once something hangs on it. */
+let board: Board = emptyBoard("");
+let texts: Texts = {};
+const blank = () => board.title === "";
 let step: number | null = null;                    // how far the time slider is, or null for the whole story
 let lit: { facts: Set<string>; q: string } | null = null;
 let undos: string[] = [];
@@ -35,6 +38,10 @@ const agent = new Agent();
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 function save(): void {
+  if (blank()) {
+    if (!board.facts.length) return;
+    board.title = "New board";
+  }
   clearTimeout(timer);
   timer = setTimeout(() => void flush(), 400);
 }
@@ -56,7 +63,9 @@ function remember(): void {
 function undo(): void {
   const last = agent.busy ? undefined : undos.pop();
   if (!last) return;
+  const { title } = board;
   board = JSON.parse(last) as Board;
+  board.title ||= title;
   lit = null;
   save();
   draw();
@@ -77,6 +86,7 @@ let touched = false;                                // the person arranged cards
 function say(text: string, wrong = false): void {
   $("say").textContent = text;
   $("say").classList.toggle("wrong", wrong);
+  $("app").classList.toggle("quiet", text === "");
   undoButton();
 }
 function undoButton(): void { $("undo").hidden = undos.length === 0 || agent.busy; }
@@ -91,11 +101,15 @@ function draw(): void {
   const day = step === null ? null : all[step]!;
   wall.show(board, { day, lit: lit?.facts ?? null });
   const open = openClashes(board).length, clashes = board.links.filter((l) => l.kind === "clash").length;
-  $("title").textContent = board.title;
-  $("sub").textContent = `${board.sample ? "A made-up case to try. " : ""}${docCount()}, ${count(board.facts.length, "fact")}${clashes && !open ? ", every disagreement settled" : ""}`;
+  $("app").classList.toggle("blank", blank());
+  $<HTMLButtonElement>("boards").disabled = blank();
+  $("title").textContent = board.title || "Evidence board";
+  $("sub").textContent = blank() ? "" : `${docCount()}, ${count(board.facts.length, "fact")}${clashes && !open ? ", every disagreement settled" : ""}`;
   $("settle").hidden = open === 0;
   $("settle").textContent = `${count(open, "disagreement")} to settle`;
   $("nothing").hidden = board.facts.length > 0 || agent.busy;
+  $("intro").hidden = !blank();
+  $("bare").hidden = blank();
   $("docs").textContent = board.docs.length ? docCount() : "Documents";
   $("chips").replaceChildren(...board.questions.map((q) => {
     const b = make("button", q.q, "chip");
@@ -107,7 +121,7 @@ function draw(): void {
       const on = lit?.q === q.q;
       lit = on || !q.facts.length ? null : { q: q.q, facts: new Set(q.facts) };
       step = null;
-      say(on ? REST : q.a);
+      say(on ? rest() : q.a);
       draw();
     };
     return b;
@@ -138,12 +152,23 @@ async function open(id: string): Promise<void> {
   if (!b) return;
   if (board.id !== id) { agent.forget(); undos = []; }
   board = b;
-  texts = b.sample ? sampleTexts() : await loadTexts(id);
+  texts = await loadTexts(id);
   step = null;
   lit = null;
   await setCurrent(id);
   draw();
   wall.fit(false);
+}
+
+/** The blank wall of someone with no board. */
+function noBoard(): void {
+  agent.forget();
+  board = emptyBoard("");
+  texts = {};
+  undos = [];
+  step = lit = null;
+  draw();
+  say("");
 }
 
 // ---- time ----------------------------------------------------------------------------------------------------------
@@ -413,11 +438,11 @@ async function pin(folder: boolean): Promise<void> {
   if (fresh) await deleteBoard(id); else undos.pop();
   board = JSON.parse(was.board) as Board;
   texts = was.texts;
-  await setCurrent(board.id);
+  if (!blank()) await setCurrent(board.id);
   if (!fresh) { await saveBoard(board); await saveTexts(board.id, texts); }
   draw();
   wall.fit(false);
-  say(REST);
+  say(blank() ? "" : rest());
   openAdd(into);
   $("addSay").textContent = out.ok ? "Your agent found no facts to pin in these. Say what you want to find out, then try again." : outcome(out);
   if (!out.ok && out.reason === NO_FOLDER) $<HTMLDetailsElement>("folder").open = true;
@@ -433,8 +458,8 @@ $("readFolder").onclick = () => void pin(true);
 $("openSettings").onclick = () => void window.lobby.openSettings();
 $("addNo").onclick = () => { picked = []; add.close(); };
 $("new").onclick = () => openAdd("new");
-$("more").onclick = $("first").onclick = () => openAdd(board.sample ? "new" : "here");
-// Files can be dropped anywhere. On a board of the person's own they are added to it; on the sample they start a new one.
+$("more").onclick = $("first").onclick = () => openAdd(blank() ? "new" : "here");
+// Files can be dropped anywhere. They are added to the board on the wall, or start the first one.
 document.addEventListener("dragover", (e) => { e.preventDefault(); if (e.dataTransfer?.types.includes("Files")) $(add.open ? "drop" : "wall").classList.add("over"); });
 document.addEventListener("dragleave", (e) => { if (e.relatedTarget === null) unhover(); });
 document.addEventListener("drop", (e) => {
@@ -442,7 +467,7 @@ document.addEventListener("drop", (e) => {
   unhover();
   const files = [...(e.dataTransfer?.files ?? [])];
   if (!files.length || agent.busy || (!add.open && document.querySelector("dialog[open]"))) return;
-  if (!add.open) openAdd(board.sample ? "new" : "here");
+  if (!add.open) openAdd(blank() ? "new" : "here");
   void take(files);
 });
 function unhover(): void { $("drop").classList.remove("over"); $("wall").classList.remove("over"); }
@@ -561,7 +586,8 @@ $("note").onclick = () => {
   const f: Fact = { id: `f${board.next++}`, quote: BLANK, check: "unchecked", x: 0, y: 0 }, [x, y] = wall.centre();
   board.facts.push(f);
   Object.assign(f, freeSpot(board, wall.height, f.id, x, y));
-  save();
+  // (on a blank wall the note is saved once it says something, so a change of mind leaves no board behind)
+  if (!blank()) save();
   draw();
   openCard(f);
   $<HTMLTextAreaElement>("cardNote").select();
@@ -667,10 +693,10 @@ $("boards").onclick = async () => {
   if (!toggle("boardsPop", "boards")) return;
   await flush();
   $("boardSay").textContent = "";
-  $("delete").textContent = board.sample ? "Remove the sample" : "Delete this board";
+  $("delete").textContent = "Delete this board";
   $<HTMLInputElement>("name").value = board.title;
   const all = await listBoards();
-  $("boardList").replaceChildren(...[...all, ...(all.some((b) => b.sample) ? [] : [{ id: "", title: "Try the sample", facts: 8, open: 3, updatedAt: 0 }])].map((b) => {
+  $("boardList").replaceChildren(...all.map((b) => {
     const li = make("li"), go = make("button");
     go.type = "button";
     go.setAttribute("aria-current", String(b.id === board.id));
@@ -679,9 +705,8 @@ $("boards").onclick = async () => {
       if (agent.busy) { $("boardSay").textContent = "Your agent is still working on this board. Wait for it, or press Stop."; return; }
       closePops();
       stopPlaying();
-      if (!b.id) await saveBoard(sampleBoard());
-      await open(b.id || SAMPLE_ID);
-      say(REST);
+      await open(b.id);
+      say(rest());
     };
     li.append(go);
     return li;
@@ -703,20 +728,19 @@ $("share").onclick = async () => {
 };
 $("delete").onclick = async () => {
   if (agent.busy) { $("boardSay").textContent = "Press Stop first."; return; }
-  if (!board.sample && $("delete").textContent !== "Press again to delete it for good") { $("delete").textContent = "Press again to delete it for good"; return; }
+  if ($("delete").textContent !== "Press again to delete it for good") { $("delete").textContent = "Press again to delete it for good"; return; }
   clearTimeout(timer);
   timer = undefined;
   await deleteBoard(board.id);
   closePops();
   const next = await currentId();
-  if (next) await open(next);
-  else { await saveBoard(sampleBoard()); await open(SAMPLE_ID); }
-  say(REST);
+  if (!next) return noBoard();
+  await open(next);
+  say(rest());
 };
 
 $("docs").onclick = () => { if (toggle("docsPop", "docs")) drawDocs(); };
 function drawDocs(): void {
-  $("more").textContent = board.sample ? "Use my own documents" : "Add documents";
   $("docList").replaceChildren(...board.docs.map((d, i) => {
     const li = make("li"), b = make("button"), mine = board.facts.filter((f) => f.doc === d.id).map((f) => f.id), key = `doc:${d.id}`;
     b.type = "button";
@@ -731,7 +755,7 @@ function drawDocs(): void {
 
 $("wall").addEventListener("click", (e) => {
   if (wall.clicked(e)) return;
-  if (e.target === $("wall") && lit) { lit = null; say(REST); draw(); }
+  if (e.target === $("wall") && lit) { lit = null; say(rest()); draw(); }
 });
 $("wall").querySelectorAll(".tools, .working, .nothing").forEach((t) => t.addEventListener("pointerdown", (e) => e.stopPropagation()));
 $("byTime").onclick = () => tidy(byTime);
@@ -756,10 +780,10 @@ async function start(): Promise<void> {
   // The page Lobby loads unseen for a tool call only answers it.
   if ((await window.lobby.surface()) === "background") return;
   try {
+    await clearSample();
     const id = await currentId();
-    if (id) await open(id);
-    else { await saveBoard(board, false); await open(board.id); }
-    say(board.sample ? `${REST} Click a red label to see why two facts disagree.` : REST);
+    if (id) { await open(id); say(rest()); }
+    else noBoard();
   } catch (e) {
     draw();
     wall.fit(false);

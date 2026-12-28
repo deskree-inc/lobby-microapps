@@ -2,7 +2,7 @@
 // opens the page on a click.
 import { Face, face } from "./face";
 import { readCurrent, readOffer } from "./store";
-import { clamp, FaceName, lean, verdict } from "./table";
+import { clamp, FACES, FaceName, lean, verdict } from "./table";
 import { serveTools } from "./tools";
 
 serveTools({ changed: () => void refresh() });
@@ -14,15 +14,17 @@ let faces: Face[] = [];
 async function refresh(): Promise<void> {
   try {
     const [t, offer] = await Promise.all([readCurrent(), readOffer()]);
-    $(".q").textContent = t.question;
-    $(".sum").textContent = offer ? "New draft from your agent" : t.decided ? { yes: "Decided: go ahead", no: "Decided: don't", wait: "Decided: not yet" }[t.decided.choice] : verdict(t) || "Not asked yet";
-    if (faces.length !== t.seats.length) {
-      faces = t.seats.map((s) => face(s.face as FaceName));
+    $(".q").textContent = t?.question ?? "What are you deciding?";
+    $(".sum").textContent = offer ? "New draft from your agent" : !t ? "Ask five advisers" : t.decided ? { yes: "Decided: go ahead", no: "Decided: don't", wait: "Decided: not yet" }[t.decided.choice] : verdict(t) || "Not asked yet";
+    // (with nothing to decide yet, the five wait spread along the line)
+    const seats = t ? t.seats.map((s) => ({ face: s.face as FaceName, in: s.in, v: s.base === null ? 0 : lean(t, s) })) : FACES.map((f, i) => ({ face: f, in: true, v: i * 50 - 100 }));
+    if (faces.length !== seats.length) {
+      faces = seats.map((s) => face(s.face));
       line.replaceChildren(...faces.map((f) => f.svg));
     }
     const W = line.clientWidth, wide = W > 200, w = wide ? 58 : 40, gap = Math.min(w * 0.72, (W - w) / 4);
     line.style.setProperty("--w", `${w}px`);
-    const order = t.seats.map((s, i) => ({ s, f: faces[i], v: s.base === null ? 0 : lean(t, s), x: 0 }));
+    const order = seats.map((s, i) => ({ s, f: faces[i], v: s.v, x: 0 }));
     for (const o of order) o.x = w / 2 + ((o.v + 100) / 200) * (W - w);
     order.sort((a, b) => a.x - b.x);
     for (let n = 0; n < 60; n++) {
@@ -33,7 +35,7 @@ async function refresh(): Promise<void> {
       for (const o of order) o.x = clamp(o.x, w / 2, W - w / 2);
     }
     for (const o of order) {
-      o.f.mood(o.v / 100);
+      o.f.mood(t ? o.v / 100 : 0.3);
       o.f.svg.style.left = `${o.x}px`;
       o.f.svg.style.opacity = o.s.in ? "1" : "0.3";
     }

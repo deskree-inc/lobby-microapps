@@ -3,6 +3,7 @@
 // another browser to launch.
 import path from "node:path";
 import { chromium } from "@playwright/test";
+import { state } from "./school.mjs";
 
 const out = path.join(path.dirname(new URL(import.meta.url).pathname), "../screens");
 const base = process.env.PREVIEW ?? "http://localhost:4424";
@@ -10,8 +11,10 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 const page = await (await browser.newContext({ viewport: { width: 1200, height: 750 }, deviceScaleFactor: 1600 / 1200 })).newPage();
 const shoot = async (n) => { await page.waitForTimeout(1600); await page.screenshot({ path: path.join(out, `${n}.jpg`), type: "jpeg", quality: 88 }); };
 
-// 1: the sample, with two facts on the table.
+// 1: the made-up decision in school.mjs, with two facts on the table.
 await page.goto(`${base}/page.html`);
+await page.evaluate((s) => sessionStorage.setItem("state", JSON.stringify(s)), state());
+await page.reload();
 await page.locator(".card", { hasText: "School days" }).locator(".card-in").click();
 await page.locator(".card", { hasText: "Test scores" }).locator(".card-in").click();
 await shoot(1);

@@ -116,6 +116,12 @@ button { font: inherit; color: inherit; }
 .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: currentColor; animation: beat 1.1s ease-in-out infinite alternate; }
 @keyframes beat { to { opacity: 0.25; transform: scale(0.7); } }
 .nothing { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; font-size: 18px; }
+#intro { display: grid; gap: 10px; justify-items: center; max-width: 52ch; margin: 0 20px 8px; text-align: center; text-wrap: balance; }
+#intro[hidden] { display: none; }
+#intro h2 { font-size: clamp(24px, 3vw, 36px); line-height: 1.12; letter-spacing: -0.012em; }
+/* A wall nobody has hung anything on yet shows only the way to begin. */
+.blank :is(#new, #docs, .tools, .ask-row, .title-btn svg), .blank.quiet .foot { display: none; }
+.blank .title-btn { cursor: default; }
 
 /* Under the wall: the answer, the question, and time. */
 .foot { position: relative; z-index: 5; display: grid; gap: 10px; padding: 12px 20px 10px; border-top: 1px solid var(--lobby-color-border); background: var(--lobby-color-bg); }

@@ -37,16 +37,16 @@ function addDays(day2, n) {
   const [y, m, d] = day2.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
-var isNew = (q2) => q2.step === null;
-var isDue = (q2, today2) => q2.due !== null && q2.due <= today2;
-function graded(q2, how, today2) {
-  const at = { ...q2, seen: q2.seen + 1 };
-  if (how === "wrong") return { ...at, misses: q2.misses + 1, step: 0, due: addDays(today2, STEPS[0]) };
-  if (q2.step !== null && !isDue(q2, today2)) return at;
-  const step = how === "guess" ? 0 : q2.step === null ? 1 : Math.min(q2.step + 1, STEPS.length - 1);
+var isNew = (q) => q.step === null;
+var isDue = (q, today2) => q.due !== null && q.due <= today2;
+function graded(q, how, today2) {
+  const at = { ...q, seen: q.seen + 1 };
+  if (how === "wrong") return { ...at, misses: q.misses + 1, step: 0, due: addDays(today2, STEPS[0]) };
+  if (q.step !== null && !isDue(q, today2)) return at;
+  const step = how === "guess" ? 0 : q.step === null ? 1 : Math.min(q.step + 1, STEPS.length - 1);
   return { ...at, step, due: addDays(today2, STEPS[step]) };
 }
-var cards = (sets2) => sets2.flatMap((s) => s.qs.map((q2) => ({ set: s.id, q: q2 })));
+var cards = (sets2) => sets2.flatMap((s) => s.qs.map((q) => ({ set: s.id, q })));
 function shuffled(list, random = Math.random) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
@@ -58,26 +58,26 @@ function shuffled(list, random = Math.random) {
 function waiting(sets2, today2, day2) {
   const due = cards(sets2).filter((c) => isDue(c.q, today2)).sort((a, b) => a.q.due.localeCompare(b.q.due) || b.q.misses - a.q.misses);
   const left = Math.max(0, NEW_PER_DAY - (day2?.date === today2 ? day2.fresh : 0));
-  const news2 = sets2.map((s) => s.qs.filter(isNew).map((q2) => ({ set: s.id, q: q2 }))), fresh = [];
+  const news2 = sets2.map((s) => s.qs.filter(isNew).map((q) => ({ set: s.id, q }))), fresh = [];
   for (let i = 0; fresh.length < left && news2.some((n) => i < n.length); i++) for (const n of news2) if (n[i] && fresh.length < left) fresh.push(n[i]);
   return [...due, ...fresh];
 }
 var weakest = (s) => cards([s]).filter((c) => !isNew(c.q)).sort((a, b) => b.q.misses / (b.q.seen + 1) - a.q.misses / (a.q.seen + 1) || (a.q.step ?? -1) - (b.q.step ?? -1));
 function spread(qs) {
   const n = [0, ...STEPS.map(() => 0)];
-  for (const q2 of qs) n[q2.step === null ? 0 : q2.step + 1]++;
+  for (const q of qs) n[q.step === null ? 0 : q.step + 1]++;
   return n;
 }
-var learned = (s) => s.qs.filter((q2) => q2.step !== null && q2.step >= LEARNED).length;
+var learned = (s) => s.qs.filter((q) => q.step !== null && q.step >= LEARNED).length;
 var newId = () => Math.random().toString(36).slice(2, 10);
 var line = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
 function question(d) {
-  const q2 = line(d.q, 300), right = line(d.right, 160), wrong = (Array.isArray(d.wrong) ? d.wrong : []).map((w) => line(w, 160)).filter(Boolean).slice(0, 3);
-  if (!q2 || !right || wrong.length !== 3 || new Set([right, ...wrong].map((s) => s.length < 3 ? s : s.toLowerCase())).size !== 4) return void 0;
-  return { id: newId(), q: q2, right, wrong, why: line(d.why, 300), quote: d.quote ?? "", around: d.around ?? ["", ""], from: line(d.from, 160), step: null, due: null, misses: 0, seen: 0, ...d.by ? { by: d.by } : {} };
+  const q = line(d.q, 300), right = line(d.right, 160), wrong = (Array.isArray(d.wrong) ? d.wrong : []).map((w) => line(w, 160)).filter(Boolean).slice(0, 3);
+  if (!q || !right || wrong.length !== 3 || new Set([right, ...wrong].map((s) => s.length < 3 ? s : s.toLowerCase())).size !== 4) return void 0;
+  return { id: newId(), q, right, wrong, why: line(d.why, 300), quote: d.quote ?? "", around: d.around ?? ["", ""], from: line(d.from, 160), step: null, due: null, misses: 0, seen: 0, ...d.by ? { by: d.by } : {} };
 }
 var same = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}\p{M}+\-=<>*/^#%\u2200-\u22ff]+/gu, " ").trim();
-var asksTheSame = (qs, q2) => qs.some((x) => same(x.q) === same(q2.q));
+var asksTheSame = (qs, q) => qs.some((x) => same(x.q) === same(q.q));
 var KEEP = /[\p{L}\p{N}\p{M}+=<>×÷±√→←↔^/%°\u2200-\u2214\u2218\u221a-\u2222\u2224-\u2235\u2237-\u223b\u223d-\u22c4\u22c6-\u22ed\u22f2-\u22ff-]/u;
 var LETTER = /[\u1100-\u115f][\u1160-\u11a7]?[\u11a8-\u11ff]?|[\s\S]\p{M}*/uy;
 var UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
@@ -197,7 +197,7 @@ var changeSet = (id, change) => inTurn(async () => {
   return next;
 });
 async function saveAnswer(set, before, how, today2, correction = false) {
-  const next = await changeSet(set, (s) => ({ ...s, qs: s.qs.map((q2) => q2.id === before.id ? graded(before, how, today2) : q2) }));
+  const next = await changeSet(set, (s) => ({ ...s, qs: s.qs.map((q) => q.id === before.id ? graded(before, how, today2) : q) }));
   if (isNew(before) && !correction) await inTurn(async () => {
     const d = await readDay();
     await window.lobby.state.set("day", { date: today2, fresh: (d?.date === today2 ? d.fresh : 0) + 1 });
@@ -419,12 +419,14 @@ var Live = class {
       this.#drawn = "";
       this.draw();
     };
+    const own = this.#d.sets().length > 0;
     return h(
       "section",
       { className: "middle" },
       h("h1", {}, "Quiz each other"),
       h("p", {}, "Host a session and send classmates the invitation. Everyone answers the same questions from your notes at the same time. They need Lobby; it gives them this app when they join."),
-      h("div", { className: "acts" }, button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"))),
+      !own && h("p", {}, "To host one, choose your notes first, so there are questions to ask."),
+      h("div", { className: "acts" }, own && button("Host a quiz", () => void go("open"), "btn main", { "data-first": "" }), button("Join a quiz", () => void go("join"), own ? "btn" : "btn main", own ? {} : { "data-first": "" })),
       this.#say(),
       this.#keep()
     );
@@ -451,9 +453,9 @@ var Live = class {
         "div",
         { className: "choices" },
         h("h1", {}, "Set up the quiz"),
-        chips("Questions from", sets2, set, (s) => s.name, (s) => {
+        set ? chips("Questions from", sets2, set, (s) => s.name, (s) => {
           this.#set = s.id;
-        }),
+        }) : h("p", {}, "You have no questions to ask yet. End the session, choose your notes, then host again."),
         chips("How many", [5, 10, 20], this.#count, String, (n) => {
           this.#count = n;
         }),
@@ -473,10 +475,10 @@ var Live = class {
     this.#problem = "";
     this.draw();
     const qs = shuffled(set.qs).slice(0, this.#count);
-    this.#ids = qs.map((q2) => ({ set: set.id, id: q2.id }));
-    const questions = qs.map((q2) => {
-      const options = shuffled([q2.right, ...q2.wrong]);
-      return { q: q2.q, options, answer: options.indexOf(q2.right), why: q2.why, quote: q2.quote.slice(0, 400), from: q2.from.slice(q2.from.lastIndexOf("/") + 1) };
+    this.#ids = qs.map((q) => ({ set: set.id, id: q.id }));
+    const questions = qs.map((q) => {
+      const options = shuffled([q.right, ...q.wrong]);
+      return { q: q.q, options, answer: options.indexOf(q.right), why: q.why, quote: q.quote.slice(0, 400), from: q.from.slice(q.from.lastIndexOf("/") + 1) };
     });
     while (questions.length > 1 && new TextEncoder().encode(JSON.stringify(questions)).length > MAX_SENT) {
       questions.pop();
@@ -490,31 +492,31 @@ var Live = class {
     }
   }
   #question(v, pick) {
-    const shown2 = v.phase === "shown", most = Math.max(1, ...v.counts);
+    const shown = v.phase === "shown", most = Math.max(1, ...v.counts);
     const options = h("div", { className: "opts four" }, ...v.options.map((o, i) => {
-      const state = !shown2 ? pick === i ? "picked" : "" : i === v.answer ? "right" : pick === i ? "wrong" : "off";
+      const state = !shown ? pick === i ? "picked" : "" : i === v.answer ? "right" : pick === i ? "wrong" : "off";
       return h(
         "button",
-        { type: "button", className: `opt ${state}`, disabled: shown2 || pick !== null, onclick: () => this.pick(i) },
+        { type: "button", className: `opt ${state}`, disabled: shown || pick !== null, onclick: () => this.pick(i) },
         h("kbd", {}, LETTERS[i]),
         h("span", {}, o),
-        shown2 && h("em", { "--w": `${v.counts[i] / most * 100}%`, "aria-label": many(v.counts[i], "answer") }, String(v.counts[i]))
+        shown && h("em", { "--w": `${v.counts[i] / most * 100}%`, "aria-label": many(v.counts[i], "answer") }, String(v.counts[i]))
       );
     }));
-    const gained = this.#me?.gained ?? null, verdict = !shown2 ? null : gained === null ? pick === null ? "No answer from you this time." : "Your answer came too late." : gained ? `Right. ${gained} points.` : "Not this time.";
+    const gained = this.#me?.gained ?? null, verdict = !shown ? null : gained === null ? pick === null ? "No answer from you this time." : "Your answer came too late." : gained ? `Right. ${gained} points.` : "Not this time.";
     return h(
       "section",
       { className: "asking" },
       h(
         "div",
         { className: "stage" },
-        h("div", { className: "count" }, h("span", {}, `Question ${v.n + 1} of ${v.total}`), !shown2 && h("b", { id: "left", "aria-hidden": "true" })),
-        !shown2 && h("div", { className: "clock", "aria-hidden": "true" }, h("i", { id: "clock" })),
+        h("div", { className: "count" }, h("span", {}, `Question ${v.n + 1} of ${v.total}`), !shown && h("b", { id: "left", "aria-hidden": "true" })),
+        !shown && h("div", { className: "clock", "aria-hidden": "true" }, h("i", { id: "clock" })),
         h("h1", { className: "q" }, v.q),
         options,
-        shown2 ? h("div", { className: "after" }, h("p", { className: "verdict" }, h("b", {}, verdict), " ", v.why), v.quote ? passage(["", ""], v.quote, v.from) : null) : h("p", { className: "small", id: "waiting" }),
-        this.#runs && h("div", { className: "acts" }, shown2 ? button(v.n + 1 < v.total ? "Next question" : "See the result", () => void this.#send({ t: "next" }), "btn main", { "data-first": "" }) : button("Show the answer now", () => void this.#send({ t: "show" }), "btn quiet")),
-        shown2 && !this.#runs && h("p", { className: "small" }, "The host moves on."),
+        shown ? h("div", { className: "after" }, h("p", { className: "verdict" }, h("b", {}, verdict), " ", v.why), v.quote ? passage(["", ""], v.quote, v.from) : null) : h("p", { className: "small", id: "waiting" }),
+        this.#runs && h("div", { className: "acts" }, shown ? button(v.n + 1 < v.total ? "Next question" : "See the result", () => void this.#send({ t: "next" }), "btn main", { "data-first": "" }) : button("Show the answer now", () => void this.#send({ t: "show" }), "btn quiet")),
+        shown && !this.#runs && h("p", { className: "small" }, "The host moves on."),
         this.#say()
       ),
       h("div", { className: "side" }, h("ol", { className: "people scores" }))
@@ -789,107 +791,6 @@ async function readNotes(paths) {
   return { docs, problems };
 }
 
-// src/sample.ts
-var NOTES = "How memory works, week 2";
-var q = (id, text, right, wrong, why, before, quote, after, step = null, dueIn = 0, misses = 0, seen = 0) => ({ id, text, right, wrong, why, before, quote, after, step, dueIn, misses, seen });
-var ALL = [
-  q(
-    "s1",
-    "You read a chapter twice and it feels familiar. Why is that a poor sign that you know it?",
-    "Recognising a page is easier than recalling it alone",
-    ["Reading twice wipes out the first reading", "Familiar things are forgotten faster", "Only things read aloud are stored"],
-    "Familiarity comes from seeing the text again. An exam takes the text away.",
-    "Rereading feels good because the page looks familiar.",
-    "Recognising something is much easier than recalling it with the page closed,",
-    "so the feeling is misleading.",
-    1,
-    0,
-    1,
-    2
-  ),
-  q(
-    "s2",
-    "What is the testing effect?",
-    "Recalling something strengthens the memory of it",
-    ["Being tested makes people study for longer", "Easy tests give better marks than hard ones", "A test shows the teacher what to repeat"],
-    "The act of pulling an answer out of memory is itself what helps, even with no mark given.",
-    "",
-    "Testing effect: pulling an answer out of memory strengthens that memory,",
-    "more than reading the same answer again.",
-    2,
-    0,
-    0,
-    2
-  ),
-  q(
-    "s3",
-    "You have four hours to study for a test in two weeks. Which plan fits the spacing effect?",
-    "One hour on four different days",
-    ["Four hours the night before", "Four hours today, then rest", "Two hours tonight and two tomorrow morning"],
-    "The hours are the same. The gaps between them do the work.",
-    "Spacing effect:",
-    "the same study time works better spread over several days than packed into one.",
-    "Cramming can pass tomorrow's test but fades quickly."
-  ),
-  q(
-    "s4",
-    "Who first plotted a forgetting curve, by learning lists of nonsense syllables himself?",
-    "Hermann Ebbinghaus",
-    ["Ivan Pavlov", "Jean Piaget", "Frederic Bartlett"],
-    "Bartlett studied memory too, but with stories and other people.",
-    "",
-    "Ebbinghaus (1885) learned lists of nonsense syllables and tested himself",
-    "after minutes, hours and days. Most forgetting came early, then the curve flattened.",
-    3,
-    9,
-    0,
-    3
-  ),
-  q(
-    "s5",
-    "Why mix two kinds of maths problem in one practice, rather than finish one kind first?",
-    "You also practise choosing the right method",
-    ["Each problem takes less time", "Fewer problems are needed overall", "It keeps the difficulty the same"],
-    "In a block, the method is given away by the problem before it.",
-    "Interleaving: mixing kinds of problem feels harder,",
-    "but it makes you practise picking the method, not only using it.",
-    "",
-    0,
-    1,
-    1,
-    1
-  ),
-  q(
-    "s6",
-    "Which is an example of elaboration?",
-    "Asking yourself why a fact is true",
-    ["Copying the notes out neatly", "Underlining each new term", "Reading the summary once more"],
-    "Elaboration ties the new fact to something you already know. The others only repeat it.",
-    "Elaboration = connect new things to what you know already,",
-    "for example by asking yourself why a fact is true",
-    "or making up your own example."
-  ),
-  q(
-    "s7",
-    "Roughly how many separate items can most adults hold in working memory at once?",
-    "About four",
-    ["About one", "About fifteen", "There is no limit"],
-    "The older figure of seven, give or take two, counted items that people could group together.",
-    "Working memory is small.",
-    "Newer studies put it at about four items,",
-    "fewer than the famous seven plus or minus two (Miller, 1956).",
-    4,
-    21,
-    0,
-    4
-  )
-];
-var isSample = (id) => id === "sample";
-function sampleSet(today2) {
-  const qs = ALL.map((x) => ({ id: x.id, q: x.text, right: x.right, wrong: x.wrong, why: x.why, quote: x.quote, around: [x.before && `${x.before} `, x.after && ` ${x.after}`], from: NOTES, step: x.step, due: x.step === null ? null : addDays(today2, x.dueIn), misses: x.misses, seen: x.seen }));
-  return { id: "sample", name: "Example: how memory works", color: 0, made: 0, files: [], doubts: [], qs, sample: true };
-}
-
 // src/tools.ts
 var find = (sets2, name) => sets2.find((s) => s.name.toLowerCase() === name.toLowerCase()) ?? sets2.find((s) => s.name.toLowerCase().includes(name.toLowerCase()));
 function serveTools(after) {
@@ -904,10 +805,10 @@ function serveTools(after) {
         sets: (one ? [one] : all2).slice(0, 40).map((s) => ({
           name: s.name,
           questions: s.qs.length,
-          due_today: s.qs.filter((q2) => isDue(q2, today2)).length,
+          due_today: s.qs.filter((q) => isDue(q, today2)).length,
           not_started: s.qs.filter(isNew).length,
           learned: learned(s),
-          missed_most: s.qs.filter((q2) => q2.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, most).map((q2) => ({ question: q2.q, right_answer: q2.right, times_missed: q2.misses, times_asked: q2.seen, ...q2.quote ? { line_in_notes: q2.quote } : {}, ...q2.from ? { from: q2.from } : {}, ...q2.by ? { added_by: q2.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {} }))
+          missed_most: s.qs.filter((q) => q.misses > 0).sort((a, b) => b.misses - a.misses).slice(0, most).map((q) => ({ question: q.q, right_answer: q.right, times_missed: q.misses, times_asked: q.seen, ...q.quote ? { line_in_notes: q.quote } : {}, ...q.from ? { from: q.from } : {}, ...q.by ? { added_by: q.by === "quiz" ? "kept from someone else's live quiz" : "an agent" } : {} }))
         }))
       });
       for (let most = one ? 20 : 3; ; most--) {
@@ -931,8 +832,8 @@ function serveTools(after) {
       const next = await changeSet(to.id, (s) => {
         const qs = [...s.qs];
         added = 0;
-        for (const q2 of made) if (q2 && !asksTheSame(qs, q2)) {
-          qs.push(q2);
+        for (const q of made) if (q && !asksTheSame(qs, q)) {
+          qs.push(q);
           added++;
         }
         return { ...s, qs };
@@ -1037,14 +938,14 @@ var Checker = class {
     const name = this.#docs[Number(/^n(\d+)$/.exec(String(o["file"] ?? ""))?.[1] ?? 0) - 1]?.name;
     const found = typeof o["quote"] === "string" ? findQuote(this.#docs, o["quote"], name) : void 0;
     if (typeof o["doubt"] === "string") return found ? { doubt: { why: o["doubt"].replace(/\s+/g, " ").trim().slice(0, 300), quote: found.quote, from: found.from } } : void 0;
-    const q2 = question({ q: o["q"], right: o["right"], wrong: o["wrong"], why: o["why"], ...found });
-    if (!q2 || asksTheSame(this.#had, q2)) return void 0;
+    const q = question({ q: o["q"], right: o["right"], wrong: o["wrong"], why: o["why"], ...found });
+    if (!q || asksTheSame(this.#had, q)) return void 0;
     if (!found) {
       this.unproven++;
       return void 0;
     }
-    this.#had.push(q2);
-    return { q: q2 };
+    this.#had.push(q);
+    return { q };
   }
 };
 var Writer = class {
@@ -1065,7 +966,7 @@ var Writer = class {
     const data = [
       `Write ${count} questions.`,
       had.length ? `The student already has these questions. Do not ask them again, in other words either:
-${had.slice(-120).map((q2) => `- ${q2.q}`).join("\n")}` : "",
+${had.slice(-120).map((q) => `- ${q.q}`).join("\n")}` : "",
       ...docs.map((d, i) => `===== notes n${i + 1}: ${d.name} =====
 ${d.text}
 ===== end of n${i + 1} =====`)
@@ -1108,14 +1009,11 @@ serveTools(() => void load().then(() => {
 }));
 var sets = [];
 var day;
-var sample = sampleSet(dayOf(/* @__PURE__ */ new Date()));
-var sampleDay;
 var view = "home";
 var writer = new Writer();
 var today = () => dayOf(/* @__PURE__ */ new Date());
-var shown = () => sets.length ? sets : [sample];
-var waits = () => waiting(shown(), today(), sets.length ? day : sampleDay);
-var setOf = (id) => isSample(id) ? sample : sets.find((s) => s.id === id);
+var waits = () => waiting(sets, today(), day);
+var setOf = (id) => sets.find((s) => s.id === id);
 async function load() {
   [sets, day] = await Promise.all([readSets(), readDay()]);
 }
@@ -1124,14 +1022,14 @@ function put(name, ...kids) {
   view = name;
   if (name !== "live") live.hide();
   $("view").className = name;
-  $("view").replaceChildren(...kids);
+  $("view").replaceChildren(...kids.filter((k) => k !== false));
 }
 var swipe = (s, tag = "span") => h(tag, { className: "swipe", "data-color": s.color }, s.name);
 var names = (list) => list.length < 2 ? list[0] ?? "" : list.length === 2 ? `${list[0]} and ${list[1]}` : `${list[0]} and ${list.length - 1} more sets`;
 var news = "";
 function home(problem = "") {
-  const list = waits(), n = list.length, own = sets.length > 0, all2 = shown().flatMap((s) => s.qs);
-  const next = all2.filter((q2) => q2.due && q2.due > today()).map((q2) => q2.due).sort()[0];
+  const list = waits(), n = list.length, own = sets.length > 0, all2 = sets.flatMap((s) => s.qs);
+  const next = all2.filter((q) => q.due && q.due > today()).map((q) => q.due).sort()[0];
   const title = !own ? "Get quizzed on your own notes" : n ? `${many(n, "question")} today` : all2.length ? "Done for today" : "No questions yet";
   const sub = !own ? "Pick your notes and your agent writes the questions. The ones you miss come back on later days, until you know them." : n ? `From ${names([...new Set(list.map((c) => setOf(c.set)?.name ?? ""))])}.` : next ? `The next ones come back ${when(next)}.` : "Add notes to a set to get some.";
   put(
@@ -1145,25 +1043,18 @@ function home(problem = "") {
         "div",
         { className: "acts" },
         own ? n > 0 && button("Start", () => begin(list), "btn main") : button("Choose your notes", () => void ask(), "btn main"),
-        own ? button("New set", () => void ask(), n ? "btn" : "btn main") : button("Try the example", example),
+        own && button("New set", () => void ask(), n ? "btn" : "btn main"),
         window.lobby.shared && button("Live quiz", openLive)
       ),
       problem ? h("p", { className: "problem", role: "alert" }, problem) : null,
       news ? h("p", { className: "note", role: "status" }, news) : null
     ),
-    h("ul", { className: "sets" }, ...shown().map((s) => {
+    own && h("ul", { className: "sets" }, ...sets.map((s) => {
       const due = list.filter((c) => c.set === s.id).length;
       return h("li", {}, h("button", { type: "button", onclick: () => openSet(s.id) }, swipe(s), h("small", {}, `${due ? `${due} today` : "None today"}, ${learned(s)} of ${s.qs.length} learned`)));
     })),
-    shelf(shown())
+    shelf(sets)
   );
-}
-function example() {
-  if (!waits().length) {
-    sample = sampleSet(today());
-    sampleDay = void 0;
-  }
-  begin(waits());
 }
 function when(d) {
   const t = today();
@@ -1174,7 +1065,7 @@ function when(d) {
 }
 function shelf(of) {
   const columns = [[], ...STEP_NAMES.map(() => [])];
-  for (const s of of) for (const q2 of s.qs) columns[q2.step === null ? 0 : q2.step + 1].push({ color: s.color });
+  for (const s of of) for (const q of s.qs) columns[q.step === null ? 0 : q.step + 1].push({ color: s.color });
   const most = Math.max(...columns.map((c) => c.length)), size = most > 60 ? 2 : most > 28 ? 4 : most > 14 ? 7 : most > 8 ? 12 : 20;
   return h(
     "figure",
@@ -1200,11 +1091,6 @@ function begin(list, one) {
 var turn = () => round?.turns[round.at];
 async function record(t, how, correction = false) {
   const date = today();
-  if (isSample(t.set)) {
-    if (isNew(t.q) && !correction) sampleDay = { date, fresh: (sampleDay?.date === date ? sampleDay.fresh : 0) + 1 };
-    sample = { ...sample, qs: sample.qs.map((q2) => q2.id === t.q.id ? graded(t.q, how, date) : q2) };
-    return;
-  }
   const next = await saveAnswer(t.set, t.q, how, date, correction);
   if (next) sets = sets.map((s) => s.id === next.id ? next : s);
   day = await readDay();
@@ -1240,7 +1126,7 @@ function guessed() {
   keepAnswer(t, "guess", true);
   drawTurn();
 }
-var moves = (q2) => isNew(q2) || isDue(q2, today());
+var moves = (q) => isNew(q) || isDue(q, today());
 function onward() {
   if (!round || !picked) return;
   picked = void 0;
@@ -1310,11 +1196,7 @@ function ended() {
       "div",
       { className: "acts" },
       more.length ? button(`Go on, ${more.length} left today`, () => begin(more), "btn main") : null,
-      button("Done", () => one && setOf(one) ? openSet(one) : home(), more.length ? "btn" : "btn main"),
-      !sets.length && button("Choose your notes", () => {
-        home();
-        void ask();
-      })
+      button("Done", () => one && setOf(one) ? openSet(one) : home(), more.length ? "btn" : "btn main")
     ),
     saveProblem ? h("p", { className: "problem", role: "alert" }, saveProblem) : null,
     missed.length ? h("ul", { className: "missed" }, ...missed.map((c) => h("li", {}, h("p", {}, c.q.q), h("b", {}, c.q.right), c.q.quote ? h("div", {}, h("q", {}, c.q.quote)) : null))) : null
@@ -1351,7 +1233,7 @@ function drawSet(id) {
   current = id;
   const said = note.set === id ? note.text : "", practice = weakest(s);
   if (said) note.seen = true;
-  const due = waiting([s], today(), isSample(id) ? sampleDay : day), busy = writing?.set === id, by = spread(s.qs), stale = changed?.set === id ? changed.paths : [];
+  const due = waiting([s], today(), day), busy = writing?.set === id, by = spread(s.qs), stale = changed?.set === id ? changed.paths : [];
   put(
     "set",
     h(
@@ -1359,8 +1241,8 @@ function drawSet(id) {
       { className: "bar" },
       button("All sets", () => home(), "btn quiet"),
       h("span", {}),
-      !s.sample && !busy && button("Rename", () => rename(s), "btn quiet"),
-      !s.sample && !busy && button("Delete", () => erase(s), "btn quiet")
+      !busy && button("Rename", () => rename(s), "btn quiet"),
+      !busy && button("Delete", () => erase(s), "btn quiet")
     ),
     h(
       "section",
@@ -1371,7 +1253,7 @@ function drawSet(id) {
         "div",
         { className: "acts" },
         s.qs.length ? due.length ? button(`Start, ${due.length} today`, () => begin(due, id), "btn main") : practice.length ? button("Practise anyway", () => begin(practice, id), "btn main") : null : null,
-        s.sample ? button("Choose your notes", () => void ask()) : button("More questions", () => void ask(s), s.qs.length ? "btn" : "btn main")
+        button("More questions", () => void ask(s), s.qs.length ? "btn" : "btn main")
       ),
       !busy && s.qs.length && !due.length ? h("p", { className: "small" }, `${by[0] ? `You've started today's ${NEW_PER_DAY} new questions, so the rest here can wait until tomorrow.` : "Nothing is due."}${practice.length ? " Practising early doesn't move a question further, but a miss brings it back tomorrow." : ""}`) : null,
       said ? h("p", { className: "note", role: "status" }, said) : null,
@@ -1383,17 +1265,17 @@ function drawSet(id) {
         h("p", { className: "small" }, "Your agent thinks they may be wrong, so it asked nothing about them. It can be mistaken too."),
         h("ul", {}, ...s.doubts.map((d) => h("li", {}, h("div", {}, h("div", {}, h("q", {}, d.quote)), h("p", {}, d.why), h("small", {}, short(d.from))), button("Remove", () => void edit(id, (x) => ({ ...x, doubts: x.doubts.filter((y) => y.quote !== d.quote) })), "btn quiet"))))
       ) : null,
-      h("ul", { className: "questions", id: "questions" }, ...s.qs.map((q2) => row(s, q2)))
+      h("ul", { className: "questions", id: "questions" }, ...s.qs.map((q) => row(s, q)))
     )
   );
 }
-function row(s, q2) {
-  const state = q2.step === null ? "New" : isDue(q2, today()) ? "Today" : `Back ${when(q2.due)}`;
+function row(s, q) {
+  const state = q.step === null ? "New" : isDue(q, today()) ? "Today" : `Back ${when(q.due)}`;
   return h(
     "li",
     {},
-    h("div", {}, h("p", {}, q2.q), h("b", {}, q2.right), h("small", {}, [state, q2.misses ? `missed ${many(q2.misses, "time")}` : "", q2.step !== null && q2.step >= LEARNED ? "learned" : "", q2.by === "agent" ? "added by an agent" : q2.by === "quiz" ? "from a live quiz" : "", q2.from && short(q2.from)].filter(Boolean).join(" \xB7 "))),
-    !s.sample && writing?.set !== s.id ? button("Remove", () => void edit(s.id, (x) => ({ ...x, qs: x.qs.filter((y) => y.id !== q2.id) })), "btn quiet", { "aria-label": `Remove: ${q2.q}` }) : null
+    h("div", {}, h("p", {}, q.q), h("b", {}, q.right), h("small", {}, [state, q.misses ? `missed ${many(q.misses, "time")}` : "", q.step !== null && q.step >= LEARNED ? "learned" : "", q.by === "agent" ? "added by an agent" : q.by === "quiz" ? "from a live quiz" : "", q.from && short(q.from)].filter(Boolean).join(" \xB7 "))),
+    writing?.set !== s.id ? button("Remove", () => void edit(s.id, (x) => ({ ...x, qs: x.qs.filter((y) => y.id !== q.id) })), "btn quiet", { "aria-label": `Remove: ${q.q}` }) : null
   );
 }
 async function edit(id, change) {
@@ -1636,14 +1518,14 @@ async function write2(to, name, docs, count, files, problems) {
   }
 }
 var live = new Live({
-  sets: () => shown().filter((s) => s.qs.length),
+  sets: () => sets.filter((s) => s.qs.length),
   missed: (set, id) => {
-    const s = setOf(set), q2 = s?.qs.find((x) => x.id === id);
-    if (q2) saving = saving.then(() => record({ set, q: q2 }, "wrong")).catch(() => void 0);
+    const s = setOf(set), q = s?.qs.find((x) => x.id === id);
+    if (q) saving = saving.then(() => record({ set, q }, "wrong")).catch(() => void 0);
   },
   keep: async (title, qs) => {
     try {
-      const kept = qs.map((m) => question({ q: m.q, right: m.options[m.answer], wrong: m.options.filter((_, i) => i !== m.answer), why: m.why, quote: String(m.quote), from: m.from, by: "quiz" })).filter((q2) => q2 !== void 0);
+      const kept = qs.map((m) => question({ q: m.q, right: m.options[m.answer], wrong: m.options.filter((_, i) => i !== m.answer), why: m.why, quote: String(m.quote), from: m.from, by: "quiz" })).filter((q) => q !== void 0);
       if (!kept.length) return false;
       const s = makeSet(`From a live quiz: ${title}`, sets, { qs: kept });
       await saveSet(s);

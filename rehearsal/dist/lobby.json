@@ -1,7 +1,7 @@
 {
   "id": "rehearsal",
   "name": "Rehearsal",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Practise a hard conversation with someone who reacts to what you say. Went badly? Go back and try another line.",
   "icon": "icon.svg",
   "page": "page.html",

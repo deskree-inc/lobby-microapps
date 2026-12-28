@@ -12,8 +12,9 @@ export function serveTools(own: { table?(): Table | undefined; changed(what: { t
     name: "read_table",
     execute: async () => {
       const t = await current();
+      if (!t) return { question: null, note: "The person has no decision on the table yet. offer_decision drafts one for them." };
       return {
-        question: t.question, details: t.details, example: !!t.example, verdict: verdict(t),
+        question: t.question, details: t.details, verdict: verdict(t),
         advisers: t.seats.filter((s) => s.in).map((s) => ({ name: s.name, looksAfter: s.cares, lean: s.base === null ? null : Math.round(lean(t, s)), stands: s.base === null ? "not asked yet" : stands(lean(t, s)), says: lastWords(t, s).say })),
         onTheTable: onTable(t).map((f) => ({ fact: f.text, source: f.source ?? null })),
         stillUnknown: t.facts.filter((f) => !f.on && f.by !== "round").map((f) => ({ fact: f.text, wouldMoveMost: reach(t, f).most?.name ?? null })),
@@ -26,7 +27,7 @@ export function serveTools(own: { table?(): Table | undefined; changed(what: { t
     execute: async (input) => {
       const { fact, source } = input as { fact: string; source?: string };
       const t = await current();
-      if (t.example) return { ok: false, reason: "Only the sample is on the table. Use offer_decision to draft the person's own decision first." };
+      if (!t) return { ok: false, reason: "Nothing is on the table yet. Use offer_decision to draft the person's decision first." };
       let f;
       try { f = addFact(t, { text: fact, by: "agent", ...(source?.trim() ? { source: tidy(source, 200) } : {}) }); }
       catch (e) { return { ok: false, reason: e instanceof Error ? e.message : "The fact could not be added." }; }

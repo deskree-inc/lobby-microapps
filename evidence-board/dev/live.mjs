@@ -23,8 +23,7 @@ const time = async (name, f) => { const t = Date.now(); await f(); console.log(`
 async function files() {
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
   await page.goto(`http://localhost:${port}/page.html?live&store=files`);
-  await page.locator(".fact").first().waitFor();
-  await page.click("#new");
+  await page.click("#first");
   await page.setInputFiles("#pick", fs.readdirSync(folder).filter((f) => !f.endsWith(".png")).map((f) => `${folder}/${f}`));
   await page.fill("#focus", "Who has to pay for the damage?");
   await page.click("#addGo");
@@ -52,8 +51,7 @@ async function files() {
 async function scan() {
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
   await page.goto(`http://localhost:${port}/page.html?live&store=folder`);
-  await page.locator(".fact").first().waitFor();
-  await page.click("#new");
+  await page.click("#first");
   await page.click("#folder summary");
   await page.click("#readFolder");
   await time("reading the folder and checking its quotes", () => done(page));

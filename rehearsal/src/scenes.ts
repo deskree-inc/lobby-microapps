@@ -1,10 +1,9 @@
 // The rehearsals: what one holds, how it is saved, the tries as a tree of moments, and the tools agents call.
 import { CUTS, FEELINGS, HAIRS, SKINS, TOPS, clamp, feelingOf, randomLook, type Feeling, type Look } from "./face";
-import { SAMPLES, type Sample } from "./samples";
 
 export type Toughness = "gentle" | "realistic" | "tough";
-/** A suggested line. script: the sample's turn and line whose answer was written in advance. */
-export type Option = { label: string; line: string; script?: [number, number] };
+/** A suggested line: the approach, and the words to say. */
+export type Option = { label: string; line: string };
 /** One moment: what the person said (line, "" at the start), what the character answered, and where it left them. */
 export type Moment = {
   id: number; parent: number; label: string; line: string; reply: string; thought: string; coach: string;
@@ -61,46 +60,29 @@ export function addMoment(s: Scene, m: Omit<Moment, "id" | "parent">): Moment {
   return added;
 }
 
-/* ---- the samples ---- */
-const scripted = (p: Sample, turn: number): Option[] => (p.turns[turn] ?? []).map((l, i) => ({ label: l.label, line: l.line, script: [turn, i] }));
-/** Says a sample's prepared line, whose answer needs no agent. False for a line that has none. */
-export function playScript(s: Scene, o: Option): boolean {
-  const p = SAMPLES.find((x) => x.id === s.id), l = o.script && p?.turns[o.script[0]]?.[o.script[1]];
-  if (!p || !l) return false;
-  const turn = o.script![0], mood = clamp(here(s).mood + l.shift, -1, 1), last = turn === p.turns.length - 1;
-  const coach = last ? `${l.coach} ${p.ends[mood > 0.45 ? 0 : mood > -0.1 ? 1 : 2]}` : l.coach;
-  addMoment(s, { label: l.label, line: l.line, reply: l.reply, thought: l.thought, coach, mood, feeling: l.feeling, options: scripted(p, turn + 1), over: false });
-  return true;
-}
-/** A sample as it opens: three moments already tried, so the tree shows what going back does. */
-export function sampleScene(p: Sample): Scene {
-  const s: Scene = {
-    id: p.id, title: p.title, name: p.name, role: p.role, goal: p.goal, situation: p.situation, secret: p.secret, toughness: "realistic", lang: "en",
-    look: p.look, at: 0, review: null, changed: 0,
-    moments: [{ id: 0, parent: -1, label: "", line: "", reply: p.opener, thought: p.thought, coach: "Pick a line, or say it your way.", mood: p.mood, feeling: p.feeling, options: scripted(p, 0), over: false }],
-  };
-  playScript(s, here(s).options[1]!);
-  playScript(s, here(s).options[1]!);
-  s.at = 0;
-  playScript(s, here(s).options[0]!);
-  return s;
-}
-export const isSample = (id: string) => SAMPLES.some((p) => p.id === id);
-
 /* ---- saved state: one key per rehearsal, so two frames never overwrite each other's ---- */
 const KEY = "scene.";
 const ok = (v: unknown): v is Scene => !!v && typeof v === "object" && Array.isArray((v as Scene).moments) && (v as Scene).moments.length > 0 && typeof (v as Scene).name === "string";
+/** Version 1.0.0 opened on three made-up conversations, whose suggested lines (marked `script`) had answers written in
+ *  advance. One where only such lines were picked holds nothing of the person's; one with a line of their own, an
+ *  answer of their agent or a review is theirs. */
+const leftOver = (s: Scene): boolean => s.id.startsWith("sample-") && !s.review &&
+  s.moments.every((m) => m.parent < 0 || s.moments.some((from) => from.id === m.parent && from.options.some((o) => "script" in o && o.line === m.line)));
 export async function readScene(id: string): Promise<Scene | null> {
   const v = await window.lobby.state.get(KEY + id);
-  if (ok(v)) return v;
-  const p = SAMPLES.find((x) => x.id === id);
-  return p ? sampleScene(p) : null;
+  return ok(v) && !leftOver(v) ? v : null;
 }
-/** The person's own rehearsals, latest first, then the samples. */
+const saved = async () => (await window.lobby.state.keys()).filter((k) => k.startsWith(KEY)).map((k) => k.slice(KEY.length));
+/** Every rehearsal, latest first. */
 export async function readScenes(): Promise<Scene[]> {
-  const ids = (await window.lobby.state.keys()).filter((k) => k.startsWith(KEY)).map((k) => k.slice(KEY.length)).filter((id) => !isSample(id));
-  const own = (await Promise.all(ids.map(readScene))).filter((s) => s !== null).sort((a, b) => b.changed - a.changed);
-  return [...own, ...(await Promise.all(SAMPLES.map(async (p) => (await readScene(p.id))!)))];
+  return (await Promise.all((await saved()).map(readScene))).filter((s) => s !== null).sort((a, b) => b.changed - a.changed);
+}
+/** Takes the made-up conversations of version 1.0.0 out of the state, but for those the person made theirs. */
+export async function clearSamples(): Promise<void> {
+  for (const id of (await saved()).filter((id) => id.startsWith("sample-"))) {
+    const v = await window.lobby.state.get(KEY + id);
+    if (ok(v) && leftOver(v)) await removeScene(id);
+  }
 }
 export async function saveScene(s: Scene): Promise<void> {
   s.changed = Date.now();
@@ -130,7 +112,8 @@ export const moodWords = (s: Scene, mood: number) => `${s.name} ${mood < -0.4 ? 
 export function serveTools(changed: (s: Scene) => void): void {
   const serve = (name: string, execute: (input: any) => Promise<unknown>) => document.modelContext.registerTool({ name, execute });
   serve("create_rehearsal", async (i) => {
-    if ((await window.lobby.state.keys()).filter((k) => k.startsWith(KEY)).length >= MAX_SCENES) return { ok: false, reason: `There are already ${MAX_SCENES} rehearsals. The person can delete some in Rehearsal.` };
+    await clearSamples();
+    if ((await saved()).length >= MAX_SCENES) return { ok: false, reason: `There are already ${MAX_SCENES} rehearsals. The person can delete some in Rehearsal.` };
     const s = sceneFrom({ ...i, secret: i.hidden_motive, options: i.suggested_lines, coach: "" }, { id: newId(), situation: text(i.situation, 2000), toughness: i.toughness ?? "realistic" });
     if (!s) return { ok: false, reason: "A rehearsal needs a name and an opener that are not empty." };
     await saveScene(s);
@@ -139,7 +122,7 @@ export function serveTools(changed: (s: Scene) => void): void {
     return { ok: true, id: s.id, title: s.title, note: "Saved. The person opens Rehearsal in Lobby to practise it." };
   });
   serve("list_rehearsals", async () => ({
-    rehearsals: (await readScenes()).filter((s) => !isSample(s.id)).map((s) => ({ id: s.id, title: s.title, with: `${s.name}, ${s.role}`, goal: s.goal, tries: tries(s).length, reviewed: !!s.review })),
+    rehearsals: (await readScenes()).map((s) => ({ id: s.id, title: s.title, with: `${s.name}, ${s.role}`, goal: s.goal, tries: tries(s).length, reviewed: !!s.review })),
   }));
   serve("get_rehearsal", async ({ id }) => {
     const s = await readScene(id);

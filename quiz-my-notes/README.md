@@ -5,7 +5,6 @@ back on later days until you know them. The same questions make a live quiz with
 
 ## How to use it
 
-- **Try the example** first: seven questions on how memory works, some weeks in. Nothing of it is saved.
 - **Choose your notes** picks your notes folder, once. Tick files or a whole subject, or paste a page. Your agent writes
   10, 20 or 30 questions, and they are kept as they arrive.
 - **Answer with a click**, or with A to D and Enter. The line of your notes behind the answer is shown with a marker
@@ -14,7 +13,7 @@ back on later days until you know them. The same questions make a live quiz with
   2 weeks, 1 month and 2 months. Practising ahead of time never moves a question further.
 - **A day** holds everything that is due and at most 10 new questions, so a big set doesn't come all at once.
 - **Check these in your notes** lists lines your agent thinks are wrong. It asks nothing about them.
-- **Live quiz**: host a session and send the invitation. Everyone answers at the same time. A right answer is worth
+- **Live quiz**: once you have questions, host a session and send the invitation. Everyone answers at the same time. A right answer is worth
   1,000 points, less at most 300 for time. What you got wrong comes back tomorrow, and a guest can keep what they
   missed as a set of their own.
 - **The widget** says how many questions wait today, over a small picture of how far along the rest are.

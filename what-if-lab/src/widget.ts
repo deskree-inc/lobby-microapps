@@ -11,7 +11,7 @@ let shown = "";
 async function draw(): Promise<void> {
   const [all, last] = await Promise.all([store.readAll(), store.lastOpened()]);
   const d = all.find((x) => x.id === last) ?? all[0];
-  if (!d) { title.textContent = "What-if lab"; number.textContent = ""; says.textContent = "What are you deciding?"; box.setAttribute("aria-label", "Open What-if lab"); return; }
+  if (!d) { title.textContent = "What are you deciding?"; number.textContent = ""; says.textContent = "See hundreds of ways it could go."; box.setAttribute("aria-label", "Open What-if lab"); return; }
   const fs = futures(d.model, d.now), n = odds(d.model, d.now.goal, fs);
   title.textContent = d.model.question;
   number.textContent = String(n);

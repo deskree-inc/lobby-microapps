@@ -1,8 +1,5 @@
-// The board a person sees first: a made-up case about a flooded storeroom, small enough to understand in a minute.
-// Its documents are written out here, so every quote on it is checked the same way as a real one.
-import { findQuote, SAMPLE_ID, type Board, type Fact, type Texts } from "./board";
-
-const DOCS: [id: string, name: string, date: string, text: string][] = [
+// A made-up case about a flooded storeroom, for the tests and for the pictures in screens/. Nothing here is built into dist/.
+const DOCS = [
   ["d1", "Lease", "2026-02-01", "Lease: storeroom, Harbor Street. Signed 1 February 2026.\n11. The tenant keeps the storeroom clean and dry.\n12. The landlord repairs pipes within 7 days of written notice.\n13. The tenant insures its own stock."],
   ["d2", "Email from Priya", "2026-03-03", "Date: 3 March 2026\nTo: Tom, the landlord\n\nHi Tom, there is water on the floor by bay 4 again. Can someone look at the pipe this week?\nPriya"],
   ["d3", "Maintenance log", "2026-03-05", "5 March 2026 | Harbor Street, bay 4\nPipe checked, no fault found. No further action. T."],
@@ -11,7 +8,7 @@ const DOCS: [id: string, name: string, date: string, text: string][] = [
   ["d6", "Claim form", "2026-03-20", "Claim form, 20 March 2026\n[page 2] When did you first notice the problem? No sign of a leak before 14 March. We acted at once.\n[page 4] Value of stock lost in the flood: $61,500. See attached list."],
   ["d7", "Supplier invoices", "2026-02-28", "Supplier invoices, February 2026\nShelving stock | $30,200\nBoxed stock | $18,000\nTotal delivered to the storeroom: $48,200. Paid in full."],
 ];
-const FACTS: [quote: string, doc: string, where: string, date: string | undefined, x: number, y: number][] = [
+const FACTS = [
   ["there is water on the floor by bay 4 again", "d2", "", "2026-03-03", 40, 40],
   ["Pipe checked, no fault found", "d3", "", "2026-03-05", 270, 232],
   ["The landlord repairs pipes within 7 days of written notice", "d1", "clause 12", undefined, 30, 420],
@@ -22,15 +19,14 @@ const FACTS: [quote: string, doc: string, where: string, date: string | undefine
   ["The joint had been corroded for months", "d5", "", "2026-03-16", 655, 190],
 ];
 
-export const sampleTexts = (): Texts => Object.fromEntries(DOCS.map(([id, , , text]) => [id, text]));
+export const texts = () => Object.fromEntries(DOCS.map(([id, , , text]) => [id, text]));
 
-export function sampleBoard(): Board {
-  const texts = sampleTexts();
-  const facts = FACTS.map(([quote, doc, where, date, x, y], i): Fact => ({
-    id: `f${i + 1}`, quote, doc, ...(where ? { where } : {}), ...(date ? { date } : {}), check: findQuote(texts[doc]!, quote) ? "found" : "missing", x, y,
+export function board() {
+  const facts = FACTS.map(([quote, doc, where, date, x, y], i) => ({
+    id: `f${i + 1}`, quote, doc, ...(where ? { where } : {}), ...(date ? { date } : {}), check: "found", x, y,
   }));
   return {
-    id: SAMPLE_ID, sample: true, title: "Who pays for the flooded storeroom?", updatedAt: 0, next: 100,
+    id: "flood", title: "Who pays for the flooded storeroom?", updatedAt: 1, next: 100,
     docs: DOCS.map(([id, name, date]) => ({ id, name, date })), facts,
     links: [
       { id: "l1", a: "f1", b: "f3", kind: "link", text: "starts the 7 days" },
@@ -48,4 +44,10 @@ export function sampleBoard(): Board {
       { q: "What's the weakest part of the claim?", a: "The claim form is contradicted twice: by Priya's email about an earlier leak, and by invoices $13,300 below the amount claimed.", facts: ["f5", "f1", "f7", "f6"] },
     ],
   };
+}
+
+/** The state of an Evidence board that holds only this one. */
+export function state() {
+  const b = board();
+  return { current: b.id, boards: [{ id: b.id, title: b.title, updatedAt: b.updatedAt, facts: b.facts.length, open: 3 }], [`board.${b.id}`]: b, [`text.${b.id}`]: texts() };
 }

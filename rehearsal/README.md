@@ -6,12 +6,9 @@ moment and try another line.
 
 ## How to use it
 
-- **It opens on an example already in play.** Three come with it: asking for a raise, a client who wants a discount, and
-  giving a patient hard news. Their suggested lines have answers written in advance, so you can try them at once. Your
-  own words go to your agent, which carries on from there.
-- **New conversation** asks what it is about, who they are (optional) and how tough they should be. Your agent writes the
-  character, with something they want or fear and won't say unless you ask well. **Practise your own version** starts
-  from an example.
+- **It starts with nobody on stage.** Press **Set up a conversation**, and later **New conversation** for the next one. It
+  asks what it is about, who they are (optional) and how tough they should be. Your agent writes the character, with
+  something they want or fear and won't say unless you ask well.
 - **Say something**: pick one of three lines (at least one is a tempting mistake) or type your own. The face reacts
   first, then the reply comes as it is written. A line with a gap, such as `[the reason]`, waits for you to
   fill it in. A coach's line says why it worked or did not. **Take it back** stops the
@@ -31,7 +28,7 @@ It is practice, not a prediction: the character is invented by your agent, and t
 | Tool | What it does |
 | --- | --- |
 | `create_rehearsal` | Sets up a conversation to practise from a title, the character, the goal, the situation and their first words. |
-| `list_rehearsals` | Lists the person's own rehearsals, with the goal, how many tries and whether each was reviewed. |
+| `list_rehearsals` | Lists the person's rehearsals, with the goal, how many tries and whether each was reviewed. |
 | `get_rehearsal` | Gives one rehearsal: the try the person is on, the mood after each line, and the review. |
 
 ## Permissions

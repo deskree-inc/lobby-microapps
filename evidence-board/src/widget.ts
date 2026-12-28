@@ -2,7 +2,6 @@
 // serves the tools while the page is closed, and opens the page on a click.
 import { currentId, factOf, loadBoard, openClashes, type Board } from "./board";
 import { CARD_W } from "./layout";
-import { sampleBoard } from "./sample";
 import { roughHeight, serveTools } from "./tools";
 
 // The tools come first, so they are registered before anything waits (as `lobby check --tools` needs).
@@ -37,7 +36,13 @@ function draw(b: Board): void {
 async function refresh(): Promise<void> {
   try {
     const id = await currentId();
-    draw((id && (await loadBoard(id))) || sampleBoard());
+    const b = id ? await loadBoard(id) : undefined;
+    if (b) return draw(b);
+    mini.replaceChildren();
+    $(".title").textContent = "Evidence board";
+    $(".open").textContent = "Pin your documents";
+    $(".open").classList.remove("red");
+    widget.setAttribute("aria-label", "Evidence board: pin your documents");
   } catch (e) {
     mini.replaceChildren();
     $(".title").textContent = "";

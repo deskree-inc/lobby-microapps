@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { DECISIONS } from "../dev/decisions.mjs";
 import { load } from "./load.mjs";
 
-const M = await load("model.ts"), F = await load("formula.ts"), { EXAMPLES } = await load("examples.ts");
-const cafe = EXAMPLES[0].model;
+const M = await load("model.ts"), F = await load("formula.ts"), cafe = M.readModel(DECISIONS.cafe);
 const value = (source, names = {}, frame = {}) => {
   const keys = Object.keys(names), fn = F.compile(source, new Map(keys.map((k, i) => [k, i])), () => 0);
   return fn({ v: Float64Array.from(Object.values(names)), t: 3, steps: 12, luck: 0, draw: () => 0.5, ...frame });
@@ -119,15 +119,14 @@ test("a doubt nothing uses has no effect at all, and one that is used has its ow
   assert.equal(M.mattersMost(s), 0);
 });
 
-test("every example is worth opening: neither hopeless nor certain, and each surprise and choice moves it", () => {
-  for (const { id, model } of EXAMPLES) {
-    const now = M.startOf(model), base = M.odds(model, model.goal.value, M.futures(model, now));
+test("each surprise moves the odds of a whole model", () => {
+  for (const [id, raw] of Object.entries(DECISIONS)) {
+    const model = M.readModel(raw), now = M.startOf(model), base = M.odds(model, model.goal.value, M.futures(model, now));
     assert.ok(base >= 15 && base <= 85, `${id}: ${base}`);
     model.surprises.forEach((s, i) => {
       const o = M.odds(model, model.goal.value, M.futures(model, { ...now, on: [{ i, shift: 0 }] }));
       assert.ok(Math.abs(o - base) >= 1, `${id}, ${s.label}: ${base} to ${o}`);
     });
-    if (process.env.SHOW) console.log(id, base, model.choices?.map((c, i) => M.odds(model, model.goal.value, M.futures(model, now, i))), model.surprises.map((_, i) => M.odds(model, model.goal.value, M.futures(model, { ...now, on: [{ i, shift: 0 }] }))));
   }
 });
 
@@ -164,5 +163,5 @@ test("numbers and lengths read well", () => {
   assert.equal(M.length(cafe), "two years");
   assert.equal(M.goalWords(cafe, 0), " have earned it all back after two years");
   assert.equal(M.goalWords({ ...cafe, question: "¿Debería abrir una segunda cafetería en el centro?", goal: { ...cafe.goal, words: "recuperan el dinero" } }, 0), ", after two years: “recuperan el dinero”");
-  assert.equal(M.length(EXAMPLES[1].model), "26 weeks");
+  assert.equal(M.length(M.readModel(DECISIONS.thesis)), "26 weeks");
 });

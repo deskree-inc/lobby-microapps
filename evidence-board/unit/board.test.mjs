@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as flood from "../dev/flood.mjs";
 import { load } from "./load.mjs";
 
 const { Reader, Lines, parseLine, findQuote, inPlace, day, connect, removeFact, distrusted, report, describe, emptyBoard, MAX_FACTS } = await load("board.ts");
-const { sampleBoard, sampleTexts } = await load("sample.ts");
 const { byTime, byDocument, freeSpot, CARD_W } = await load("layout.ts");
 
 const withDocs = (texts) => { const b = emptyBoard("New board"); b.docs = Object.keys(texts).map((id) => ({ id, name: `${id}.txt` })); return b; };
@@ -75,7 +75,7 @@ test("a board holds only so many facts", () => {
   assert.equal(b.facts.length, MAX_FACTS);
 });
 test("a string is tied once, and a plain one can turn out to be a disagreement", () => {
-  const b = sampleBoard(), n = b.links.length;
+  const b = flood.board(), n = b.links.length;
   assert.equal(connect(b, "f1", "f3", "link", ""), undefined);
   assert.equal(connect(b, "f3", "f1", "clash", "Late?").kind, "clash");
   assert.equal(b.links.length, n);
@@ -83,12 +83,12 @@ test("a string is tied once, and a plain one can turn out to be a disagreement",
   assert.ok(!b.links.some((l) => l.a === "f1" || l.b === "f1"));
   assert.ok(!b.questions.some((q) => q.facts.includes("f1")));
 });
-test("the sample's quotes are all in its documents", () => {
-  assert.ok(sampleBoard().facts.every((f) => f.check === "found"));
-  assert.equal(Object.keys(sampleTexts()).length, 7);
+test("the made-up case's quotes are all in its documents", () => {
+  const texts = flood.texts();
+  assert.ok(flood.board().facts.every((f) => findQuote(texts[f.doc], f.quote)));
 });
 test("the report and the agent both hear what the person decided", () => {
-  const b = sampleBoard();
+  const b = flood.board();
   b.links.find((l) => l.id === "l8").trust = "f6";
   b.links.find((l) => l.id === "l6").trust = "both";
   assert.deepEqual([...distrusted(b)], ["f7"]);
@@ -112,13 +112,13 @@ for (const [name, how] of [["time", byTime], ["document", byDocument]]) test(`ti
   }
 });
 test("by time, an older fact hangs to the left of a newer one", () => {
-  const b = sampleBoard();
+  const b = flood.board();
   byTime(b, () => 110);
   const x = (id) => b.facts.find((f) => f.id === id).x;
   assert.ok(x("f1") < x("f4") && x("f4") < x("f7"));
 });
 test("a new card finds a place of its own", () => {
-  const b = sampleBoard(), h = () => 110;
+  const b = flood.board(), h = () => 110;
   b.facts.push({ id: "n", quote: "new", check: "unchecked", x: 0, y: 0 });
   Object.assign(b.facts.at(-1), freeSpot(b, h, "n", b.facts[0].x, b.facts[0].y));
   assert.equal(overlaps(b, h).length, 0);
