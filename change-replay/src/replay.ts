@@ -95,11 +95,14 @@ export function changesOf(span: Span, reads: Reads): Changes {
 export function placeOf(cwd: string, projects: Project[]): { folder: string; name: string } | undefined {
   let best: { folder: string; name: string } | undefined;
   for (const p of projects) for (const pl of p.places) {
-    if ((cwd === pl.folder || cwd.startsWith(pl.folder.replace(/\/$/, "") + "/")) && (!best || pl.folder.length > best.folder.length)) best = { folder: pl.folder, name: p.name };
+    if (inside(cwd, pl.folder) && (!best || pl.folder.length > best.folder.length)) best = { folder: pl.folder, name: p.name };
   }
   return best;
 }
-export const folderName = (folder: string) => folder.replace(/\/+$/, "").split("/").pop() || folder;
+// Folders are compared and named with forward slashes, whichever way Windows wrote them.
+const slashes = (f: string) => (/^[A-Za-z]:|^\\\\/.test(f) ? f.replace(/\\/g, "/") : f).replace(/\/+$/, "");
+const inside = (cwd: string, folder: string) => slashes(cwd) === slashes(folder) || slashes(cwd).startsWith(slashes(folder) + "/");
+export const folderName = (folder: string) => slashes(folder).split("/").pop() || folder;
 
 // A command's answer: its output, or why it gave none. declined: the person said Don't run; off: commands are off.
 export type Ran = { ok: true; code: number; stdout: string; stderr: string } | { ok: false; reason: string; declined?: boolean; off?: boolean };
@@ -195,7 +198,11 @@ export function length(ms: number): string {
   const m = Math.max(1, Math.round(ms / 60_000));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
 }
-export const title = (r: SessionRecord) => r.title?.trim() || "Untitled session";
+const HARNESS: Record<HarnessId, string> = { "claude-code": "Claude Code", codex: "Codex", cursor: "Grok Build", opencode: "OpenCode", antigravity: "Antigravity" };
+// An agent that a newer Lobby knows and this version doesn't goes by its id.
+export const agentName = (id: string): string => (Object.hasOwn(HARNESS, id) ? HARNESS[id as HarnessId] : id);
+// Only Claude's desktop app gives its sessions a title.
+export const title = (r: SessionRecord) => r.title?.trim() || `${agentName(r.harness)} session`;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // The what_changed tool: each recent session and what it changed, as of the last read; never a new read (a read
@@ -209,8 +216,8 @@ export async function whatChanged(input: { folder?: string; hours?: number }) {
   const [seen, reads, sums] = await Promise.all([readSeen(), readReads(), readSummaries()]);
   let list = spans(feed.records, seen, now).filter((s) => s.rec.lastEventAt >= now - hours * HOUR || live(s.rec));
   if (input.folder) {
-    const f = input.folder.replace(/\/+$/, "");
-    list = list.filter((s) => s.rec.cwd === f || s.rec.cwd.startsWith(f + "/"));
+    const f = input.folder;
+    list = list.filter((s) => inside(s.rec.cwd, f));
   }
   const iso = (t: number) => new Date(t).toISOString();
   const sessions = list.slice(0, 40).map((s) => {

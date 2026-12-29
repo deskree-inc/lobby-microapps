@@ -3,9 +3,10 @@
 
 export const STATUSES = ["waiting", "running", "idle", "finished", "stale"];
 export const STATUS_LABEL = { waiting: "waiting", running: "running", idle: "idle", finished: "finished", stale: "stale" };
-const HARNESS_LABEL = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor" };
+const HARNESS_LABEL = { "claude-code": "Claude Code", codex: "Codex", cursor: "Grok Build", opencode: "OpenCode", antigravity: "Antigravity" };
 
-export const harnessName = (id) => HARNESS_LABEL[id] ?? id;
+// An agent that a newer Lobby knows and this version doesn't goes by its id.
+export const harnessName = (id) => (Object.hasOwn(HARNESS_LABEL, id) ? HARNESS_LABEL[id] : String(id));
 
 /** Local midnight of the day `now` falls in, in ms. */
 export function startOfDay(now = Date.now()) {
@@ -41,9 +42,11 @@ export function countsText(counts) {
   return STATUSES.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${STATUS_LABEL[s]}`).join(", ");
 }
 
-const trimSlash = (p) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
-const inside = (cwd, folder) => cwd === folder || cwd.startsWith(folder === "/" ? "/" : folder + "/");
-const baseName = (p) => trimSlash(p).split("/").pop() || p;
+// Folders are compared and named with forward slashes, whichever way Windows wrote them.
+const slashes = (p) => (/^[A-Za-z]:|^\\\\/.test(p) ? p.replace(/\\/g, "/") : p);
+const trimSlash = (p) => (p.length > 1 && /[\\/]$/.test(p) ? p.slice(0, -1) : p);
+const inside = (cwd, folder) => { const c = slashes(cwd), f = slashes(folder); return c === f || c.startsWith(f === "/" ? "/" : f + "/"); };
+const baseName = (p) => slashes(trimSlash(p)).split("/").pop() || p;
 
 /**
  * Groups sessions by the project on Lobby's list whose place holds the session's folder (the deepest place wins, so a
@@ -118,7 +121,8 @@ export function pointsOf(text) {
 }
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-export const sessionTitle = (r) => (typeof r.title === "string" && r.title.trim() ? r.title.trim() : "Untitled session");
+// Only Claude's desktop app gives its sessions a title.
+export const sessionTitle = (r) => (typeof r.title === "string" && r.title.trim() ? r.title.trim() : `${harnessName(r.harness)} session`);
 export const lastAt = timeOf;
 
 /**
@@ -139,7 +143,7 @@ export function standupText(groups, summaries, now = Date.now()) {
     lines.push("", `${g.name} (${n} ${n === 1 ? "session" : "sessions"}: ${countsText(g.counts)})`);
     const summary = summaries.get(g.id);
     if (summary) for (const p of pointsOf(summary.text)) lines.push(`- ${p}`);
-    else for (const r of g.sessions) lines.push(`- ${sessionTitle(r)} (${harnessName(r.harness)}, ${STATUS_LABEL[r.status] ?? r.status})`);
+    else for (const r of g.sessions) lines.push(r.title?.trim() ? `- ${sessionTitle(r)} (${harnessName(r.harness)}, ${STATUS_LABEL[r.status] ?? r.status})` : `- ${sessionTitle(r)} (${STATUS_LABEL[r.status] ?? r.status}, ${lastAt(r.lastEventAt)})`);
     const waiting = g.sessions.filter((r) => r.status === "waiting");
     if (summary && waiting.length > 0) lines.push(`- Waiting on you: ${waiting.map(sessionTitle).join("; ")}`);
   }

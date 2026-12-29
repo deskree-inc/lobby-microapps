@@ -19,7 +19,7 @@ from Lobby and read what your agent found at each step, or hand it to any agent 
   when you press **Done**, start another run or close the page.
 - **Copy as prompt** copies the playbook as instructions to paste into any agent session, for the playbooks that
   should change files: a run from Lobby never does.
-- **Share with my agents** lets agent sessions outside Lobby (Claude Code, Codex, Cursor) use the tools, so you can
+- **Share with my agents** lets agent sessions outside Lobby (Claude Code, Codex, Grok Build, OpenCode, Antigravity) use the tools, so you can
   say "run the release check playbook" and your agent fetches it with `playbooks__get_playbook`. Tasks started in
   Lobby can use them without it.
 - **The widget** shows how many playbooks you have and the last one run; at medium size it also lists the ones run

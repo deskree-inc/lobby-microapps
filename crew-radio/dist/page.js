@@ -396,7 +396,7 @@ function drawTop(live) {
   ui.leave.textContent = live?.role === "host" ? "End crew" : "Leave crew";
   ui.net.classList.toggle("is-on", live?.state === "live");
   ui.net.classList.toggle("is-down", live?.state === "reconnecting");
-  ui.netText.textContent = !live ? "This Mac only" : live.state === "reconnecting" ? "Reconnecting" : `${live.people.length} in the crew: ${live.people.map((p) => p.name).join(", ")}`;
+  ui.netText.textContent = !live ? "This computer only" : live.state === "reconnecting" ? "Reconnecting" : `${live.people.length} in the crew: ${live.people.map((p) => p.name).join(", ")}`;
 }
 var whose = (i, me) => i.participant === me ? "You" : i.name;
 function drawHits(hits, me, ctx) {

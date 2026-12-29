@@ -44,7 +44,7 @@ to list your projects, and **Run programs**, for git and gh. **Run on its own** 
 for only when you switch on auto refresh. It needs [GitHub's `gh`](https://cli.github.com)
 installed and signed in (`gh auth login`).
 
-**Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `list_prs` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
+**Share tools with your agents** (`outside-tools`): lets your agent sessions on this computer (Claude Code, Codex, Grok Build, OpenCode or Antigravity) use its `list_prs` tool, once Lobby's own switch for that agent (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
 ## Development
 

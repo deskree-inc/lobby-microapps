@@ -90,8 +90,8 @@ window.setStatus = (key, status, tool) => {
   saveRecords();
   for (const cb of listeners) cb(feed());
 };
-window.addSession = (id, project, title) => {
-  records.push({ key: "claude-code:" + id, harness: "claude-code", sessionId: id, cwd: ROOT + project, title, origin: "outside", status: "running", lastEventAt: Date.now() });
+window.addSession = (id, project, title, harness = "claude-code") => {
+  records.push({ key: "claude-code:" + id, harness, sessionId: id, cwd: ROOT + project, title, origin: "outside", status: "running", lastEventAt: Date.now() });
   saveRecords();
   for (const cb of listeners) cb(feed());
 };

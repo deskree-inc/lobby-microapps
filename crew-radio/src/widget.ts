@@ -28,7 +28,7 @@ async function draw() {
       ui.count.textContent = String(all.length);
       ui.what.textContent = all.length === 1 ? 'agent on air' : 'agents on air';
     }
-    ui.line.textContent = live ? `${live.people.length} in the crew${people > 1 ? `, ${people} announcing` : ''}` : 'This Mac only';
+    ui.line.textContent = live ? `${live.people.length} in the crew${people > 1 ? `, ${people} announcing` : ''}` : 'This computer only';
 
     const rows = hits.length
       ? hits.slice(0, 3).map((c) => item(`${pathLabel(c.where[0])}`, `${who(c.a, me.participant)} and ${who(c.b, me.participant)}`, true))

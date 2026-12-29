@@ -203,7 +203,7 @@ function voiceNote(n: Note) {
 
 // The names and words likely to be said: the people here, the project, the note taker's own name.
 // Names a team that uses Lobby says every day, which speech to text otherwise hears as ordinary words ("cloth").
-const SAID_OFTEN = ['Claude', 'Claude Code', 'Codex', 'Cursor', 'GitHub', 'passkey', 'Postgres'];
+const SAID_OFTEN = ['Claude', 'Claude Code', 'Codex', 'Grok Build', 'OpenCode', 'Antigravity', 'GitHub', 'passkey', 'Postgres'];
 const termsNow = () => [room?.scribe.name || NAME, `Hey ${room?.scribe.name || NAME}`, 'note taker', ...SAID_OFTEN, room?.scribe.project ?? '', ...(room?.seats ?? []).flatMap((x) => [x.name, ...x.name.split(/\s+/)])].filter((t) => t.length >= 3);
 
 function syncScribe() {

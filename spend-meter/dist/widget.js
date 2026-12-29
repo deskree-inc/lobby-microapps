@@ -15,7 +15,7 @@ var SCAN_SCRIPT = [
   'print"$_\\t@{$t{$_}}\\n"for keys%t'
 ].join("");
 var SCAN_ARGV = ["/usr/bin/perl", "-e", SCAN_SCRIPT];
-var SCAN_PURPOSE = "to add up the token use in Claude Code's logs on this Mac (~/.claude/projects)";
+var SCAN_PURPOSE = "to add up the token use in Claude Code's logs on this computer (~/.claude/projects)";
 function unescape(s) {
   if (!s.includes("\\")) return s;
   try {
@@ -153,15 +153,16 @@ async function readBudget() {
 }
 var readAuto = async () => await lobby().state.get(KEYS.auto).catch(() => false) === true;
 var writeAuto = (on) => lobby().state.set(KEYS.auto, on);
+var NO_PERL = "This computer has no /usr/bin/perl, which Spend meter needs to read the logs. Every Mac and most Linux computers have it; Windows doesn't.";
 async function refresh() {
   const lock = await lobby().state.get(KEYS.running).catch(() => void 0);
   if (typeof lock === "number" && Date.now() - lock < RUNNING_FOR) return { ok: false, reason: "Spend meter is already reading your logs.", busy: true };
   await lobby().state.set(KEYS.running, Date.now()).catch(() => void 0);
   try {
     const r = await lobby().commands.run(SCAN_ARGV, { purpose: SCAN_PURPOSE, timeoutMs: 15e4 }).catch((e) => ({ ok: false, reason: e instanceof Error ? e.message : "The command could not start." }));
-    if (!r.ok) return { ok: false, reason: r.reason, declined: /chose not to run/i.test(r.reason), off: /switched off/i.test(r.reason) };
+    if (!r.ok) return { ok: false, reason: /could not start/i.test(r.reason) ? NO_PERL : r.reason, declined: /chose not to run/i.test(r.reason), off: /switched off/i.test(r.reason) };
     if (r.code !== 0) {
-      const why = r.code === 127 || /no such file/i.test(r.stderr) ? "This Mac has no /usr/bin/perl, which Spend meter needs to read the logs." : `The logs could not be read: ${r.stderr.trim().split("\n")[0] || `perl stopped with code ${r.code}`}.`;
+      const why = r.code === 127 || /no such file/i.test(r.stderr) ? NO_PERL : `The logs could not be read: ${r.stderr.trim().split("\n")[0] || `perl stopped with code ${r.code}`}.`;
       return { ok: false, reason: why };
     }
     const snap = { at: Date.now(), truncated: r.truncated, rows: parseScan(r.stdout) };

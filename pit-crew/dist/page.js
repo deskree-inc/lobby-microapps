@@ -81,7 +81,8 @@ var KEEP_PITS = 400;
 var KEEP_BETS = 100;
 var emptyBook = () => ({ v: 1, runs: {}, done: [], pits: [] });
 var live = (r) => r.status === "running" || r.status === "waiting";
-var titleOf = (r) => (r.title?.trim() || "Untitled session").slice(0, 200);
+var AGENT = { "claude-code": "Claude Code", codex: "Codex", cursor: "Grok Build", opencode: "OpenCode", antigravity: "Antigravity" };
+var titleOf = (r) => (r.title?.trim() || `${Object.hasOwn(AGENT, r.harness) ? AGENT[r.harness] : r.harness} in ${folderName(r.cwd)}`).slice(0, 200);
 function step(book2, records2, now, watching) {
   const b = { v: 1, runs: { ...book2.runs }, done: [...book2.done], pits: [...book2.pits] };
   const happened = [];
@@ -229,7 +230,7 @@ function clockFace(ms) {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${String(mm).padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
 }
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-var folderName = (folder) => folder.replace(/\/+$/, "").split("/").pop() || folder;
+var folderName = (folder) => (/^[A-Za-z]:|^\\\\/.test(folder) ? folder.replace(/\\/g, "/") : folder).replace(/\/+$/, "").split("/").pop() || folder;
 
 // src/race.ts
 var lobby = window.lobby;
@@ -740,7 +741,7 @@ function drawPitWall(pitted, now) {
     copy.onclick = async () => {
       copy.textContent = await lobby2.sessions.copyResumeCommand(r.key).catch(() => false) ? "Copied" : "Couldn't copy";
     };
-    w.append(copy);
+    if (r.harness === "claude-code") w.append(copy);
     wall.append(w);
   }
 }
@@ -860,11 +861,13 @@ async function openBet(r) {
   const min = $(".g-min"), cost = $(".g-cost");
   for (const i of box.querySelectorAll("input")) i.value = "";
   min.disabled = !r.known;
-  hasSpend = !!await spendOf(r.cwd);
+  const counted = r.harness === "claude-code";
+  hasSpend = counted && !!await spendOf(r.cwd);
   cost.disabled = !hasSpend;
   const why = [];
   if (!r.known) why.push("Pit crew didn't see this run start, so you can't bet on its length.");
-  if (!hasSpend) why.push("To bet on cost, add Spend meter and read your usage there.");
+  if (!counted) why.push("You can bet on the cost of a Claude Code run only.");
+  else if (!hasSpend) why.push("To bet on cost, add Spend meter and read your usage there.");
   why.push("Points: 100 within a tenth, 60 within a quarter, 25 within a half.");
   $(".why").textContent = why.join(" ");
   (r.known ? min : $(".g-files")).focus();

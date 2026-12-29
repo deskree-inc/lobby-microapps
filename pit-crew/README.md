@@ -43,6 +43,11 @@ time of the session's own events wherever it can: the event that made the sessio
 you answered. A commit counts for a run if it was made between the start of the run and five minutes after its end.
 Two sessions working in the same folder at the same time both get the commits made in that time.
 
+Every agent Lobby connects races: Claude Code, Codex, Grok Build, OpenCode and Antigravity. **Pit stops need an agent
+that says it waits for a permission.** Claude Code, Codex and OpenCode do. Grok Build and Antigravity don't, so their
+cars never pit and never score. Only Claude's desktop app gives a session a title; any other car goes by its agent and
+its folder.
+
 ## The pit_board tool and the events
 
 Agents can call `pit_board` (`pit-crew__pit_board` outside Lobby, with **Share tools with your agents** turned on).

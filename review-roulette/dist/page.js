@@ -316,6 +316,7 @@ var ago = (t) => {
   const m = Math.round((Date.now() - t) / 6e4);
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
+var openStill = (r) => r.status === "finished" && (r.harness === "codex" || r.harness === "opencode") && Date.now() - r.lastEventAt < 60 * 6e4;
 var titleOf = (r) => r.title?.trim() || folderName(r.cwd);
 var calledIds = () => new Set(calls.map((c) => c.id));
 function drawScores(bump = false) {
@@ -408,7 +409,7 @@ async function shuffle(thenDeal = false) {
       if (p) problems.push(`${name}: ${p}`);
       continue;
     }
-    const live = recent.some((r) => r.cwd === folder && (r.status === "running" || r.status === "waiting" || r.status === "idle"));
+    const live = recent.some((r) => r.cwd === folder && (r.status === "running" || r.status === "waiting" || r.status === "idle" || openStill(r)));
     let work = null;
     if (live) {
       const w = await lobby2.commands.run(workArgs(folder), { purpose: workPurpose(name), timeoutMs: 6e4 });

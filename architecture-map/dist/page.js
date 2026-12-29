@@ -2400,7 +2400,7 @@ function createView(stage2, svg2, tags2, onMove2, trackpad) {
 }
 
 // src/page.ts
-var HARNESS_NAME = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor" };
+var HARNESS_NAME = { "claude-code": "Claude Code", codex: "Codex", cursor: "Grok Build", opencode: "OpenCode", antigravity: "Antigravity" };
 var FILTER_NAME = (f) => f === "all" ? "All agents" : HARNESS_NAME[f];
 var HARNESSES = Object.keys(HARNESS_NAME);
 var lobby = window.lobby;

@@ -3,7 +3,7 @@
 // Every piece of text from git, Lobby or the agent goes on the page with textContent.
 import { NOT_REPO, diffArgs, diffPurpose, lines, type Commit, type Pending } from "./git";
 import {
-  ago, asksOf, changesOf, clock, dayOf, folderName, hm, length, live, noteSeen, placeOf, plural, readFolder, readReads, readSeen, readSummaries, readViewed,
+  agentName, ago, asksOf, changesOf, clock, dayOf, folderName, hm, length, live, noteSeen, placeOf, plural, readFolder, readReads, readSeen, readSummaries, readViewed,
   run, saveAsk, saveSummary, sinceAway, spans, title, whatChanged, writeViewed, type Reads, type Seen, type Span, type Summary,
 } from "./replay";
 
@@ -66,7 +66,6 @@ function allow(text: string, perms: string[], again: () => void) {
 const all = () => spans(records, seen);
 const current = () => all().find((s) => s.rec.key === picked);
 const STATUS: Record<SessionStatus, string> = { running: "Running", waiting: "Waiting for you", idle: "Idle", finished: "Finished", stale: "Gone quiet" };
-const HARNESS: Record<HarnessId, string> = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor" };
 const projectName = (cwd: string) => placeOf(cwd, projects)?.name ?? folderName(cwd);
 
 // The sessions list: newest first, each with its project, when, and what it changed once read.
@@ -125,7 +124,7 @@ function drawDetail() {
   }
   const c = changesOf(s, reads);
   $(".s-title").textContent = title(s.rec);
-  $(".s-meta").textContent = [projectName(s.rec.cwd), c.read?.branch, HARNESS[s.rec.harness], STATUS[s.rec.status]].filter(Boolean).join(" · ");
+  $(".s-meta").textContent = [projectName(s.rec.cwd), c.read?.branch, agentName(s.rec.harness), STATUS[s.rec.status]].filter(Boolean).join(" · ");
   $(".s-window").textContent = `${s.known ? "From" : "From no later than"} ${clock(s.start)} to ${live(s.rec) ? "now" : clock(s.rec.lastEventAt)} (${length((live(s.rec) ? Date.now() : s.rec.lastEventAt) - s.start)})`
     + (c.read ? ` · read ${ago(c.read.at)}` : "");
   const busy = reading.has(s.rec.cwd);

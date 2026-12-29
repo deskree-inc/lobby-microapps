@@ -1,4 +1,4 @@
-// What the page, the widget and the tool share: the command that adds up Claude Code's usage logs on this Mac, the
+// What the page, the widget and the tool share: the command that adds up Claude Code's usage logs on this computer, the
 // reading of its output, the prices, the sums, and the state they keep in Lobby.
 
 const lobby = () => window.lobby;
@@ -30,7 +30,7 @@ export const SCAN_SCRIPT = [
   'print"$_\\t@{$t{$_}}\\n"for keys%t',
 ].join("");
 export const SCAN_ARGV = ["/usr/bin/perl", "-e", SCAN_SCRIPT];
-export const SCAN_PURPOSE = "to add up the token use in Claude Code's logs on this Mac (~/.claude/projects)";
+export const SCAN_PURPOSE = "to add up the token use in Claude Code's logs on this computer (~/.claude/projects)";
 
 // One line of the scan: a day, a folder and a model.
 export type Row = { day: string; folder: string; model: string; input: number; output: number; cacheWrite: number; cacheRead: number; cacheWrite1h: number; messages: number };
@@ -238,6 +238,8 @@ export const writeAuto = (on: boolean) => lobby().state.set(KEYS.auto, on);
 // declined: the person chose Don't run. off: commands are switched off. busy: another view is already reading.
 export type Outcome = { ok: true; snap: Snapshot } | { ok: false; reason: string; declined?: boolean; off?: boolean; busy?: boolean };
 
+const NO_PERL = "This computer has no /usr/bin/perl, which Spend meter needs to read the logs. Every Mac and most Linux computers have it; Windows doesn't.";
+
 // Runs the scan and keeps what it read. Only one view reads at a time.
 export async function refresh(): Promise<Outcome> {
   const lock = await lobby().state.get(KEYS.running).catch(() => undefined);
@@ -246,9 +248,9 @@ export async function refresh(): Promise<Outcome> {
   try {
     const r = await lobby().commands.run(SCAN_ARGV, { purpose: SCAN_PURPOSE, timeoutMs: 150_000 })
       .catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : "The command could not start." }));
-    if (!r.ok) return { ok: false, reason: r.reason, declined: /chose not to run/i.test(r.reason), off: /switched off/i.test(r.reason) };
+    if (!r.ok) return { ok: false, reason: /could not start/i.test(r.reason) ? NO_PERL : r.reason, declined: /chose not to run/i.test(r.reason), off: /switched off/i.test(r.reason) };
     if (r.code !== 0) {
-      const why = r.code === 127 || /no such file/i.test(r.stderr) ? "This Mac has no /usr/bin/perl, which Spend meter needs to read the logs." : `The logs could not be read: ${r.stderr.trim().split("\n")[0] || `perl stopped with code ${r.code}`}.`;
+      const why = r.code === 127 || /no such file/i.test(r.stderr) ? NO_PERL : `The logs could not be read: ${r.stderr.trim().split("\n")[0] || `perl stopped with code ${r.code}`}.`;
       return { ok: false, reason: why };
     }
     const snap: Snapshot = { at: Date.now(), truncated: r.truncated, rows: parseScan(r.stdout) };

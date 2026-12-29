@@ -8,7 +8,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Station, type Palette } from "./station";
-import { HARNESS_NAME, sessionName, STATUS_WORD } from "./sessions";
+import { agentName, sessionName, STATUS_WORD } from "./sessions";
 
 const SPACING_X = 2.7, SPACING_Z = 4.2;
 
@@ -48,7 +48,7 @@ export function readPalette(): Palette {
       finished: v("--lobby-color-finished", "#34d399"),
       stale: v("--lobby-color-stale", "#71717a"),
     },
-    harness: { "claude-code": new Color(0xd97757), codex: new Color(0x10a37f), cursor: new Color(0x8b7cf6) },
+    harness: { "claude-code": new Color(0xd97757), codex: new Color(0x10a37f), cursor: new Color(0x8b7cf6), opencode: new Color(0xe06c9f), antigravity: new Color(0x3b9eff) },
     selected: v("--lobby-color-focus", "#6f9dff"),
   };
 }
@@ -230,7 +230,7 @@ export class Room {
     (b.querySelector(".label-name") as HTMLElement).textContent = sessionName(r);
     (b.querySelector(".label-status") as HTMLElement).textContent =
       r.status === "waiting" && r.waitingTool ? `${STATUS_WORD.waiting}: ${r.waitingTool}` : STATUS_WORD[r.status];
-    b.title = `${HARNESS_NAME[r.harness]} in ${r.cwd}`;
+    b.title = `${agentName(r.harness)} in ${r.cwd}`;
   }
 
   /** Marks one session as picked, or none. */

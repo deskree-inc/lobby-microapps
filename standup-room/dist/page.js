@@ -1584,7 +1584,7 @@ function voiceNote(n) {
   } else if (n.status === "stopped") speaker.hush();
   else if (!n.hush) void speaker.say("Sorry, I couldn\u2019t get that.");
 }
-var SAID_OFTEN = ["Claude", "Claude Code", "Codex", "Cursor", "GitHub", "passkey", "Postgres"];
+var SAID_OFTEN = ["Claude", "Claude Code", "Codex", "Grok Build", "OpenCode", "Antigravity", "GitHub", "passkey", "Postgres"];
 var termsNow = () => [room?.scribe.name || NAME, `Hey ${room?.scribe.name || NAME}`, "note taker", ...SAID_OFTEN, room?.scribe.project ?? "", ...(room?.seats ?? []).flatMap((x) => [x.name, ...x.name.split(/\s+/)])].filter((t) => t.length >= 3);
 function syncScribe() {
   const can = runs() && voice.state.on && speechIs === "ready";

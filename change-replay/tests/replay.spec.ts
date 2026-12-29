@@ -47,6 +47,18 @@ test("the newest session from while you were away is picked, and a click reads i
   expect(await ran(page)).toHaveLength(2);                                       // the same folder is not read again
 });
 
+test("every agent's sessions have its name, an unknown one's too, and a Windows folder is found in its project", async () => {
+  (globalThis as unknown as { window: object }).window ??= { lobby: {} };
+  const { agentName, folderName, placeOf, title } = await import("../src/replay");
+  const rec = (harness: string, title?: string) => ({ harness, title }) as SessionRecord;
+  expect(["claude-code", "codex", "cursor", "opencode", "antigravity", "made-up-agent"].map(agentName)).toEqual(["Claude Code", "Codex", "Grok Build", "OpenCode", "Antigravity", "made-up-agent"]);
+  expect([rec("opencode"), rec("cursor", " "), rec("claude-code", "Fix it")].map(title)).toEqual(["OpenCode session", "Grok Build session", "Fix it"]);
+  const shop = { id: "s", name: "shop", harnesses: [], places: [{ folder: "C:\\work\\shop", branch: null, worktree: false }] } as Project;
+  expect(placeOf("C:\\work\\shop\\api", [shop])).toEqual({ folder: "C:\\work\\shop", name: "shop" });
+  expect(placeOf("C:\\work\\shopping", [shop])).toBeUndefined();
+  expect([folderName("C:\\work\\shop\\"), folderName("/a/b/"), folderName("/a/b\\c")]).toEqual(["shop", "b", "b\\c"]);
+});
+
 test("a click on a session never read reads it; a folder outside git says so", async ({ page }) => {
   await page.goto("/");
   await session(page, "canvas grain").click();

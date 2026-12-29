@@ -24,7 +24,7 @@ Give your agents a line like this in your project's instructions:
 
 ```text
 Before editing, call crew-radio__declare_intent with your branch name as agent and the paths you will change.
-If it reports a collision, call crew-radio__wait_until_clear or tell me. Call crew-radio__clear_intent when done.
+If it reports a collision, ask crew-radio__who_is_touching again every few minutes until the place is free, or tell me. Call crew-radio__clear_intent when done.
 ```
 
 ### What the tools hear
@@ -42,6 +42,8 @@ instructions.
   `collision` in its `uses`: the project, where the agents meet, and who (person, agent, and whether it is yours).
 - **`wait_until_clear`** lets an agent that met another wait, for up to an hour, until the place is free, in one
   call instead of asking again and again. While it waits, that agent's other calls to Lobby's tools wait too.
+  OpenCode gives up on a tool call after one minute and Codex after five (OpenCode 1.19.6, Codex 0.180.0); Grok
+  Build's and Antigravity's limits aren't known. Those agents ask `who_is_touching` again every few minutes instead.
 
 ## Install
 

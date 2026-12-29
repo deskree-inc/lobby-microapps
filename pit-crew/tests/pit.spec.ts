@@ -37,6 +37,21 @@ test("the sessions at work line up as cars, and Read the track moves them on the
   await expect(page.locator(".car .name").first()).toHaveText("Move the map tiles to a worker");
 });
 
+test("another agent's car goes by its agent and folder, and has no resume command and no cost to bet on", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const w = window as unknown as W & { addSession(id: string, project: string, title: string, harness: string): void };
+    w.addSession("oc", "tidepool", "", "opencode");
+    w.setStatus("claude-code:oc", "waiting", "bash");
+  });
+  await expect(car(page, "OpenCode in tidepool")).toBeVisible();
+  await expect(page.locator(".watch", { hasText: "OpenCode in tidepool" })).toBeVisible();
+  await expect(page.locator(".watch", { hasText: "OpenCode in tidepool" }).locator(".resume")).toHaveCount(0);
+  await car(page, "OpenCode in tidepool").getByRole("button", { name: /bet/i }).click();
+  await expect(page.locator(".g-cost")).toBeDisabled();
+  await expect(page.locator(".why")).toContainText("the cost of a Claude Code run only");
+});
+
 test("a session that waits on you pits with a stopwatch, and answering it scores the stop", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".pit-empty")).toBeVisible();

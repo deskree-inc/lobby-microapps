@@ -410,11 +410,11 @@ async function projectNamer() {
   }
   return (cwd) => {
     let best = "", name = "";
-    for (const p of places.list) for (const f of p.folders) if ((cwd === f || cwd.startsWith(`${f}/`)) && f.length > best.length) {
+    for (const p of places.list) for (const f of p.folders) if ((cwd === f || cwd.startsWith(`${f}/`) || cwd.startsWith(`${f}\\`)) && f.length > best.length) {
       best = f;
       name = p.name;
     }
-    return name || cwd.replace(/\/+$/, "").split("/").pop() || cwd;
+    return name || cwd.split(/^[A-Za-z]:|^\\\\/.test(cwd) ? /[\\/]/ : "/").filter(Boolean).pop() || cwd;
   };
 }
 var sessionsOn = null;

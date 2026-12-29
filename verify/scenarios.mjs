@@ -18,6 +18,9 @@ const fill = async ({ page, check, reopen }, keys, state) => {
   return reopen();
 };
 
+// The agents Lobby connects beside Claude Code, as the apps name them.
+const OTHERS = ["Codex", "Grok Build", "OpenCode", "Antigravity"];
+
 export const SCENARIOS = {
   // The repository's remote says the name GitHub has since changed: the radar has to follow it, not show nothing.
   "pr-radar": async ({ page, check, NOW }) => {
@@ -54,6 +57,20 @@ export const SCENARIOS = {
   },
   "agent-standup": async ({ page, check }) => {
     check("lists today's sessions from Lobby", (await page.evaluate(() => document.body.innerText)).includes("Add the shop pages"));
+    const agents = await page.locator(".session .harness").allTextContents();
+    check("each agent's session has its name", OTHERS.every((n) => agents.includes(n)), agents.join(", "));
+  },
+  // A session of each agent takes a desk: Codex's and OpenCode's too, though their last turn has ended.
+  "control-room": async ({ page, check }) => {
+    await page.waitForSelector(".item").catch(() => undefined);
+    const rows = await page.locator(".item-sub").allTextContents();
+    check("each agent's session is in the list by name", OTHERS.every((n) => rows.some((r) => r.includes(n))), rows.join(" | "));
+    check("each has a desk, or the page says it can't draw", (await page.locator(".label").count()) === 4 || (await page.locator(".gate-title").textContent()) === "The room cannot be drawn", String(await page.locator(".label").count()));
+  },
+  "architecture-map": async ({ page, check }) => {
+    await page.locator(".filter .c-selector").click();
+    const names = await page.locator(".filter .mi .name").allTextContents();
+    check("projects can be narrowed to each agent", OTHERS.every((n) => names.includes(n)), names.join(", "));
   },
   // No agent is started: only the setup is looked at, and a saved try is gone back to.
   rehearsal: async ({ page, reopen, check }) => {

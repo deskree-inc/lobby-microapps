@@ -2,7 +2,8 @@
 // and a stand-in for window.lobby with made-up sessions in three projects. Nothing here is built into dist/.
 // Run `npm run build` first. LOBBY_DIR is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
 // Query: ?off (sessions switched off), ?none (no sessions today), ?fail (the agent fails), ?agentoff (agent tasks off),
-// ?closed (every follow-up finds the session closed).
+// ?closed (every follow-up finds the session closed), ?agents (a session of each agent, on Windows, and one of an agent
+// no version knows), ?nonumbers (the agent's messages come without their number, as an older Lobby gives Grok Build's).
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -17,7 +18,8 @@ const stub = `
 const q = new URLSearchParams(location.search);
 const min = 60000, now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0);
 const at = (m) => Math.max(midnight + 60000, now - m * min);
-const records = q.has("none") ? [] : [
+const AGENTS = ["claude-code", "codex", "cursor", "opencode", "antigravity", "made-up-agent"];
+const records = q.has("none") ? [] : q.has("agents") ? AGENTS.map((harness, i) => ({ key: "a" + i, harness, sessionId: "s" + i, cwd: i % 2 ? "C:\\\\work\\\\shop\\\\api" : "C:\\\\work\\\\shop", origin: "outside", status: "running", lastEventAt: at(i + 1) })) : [
   { key: "1", harness: "claude-code", sessionId: "a", cwd: "/Users/you/Projects/clipdeck", title: "Add pinning to the history list", origin: "outside", status: "waiting", waitingTool: "Bash", lastEventAt: at(3) },
   { key: "2", harness: "claude-code", sessionId: "b", cwd: "/Users/you/Projects/clipdeck/.worktrees/sync", title: "Fix sync retry on sleep", origin: "lobby", status: "running", lastEventAt: at(1) },
   { key: "3", harness: "codex", sessionId: "c", cwd: "/Users/you/Projects/clipdeck", title: "Write tests for the picker", origin: "outside", status: "finished", lastEventAt: at(95) },
@@ -26,11 +28,12 @@ const records = q.has("none") ? [] : [
   { key: "6", harness: "claude-code", sessionId: "f", cwd: "/Users/you/scratch", title: "Rename photos by date", origin: "outside", status: "stale", lastEventAt: at(300) },
   { key: "7", harness: "claude-code", sessionId: "g", cwd: "/Users/you/Projects/old", title: "Yesterday's work", origin: "outside", status: "finished", lastEventAt: midnight - 3 * 3600000 },
 ];
-const projects = [
+const projects = q.has("agents") ? [{ id: "shop", name: "shop", harnesses: AGENTS, places: [{ folder: "C:\\\\work\\\\shop", branch: "main", worktree: false }] }] : [
   { id: "/Users/you/Projects/clipdeck", name: "clipdeck", harnesses: ["claude-code", "codex"], places: [{ folder: "/Users/you/Projects/clipdeck", branch: "main", worktree: false }, { folder: "/Users/you/Projects/clipdeck/.worktrees/sync", branch: "sync", worktree: true }] },
   { id: "/Users/you/Projects/weather-api", name: "weather-api", harnesses: ["claude-code", "cursor"], places: [{ folder: "/Users/you/Projects/weather-api", branch: "main", worktree: false }] },
   { id: "/Users/you/Projects/old", name: "old", harnesses: ["claude-code"], places: [{ folder: "/Users/you/Projects/old", branch: "main", worktree: false }] },
 ];
+const n = (message) => (q.has("nonumbers") ? {} : { message });
 const kept = new Map();
 const granted = () => !q.has("off");
 window.ran = [];
@@ -58,11 +61,11 @@ window.lobby = {
         : "- Forecasts are cached for an hour, cutting calls to the weather service.";
       let i = 0;
       const timer = setInterval(() => {
-        if (i === 0) on({ type: "text", text: "Reading the git log.", message: 0 });
-        else if (i === 1) on({ type: "text", text: answer.slice(0, 30), message: 1 });
+        if (i === 0) on({ type: "text", text: "Reading the git log.", ...n(0) });
+        else if (i === 1) on({ type: "text", text: answer.slice(0, 30), ...n(1) });
         else {
           clearInterval(timer);
-          on({ type: "text", text: answer.slice(30), message: 1 });
+          on({ type: "text", text: answer.slice(30), ...n(1) });
           if (q.has("fail")) on({ type: "done", outcome: "failed", reason: "Your Claude usage limit is reached. Try again once it resets." });
           else on({ type: "done", outcome: "completed" });
         }
@@ -74,7 +77,7 @@ window.lobby = {
     followUp: async (id, req, on) => {
       window.ran.push({ ...req, followUpOf: id });
       if (q.has("closed") || window.ended.includes(id)) return { ok: false, reason: "The agent's session has closed." };
-      setTimeout(() => on({ type: "text", text: "- Pinned items, sync retries and picker tests.", message: 0 }), 100);
+      setTimeout(() => on({ type: "text", text: "- Pinned items, sync retries and picker tests.", ...n(0) }), 100);
       setTimeout(() => on({ type: "done", outcome: "completed" }), 200);
       return { ok: true, taskId: "t" + window.ran.length };
     },

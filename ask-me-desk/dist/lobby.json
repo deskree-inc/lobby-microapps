@@ -1,7 +1,7 @@
 {
   "id": "ask-me-desk",
   "name": "Ask-me desk",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Agents leave you questions without stopping and keep working; you answer them from one list.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -71,7 +71,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 3600,
-            "description": "Seconds to wait for the answer before this call returns. Default 0: it returns at once and you keep working. Give a wait only when you cannot go on without the answer; while it waits, your other calls to Lobby wait too."
+            "description": "Seconds to wait for the answer before this call returns. Default 0: it returns at once and you keep working. Give a wait only when you cannot go on without the answer, of 45 at most unless you know your own limit for a tool call is longer, then call get_answer again. While it waits, your other calls to Lobby wait too."
           }
         },
         "required": [
@@ -102,7 +102,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 3600,
-            "description": "Seconds to wait for an answer when there is none yet. Default 0. While it waits, your other calls to Lobby wait too."
+            "description": "Seconds to wait for an answer when there is none yet. Default 0. Give 45 at most unless you know your own limit for a tool call is longer, and call again. While it waits, your other calls to Lobby wait too."
           }
         },
         "additionalProperties": false

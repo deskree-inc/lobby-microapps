@@ -132,8 +132,8 @@ async function projectNamer(): Promise<(cwd: string) => string> {
   }
   return (cwd) => {
     let best = '', name = '';
-    for (const p of places.list) for (const f of p.folders) if ((cwd === f || cwd.startsWith(`${f}/`)) && f.length > best.length) { best = f; name = p.name; }
-    return name || cwd.replace(/\/+$/, '').split('/').pop() || cwd;
+    for (const p of places.list) for (const f of p.folders) if ((cwd === f || cwd.startsWith(`${f}/`) || cwd.startsWith(`${f}\\`)) && f.length > best.length) { best = f; name = p.name; }
+    return name || cwd.split(/^[A-Za-z]:|^\\\\/.test(cwd) ? /[\\/]/ : '/').filter(Boolean).pop() || cwd;
   };
 }
 

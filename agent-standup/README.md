@@ -4,10 +4,14 @@ What your agents worked on today, project by project, ready to paste into a stan
 
 ## How to use it
 
+It works with every agent Lobby connects: Claude Code, Codex, Grok Build, OpenCode and Antigravity. Grok Build and
+Antigravity don't tell Lobby when they wait for a permission, so their sessions never count as waiting.
+
 - **The widget** shows how many agent sessions had activity today, and how many of them are waiting on you, running,
   idle or finished (stale sessions count as finished). It comes in small and medium. Click it to open the page.
 - **The page** lists today's sessions grouped by project, latest first: each session's title, its agent, its status
-  and when it last did something. Sessions in a folder that is not on Lobby's project list are grouped by their folder.
+  and when it last did something. Only Claude's desktop app gives a session a title, so any other goes by its agent's
+  name. Sessions in a folder that is not on Lobby's project list are grouped by their folder.
 - **Summarize** on a project has your agent read the project's git history for today (`.git/logs/HEAD`, and each
   worktree's) and write two to five lines on what was done. It only reads; it never changes a file. The session titles
   go along as data, so the agent can mention work not yet committed. A summary is kept until the end of the day;
@@ -26,7 +30,7 @@ A new day starts at local midnight. Summaries from earlier days are removed.
 
 - `sessions`: to see each session's folder, title and status. Without it the widget and the page offer **Allow**.
 - `agent-read` and `agent-projects`: for **Summarize**, which reads the project you click.
-- **Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `today` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
+- **Share tools with your agents** (`outside-tools`): lets your agent sessions on this computer (Claude Code, Codex, Grok Build, OpenCode or Antigravity) use its `today` tool, once Lobby's own switch for that agent (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
 ## Building and checking
 

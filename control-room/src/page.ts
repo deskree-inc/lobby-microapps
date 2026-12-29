@@ -3,7 +3,7 @@
 // view to its desk and offers what Lobby allows: copying the command that resumes it, and showing its folder.
 import { Room } from "./room";
 import {
-  ago, counts, HARNESS_NAME, MAX_DESKS, plural, projectName, Seating, sessionName, shown, STATUS_WORD,
+  agentName, ago, atDesks, counts, MAX_DESKS, plural, projectName, Seating, sessionName, shown, STATUS_WORD,
 } from "./sessions";
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -92,8 +92,8 @@ function renderList(all: SessionRecord[]): void {
     sub.className = "item-sub";
     const where = s.title?.trim() ? `${projectName(s.cwd)} · ` : "";
     sub.textContent = s.status === "waiting" && s.waitingTool
-      ? `${where}${HARNESS_NAME[s.harness]} · ${s.waitingTool}`
-      : `${where}${HARNESS_NAME[s.harness]} · ${ago(s.lastEventAt)}`;
+      ? `${where}${agentName(s.harness)} · ${s.waitingTool}`
+      : `${where}${agentName(s.harness)} · ${ago(s.lastEventAt)}`;
     text.append(name, sub);
     b.append(dot, text);
     b.addEventListener("click", () => pick(s.key, true));
@@ -106,14 +106,14 @@ function renderGate(onShow: number): void {
   allow.hidden = true;
   settings.hidden = true;
   if (!room) {
-    show("The room cannot be drawn", "Lobby could not start 3D drawing on this Mac. The list beside it still shows every session.");
+    show("The room cannot be drawn", "Lobby could not start 3D drawing on this computer. The list beside it still shows every session.");
   } else if (!feed.granted) {
     show("Who's at work?", "Let the control room see your agent sessions, and each one takes a desk: typing while it works, a hand up when it needs you, asleep when it's idle.");
     allow.hidden = false;
   } else if (onShow > 0) {
     gate.hidden = true;
   } else if (!feed.harnesses.some((h) => h.state === "receiving")) {
-    show("No agents connected yet", "Connect Claude Code, Codex or Cursor in Lobby's settings, and each session you start takes a desk here.");
+    show("No agents connected yet", "Connect an agent in Lobby's settings (Claude Code, Codex, Grok Build, OpenCode or Antigravity), and each session you start takes a desk here.");
     settings.hidden = false;
   } else {
     show("The room is empty", withFinished.checked
@@ -142,7 +142,7 @@ function renderDetail(): void {
     : s.status === "finished" ? "Finished." : "Gone quiet: no word from it for a while.";
   $(".fact-project").textContent = projectName(s.cwd);
   $(".fact-folder").textContent = s.cwd;
-  $(".fact-harness").textContent = `${HARNESS_NAME[s.harness]}${s.origin === "lobby" ? ", started in Lobby" : ""}`;
+  $(".fact-harness").textContent = `${agentName(s.harness)}${s.origin === "lobby" ? ", started in Lobby" : ""}`;
   $(".fact-last").textContent = ago(s.lastEventAt);
   resume.hidden = s.harness !== "claude-code";
 }
@@ -157,9 +157,11 @@ function pick(key: string | null, fly: boolean): void {
   renderDetail();
 }
 
+const taken = (f: SessionsFeed): SessionsFeed => ({ ...f, records: atDesks(f.records) });
+
 async function read(): Promise<void> {
   try {
-    feed = await window.lobby.sessions.read();
+    feed = taken(await window.lobby.sessions.read());
   } catch {
     feed = { granted: false, records: [], harnesses: [] };
   }
@@ -204,7 +206,7 @@ setInterval(() => {
 }, 30_000);
 
 window.lobby.sessions.onChange((f) => {
-  feed = f;
+  feed = taken(f);
   render();
 });
 withFinished.checked = (await window.lobby.state.get("withFinished").catch(() => false)) === true;

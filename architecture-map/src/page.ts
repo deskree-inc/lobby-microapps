@@ -12,7 +12,7 @@ import { createView, type View } from './view';
 
 type Harness = Project['harnesses'][number];
 type Filter = 'all' | Harness;
-const HARNESS_NAME: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor' };
+const HARNESS_NAME: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Grok Build', opencode: 'OpenCode', antigravity: 'Antigravity' };
 const FILTER_NAME = (f: Filter) => (f === 'all' ? 'All agents' : HARNESS_NAME[f]);
 const HARNESSES = Object.keys(HARNESS_NAME) as Harness[];
 const lobby = window.lobby;

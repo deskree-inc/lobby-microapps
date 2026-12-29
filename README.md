@@ -59,6 +59,8 @@ catalog.json        Microapps listed in Lobby's Community tab
 1. Create a folder with the layout above. An app carries no demo data: it opens empty, says what it does and what
    to give it, and shows nothing made up. Made-up content for tests and pictures goes in `dev/` or `tests/`, never in
    `dist/`.
+   It works with every agent Lobby connects (Claude Code, Codex, Grok Build, OpenCode and Antigravity), and a newer one
+   doesn't break it. Where a part can't, its page and its `about` say so.
 2. Build it and commit `dist/`.
 3. Add it to `catalog.json`:
 
