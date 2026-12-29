@@ -92,5 +92,5 @@ button { font: inherit; }
 
 @media (max-width: 700px) {
   .app { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; }
-  .side { border-left: 0; border-top: var(--lobby-border-1) solid var(--lobby-color-border); }
+  .side { display: block; overflow-y: auto; border-left: 0; border-top: var(--lobby-border-1) solid var(--lobby-color-border); }
 }
