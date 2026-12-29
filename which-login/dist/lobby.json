@@ -1,0 +1,10 @@
+{
+  "id": "which-login",
+  "name": "Which login?",
+  "version": "1.0.0",
+  "description": "Say what you want to test, such as an expired trial with two companies, and get the test account that fits. Your agent lists the accounts in your project's seeds, tests and docs. It never keeps a password.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": { "file": "widget.html", "sizes": ["small", "medium"] },
+  "permissions": ["agent-read", "agent-projects"]
+}

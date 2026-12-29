@@ -1,0 +1,1 @@
+{"kind":"id","name":"Print job","means":"One label sent to the printer in the storeroom. It is gone from the queue a day later.","shapes":["PJ-[A-Z0-9]{4}-[0-9]{4}"],"example":"PJ-Q7XA-0231","labels":["print_job","job"],"path":"src/shipping/printer.ts","line":33,"code":"const job = `PJ-${code(4)}-${pad(n)}`;","find":"lpstat -o | grep '{id}'","sure":true}

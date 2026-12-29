@@ -1,0 +1,2 @@
+2026-12-28T14:02:11Z WARN  req_k3v9x2m7qp4d payment refused {"order_id":"ord_01MAYFAW1RD8E2KQ7Y0GWB4M6S","customer_id":"01a21d50-4c38-7c55-9a3f-6d2e81b0c4f7","code":"PAY_042","payment_intent":"pi_3SjT4mLkdIwHu7ix0aBcDeFg"}
+2026-12-28T14:02:11Z INFO  req_k3v9x2m7qp4d label queued PJ-Q7XA-0231 parcel 01a2bcf5-7808-7e21-b0c4-2f5d83916ae8

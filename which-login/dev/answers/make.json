@@ -1,0 +1,1 @@
+{"path":"db/seed/people.ts","after":44,"code":"await addOwner({\n  login: \"tomas2@lantern.test\",\n  password: SEED_PASSWORD,\n  trialEndsAt: daysAgo(7),\n  shops: [\"Harbour Street\", \"Old Mill\"],\n});","run":"npm run db:seed","note":"The seed clears the local database first, so what you added by hand goes."}
