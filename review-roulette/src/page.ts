@@ -1,5 +1,6 @@
 // Review roulette's page: the scores, the deck, and the table where a hunk is dealt, called in 30 seconds and judged
 // by the person's agent. Every piece of text from git, Lobby or the agent goes on the page with textContent.
+import { inside } from "./folders";
 import { folderDeck, gitProblem, logArgs, logPurpose, mergeDecks, pickNext, workArgs, workPurpose, DAYS, type Hunk, type Known, type Session } from "./hunks";
 import {
   CALL_NAME, ROUND, VERDICT_PROMPT, disagreed, fileName, folderName, leaveNote, plural, readCalls, readDeck, readVerdict, saveCall, saveDeck, score, serveTools, stats, verdictData,
@@ -226,7 +227,7 @@ function startTimer() {
 function placeOf(folder: string): string | undefined {
   let best: string | undefined;
   for (const p of projects) for (const pl of p.places) {
-    if ((folder === pl.folder || folder.startsWith(pl.folder.replace(/\/+$/, "") + "/")) && (!best || pl.folder.length > best.length)) best = pl.folder;
+    if (inside(folder, pl.folder) && (!best || pl.folder.length > best.length)) best = pl.folder;
   }
   return best;
 }

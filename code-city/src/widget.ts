@@ -1,5 +1,6 @@
 // The widget: the last city drawn, as a skyline, with its file count, how many files changed in 30 days, and
 // whether an agent works there now. It serves the tool while the page is closed, and opens the page on a click.
+import { inside } from './folders';
 import { EVENT, readSummary, serveTools } from './store';
 
 // The tool comes first, so it is registered before anything waits (as `lobby check --tools` needs).
@@ -41,7 +42,7 @@ async function refresh(): Promise<void> {
     return;
   }
   const feed = await window.lobby.sessions.read().catch(() => undefined);
-  const busy = (feed?.records ?? []).filter((r) => (r.cwd === s.folder || r.cwd.startsWith(`${s.folder}/`)) && (r.status === 'running' || r.status === 'waiting')).length;
+  const busy = (feed?.records ?? []).filter((r) => inside(r.cwd, s.folder) && (r.status === 'running' || r.status === 'waiting')).length;
   name.textContent = s.name;
   count.textContent = s.files.toLocaleString();
   sub.classList.toggle('busy', busy > 0);

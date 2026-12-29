@@ -55,6 +55,33 @@ export const SCENARIOS = {
     const other = await page.locator(".session", { hasText: "Write the notes" }).locator(".session-changes").textContent().catch(() => "");
     check("a session in a folder outside git says why it has no commits", /not in a git repository|isn't in a git repository/i.test(other) || /outside git/i.test(other), other);
   },
+  // A run that finished (Lobby has no working session of its own here): its folder's remote read with git, and the pull
+  // request its branch went into found with gh.
+  "pit-crew": async ({ page, check, reopen, world }) => {
+    const now = Date.now();
+    const run = { id: "a#1", key: "claude-code:aaaa", title: "Fix the tax line", cwd: world.repo, harness: "claude-code", start: now - 40 * 60_000, known: true, end: now - 10 * 60_000, pit: null, pits: 0, pitMs: 0, branch: "tax-line" };
+    await page.evaluate((r) => window.lobby.state.set("book", { v: 1, runs: {}, done: [r], pits: [] }), run);
+    page = await reopen();
+    await page.locator(".look-pr").click();
+    await within(page, () => /#7/.test(document.body.innerText)).then(() => check("the pull request is found with git and gh", true),
+      async () => check("the pull request is found with git and gh", false, (await page.locator("body").innerText()).slice(0, 400)));
+  },
+  "review-roulette": async ({ page, check }) => {
+    await page.locator(".shuffle").click();
+    await within(page, () => /[1-9]\d* hunks? left/.test(document.querySelector(".deck-info")?.textContent ?? "")).catch(() => undefined);
+    const deck = await page.textContent(".deck-info");
+    check("the deck is made of what git says the agents changed", /[1-9]\d* hunks? left/.test(deck), deck);
+    const named = (await page.locator("body").innerText()).includes("\\");
+    check("no folder is named by its whole path", !named);
+  },
+  "lost-in-the-city": async ({ page, check }) => {
+    await page.waitForSelector(".read:not([disabled])");
+    await page.evaluate(() => { const s = document.querySelector("select"); const o = [...s.options].find((x) => x.textContent.startsWith("shop")); s.value = o.value; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.locator(".read").click();
+    await within(page, () => /\d+ files?/.test(document.querySelector(".city-meta")?.textContent ?? "")).catch(() => undefined);
+    const meta = await page.textContent(".city-meta");
+    check("the city is read with git", /^4 files/.test(meta ?? ""), meta);
+  },
   "agent-standup": async ({ page, check }) => {
     check("lists today's sessions from Lobby", (await page.evaluate(() => document.body.innerText)).includes("Add the shop pages"));
     const agents = await page.locator(".session .harness").allTextContents();

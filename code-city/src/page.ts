@@ -1,4 +1,5 @@
 // The page: pick a project, build its city from git, walk around it, and watch it light up while agents edit.
+import { inside, lastOf, parentOf } from './folders';
 import { DAYS, NOT_GIT, diffArgs, editedBetween, logArgs, parseList, parseLog, parseNumstat, parseTree, treeArgs, untrackedArgs, type Churn, type FileEntry } from './git';
 import { KIND_COLORS, KIND_NAMES, ago, bytes, kindOf, plan as planOf, recency, type Plan } from './layout';
 import { City, webglWorks, type Look } from './scene';
@@ -32,7 +33,6 @@ let records: SessionRecord[] = [];
 
 const say = (text: string, problem = false) => { status.textContent = text; status.classList.toggle('problem', problem); };
 const short = (p: string) => p.split('/').slice(-2).join('/');
-const parentOf = (p: string) => p.split('/').slice(0, -1).join('/');
 
 // What the empty stage offers: nothing, a button to allow what the page needs, or a button to build the city.
 function showEmpty(text: string, offer: 'allow' | 'build' | false = false) {
@@ -43,7 +43,7 @@ function showEmpty(text: string, offer: 'allow' | 'build' | false = false) {
 }
 const askToBuild = () => showEmpty('Press Build city to read this project with git: its files and sizes, and which files changed in the last 30 days. Lobby asks before each git command, and Always run this command makes it quiet.', 'build');
 
-const where = (pl: Project['places'][number]) => (pl.worktree ? `${pl.branch ?? 'detached'} · ${pl.folder.split('/').pop()}` : `${pl.branch ?? 'main folder'} (main folder)`);
+const where = (pl: Project['places'][number]) => (pl.worktree ? `${pl.branch ?? 'detached'} · ${lastOf(pl.folder)}` : `${pl.branch ?? 'main folder'} (main folder)`);
 
 // The folder select holds the places of the project chosen, the main folder first; it hides while there is only one.
 function fillFolders(g: Group, folder?: string) {
@@ -75,7 +75,7 @@ async function loadProjects(): Promise<void> {
     const o = document.createElement('option');
     const home = g.places.find((p) => p.main) ?? g.places[0]!;
     o.value = g.id; o.disabled = !g.git;
-    o.textContent = `${g.name}${(named.get(g.name) ?? 0) > 1 ? ` · ${parentOf(home.folder).split('/').pop() || '/'}` : ''}${g.git && g.places.length > 1 ? ` (${g.places.length})` : ''}`;
+    o.textContent = `${g.name}${(named.get(g.name) ?? 0) > 1 ? ` · ${lastOf(parentOf(home.folder)) || '/'}` : ''}${g.git && g.places.length > 1 ? ` (${g.places.length})` : ''}`;
     return o;
   };
   const repos = groups.filter((g) => g.git), loose = groups.filter((g) => !g.git);
@@ -241,7 +241,6 @@ async function build(): Promise<void> {
 }
 
 // Live: when a session in this project moves, look at the working tree, and light what changed since the last look.
-const inside = (cwd: string, folder: string) => cwd === folder || cwd.startsWith(`${folder}/`);
 
 function countAgents(now?: SessionRecord[]) {
   if (now) records = now;

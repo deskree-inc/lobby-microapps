@@ -1,6 +1,7 @@
 // The game's page: pick a project and read its city with git, then play rounds of five. Each round the camera flies
 // to a building with no name, the person's agent writes a clue, and the person picks the file from four. Every
 // piece of text from git, Lobby or the agent goes on the page with textContent.
+import { lastOf } from './folders';
 import { NOT_GIT, diffArgs, diffPurpose, logArgs, logPurpose, parseList, parseLog, parseTree, treeArgs, treePurpose, type FileEntry } from './git';
 import { CLUE_PROMPT, baseName, clueData, decoys, folderOf, mask, parseClues, pickTargets, points, rank, shuffle, type Clue, type Rand, type Target } from './game';
 import { plan } from './layout';
@@ -64,7 +65,7 @@ function allow(text: string, perms: string[], again: () => void) {
 async function loadProjects() {
   let projects: Project[] = [];
   try { projects = await lobby.sessions.projects(); } catch { projects = []; }
-  places = projects.flatMap((p) => p.places.map((pl) => ({ folder: pl.folder, name: p.name, label: p.places.length > 1 ? `${p.name} · ${pl.branch ?? pl.folder.split('/').pop()}` : p.name })));
+  places = projects.flatMap((p) => p.places.map((pl) => ({ folder: pl.folder, name: p.name, label: p.places.length > 1 ? `${p.name} · ${pl.branch ?? lastOf(pl.folder)}` : p.name })));
   select.replaceChildren(...places.map((p) => { const o = el('option', '', p.label); o.value = p.folder; return o; }));
   const last = (await lobby.state.get('last').catch(() => undefined)) as string | undefined;
   if (last && places.some((p) => p.folder === last)) select.value = last;

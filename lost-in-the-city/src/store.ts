@@ -1,6 +1,7 @@
 // What Lost in the city keeps in Lobby's state, and the tools agents call. Kept: the last city read for each project
 // (its files, what changed lately, what is not committed), every round played, the totals, and the files agents
 // asked the person to learn.
+import { flat, inside, lastOf } from './folders';
 import type { FileEntry } from './git';
 import { baseName, type Queued } from './game';
 
@@ -99,8 +100,8 @@ export async function readQueue(): Promise<Queued[]> {
 const setQueue = (q: Queued[]) => lobby().state.set('queue', q.slice(-QUEUE) as unknown as JsonValue);
 
 export const matches = (asked: string, folder: string, name: string) => {
-  const a = asked.trim().replace(/\/+$/, '').toLowerCase();
-  return a === folder.toLowerCase() || a === name.toLowerCase() || a === (folder.split('/').pop() ?? '').toLowerCase();
+  const a = flat(asked.trim()).toLowerCase();
+  return a === flat(folder).toLowerCase() || a === name.toLowerCase() || a === lastOf(folder).toLowerCase();
 };
 
 // The asked files that belong to a city: its own path, an absolute path inside its folder, or the end of a path when
@@ -111,7 +112,7 @@ export function queuedFor(queue: Queued[], folder: string, name: string, files: 
   for (const q of queue) {
     if (q.project && !matches(q.project, folder, name)) continue;
     let p = q.path.trim().replace(/\\/g, '/');
-    if (p.startsWith(`${folder}/`)) p = p.slice(folder.length + 1);
+    if (inside(p, folder)) p = p.slice(folder.length + 1);
     p = p.replace(/^(\.\/)+/, '');
     const hits = paths.includes(p) ? [p] : paths.filter((f) => f.endsWith(`/${p}`));
     if (hits.length === 1) out.push({ ...q, path: hits[0]! });

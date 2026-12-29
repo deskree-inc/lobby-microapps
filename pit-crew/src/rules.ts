@@ -1,5 +1,6 @@
 // The race's rules, with nothing of the page or Lobby in them: how a session's status makes a run and its pit stops,
 // how far a car has gone, how a pit stop scores, and how a bet settles. Every function takes the time it works at.
+import { lastOf } from "./folders";
 import type { Commit, FileChange } from "./git";
 
 const MIN = 60_000, HOUR = 60 * MIN;
@@ -205,4 +206,4 @@ export function clockFace(ms: number): string {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${String(mm).padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
 }
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-export const folderName = (folder: string) => (/^[A-Za-z]:|^\\\\/.test(folder) ? folder.replace(/\\/g, "/") : folder).replace(/\/+$/, "").split("/").pop() || folder;
+export const folderName = lastOf;

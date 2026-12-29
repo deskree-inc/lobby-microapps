@@ -1,5 +1,6 @@
 // What the page and the widget share: the race book kept in state, the folders' git reads, the bets, Spend meter's
 // readings, the events Pit crew publishes, and the pit_board tool.
+import { inside } from "./folders";
 import { diffArgs, diffPurpose, logArgs, logPurpose, prArgs, prPurpose, problemOf, readDiff, readLog, readPrs, remoteArgs, remotePurpose, repoOf } from "./git";
 import { dayOf, dayStats, emptyBook, folderName, KEEP_BETS, live, settle, step, workOf, type Bet, type Book, type FolderRead, type Happening, type Run, type Spend } from "./rules";
 
@@ -154,7 +155,7 @@ export async function pitBoard(input: { project?: string }) {
   const [kept, reads, bets] = await Promise.all([readBook(), readReads(), readBets()]);
   const { book } = step(kept, feed.records, now, false);
   const p = (input.project ?? "").replace(/\/+$/, "");
-  const mine = (cwd: string) => !p || cwd === p || cwd.startsWith(p + "/") || folderName(cwd).toLowerCase() === p.toLowerCase();
+  const mine = (cwd: string) => !p || inside(cwd, p) || folderName(cwd).toLowerCase() === p.toLowerCase();
   const iso = (t: number) => new Date(t).toISOString();
   const status = new Map(feed.records.filter(live).map((r) => [r.key, r.status]));
   const cars = Object.values(book.runs).filter((r) => mine(r.cwd)).map((r) => {

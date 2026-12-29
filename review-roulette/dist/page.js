@@ -1,3 +1,10 @@
+// src/folders.ts
+var onWindows = (f) => /^[A-Za-z]:[\\/]|^\\\\/.test(f);
+var slashes = (f) => (onWindows(f) ? f.replace(/\\/g, "/") : f).replace(/(?<=.)\/+$/, "");
+var flat = (f) => onWindows(f) ? slashes(f).toLowerCase() : slashes(f);
+var inside = (path, folder) => flat(path) === flat(folder) || flat(path).startsWith(flat(folder) + "/");
+var lastOf = (f) => slashes(f).split("/").pop() || f;
+
 // src/hunks.ts
 var GIT = "/usr/bin/git";
 var DAYS = 3;
@@ -192,7 +199,7 @@ function stats(calls2, now = Date.now()) {
   };
 }
 var fileName = (p) => p.split("/").pop() || p;
-var folderName = (f) => f.replace(/\/+$/, "").split("/").pop() || f;
+var folderName = lastOf;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var VERDICT_PROMPT = [
   "You are the second reviewer in a quick review game. The data is one hunk of a change an agent made: its file, the commit's subject and the lines (+ added, - removed).",
@@ -224,8 +231,8 @@ async function leaveNote(c) {
 async function listCalls(input) {
   let calls2 = await readCalls();
   if (input.project) {
-    const p = input.project.replace(/\/+$/, "").toLowerCase();
-    calls2 = calls2.filter((c) => c.folder.toLowerCase() === p || c.folder.toLowerCase().startsWith(p + "/") || folderName(c.folder).toLowerCase() === p);
+    const p = input.project, named = p.replace(/\/+$/, "").toLowerCase();
+    calls2 = calls2.filter((c) => inside(c.folder.toLowerCase(), p.toLowerCase()) || folderName(c.folder).toLowerCase() === named);
   }
   if (input.disputes_only) calls2 = calls2.filter(disagreed);
   const limit = typeof input.limit === "number" && input.limit >= 1 ? Math.min(input.limit, 100) : 20;
@@ -488,7 +495,7 @@ function startTimer() {
 function placeOf(folder) {
   let best;
   for (const p of projects) for (const pl of p.places) {
-    if ((folder === pl.folder || folder.startsWith(pl.folder.replace(/\/+$/, "") + "/")) && (!best || pl.folder.length > best.length)) best = pl.folder;
+    if (inside(folder, pl.folder) && (!best || pl.folder.length > best.length)) best = pl.folder;
   }
   return best;
 }
