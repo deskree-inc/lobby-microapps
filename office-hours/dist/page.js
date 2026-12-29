@@ -111,7 +111,6 @@ var ui = {
   pickNote: $(".pick-note"),
   notify: $(".notify"),
   room: $(".room"),
-  ask: $(".ask"),
   question: $(".question"),
   send: $(".send"),
   askHint: $(".ask-hint"),
@@ -388,21 +387,24 @@ ui.unfollow.addEventListener("click", () => {
   drawAsk();
   ui.question.focus();
 });
-ui.ask.addEventListener("submit", async (e) => {
-  e.preventDefault();
+var asking = false;
+async function askQuestion() {
   const text = ui.question.value.trim().slice(0, QUESTION_MAX);
-  if (!text || !room) return;
+  if (!text || !room || asking) return;
+  asking = true;
   ui.said.textContent = "";
   if (await send({ t: "ask", text, about: following })) {
     ui.question.value = "";
     following = null;
     drawAsk();
   }
-});
+  asking = false;
+}
+ui.send.addEventListener("click", () => void askQuestion());
 ui.question.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
     e.preventDefault();
-    ui.ask.requestSubmit();
+    void askQuestion();
   }
 });
 ui.host.addEventListener("click", async () => {

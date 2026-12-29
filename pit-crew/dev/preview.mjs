@@ -1,7 +1,7 @@
-// A preview of the page and the widget outside Lobby, for looking at a change in a browser: dist/ as Lobby serves it,
-// Lobby's design files under /_lobby/, and a stand-in for window.lobby whose sessions, git, gh and Spend meter answer
-// from the made-up projects below. Nothing here is built into dist/. Run `npm run build` first; LOBBY_DIR is Lobby's
-// app folder, as for `npm run check` (default ../../lobby/apps/lobby).
+// A preview of the page and the widget outside Lobby, for looking at a change in a browser: dist/ under the content
+// security policy and sandbox Lobby serves it with, Lobby's design files under /_lobby/, and a stand-in for window.lobby
+// whose sessions, git, gh and Spend meter answer from the made-up projects below. Nothing here is built into dist/. Run
+// `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
 // The query string sets how the stand-ins behave: ?seed (a day of racing already kept: pit stops, finished runs and
 // bets), ?nosessions (the sessions permission is off until allowed), ?decline (the person says Don't run), ?nospend
 // (Spend meter isn't installed). In the page, window.setStatus(key, status, tool?) changes a session and tells the
@@ -13,8 +13,10 @@ import path from "node:path";
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dist = path.join(here, "../dist");
 const design = path.join(process.env.LOBBY_DIR ?? path.join(here, "../../../lobby/apps/lobby"), "../../design");
-const port = Number(process.env.PORT ?? process.argv[2] ?? 4399);
+const port = Number(process.env.PORT ?? process.argv[2] ?? 4399), own = `http://localhost:${port}`;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+// (allow-same-origin is the one thing Lobby does not give: the stand-in below keeps its state in sessionStorage)
+const POLICY = `default-src 'none'; script-src ${own}; style-src ${own}; img-src ${own} data: blob:; font-src ${own}; connect-src ${own}; frame-src 'none'; form-action 'none'; base-uri 'none'; sandbox allow-scripts allow-same-origin`;
 
 const fixture = {
   sessions: [
@@ -146,7 +148,7 @@ window.lobby = {
 
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x"), name = url.pathname === "/" ? "/page.html" : url.pathname;
-  const send = (code, body, type = "text/plain") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body); };
+  const send = (code, body, type = "text/plain") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store", "content-security-policy": POLICY }); res.end(body); };
   try {
     if (name === "/favicon.ico") return send(204, "");
     if (name === "/_preview/lobby.js") return send(200, stub, TYPES[".js"]);

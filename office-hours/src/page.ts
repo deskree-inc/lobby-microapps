@@ -21,7 +21,7 @@ const ui = {
   settings: $<HTMLButtonElement>('.settings'),
   project: $<HTMLSelectElement>('.project'), allowProjects: $<HTMLButtonElement>('.allow-projects'), pickNote: $('.pick-note'),
   notify: $<HTMLButtonElement>('.notify'),
-  room: $('.room'), ask: $<HTMLFormElement>('.ask'), question: $<HTMLTextAreaElement>('.question'), send: $<HTMLButtonElement>('.send'),
+  room: $('.room'), question: $<HTMLTextAreaElement>('.question'), send: $<HTMLButtonElement>('.send'),
   askHint: $('.ask-hint'), following: $('.following'), followingText: $('.following-text'), unfollow: $<HTMLButtonElement>('.unfollow'),
   said: $('.said'), none: $('.none'), qs: $('.qs'),
   controls: $('.controls'), topic: $<HTMLInputElement>('.topic'), taking: $<HTMLInputElement>('.taking'),
@@ -280,15 +280,20 @@ function follow(id: string) {
 }
 ui.unfollow.addEventListener('click', () => { following = null; drawAsk(); ui.question.focus(); });
 
-ui.ask.addEventListener('submit', async (e) => {
-  e.preventDefault();
+// Lobby's sandbox sends no form, so a form's submit never fires: the button and Ctrl or Cmd with Return each call this.
+// One question goes at a time, so a double click or a held key asks it once.
+let asking = false;
+async function askQuestion() {
   const text = ui.question.value.trim().slice(0, QUESTION_MAX);
-  if (!text || !room) return;
+  if (!text || !room || asking) return;
+  asking = true;
   ui.said.textContent = '';
   if (await send({ t: 'ask', text, about: following })) { ui.question.value = ''; following = null; drawAsk(); }
-});
+  asking = false;
+}
+ui.send.addEventListener('click', () => void askQuestion());
 ui.question.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ui.ask.requestSubmit(); }
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void askQuestion(); }
 });
 
 ui.host.addEventListener('click', async () => {

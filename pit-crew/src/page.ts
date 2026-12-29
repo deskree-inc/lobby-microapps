@@ -289,19 +289,30 @@ async function openBet(r: Run) {
   (r.known ? min : $<HTMLInputElement>(".g-files")).focus();
 }
 $(".bet-cancel").addEventListener("click", () => { betting = null; $(".betbox").hidden = true; });
-$<HTMLFormElement>(".betbox").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!betting) return;
+// Lobby's sandbox sends no form, so a form's submit never fires: the button and Return in a field each call this. The
+// browser checks the fields only for a submit, so they are checked here. One bet is placed at a time.
+let placing = false;
+async function place() {
+  if (!betting || placing || !$<HTMLFormElement>(".betbox").reportValidity()) return;
   const val = (s: string) => { const i = $<HTMLInputElement>(s); const n = i.value.trim() === "" || i.disabled ? NaN : Number(i.value); return Number.isFinite(n) && n >= 0 ? n : undefined; };
   const guess = { minutes: val(".g-min"), files: val(".g-files"), cost: val(".g-cost") };
   if (guess.minutes === undefined && guess.files === undefined && guess.cost === undefined) { $(".why").textContent = "Guess at least one: run length, files or cost."; return; }
   const clean = Object.fromEntries(Object.entries(guess).filter(([, v]) => v !== undefined).map(([k, v]) => [k, k === "cost" ? Math.round(v! * 100) / 100 : Math.round(v!)]));
   if (!book.runs[betting.key] || book.runs[betting.key].id !== betting.id) { $(".why").textContent = "This run has already finished."; return; }
-  await placeBet(betting, clean);
-  betting = null;
-  $(".betbox").hidden = true;
-  bets = await readBets();
-  draw();
+  placing = true;
+  try {
+    await placeBet(betting, clean);
+    betting = null;
+    $(".betbox").hidden = true;
+    bets = await readBets();
+    draw();
+  } finally {
+    placing = false;
+  }
+}
+$(".bet-go").addEventListener("click", () => void place());
+$(".betbox").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); void place(); }
 });
 
 // ---------------------------------------------------------------------------------------------------------------
