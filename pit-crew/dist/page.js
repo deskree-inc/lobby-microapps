@@ -883,9 +883,9 @@ $(".bet-cancel").addEventListener("click", () => {
   betting = null;
   $(".betbox").hidden = true;
 });
-$(".betbox").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!betting) return;
+var placing = false;
+async function place() {
+  if (!betting || placing || !$(".betbox").reportValidity()) return;
   const val = (s) => {
     const i = $(s);
     const n = i.value.trim() === "" || i.disabled ? NaN : Number(i.value);
@@ -901,11 +901,23 @@ $(".betbox").addEventListener("submit", async (e) => {
     $(".why").textContent = "This run has already finished.";
     return;
   }
-  await placeBet(betting, clean);
-  betting = null;
-  $(".betbox").hidden = true;
-  bets = await readBets();
-  draw();
+  placing = true;
+  try {
+    await placeBet(betting, clean);
+    betting = null;
+    $(".betbox").hidden = true;
+    bets = await readBets();
+    draw();
+  } finally {
+    placing = false;
+  }
+}
+$(".bet-go").addEventListener("click", () => void place());
+$(".betbox").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+    e.preventDefault();
+    void place();
+  }
 });
 var reading = false;
 async function readFolders(folders, why) {

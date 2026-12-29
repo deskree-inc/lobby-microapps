@@ -1,7 +1,8 @@
-// A preview of the page outside Lobby, for looking at a change in a browser: dist/ as Lobby serves it, Lobby's design
-// files under /_lobby/, and a stand-in for window.lobby that runs dist/host.js in the same page, with made-up teammates
-// who ask questions and a made-up agent that streams an answer. Nothing here is built into dist/. Run `npm run build`
-// first; LOBBY_DIR is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
+// A preview of the page outside Lobby, for looking at a change in a browser: dist/ under the content security
+// policy and sandbox Lobby serves it with, Lobby's design files under /_lobby/, and a stand-in for window.lobby that
+// runs dist/host.js in the same page, with made-up teammates who ask questions and a made-up agent that streams an
+// answer. Nothing here is built into dist/. Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run
+// check` (default ../../lobby/apps/lobby).
 //   /page.html             you hold office hours
 //   /page.html?as=guest    you joined someone's office hours
 //   /page.html?as=none     not in a session, with two answers kept
@@ -14,8 +15,11 @@ import path from "node:path";
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dist = path.join(here, "../dist");
 const design = path.join(process.env.LOBBY_DIR ?? path.join(here, "../../../lobby/apps/lobby"), "../../design");
-const port = Number(process.env.PORT ?? process.argv[2] ?? 4395);
+const port = Number(process.env.PORT ?? process.argv[2] ?? 4395), own = `http://localhost:${port}`;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const POLICY = `default-src 'none'; script-src ${own}; style-src ${own}; img-src ${own} data: blob:; font-src ${own}; connect-src ${own}; frame-src 'none'; form-action 'none'; base-uri 'none'; sandbox allow-scripts`;
+// The sandbox gives the page an origin of its own, so its module scripts need the last header to load.
+const headers = (type) => ({ "content-type": type, "content-security-policy": POLICY, "access-control-allow-origin": "*" });
 
 const stub = `
 const q = new URLSearchParams(location.search);
@@ -95,12 +99,12 @@ if (as === "guest") {
 
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
-  if (url.pathname === "/_preview.js") { res.writeHead(200, { "content-type": TYPES[".js"] }); return res.end(stub); }
+  if (url.pathname === "/_preview.js") { res.writeHead(200, headers(TYPES[".js"])); return res.end(stub); }
   const file = url.pathname.startsWith("/_lobby/") ? path.join(design, url.pathname.slice(8)) : path.join(dist, url.pathname === "/" ? "page.html" : url.pathname);
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
   let body = fs.readFileSync(file);
   // The stand-in goes first, then host.js, as on the host's Mac where it runs beside the page.
   if (file.endsWith(".html")) body = body.toString().replace('<script type="module"', '<script src="/_preview.js"></script>\n<script src="/host.js"></script>\n<script type="module"');
-  res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+  res.writeHead(200, headers(TYPES[path.extname(file)] ?? "application/octet-stream"));
   res.end(body);
 }).listen(port, () => console.log(`preview at http://localhost:${port}/page.html`));

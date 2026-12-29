@@ -105,6 +105,21 @@ test("a bet on a run settles from git and Spend meter once the run finishes", as
   expect(await published(page)).toEqual(["race-finished"]);
 });
 
+test("Return in a field places the bet too, and a guess outside a field's limits places none", async ({ page }) => {
+  await page.goto("/");
+  await car(page, "Rate-limit the export API").locator(".bet-open").click();
+  await page.locator(".g-files").fill("-3");
+  await page.locator(".bet-go").click();
+  await page.locator(".g-files").press("Enter");
+  await expect(page.locator(".betbox")).toBeVisible();
+  await expect(page.locator(".bet")).toHaveCount(0);
+  await page.locator(".g-files").fill("4");
+  await page.locator(".g-files").press("Enter");
+  await expect(page.locator(".betbox")).toBeHidden();
+  await expect(car(page, "Rate-limit the export API").locator(".mybet")).toHaveText("Your bet: 4 files");
+  await expect(page.locator(".bet")).toHaveCount(1);
+});
+
 test("a finished run's branch finds its merged pull request: the chequered flag", async ({ page }) => {
   await page.goto("/");
   await page.locator(".read-track").click();
