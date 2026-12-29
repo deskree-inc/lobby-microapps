@@ -4,25 +4,26 @@
 export interface CityRef { folder: string; name: string; files: string[] }
 export type Found = { ok: true; city: CityRef; path: string } | { ok: false; reason: string; candidates?: string[] };
 
+import { inside, isFull, lastOf } from './folders';
+
 const tidy = (p: string) => p.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-const inside = (p: string, folder: string) => p === folder || p.startsWith(`${folder}/`);
 
 // The city a request means: the project named (its folder, a folder inside it, or its name), else the one holding
 // an absolute path, else the one drawn last (first in the list).
 export function cityFor(cities: CityRef[], path: string, project?: string): CityRef | undefined {
   if (project?.trim()) {
     const p = tidy(project), lower = p.toLowerCase();
-    return cities.find((c) => inside(p, c.folder)) ?? cities.find((c) => c.name.toLowerCase() === lower || c.folder.split('/').pop()!.toLowerCase() === lower);
+    return cities.find((c) => inside(p, c.folder)) ?? cities.find((c) => c.name.toLowerCase() === lower || lastOf(c.folder).toLowerCase() === lower);
   }
   const abs = tidy(path);
-  if (abs.startsWith('/')) return cities.find((c) => inside(abs, c.folder));
+  if (isFull(abs)) return cities.find((c) => inside(abs, c.folder));
   return cities[0];
 }
 
 export function findFile(city: CityRef, asked: string): Found {
   let p = tidy(asked);
   if (!p) return { ok: false, reason: 'Give the path of a file.' };
-  if (p.startsWith('/')) {
+  if (isFull(p)) {
     if (!inside(p, city.folder)) return { ok: false, reason: `That path is not inside ${city.name}.` };
     p = p.slice(city.folder.length + 1);
   }

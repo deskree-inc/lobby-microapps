@@ -1,7 +1,7 @@
 {
   "id": "lost-in-the-city",
   "name": "Lost in the city",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A guessing game on your own code: the camera flies to a building of your project, your agent writes a one-line clue, and you name the file. Files your agents changed lately come up most.",
   "icon": "icon.svg",
   "page": "page.html",

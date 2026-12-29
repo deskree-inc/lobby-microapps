@@ -6,7 +6,7 @@
 // the person's is read or changed.
 //
 //   npm install && node run.mjs [--lobby <Lobby's apps/lobby folder>] [--root <a checkout of this repository>] [--only id,id]
-//                                [--shots <folder>] [--keep]
+//                                [--shots <folder>] [--keep] [--software-3d] [--always]
 //
 // LOBBY_DIR is the same as --lobby (default ../../lobby/apps/lobby). Lobby has to be built (`pnpm exec electron-vite
 // build` there); --build does that. The apps are the ones in catalog.json, as committed in dist/. Exit status 1 when any fails.
@@ -20,10 +20,12 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { makeWorld, NOW } from "./fixture.mjs";
 import { SCENARIOS } from "./scenarios.mjs";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const windows = process.platform === "win32";
 const root = path.resolve(arg0("root") ?? path.join(here, ".."));
 function arg0(name) { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; }
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1] ?? ""; };
@@ -34,7 +36,7 @@ const shots = arg("shots");
 const { chromium } = createRequire(import.meta.url)("playwright-core");
 
 if (!fs.existsSync(path.join(lobbyApp, "package.json"))) { console.error(`No Lobby at ${lobbyApp}: pass --lobby <its apps/lobby folder>.`); process.exit(2); }
-if (flag("build") || !fs.existsSync(path.join(lobbyApp, "out/main"))) execFileSync("pnpm", ["exec", "electron-vite", "build", "--logLevel", "error"], { cwd: lobbyApp, stdio: "inherit" });
+if (flag("build") || !fs.existsSync(path.join(lobbyApp, "out/main"))) execFileSync("pnpm", ["exec", "electron-vite", "build", "--logLevel", "error"], { cwd: lobbyApp, stdio: "inherit", shell: windows });
 // (the binary itself: `.bin/electron` is a script that needs node on the PATH, which a Finder launch does not have)
 const electron = createRequire(path.join(lobbyApp, "package.json"))("electron");
 
@@ -50,7 +52,8 @@ const apps = catalog.map((e) => {
   return { dir, manifest };
 }).filter((a) => !only || only.includes(a.manifest.id));
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "microapps-verify-"));
+// (by its real name: on Windows the temporary folder is often given by a short one, "C:/Users/SOMEON~1")
+const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "microapps-verify-")));
 const world = makeWorld(tmp);
 const profile = path.join(tmp, "profile"), appsDir = path.join(tmp, "microapps"), askedFile = path.join(tmp, "asked.log");
 fs.mkdirSync(profile, { recursive: true });
@@ -68,12 +71,16 @@ fs.writeFileSync(path.join(profile, "claude-settings.json"), "{}");
 const port = await new Promise((ok) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const lobbyOut = [];
 // What a Finder launch gives a packaged Lobby, but for the fake gh: no shell profile, a short PATH.
-const child = spawn(electron, [".", `--remote-debugging-port=${port}`], {
+// On Windows that is the system's own names, the temporary world's home folder in place of the person's, and git's folder.
+const windowsEnv = () => ({ ...process.env, USERPROFILE: world.home, APPDATA: path.join(world.home, "AppData", "Roaming"), LOCALAPPDATA: path.join(world.home, "AppData", "Local"),
+  PATH: [world.bin, path.join(process.env.ProgramFiles, "Git", "cmd"), path.join(process.env.SystemRoot, "System32"), process.env.SystemRoot].join(";") });
+// --software-3d: a computer with no graphics card, such as a build machine, draws the 3D apps in software.
+const child = spawn(electron, [".", `--remote-debugging-port=${port}`, ...(flag("software-3d") ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [])], {
   cwd: lobbyApp, stdio: ["ignore", "pipe", "pipe"],
-  env: { HOME: world.home, USER: os.userInfo().username, LANG: "en_US.UTF-8", PATH: `${world.bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
+  env: { ...(windows ? windowsEnv() : { HOME: world.home, USER: os.userInfo().username, LANG: "en_US.UTF-8", PATH: `${world.bin}:/usr/bin:/bin:/usr/sbin:/sbin` }),
     LOBBY_USER_DATA: profile, LOBBY_CLAUDE_SETTINGS: path.join(profile, "claude-settings.json"), LOBBY_MICROAPPS_DIR: appsDir,
     ...Object.fromEntries(["DISPLAY", "XAUTHORITY"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))), // (Linux: the screen to draw on)
-    LOBBY_TEST_COMMAND_ANSWER: "run-once", LOBBY_TEST_COMMAND_ASKED: askedFile },
+    LOBBY_TEST_COMMAND_ANSWER: flag("always") ? "always" : "run-once", LOBBY_TEST_COMMAND_ASKED: askedFile },
 });
 for (const s of [child.stdout, child.stderr]) s.on("data", (d) => lobbyOut.push(String(d)));
 const stop = () => { try { child.kill("SIGTERM"); } catch { /* gone */ } };
@@ -158,6 +165,10 @@ for (const a of apps) {
 }
 
 const crashed = child.exitCode !== null;
+if (flag("always")) {
+  const kept = Object.entries(JSON.parse(fs.existsSync(path.join(profile, "always-run.json")) ? fs.readFileSync(path.join(profile, "always-run.json"), "utf8") : "{}"));
+  for (const [id, list] of kept) console.log(`always  ${id}: ${list.length} of ${[...new Set(list.map((r) => r.argv[0]))].join(", ")}`);
+}
 stop();
 const failed = results.filter((r) => r.checks.some((c) => !c.ok));
 for (const r of results) {
@@ -165,5 +176,5 @@ for (const r of results) {
   console.log(`${bad.length ? "FAIL" : " ok "}  ${r.id} ${r.version}${bad.length ? "\n        " + bad.map((c) => `${c.name}${c.detail ? `: ${c.detail}` : ""}`).join("\n        ") : ""}${r.notes.length ? "\n        note: " + r.notes.join("; ") : ""}`);
 }
 console.log(`\n${results.length - failed.length} of ${results.length} apps pass${crashed ? " (Lobby itself exited early)" : ""}.`);
-if (flag("keep")) console.log(`Kept ${tmp}`); else fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+if (flag("keep")) console.log(`Kept ${tmp}`); else try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { console.log(`Could not remove ${tmp}: Lobby still had it open.`); }
 process.exit(failed.length || crashed ? 1 : 0);

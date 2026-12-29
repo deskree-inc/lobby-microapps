@@ -3,7 +3,7 @@ import { build } from "esbuild";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const out = await build({ stdin: { contents: 'export * from "./src/git.ts"; export * from "./src/layout.ts";', resolveDir: new URL("..", import.meta.url).pathname, loader: "ts" }, bundle: true, format: "esm", write: false, platform: "node" });
+const out = await build({ stdin: { contents: 'export * from "./src/git.ts"; export * from "./src/layout.ts"; export * from "./src/folders.ts"; export * from "./src/goto.ts";', resolveDir: new URL("..", import.meta.url).pathname, loader: "ts" }, bundle: true, format: "esm", write: false, platform: "node" });
 const m = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
 
 test("ls-tree output is read as files and sizes, and nothing else", () => {
@@ -83,4 +83,21 @@ test("go to file finds the city and the file an agent means", () => {
   assert.match(goto.findFile(shop, "/w/blog/posts/a.md").reason, /not inside shop/);
   assert.match(goto.findFile(shop, "gone.ts").reason, /No file gone.ts/);
   assert.equal(goto.findFile(shop, "pp.ts").ok, false);                         // only whole names match
+});
+
+test("a Windows folder is the same one with either slash and in either case, and is named by its last part", () => {
+  const folder = "C:\\Users\\someone\\orbit";
+  for (const p of [folder, "c:\\users\\someone\\orbit\\src", "C:/Users/someone/orbit/", "C:/Users/someone/orbit/src"]) assert.ok(m.inside(p, folder), p);
+  assert.ok(!m.inside("C:\\Users\\someone\\orbit-2", folder));
+  assert.ok(m.inside("/w/orbit/src", "/w/orbit") && !m.inside("/w/Orbit", "/w/orbit") && !m.inside("/w/orbit\\x", "/w/orbit"));
+  assert.equal(m.lastOf(folder), "orbit");
+  assert.equal(m.lastOf(m.parentOf(folder)), "someone");
+  assert.equal(m.lastOf("/w/orbit/"), "orbit");
+});
+
+test("go to file finds a Windows project by its folder, its name and a full path in it", () => {
+  const city = { folder: "C:\\Users\\someone\\orbit", name: "Orbit app", files: ["src/app.ts", "src/ui/list.ts"] };
+  for (const project of ["C:\\Users\\someone\\orbit", "c:/users/someone/orbit/src", "ORBIT", "orbit app"]) assert.equal(m.cityFor([city], "app.ts", project), city, project);
+  assert.equal(m.cityFor([city], "D:\\other\\app.ts"), undefined);
+  for (const path of ["C:\\Users\\someone\\orbit\\src\\app.ts", "src\\app.ts", "app.ts"]) assert.equal(m.findFile(m.cityFor([city], path), path).path, "src/app.ts", path);
 });

@@ -1,3 +1,10 @@
+// src/folders.ts
+var onWindows = (f) => /^[A-Za-z]:[\\/]|^\\\\/.test(f);
+var slashes = (f) => (onWindows(f) ? f.replace(/\\/g, "/") : f).replace(/(?<=.)\/+$/, "");
+var flat = (f) => onWindows(f) ? slashes(f).toLowerCase() : slashes(f);
+var inside = (path, folder) => flat(path) === flat(folder) || flat(path).startsWith(flat(folder) + "/");
+var lastOf = (f) => slashes(f).split("/").pop() || f;
+
 // src/git.ts
 var GIT = "/usr/bin/git";
 var DAYS = 14;
@@ -515,8 +522,8 @@ async function readQueue() {
 }
 var setQueue = (q) => lobby().state.set("queue", q.slice(-QUEUE));
 var matches = (asked, folder, name) => {
-  const a = asked.trim().replace(/\/+$/, "").toLowerCase();
-  return a === folder.toLowerCase() || a === name.toLowerCase() || a === (folder.split("/").pop() ?? "").toLowerCase();
+  const a = flat(asked.trim()).toLowerCase();
+  return a === flat(folder).toLowerCase() || a === name.toLowerCase() || a === lastOf(folder).toLowerCase();
 };
 function queuedFor(queue, folder, name, files) {
   const paths = files.map((f) => f.path);
@@ -524,7 +531,7 @@ function queuedFor(queue, folder, name, files) {
   for (const q of queue) {
     if (q.project && !matches(q.project, folder, name)) continue;
     let p = q.path.trim().replace(/\\/g, "/");
-    if (p.startsWith(`${folder}/`)) p = p.slice(folder.length + 1);
+    if (inside(p, folder)) p = p.slice(folder.length + 1);
     p = p.replace(/^(\.\/)+/, "");
     const hits = paths.includes(p) ? [p] : paths.filter((f) => f.endsWith(`/${p}`));
     if (hits.length === 1) out.push({ ...q, path: hits[0] });
@@ -648,7 +655,7 @@ async function loadProjects() {
   } catch {
     projects = [];
   }
-  places = projects.flatMap((p) => p.places.map((pl) => ({ folder: pl.folder, name: p.name, label: p.places.length > 1 ? `${p.name} \xB7 ${pl.branch ?? pl.folder.split("/").pop()}` : p.name })));
+  places = projects.flatMap((p) => p.places.map((pl) => ({ folder: pl.folder, name: p.name, label: p.places.length > 1 ? `${p.name} \xB7 ${pl.branch ?? lastOf(pl.folder)}` : p.name })));
   select.replaceChildren(...places.map((p) => {
     const o = el("option", "", p.label);
     o.value = p.folder;

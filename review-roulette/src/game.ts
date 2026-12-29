@@ -1,5 +1,6 @@
 // The game's rules and records: the agent's verdict, the score of a call, the saved calls and deck, the note a
 // disagreement leaves, and the list_calls tool. The page and the widget both use it; nothing here draws.
+import { inside, lastOf } from "./folders";
 import type { Hunk } from "./hunks";
 
 export type Call = "ship" | "work";
@@ -79,7 +80,7 @@ export function stats(calls: Played[], now = Date.now()) {
 }
 
 export const fileName = (p: string) => p.split("/").pop() || p;
-export const folderName = (f: string) => f.replace(/\/+$/, "").split("/").pop() || f;
+export const folderName = lastOf;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // The prompt and data for the agent's verdict. The hunk is the agents' words, so it goes in data, never the prompt.
@@ -122,8 +123,8 @@ export async function leaveNote(c: Played): Promise<Played["noted"]> {
 export async function listCalls(input: { disputes_only?: boolean; project?: string; limit?: number }) {
   let calls = await readCalls();
   if (input.project) {
-    const p = input.project.replace(/\/+$/, "").toLowerCase();
-    calls = calls.filter((c) => c.folder.toLowerCase() === p || c.folder.toLowerCase().startsWith(p + "/") || folderName(c.folder).toLowerCase() === p);
+    const p = input.project, named = p.replace(/\/+$/, "").toLowerCase();
+    calls = calls.filter((c) => inside(c.folder.toLowerCase(), p.toLowerCase()) || folderName(c.folder).toLowerCase() === named);
   }
   if (input.disputes_only) calls = calls.filter(disagreed);
   const limit = typeof input.limit === "number" && input.limit >= 1 ? Math.min(input.limit, 100) : 20;

@@ -1,3 +1,10 @@
+// src/folders.ts
+var onWindows = (f) => /^[A-Za-z]:[\\/]|^\\\\/.test(f);
+var slashes = (f) => (onWindows(f) ? f.replace(/\\/g, "/") : f).replace(/(?<=.)\/+$/, "");
+var flat = (f) => onWindows(f) ? slashes(f).toLowerCase() : slashes(f);
+var inside = (path, folder) => flat(path) === flat(folder) || flat(path).startsWith(flat(folder) + "/");
+var lastOf = (f) => slashes(f).split("/").pop() || f;
+
 // src/game.ts
 var CALL_NAME = { ship: "Ship it", work: "Needs work" };
 var lobby = () => window.lobby;
@@ -30,7 +37,7 @@ function stats(calls, now = Date.now()) {
   };
 }
 var fileName = (p) => p.split("/").pop() || p;
-var folderName = (f) => f.replace(/\/+$/, "").split("/").pop() || f;
+var folderName = lastOf;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var VERDICT_PROMPT = [
   "You are the second reviewer in a quick review game. The data is one hunk of a change an agent made: its file, the commit's subject and the lines (+ added, - removed).",
@@ -41,8 +48,8 @@ var VERDICT_PROMPT = [
 async function listCalls(input) {
   let calls = await readCalls();
   if (input.project) {
-    const p = input.project.replace(/\/+$/, "").toLowerCase();
-    calls = calls.filter((c) => c.folder.toLowerCase() === p || c.folder.toLowerCase().startsWith(p + "/") || folderName(c.folder).toLowerCase() === p);
+    const p = input.project, named = p.replace(/\/+$/, "").toLowerCase();
+    calls = calls.filter((c) => inside(c.folder.toLowerCase(), p.toLowerCase()) || folderName(c.folder).toLowerCase() === named);
   }
   if (input.disputes_only) calls = calls.filter(disagreed);
   const limit = typeof input.limit === "number" && input.limit >= 1 ? Math.min(input.limit, 100) : 20;

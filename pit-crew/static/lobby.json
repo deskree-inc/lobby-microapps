@@ -1,7 +1,7 @@
 {
   "id": "pit-crew",
   "name": "Pit crew",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Your agent sessions race as cars, moved by their real commits and changed lines. A session that waits on you pits, and your unblock time is the score.",
   "icon": "icon.svg",
   "page": "page.html",

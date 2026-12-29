@@ -1,7 +1,7 @@
 {
   "id": "review-roulette",
   "name": "Review roulette",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A quick review game on your agents' real changes: call each hunk ship it or needs work in 30 seconds, then see your agent's verdict.",
   "icon": "icon.svg",
   "page": "page.html",

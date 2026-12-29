@@ -137,3 +137,10 @@ test("a kept city reads back the same, without files it no longer has", () => {
   assert.deepEqual([...back.pending], ["a.ts"]);
   assert.equal(m.unkeep({ v: 2 }), undefined);
 });
+
+test("a Windows project is known by its folder or its name, and a full path in it is one of its files", () => {
+  const folder = "C:\\Users\\someone\\orbit";
+  for (const asked of [folder, "c:/users/someone/orbit/", "orbit", "Orbit app"]) assert.ok(m.matches(asked, folder, "Orbit app"), asked);
+  assert.ok(!m.matches("C:\\Users\\someone", folder, "Orbit app"));
+  assert.deepEqual(m.queuedFor([{ path: `${folder}\\src\\a.ts`, at: 1 }], folder, "Orbit app", [f("src/a.ts"), f("lib/a.ts")]).map((q) => q.path), ["src/a.ts"]);
+});

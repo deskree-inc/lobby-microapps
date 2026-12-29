@@ -21,6 +21,9 @@ Electron, never an installed Lobby, so it runs the Lobby you are about to ship.
 - Makes one temporary folder holding a Lobby profile and a home folder of its own, a made-up git repository whose
   `origin` is a repository GitHub has since renamed, a folder that is not a repository, and the two sessions Lobby
   shows for them. Nothing of yours is read, and the folder is removed at the end (`--keep` leaves it).
+- Runs on macOS, Linux (`xvfb-run -a` where there is no screen) and Windows, with git installed. `--software-3d` draws the 3D apps on a
+  computer with no graphics card, and `--always` answers Always run where Lobby
+  offers it (Don't run where it doesn't) and prints which programs it then keeps.
 - Starts Lobby with the environment a Finder launch gives: `HOME`, `USER`, `LANG` and a short `PATH` with a fake `gh`
   on it (`fixture.mjs`), which answers GitHub's GraphQL call from files, so there is no network and no sign-in.
 - Answers Lobby's "run this command?" dialog itself with Run once, as Lobby's own end-to-end tests do
@@ -28,7 +31,8 @@ Electron, never an installed Lobby, so it runs the Lobby you are about to ship.
 - Opens every app and checks that Lobby opens it, its page loads and shows something, and nothing is written to the
   console as an error. Lobby's own console noise is listed as a note, not a failure (`NOT_THE_APP` in `run.mjs`).
 - Drives the apps that read git or gh as a person does (`scenarios.mjs`): PR radar's Watch all on a renamed
-  repository, Code city's Build city, Change replay's sessions in and outside git, Agent standup's session list.
+  repository, Code city's Build city, Change replay's sessions in and outside git, Pit crew's finish line, Review roulette's
+  deck, Lost in the city's map, Agent standup's session list.
 - Checks that the apps that once opened on an example open with nothing made up, then puts the made-up data of their own
   tests (`<app>/dev/`) into the state and drives that.
 

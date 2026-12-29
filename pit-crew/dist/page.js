@@ -1,3 +1,10 @@
+// src/folders.ts
+var onWindows = (f) => /^[A-Za-z]:[\\/]|^\\\\/.test(f);
+var slashes = (f) => (onWindows(f) ? f.replace(/\\/g, "/") : f).replace(/(?<=.)\/+$/, "");
+var flat = (f) => onWindows(f) ? slashes(f).toLowerCase() : slashes(f);
+var inside = (path, folder) => flat(path) === flat(folder) || flat(path).startsWith(flat(folder) + "/");
+var lastOf = (f) => slashes(f).split("/").pop() || f;
+
 // src/git.ts
 var GIT = "/usr/bin/git";
 var ENV = "/usr/bin/env";
@@ -230,7 +237,7 @@ function clockFace(ms) {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${String(mm).padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
 }
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-var folderName = (folder) => (/^[A-Za-z]:|^\\\\/.test(folder) ? folder.replace(/\\/g, "/") : folder).replace(/\/+$/, "").split("/").pop() || folder;
+var folderName = lastOf;
 
 // src/race.ts
 var lobby = window.lobby;
@@ -361,7 +368,7 @@ async function pitBoard(input) {
   const [kept, reads2, bets2] = await Promise.all([readBook(), readReads(), readBets()]);
   const { book: book2 } = step(kept, feed.records, now, false);
   const p = (input.project ?? "").replace(/\/+$/, "");
-  const mine = (cwd) => !p || cwd === p || cwd.startsWith(p + "/") || folderName(cwd).toLowerCase() === p.toLowerCase();
+  const mine = (cwd) => !p || inside(cwd, p) || folderName(cwd).toLowerCase() === p.toLowerCase();
   const iso = (t) => new Date(t).toISOString();
   const status = new Map(feed.records.filter(live).map((r) => [r.key, r.status]));
   const cars = Object.values(book2.runs).filter((r) => mine(r.cwd)).map((r) => {
