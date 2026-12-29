@@ -96,8 +96,11 @@ export function startNext(): void {
   ui.plan.addEventListener('click', () => edit(true));
   ui.back.addEventListener('click', () => edit(false));
   ui.off.addEventListener('click', () => void keep(null));
-  ui.form.addEventListener('submit', (e) => { e.preventDefault(); ui.save.click(); });
-  ui.save.addEventListener('click', () => {
+  // Lobby's sandbox sends no form, so a form's submit never fires. But Return in a field still presses the form's submit
+  // button, and only where the browser means it to: not on the calendar button, say. So Save is that button, its click
+  // saves, and no form is sent.
+  ui.save.addEventListener('click', (e) => {
+    e.preventDefault();
     const at = new Date(ui.at.value).getTime();
     const repeat = REPEATS.find((r) => r === ui.repeat.value) ?? 'once';
     if (!Number.isFinite(at)) { ui.problem.textContent = 'Pick a day and a time.'; return; }
@@ -105,6 +108,8 @@ export function startNext(): void {
     // The time left as it was keeps the zone it was planned in: its clock changes are the ones to follow.
     void keep({ at, repeat, zone: ui.at.value === openedAt && shown?.plan ? shown.plan.zone : zoneHere() });
   });
+  // A Return held down saves once: the button that has the focus next must not open the form again.
+  ui.box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); });
   ui.form.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); edit(false); } });
   ui.remind.addEventListener('click', () => {
     void (async () => {

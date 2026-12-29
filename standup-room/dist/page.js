@@ -538,11 +538,8 @@ function startNext() {
   ui.plan.addEventListener("click", () => edit(true));
   ui.back.addEventListener("click", () => edit(false));
   ui.off.addEventListener("click", () => void keep(null));
-  ui.form.addEventListener("submit", (e) => {
+  ui.save.addEventListener("click", (e) => {
     e.preventDefault();
-    ui.save.click();
-  });
-  ui.save.addEventListener("click", () => {
     const at = new Date(ui.at.value).getTime();
     const repeat = REPEATS.find((r) => r === ui.repeat.value) ?? "once";
     if (!Number.isFinite(at)) {
@@ -554,6 +551,9 @@ function startNext() {
       return;
     }
     void keep({ at, repeat, zone: ui.at.value === openedAt && shown?.plan ? shown.plan.zone : zoneHere() });
+  });
+  ui.box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.repeat) e.preventDefault();
   });
   ui.form.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {

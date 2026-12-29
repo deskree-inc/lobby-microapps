@@ -1,6 +1,7 @@
-// A preview of the page outside Lobby, for looking at a change in a browser and for the browser tests: dist/ as Lobby
-// serves it, Lobby's design files under /_lobby/, and a stand-in for window.lobby. Nothing here is built into dist/.
-// Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby).
+// A preview of the page outside Lobby, for looking at a change in a browser and for the browser tests: dist/ under the
+// content security policy and sandbox Lobby serves it with, Lobby's design files under /_lobby/, and a stand-in for
+// window.lobby. Nothing here is built into dist/. Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for
+// `npm run check` (default ../../lobby/apps/lobby).
 //   /page.html                     you host, with four made-up people who share updates and take their turns
 //   /page.html?as=guest            you joined; a made-up host runs the standup
 //   /page.html?as=none             not in a session, with one standup kept
@@ -32,8 +33,11 @@ import path from "node:path";
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dist = path.join(here, "../dist");
 const design = path.join(process.env.LOBBY_DIR ?? path.join(here, "../../../lobby/apps/lobby"), "../../design");
-const port = Number(process.env.PORT ?? process.argv[2] ?? 4397);
+const port = Number(process.env.PORT ?? process.argv[2] ?? 4397), own = `http://localhost:${port}`;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+// The page declares the microphone, so Lobby gives it allow-same-origin too; the widget gets it only here, where the
+// stand-in's team folder is kept in localStorage.
+const POLICY = `default-src 'none'; script-src ${own}; style-src ${own}; img-src ${own} data: blob:; font-src ${own}; connect-src ${own}; frame-src 'none'; form-action 'none'; base-uri 'none'; sandbox allow-scripts allow-same-origin`;
 
 // --- the real speech program, when this server was given one ---------------------------------------------------
 const speechProgram = process.env.SPEECH_PROGRAM, speechModel = process.env.SPEECH_MODEL;
@@ -497,6 +501,6 @@ http.createServer((req, res) => {
     const guestTab = url.searchParams.has("room") && Number(url.searchParams.get("you") ?? 0) !== 0;
     body = body.toString().replace('<script type="module"', `<script src="/_preview.js"></script>\n${guestTab ? "" : '<script src="/host.js"></script>\n'}<script type="module"`);
   }
-  res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+  res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream", "content-security-policy": POLICY });
   res.end(body);
 }).listen(port, () => console.log(`preview at http://localhost:${port}/page.html`));

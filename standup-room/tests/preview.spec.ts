@@ -857,6 +857,34 @@ test("the next standup is planned in the team's folder: offered until one is pic
   await expect(when(page)).toHaveText("No standup planned");
 });
 
+test("Return in the time field saves the plan, once however long it is held, and not from the calendar button", async () => {
+  await page.goto(`${base}?as=none&team=keys`);
+  // How many times this person's plan was saved, as its file in the team's folder counts it.
+  const saves = () => page.evaluate(() => { const [f] = Object.values((window as unknown as { previewTeam: { read(): Record<string, { text: string }> } }).previewTeam.read()); return f ? (JSON.parse(f.text) as { count: number }).count : 0; });
+  const plan = page.getByRole("button", { name: /^(Plan a standup|Change time)$/ }), first = page.getByLabel("First one"), form = page.locator(".next-form");
+  await plan.click();
+  await first.fill("2020-01-06T10:00");
+  await page.getByLabel("Repeats").selectOption("once");
+  await first.press("Enter");
+  await expect(page.locator(".next-problem")).toHaveText("That time has passed. Pick a later one.");
+  await first.fill(soon(24 * 60));
+  // The calendar button is the last stop inside the field: Return opens the calendar there.
+  await page.getByLabel("Repeats").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  expect(await saves()).toBe(0);
+  if (await form.isHidden()) await plan.click();
+  await first.fill(soon(24 * 60));
+  for (let i = 0; i < 8; i++) { await page.keyboard.down("Enter"); await page.waitForTimeout(50); }
+  await page.keyboard.up("Enter");
+  await expect(page.locator(".next-when")).toHaveText(/^Tomorrow, /);
+  await page.waitForTimeout(300);
+  await expect(form).toBeHidden();
+  expect(await saves()).toBe(1);
+});
+
 test("a reminder comes once for a standup about to start, and the widget says when the next one is", async () => {
   await page.goto(`${base}?as=none&team=two`);
   await page.getByRole("button", { name: "Plan a standup" }).click();

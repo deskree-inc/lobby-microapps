@@ -1,7 +1,7 @@
 {
   "id": "standup-room",
   "name": "Standup room",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Voice standup with your team: timed turns, a live transcript, and an agent you can ask aloud.",
   "icon": "icon.svg",
   "page": "page.html",
