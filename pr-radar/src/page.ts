@@ -66,7 +66,7 @@ function prRow(p: Pr) {
   if (needsReview(p)) title.append(el("span", "c-tag accent", "Your review"));
   if (p.review === "changes") title.append(el("span", "c-tag warn", "Changes requested"));
   if (p.review === "approved") title.append(el("span", "c-tag ok", "Approved"));
-  const meta = el("div", "pr-meta", `#${p.number} · ${p.mine ? "you" : p.author || "someone"} · updated ${ago(p.updated)}`);
+  const meta = el("div", "pr-meta", `#${p.number} · ${p.mine ? "you" : p.author || "someone"} · updated ${ago(p.updated)}${p.added !== undefined ? ` · +${p.added.toLocaleString()} −${(p.removed ?? 0).toLocaleString()}` : ""}`);
   body.append(title, meta);
   if (p.failing.length) {
     const f = el("div", "pr-failing");

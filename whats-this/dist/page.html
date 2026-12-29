@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What's this?</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main>
+<div id="notice" class="notice" role="status" hidden></div>
+<section id="start" class="start" hidden></section>
+<section id="desk" hidden>
+<h1><label for="paste">What's this?</label></h1>
+<div class="box">
+<div id="mirror" class="ink" aria-hidden="true"></div>
+<textarea id="paste" class="ink" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste an id, a code, or whole lines of a log"></textarea>
+<button type="button" id="clear" class="btn quiet" hidden>Clear</button>
+</div>
+<div id="answers" class="answers"></div>
+<details id="guide" class="guide"></details>
+</section>
+</main>
+<p id="said" class="unseen" role="status"></p>
+</body>
+</html>

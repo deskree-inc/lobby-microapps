@@ -11,7 +11,7 @@ Lobby never holds a token.
   says so. **Watch all** switches on every project in turn.
 - **Refresh** reads each watched repository with one `gh api graphql` call: its open pull requests, which of them
   ask for your review (directly or through a team), GitHub's review decision, and the last commit's checks with the
-  name and link of each failing one. A repository that was renamed or moved since it was watched (the project's git
+  name and link of each failing one, and how many lines each changes. A repository that was renamed or moved since it was watched (the project's git
   remote still says the old name) is followed to its new name, and the new name is kept. A repository that gh can't read keeps its last pull requests, with why beside
   them (gh not installed, not signed in, no such repository).
 - **The tiles** count what waits for your review (never one of your own), what has failing checks, your own open
@@ -35,7 +35,8 @@ up while PR radar is closed: choose Always run for each command, or leave auto r
 Agents can call `list_prs` (`pr-radar__list_prs` outside Lobby, with **Share tools with your agents** on). It gives
 the pull requests as of the last refresh, never a new read: `filter` is `needs-review`, `failing`, `mine` or `all`
 (the default), and `repo` keeps one repository (`owner/name`). Each pull request comes with its title, link, author,
-review decision, whether your review is requested, whether it is yours, its checks and the names of the failing ones.
+review decision, whether your review is requested, whether it is yours, its checks and the names of the failing ones,
+and the lines it adds and removes (`null` until the first refresh after 1.3.0).
 
 ## Install
 

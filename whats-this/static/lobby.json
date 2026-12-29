@@ -1,0 +1,10 @@
+{
+  "id": "whats-this",
+  "name": "What's this?",
+  "version": "1.0.0",
+  "description": "Paste an id or an error code from a log, a ticket or a chat, and see what it is in your project, where it is made and how to look it up. Your agent reads the project once; after that, answers come from this computer.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": { "file": "widget.html", "sizes": ["small", "medium"] },
+  "permissions": ["agent-read", "agent-projects"]
+}

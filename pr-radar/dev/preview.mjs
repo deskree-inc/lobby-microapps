@@ -23,7 +23,7 @@ function answer(repo, asked = repo) {
   const now = Date.now();
   const node = (p) => ({
     number: p.number, title: p.title, url: `https://github.com/${repo}/pull/${p.number}`, isDraft: !!p.draft,
-    updatedAt: new Date(now - p.hours * 3600_000).toISOString(), reviewDecision: p.review ?? null, author: { login: p.author },
+    updatedAt: new Date(now - p.hours * 3600_000).toISOString(), additions: p.number % 7 * 41 + 12, deletions: p.number % 5 * 9, reviewDecision: p.review ?? null, author: { login: p.author },
     commits: { nodes: [{ commit: { statusCheckRollup: p.checks ? { state: p.checks, contexts: { nodes: [
       { name: "build", conclusion: "SUCCESS", detailsUrl: `https://github.com/${repo}/actions/runs/1` },
       ...(p.failing ?? []).map(([name, kind]) => (kind === "CheckRun"

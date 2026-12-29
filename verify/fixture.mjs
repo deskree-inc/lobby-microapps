@@ -12,7 +12,7 @@ const git = (cwd, when, ...args) => execFileSync(windows ? "git" : "/usr/bin/git
 export const NOW = "acme/shop", OLD = "acme/shop-old";
 
 function pr(n, title, author, extra = {}) {
-  return { number: n, title, url: `https://github.com/${NOW}/pull/${n}`, isDraft: false, updatedAt: new Date(Date.now() - n * 3600_000).toISOString(), reviewDecision: null, author: { login: author },
+  return { number: n, title, url: `https://github.com/${NOW}/pull/${n}`, isDraft: false, updatedAt: new Date(Date.now() - n * 3600_000).toISOString(), additions: n * 10, deletions: n, reviewDecision: null, author: { login: author },
     commits: { nodes: [{ commit: { statusCheckRollup: extra.failing ? { state: "FAILURE", contexts: { nodes: [{ name: "unit", conclusion: "FAILURE", detailsUrl: `https://github.com/${NOW}/actions/runs/1` }] } } : { state: "SUCCESS", contexts: { nodes: [] } } } }] } };
 }
 const PRS = [pr(1, "Guests can move a booking", "mira"), pr(2, "Bump the payments SDK", "you", { failing: true })];

@@ -622,6 +622,78 @@
         "computers"
       ],
       "lobby": "0.1.13"
+    },
+    {
+      "path": "whats-this/dist",
+      "about": "Paste an id or an error code from a log, a ticket or a chat, and see what it is in your project: what it stands for, the file and line that makes it, and the query that finds it.\n\nYour agent reads the project once and writes a guide to its ids and codes. After that every answer comes from this computer, at once, even for a whole log. When two kinds look the same it says so. What you paste is never kept, and goes to your agent only when you ask about one it doesn't know.",
+      "screens": [
+        "whats-this/screens/1.jpg",
+        "whats-this/screens/2.jpg",
+        "whats-this/screens/3.jpg"
+      ],
+      "group": "code",
+      "line": "Paste an id and see what it is.",
+      "search": [
+        "error code",
+        "log",
+        "uuid",
+        "debug",
+        "lookup",
+        "identifier"
+      ],
+      "needs": [
+        "agent",
+        "project"
+      ]
+    },
+    {
+      "path": "which-login/dist",
+      "about": "Say what you want to test, such as an expired trial with two companies, and get the test account that fits: its login, what makes it different and where its password is kept.\n\nYour agent lists the accounts in your project's seeds, tests and docs. Type and the ones that fit come first, or let your agent pick and say what is missing. It can show the lines to add for an account you don't have yet. It never keeps a password.",
+      "screens": [
+        "which-login/screens/1.jpg",
+        "which-login/screens/2.jpg",
+        "which-login/screens/3.jpg"
+      ],
+      "group": "code",
+      "line": "Find the right test account to sign in with.",
+      "search": [
+        "seed",
+        "credentials",
+        "user",
+        "staging",
+        "qa",
+        "password"
+      ],
+      "needs": [
+        "agent",
+        "project"
+      ]
+    },
+    {
+      "path": "review-swap/dist",
+      "about": "You and a teammate each have a pull request waiting for a review, about as big. Review swap asks you both to swap: you review theirs, they review yours, now.\n\nOpen a room, send your team the invitation and switch on the pull requests you want reviewed. Only those are shown. You can ask to be interrupted only while your agent is working. It takes your pull requests and their sizes from PR radar, so add that first. Nothing is posted to GitHub, and nothing is kept on a server.",
+      "screens": [
+        "review-swap/screens/1.jpg",
+        "review-swap/screens/2.jpg",
+        "review-swap/screens/3.jpg"
+      ],
+      "group": "together",
+      "line": "Swap reviews with a teammate, right now.",
+      "search": [
+        "pull request",
+        "code review",
+        "pair",
+        "github",
+        "waiting"
+      ],
+      "needs": [
+        "people",
+        "git",
+        "gh",
+        {
+          "text": "PR radar 1.3.0 or later, refreshed"
+        }
+      ]
     }
   ],
   "picks": [

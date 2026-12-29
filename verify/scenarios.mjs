@@ -32,6 +32,20 @@ export const SCENARIOS = {
     check("it keeps the name GitHub gives now", sub === NOW, sub);
     check("the person's own failing pull request is counted", (await page.textContent('.tile[data-filter="failing"] .n').catch(() => "")) === "1");
   },
+  // These three have tests of their own in a real Lobby (tests/lobby in each, with a stand-in agent, and two Lobbys and
+  // the relay for Review swap). Here: they open empty, and offer the project to read.
+  "whats-this": async ({ page, check }) => {
+    check("it opens with nothing made up", (await page.evaluate(() => window.lobby.state.keys())).length === 0);
+    check("a project can be read", await page.getByRole("button", { name: "Read this project" }).waitFor({ timeout: 15000 }).then(() => true, () => false));
+  },
+  "which-login": async ({ page, check }) => {
+    check("it opens with nothing made up", (await page.evaluate(() => window.lobby.state.keys())).length === 0);
+    check("a project can be read", await page.getByRole("button", { name: "Read this project" }).waitFor({ timeout: 15000 }).then(() => true, () => false));
+  },
+  "review-swap": async ({ page, check }) => {
+    check("it opens with nothing made up", (await page.evaluate(() => window.lobby.state.keys())).length === 0);
+    check("a room can be opened", await page.getByRole("button", { name: "Open a room" }).isVisible());
+  },
   // Opens on a git repository, builds it from the real git, and draws.
   "code-city": async ({ page, check }) => {
     await page.waitForSelector(".project option", { state: "attached" });

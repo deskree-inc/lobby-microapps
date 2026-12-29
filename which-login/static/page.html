@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Which login?</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main>
+<div id="notice" class="notice" role="status" hidden></div>
+<section id="start" class="start" hidden></section>
+<section id="desk" hidden>
+<header><h1>Which login?</h1><div id="top"></div></header>
+<label class="want"><span>What do you want to test?</span><input id="want" type="text" maxlength="300" placeholder="expired trial with 2 companies" autocomplete="off" spellcheck="false"></label>
+<div id="verdict" class="verdict" hidden></div>
+<ul id="list" class="accounts"></ul>
+<footer id="foot"></footer>
+</section>
+</main>
+<dialog id="edit"></dialog>
+<p id="said" class="unseen" role="status"></p>
+</body>
+</html>
