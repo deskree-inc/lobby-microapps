@@ -142,10 +142,10 @@ test("readers", () => {
   expect(readPrs("a/b", JSON.stringify({ data: { viewer: { login: "me" }, repository: null } }))?.gone).toBe(true);
   expect(readPrs("a/b", JSON.stringify({ data: { viewer: { login: "me" }, r: { nodes: [] }, repository: { nameWithOwner: "A/Renamed", pullRequests: { nodes: [] } } } }))?.moved).toBe("A/Renamed");
   const one = readPrs("a/b", JSON.stringify({ data: { viewer: { login: "me" }, r: { nodes: [{ number: 2 }] }, repository: { nameWithOwner: "A/B", pullRequests: { nodes: [
-    { number: 2, title: "T", url: "https://github.com/a/b/pull/2", isDraft: false, updatedAt: "2026-01-01T00:00:00Z", reviewDecision: null, author: { login: "me" }, commits: { nodes: [{ commit: { statusCheckRollup: null } }] } },
-    { number: 3, url: "javascript:alert(1)" },
+    { number: 2, title: "T", url: "javascript:alert(1)", isDraft: false, updatedAt: "2026-01-01T00:00:00Z", additions: 3, deletions: 0, reviewDecision: null, author: { login: "me" }, commits: { nodes: [{ commit: { statusCheckRollup: null } }] } },
+    { number: 3.5, title: "T" },
   ] } } } }));
-  expect(one?.prs).toEqual([{ repo: "a/b", number: 2, title: "T", url: "https://github.com/a/b/pull/2", author: "me", draft: false, updated: "2026-01-01T00:00:00Z", review: "none", asked: true, mine: true, checks: "none", failing: [] }]);
+  expect(one?.prs).toEqual([{ repo: "a/b", number: 2, title: "T", url: "https://github.com/a/b/pull/2", author: "me", draft: false, updated: "2026-01-01T00:00:00Z", review: "none", asked: true, mine: true, checks: "none", failing: [], added: 3, removed: 0 }]);
   expect(ghProblem(1, "gh: Could not resolve to a Repository with the name 'a/b'.")).toContain("no repository by this name");
 });
 

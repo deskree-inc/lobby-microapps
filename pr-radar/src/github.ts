@@ -6,10 +6,11 @@
 // repository (it answers with nothing), but a lookup by name does, and says what the repository is called now.
 // Written without spaces so that Lobby's dialog, which shows each argument and refuses a command past 40 rows of 40
 // characters, still has room for a long repository name and the work folder's path.
-export const QUERY = "query($r:String!,$o:String!,$n:String!){viewer{login}"
+// (kept short, so the whole command fits Lobby's dialog: a pull request's address is made from its repository and number)
+export const QUERY = "query($r:String!$o:String!$n:String!){viewer{login}"
   + "r:search(query:$r,type:ISSUE,first:50){nodes{...on PullRequest{number}}}"
   + "repository(owner:$o,name:$n){nameWithOwner pullRequests(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){"
-  + "nodes{number title url isDraft updatedAt reviewDecision author{login}"
+  + "nodes{number title isDraft updatedAt additions deletions reviewDecision author{login}"
   + "commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:50){nodes{"
   + "...on CheckRun{name conclusion detailsUrl}...on StatusContext{context state targetUrl}}}}}}}}}}}";
 
@@ -49,6 +50,8 @@ export type Pr = {
   mine: boolean;           // the person opened it
   checks: Checks;          // the last commit's checks, rolled up
   failing: Check[];        // the checks that failed on it
+  added?: number;          // lines added and removed; missing in a read from before 1.3.0
+  removed?: number;
 };
 // moved: the name GitHub knows the repository by now, when it is not the one asked for (it was renamed or moved, and
 // the search found nothing under the old name). gone: GitHub has no such repository for this login.
@@ -63,6 +66,7 @@ type J = Record<string, unknown>;
 const obj = (v: unknown): J => (v && typeof v === "object" && !Array.isArray(v) ? v as J : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown, cut = 300) => (typeof v === "string" ? v.slice(0, cut) : "");
+const lines = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined);
 const https = (v: unknown) => { const s = str(v, 2000); return /^https:\/\//.test(s) ? s : undefined; };
 
 // gh's answer for one repository, read defensively: anything missing is left out, never guessed. Undefined when the
@@ -83,7 +87,7 @@ export function readPrs(repo: string, text: string): RepoRead | undefined {
   const prs: Pr[] = [];
   for (const node of arr(obj(found.pullRequests).nodes)) {
     const n = obj(node);
-    if (typeof n.number !== "number" || !https(n.url)) continue;
+    if (typeof n.number !== "number" || !Number.isInteger(n.number) || n.number < 1) continue;
     const rollup = obj(obj(obj(arr(obj(n.commits).nodes)[0]).commit).statusCheckRollup);
     const failing: Check[] = [];
     for (const c of arr(obj(rollup.contexts).nodes)) {
@@ -92,10 +96,12 @@ export function readPrs(repo: string, text: string): RepoRead | undefined {
       else if (typeof x.context === "string" && FAILED_STATUS.has(str(x.state))) failing.push({ name: str(x.context, 120), url: https(x.targetUrl) });
     }
     const author = str(obj(n.author).login, 39);
+    const added = lines(n.additions), removed = lines(n.deletions);
     prs.push({
-      repo, number: n.number, title: str(n.title) || `#${n.number}`, url: https(n.url)!, author, draft: n.isDraft === true,
+      repo, number: n.number, title: str(n.title) || `#${n.number}`, url: `https://github.com/${moved ?? repo}/pull/${n.number}`, author, draft: n.isDraft === true,
       updated: str(n.updatedAt, 40), review: REVIEW[str(n.reviewDecision)] ?? "none", asked: asked.has(n.number),
       mine: viewer !== "" && author === viewer, checks: ROLLUP[str(rollup.state)] ?? (failing.length ? "failing" : "none"), failing,
+      ...(added !== undefined && removed !== undefined ? { added, removed } : {}),
     });
   }
   return moved ? { prs, viewer, moved } : { prs, viewer };

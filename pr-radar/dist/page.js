@@ -1,5 +1,5 @@
 // src/github.ts
-var QUERY = "query($r:String!,$o:String!,$n:String!){viewer{login}r:search(query:$r,type:ISSUE,first:50){nodes{...on PullRequest{number}}}repository(owner:$o,name:$n){nameWithOwner pullRequests(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url isDraft updatedAt reviewDecision author{login}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:50){nodes{...on CheckRun{name conclusion detailsUrl}...on StatusContext{context state targetUrl}}}}}}}}}}}";
+var QUERY = "query($r:String!$o:String!$n:String!){viewer{login}r:search(query:$r,type:ISSUE,first:50){nodes{...on PullRequest{number}}}repository(owner:$o,name:$n){nameWithOwner pullRequests(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title isDraft updatedAt additions deletions reviewDecision author{login}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:50){nodes{...on CheckRun{name conclusion detailsUrl}...on StatusContext{context state targetUrl}}}}}}}}}}}";
 var GIT = "/usr/bin/git";
 var ENV = "/usr/bin/env";
 var remoteArgs = (folder) => [GIT, "-C", folder, "remote", "get-url", "origin"];
@@ -32,6 +32,7 @@ var REVIEW = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIR
 var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var arr = (v) => Array.isArray(v) ? v : [];
 var str = (v, cut2 = 300) => typeof v === "string" ? v.slice(0, cut2) : "";
+var lines = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : void 0;
 var https = (v) => {
   const s = str(v, 2e3);
   return /^https:\/\//.test(s) ? s : void 0;
@@ -54,7 +55,7 @@ function readPrs(repo, text) {
   const prs = [];
   for (const node of arr(obj(found.pullRequests).nodes)) {
     const n = obj(node);
-    if (typeof n.number !== "number" || !https(n.url)) continue;
+    if (typeof n.number !== "number" || !Number.isInteger(n.number) || n.number < 1) continue;
     const rollup = obj(obj(obj(arr(obj(n.commits).nodes)[0]).commit).statusCheckRollup);
     const failing2 = [];
     for (const c of arr(obj(rollup.contexts).nodes)) {
@@ -63,11 +64,12 @@ function readPrs(repo, text) {
       else if (typeof x.context === "string" && FAILED_STATUS.has(str(x.state))) failing2.push({ name: str(x.context, 120), url: https(x.targetUrl) });
     }
     const author = str(obj(n.author).login, 39);
+    const added = lines(n.additions), removed = lines(n.deletions);
     prs.push({
       repo,
       number: n.number,
       title: str(n.title) || `#${n.number}`,
-      url: https(n.url),
+      url: `https://github.com/${moved ?? repo}/pull/${n.number}`,
       author,
       draft: n.isDraft === true,
       updated: str(n.updatedAt, 40),
@@ -75,7 +77,8 @@ function readPrs(repo, text) {
       asked: asked.has(n.number),
       mine: viewer !== "" && author === viewer,
       checks: ROLLUP[str(rollup.state)] ?? (failing2.length ? "failing" : "none"),
-      failing: failing2
+      failing: failing2,
+      ...added !== void 0 && removed !== void 0 ? { added, removed } : {}
     });
   }
   return moved ? { prs, viewer, moved } : { prs, viewer };
@@ -254,7 +257,9 @@ async function listPrs(input) {
       reviewRequestedFromYou: p.asked,
       yours: p.mine,
       checks: p.checks,
-      failingChecks: p.failing.map((c) => c.name)
+      failingChecks: p.failing.map((c) => c.name),
+      linesAdded: p.added ?? null,
+      linesRemoved: p.removed ?? null
     }))
   };
 }
@@ -323,7 +328,7 @@ function prRow(p) {
   if (needsReview(p)) title.append(el("span", "c-tag accent", "Your review"));
   if (p.review === "changes") title.append(el("span", "c-tag warn", "Changes requested"));
   if (p.review === "approved") title.append(el("span", "c-tag ok", "Approved"));
-  const meta = el("div", "pr-meta", `#${p.number} \xB7 ${p.mine ? "you" : p.author || "someone"} \xB7 updated ${ago(p.updated)}`);
+  const meta = el("div", "pr-meta", `#${p.number} \xB7 ${p.mine ? "you" : p.author || "someone"} \xB7 updated ${ago(p.updated)}${p.added !== void 0 ? ` \xB7 +${p.added.toLocaleString()} \u2212${(p.removed ?? 0).toLocaleString()}` : ""}`);
   body.append(title, meta);
   if (p.failing.length) {
     const f = el("div", "pr-failing");

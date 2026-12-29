@@ -180,6 +180,7 @@ export async function listPrs(input: { filter?: string; repo?: string }) {
     prs: prs.slice(0, MAX_PRS).map((p) => ({
       repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author, draft: p.draft, updatedAt: p.updated,
       reviewDecision: p.review, reviewRequestedFromYou: p.asked, yours: p.mine, checks: p.checks, failingChecks: p.failing.map((c) => c.name),
+      linesAdded: p.added ?? null, linesRemoved: p.removed ?? null,
     })),
   };
 }

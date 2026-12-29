@@ -1,7 +1,7 @@
 {
   "id": "pr-radar",
   "name": "PR radar",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Pull requests waiting for your review and failing checks, across the projects your agents work in.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -13,7 +13,7 @@
   "wake": { "every": 10 },
   "tools": [{
     "name": "list_prs",
-    "description": "Lists the open pull requests of the GitHub repositories the person watches in PR radar, as of its last refresh: title, link, author, review decision, whether the person's review is requested, whether it is theirs, and its checks with the names of failing ones. Never reads GitHub anew.",
+    "description": "Lists the open pull requests of the GitHub repositories the person watches in PR radar, as of its last refresh: title, link, author, review decision, whether the person's review is requested, whether it is theirs, its checks with the names of failing ones, and the lines it adds and removes. Never reads GitHub anew.",
     "inputSchema": {
       "type": "object",
       "properties": {
