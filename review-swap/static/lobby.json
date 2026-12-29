@@ -1,0 +1,13 @@
+{
+  "id": "review-swap",
+  "name": "Review swap",
+  "version": "1.0.0",
+  "description": "You and a teammate each have a pull request waiting, about as big: it offers a swap, and you both review now. It goes from person to person, and only the pull requests you put up are shown.",
+  "icon": "icon.svg",
+  "page": "page.html",
+  "widget": { "file": "widget.html", "sizes": ["small"] },
+  "permissions": ["sessions", "notifications"],
+  "uses": [{ "microapp": "pr-radar", "tools": ["list_prs"] }],
+  "sharedSessions": true,
+  "sessionControls": "page"
+}

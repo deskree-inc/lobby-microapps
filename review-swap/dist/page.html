@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review swap</title>
+<link rel="stylesheet" href="/_lobby/tokens.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<main>
+<div id="notice" class="notice" role="status" hidden></div>
+<section id="start" class="start" hidden>
+<h1>I review yours. You review mine. Now.</h1>
+<p class="lead">You and a teammate each have a pull request waiting. When the two are about as big, both of you are asked to swap, and neither has to wait.</p>
+<div class="acts"><button type="button" id="open" class="btn main">Open a room</button><button type="button" id="join" class="btn">Join a room</button></div>
+<ul class="how">
+<li>You choose which of your pull requests the room sees.</li>
+<li>Sizes come from PR radar, which has to be added and refreshed.</li>
+<li>It goes between your computers. Nothing is kept on a server.</li>
+</ul>
+</section>
+<section id="room" hidden>
+<header id="bar"></header>
+<p id="wait" class="small" role="status">Waiting for the room…</p>
+<section id="deal" class="deal" aria-live="polite" hidden></section>
+<div class="cols"><section id="mine"></section><section id="others"></section></div>
+</section>
+</main>
+<p id="said" class="unseen" role="status"></p>
+</body>
+</html>

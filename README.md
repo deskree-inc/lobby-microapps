@@ -32,6 +32,9 @@ Microapps for Lobby.
 | [Quiz my notes](quiz-my-notes/) | Quizzes you on your own notes, brings back what you missed on later days, and turns the same questions into a live quiz with classmates. |
 | [My unpaid invoices](my-unpaid-invoices/) | Who still owes you, how much and since when, read from your invoices folder, with a reminder drafted for you to send. |
 | [One desk](one-desk/) | One mouse and keyboard for your Mac, Windows and Linux computers: push the pointer off one screen and it lands on the next. |
+| [What's this?](whats-this/) | Paste an id or an error code from a log and see what it is in your project, where it is made and how to look it up. |
+| [Which login?](which-login/) | Say what you want to test and get the test account that fits, with where its password is kept, never the password. |
+| [Review swap](review-swap/) | You and a teammate each have a pull request waiting, about as big: it asks you both to swap reviews, now. |
 
 ## Install
 
