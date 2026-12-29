@@ -47,7 +47,7 @@ test("picking a session shows it and offers to resume it or show its folder", as
   await page.locator(".show-folder").click();
   expect(await calls(page)).toEqual([["copyResumeCommand", "a"], ["showFolder", "/Users/you/Projects/storefront"]]);
 
-  // Codex and Cursor sessions have no resume command to copy.
+  // Lobby has a resume command for Claude Code sessions only.
   await page.locator(".item", { hasText: "relay" }).click();
   await expect(page.locator(".detail-name")).toHaveText("relay");
   await expect(page.locator(".resume")).toBeHidden();
@@ -56,6 +56,42 @@ test("picking a session shows it and offers to resume it or show its folder", as
   await page.keyboard.press("Escape");
   await expect(page.locator(".detail")).toBeHidden();
   await expect(page.locator(".label.on")).toHaveCount(0);
+});
+
+test("every agent has a name and a colour, and one this version doesn't know breaks nothing", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto("/page.html");
+  const set = (r: unknown[]) => page.evaluate((r) => (window as unknown as { setSessions(r: unknown[]): void }).setSessions(r), r);
+  const agents = [["claude-code", "Claude Code"], ["codex", "Codex"], ["cursor", "Grok Build"], ["opencode", "OpenCode"], ["antigravity", "Antigravity"], ["made-up-agent", "made-up-agent"]] as const;
+  await set(agents.map(([harness]) => record(`p-${harness}`, "running", { harness })));
+  await expect(page.locator(".label")).toHaveCount(agents.length);
+  for (const [harness, name] of agents) {
+    await page.locator(".item", { hasText: `p-${harness}` }).click();
+    await expect(page.locator(".fact-harness")).toHaveText(name);
+    await expect(page.locator(".resume")).toBeVisible({ visible: harness === "claude-code" });
+  }
+  for (const [, name] of agents.slice(0, 5)) await expect(page.locator(".legend")).toContainText(name);
+  expect(errors).toEqual([]);
+});
+
+test("a Codex or OpenCode session whose turn has ended keeps its desk, idle, for a while", async ({ page }) => {
+  await page.goto("/page.html");
+  const set = (r: unknown[]) => page.evaluate((r) => (window as unknown as { setSessions(r: unknown[]): void }).setSessions(r), r);
+  await set([
+    record("kept", "finished", { harness: "codex" }), record("kept-too", "finished", { harness: "opencode" }),
+    record("old", "finished", { harness: "codex", lastEventAt: Date.now() - 2 * 3600_000 }), record("done", "finished"),
+  ]);
+  await expect(page.locator(".label")).toHaveCount(2);
+  await expect(page.locator(".tally")).toHaveText("2 idle");
+  await page.locator(".with-finished").check();
+  await expect(page.locator(".group")).toHaveText(["Idle", "Finished"]);
+});
+
+test("folders on Windows name their project", async ({ page }) => {
+  await page.goto("/page.html");
+  await page.evaluate((r) => (window as unknown as { setSessions(r: unknown[]): void }).setSessions(r), [record("w", "running", { cwd: "C:\\Users\\you\\code\\storefront" })]);
+  await expect(page.locator(".item-name")).toHaveText("storefront");
 });
 
 test("a click on a robot in the room picks its session", async ({ page }) => {

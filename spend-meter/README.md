@@ -1,7 +1,10 @@
 # Spend meter
 
 How much work your agents did: the tokens of your Claude Code sessions and what they would cost at Anthropic's API
-prices, per day, per project and per model. It adds up Claude Code's own logs on your Mac; nothing leaves it.
+prices, per day, per project and per model. It adds up Claude Code's own logs on your computer; nothing leaves it.
+
+**It works with Claude Code only, on a Mac or Linux.** What Codex, Grok Build, OpenCode
+and Antigravity use isn't counted. It needs `/usr/bin/perl`, which Windows doesn't have. The other apps that use its numbers (Pit crew, Day bingo) then count Claude Code's sessions alone.
 
 ## How to use it
 
@@ -33,7 +36,7 @@ and stop to ask me if `budget.over` is true."
 
 Claude Code keeps each session as a JSONL file under `~/.claude/projects/` (or `~/.config/claude/projects/`), and every
 assistant message in it carries its token use. The logs can run to gigabytes and a command's output is capped at 1 MB,
-so the adding up happens on your Mac in one `/usr/bin/perl` run, which ships with macOS. It reads the files changed in
+so the adding up happens on your computer in one `/usr/bin/perl` run, which macOS and most Linux systems have. It reads the files changed in
 the last 62 days and prints one line per day, folder and model: never a prompt, a reply or a tool's input. Each
 message counts once, however many times it was written (once per content block, and again when a session is resumed).
 The script is `SCAN_SCRIPT` in [src/spend.ts](src/spend.ts); Lobby's dialog shows it in full under Show command.

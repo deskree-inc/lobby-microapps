@@ -1,6 +1,6 @@
 // The widget: a seat for each session at work, how many need the person, and, on a medium widget, which ones and for
 // what. A click opens the room.
-import { counts, LIVE, plural, sessionName, shown } from "./sessions";
+import { atDesks, counts, LIVE, plural, sessionName, shown } from "./sessions";
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 const widget = $(".widget"), seats = $(".seats"), count = $(".count"), sub = $(".sub"), waiting = $(".waiting");
@@ -14,14 +14,15 @@ function render(feed: SessionsFeed): void {
     sub.textContent = "Open to let it see your sessions";
     return;
   }
-  const live = shown(feed.records, false);
+  const records = atDesks(feed.records);
+  const live = shown(records, false);
   for (const s of live.slice(0, 40)) {
     const seat = document.createElement("span");
     seat.className = "seat";
     seat.dataset.status = s.status;
     seats.append(seat);
   }
-  const c = counts(feed.records);
+  const c = counts(records);
   if (c.waiting > 0) {
     count.textContent = String(c.waiting);
     count.classList.add("need");

@@ -181,6 +181,14 @@ function pointsList(text) {
 
 // ---- Summarizing ---------------------------------------------------------------------------------------------------
 
+// Only the highest-numbered message is the answer; what came before is the agent on its way. An older Lobby gives
+// Grok Build's messages no number: then all it says is one message.
+function hear(task, e) {
+  const n = e.message ?? 0;
+  if (n > task.message) { task.message = n; task.text = ""; }
+  if (n === task.message) task.text += e.text;
+}
+
 // Started straight from the click: a task that reads a project starts only right after one.
 async function summarize(g) {
   const task = { taskId: null, text: "", message: -1, error: null, needsAllow: false };
@@ -189,12 +197,7 @@ async function summarize(g) {
   // keep: Lobby keeps the session open after the answer, so the person can have it rewritten (see Rewriting).
   const started = await lobby.agent.run({ prompt: summaryPrompt(g.folder), data: summaryData(g), project: g.folder, keep: true }, (e) => {
     if (e.type === "text") {
-      // Only the highest-numbered message is the answer; what came before is the agent on its way.
-      if (e.message > task.message) {
-        task.message = e.message;
-        task.text = "";
-      }
-      if (e.message === task.message) task.text += e.text;
+      hear(task, e);
       render();
       return;
     }
@@ -248,8 +251,7 @@ async function rewrite(g, words) {
   render();
   const started = await lobby.agent.followUp(t.taskId, { prompt: rewritePrompt(words) }, (e) => {
     if (e.type === "text") {
-      if (e.message > task.message) { task.message = e.message; task.text = ""; }
-      if (e.message === task.message) task.text += e.text;
+      hear(task, e);
       render();
       return;
     }

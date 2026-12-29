@@ -7,7 +7,7 @@ before it starts.
 ## How to use it
 
 - **Share with my agents**, at the bottom left of the page, asks Lobby to let agent sessions outside Lobby (Claude
-  Code, Codex, Cursor) use the tools. Tasks started in Lobby can use them without it. Then tell your agent, in its
+  Code, Codex, Grok Build, OpenCode, Antigravity) use the tools. Tasks started in Lobby can use them without it. Then tell your agent, in its
   instructions file for instance: "At the start of work, call `handoff-notes__list_notes` with your working
   directory. Before you stop, leave what the next session needs with `handoff-notes__add_note`, and close the notes you
   dealt with."

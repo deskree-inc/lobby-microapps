@@ -2,6 +2,7 @@
 // files under /_lobby/, and a stand-in for window.lobby that holds one project with a map already built (fixture.json).
 // Nothing here is built into dist/. Run `npm run build` first; LOBBY_DIR is Lobby's app folder, as for `npm run check`
 // (default ../../lobby/apps/lobby).
+// ?agents gives the project sessions of every agent Lobby connects, and of one no version knows.
 // The pretend agent writes as Lobby passes a real one on: each message in pieces, with nothing between messages.
 import fs from "node:fs";
 import http from "node:http";
@@ -26,7 +27,7 @@ const LOG = (() => {
 // fixture-more.json: two more made-up projects, with only their maps (for the pictures on the Community page).
 const stub = (map, deps, code, screens, more) => `
 const MORE = {"flows": [{"id": "copy", "name": "Copy is kept", "starts": "the person copies text", "steps": [{"from": "watcher", "to": "pasteboard", "what": "reads"}, {"from": "watcher", "to": "history", "what": "saves"}]}, {"id": "launch", "name": "App starts", "starts": "the person opens the app", "steps": [{"from": "tooling", "to": "main", "what": "packaged build runs"}, {"from": "main", "to": "prefs", "what": "loads the settings"}, {"from": "main", "to": "watcher", "what": "starts the poll timer"}]}, {"id": "browse", "name": "Browse history", "starts": "the hotkey", "steps": [{"from": "main", "to": "picker", "what": "opens the picker"}, {"from": "main", "to": "history", "what": "reads recent items"}]}, {"id": "bad", "name": "Not on the links", "starts": "x", "steps": [{"from": "settings", "to": "history", "what": "no such link"}, {"from": "history", "to": "relay", "what": "nor this"}]}]};
-const project = { id: "/Users/you/Projects/clipdeck", name: "clipdeck", harnesses: ["claude-code"], places: [{ folder: "/Users/you/Projects/clipdeck", worktree: false }] };
+const project = { id: "/Users/you/Projects/clipdeck", name: "clipdeck", harnesses: new URLSearchParams(location.search).has("agents") ? ["claude-code", "codex", "cursor", "opencode", "antigravity", "made-up-agent"] : ["claude-code"], places: [{ folder: "/Users/you/Projects/clipdeck", worktree: false }] };
 const others = ${JSON.stringify(more)}.map((m) => ({ project: { id: "/Users/you/Projects/" + m.name, name: m.name, harnesses: [m.harness], places: [{ folder: "/Users/you/Projects/" + m.name, worktree: false }] }, ago: m.ago, map: m.map }));
 // (the page keeps a map under its project's hash: page.ts, hashOf)
 const hashOf = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return (h >>> 0).toString(16); };

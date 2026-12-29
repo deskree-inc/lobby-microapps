@@ -128,11 +128,13 @@ function changesOf(span, reads2) {
 function placeOf(cwd, projects2) {
   let best;
   for (const p of projects2) for (const pl of p.places) {
-    if ((cwd === pl.folder || cwd.startsWith(pl.folder.replace(/\/$/, "") + "/")) && (!best || pl.folder.length > best.folder.length)) best = { folder: pl.folder, name: p.name };
+    if (inside(cwd, pl.folder) && (!best || pl.folder.length > best.folder.length)) best = { folder: pl.folder, name: p.name };
   }
   return best;
 }
-var folderName = (folder) => folder.replace(/\/+$/, "").split("/").pop() || folder;
+var slashes = (f) => (/^[A-Za-z]:|^\\\\/.test(f) ? f.replace(/\\/g, "/") : f).replace(/\/+$/, "");
+var inside = (cwd, folder) => slashes(cwd) === slashes(folder) || slashes(cwd).startsWith(slashes(folder) + "/");
+var folderName = (folder) => slashes(folder).split("/").pop() || folder;
 async function run(argv, purpose) {
   const r = await lobby.commands.run(argv, { purpose, timeoutMs: 6e4 }).catch((e) => ({ ok: false, reason: e.message }));
   if (r.ok) return r;
@@ -209,7 +211,9 @@ function length(ms) {
   const m = Math.max(1, Math.round(ms / 6e4));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
 }
-var title = (r) => r.title?.trim() || "Untitled session";
+var HARNESS = { "claude-code": "Claude Code", codex: "Codex", cursor: "Grok Build", opencode: "OpenCode", antigravity: "Antigravity" };
+var agentName = (id) => Object.hasOwn(HARNESS, id) ? HARNESS[id] : id;
+var title = (r) => r.title?.trim() || `${agentName(r.harness)} session`;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var MAX = 9e4;
 async function whatChanged(input) {
@@ -220,8 +224,8 @@ async function whatChanged(input) {
   const [seen2, reads2, sums2] = await Promise.all([readSeen(), readReads(), readSummaries()]);
   let list2 = spans(feed.records, seen2, now).filter((s) => s.rec.lastEventAt >= now - hours * HOUR || live(s.rec));
   if (input.folder) {
-    const f = input.folder.replace(/\/+$/, "");
-    list2 = list2.filter((s) => s.rec.cwd === f || s.rec.cwd.startsWith(f + "/"));
+    const f = input.folder;
+    list2 = list2.filter((s) => inside(s.rec.cwd, f));
   }
   const iso = (t) => new Date(t).toISOString();
   const sessions = list2.slice(0, 40).map((s) => {
@@ -324,7 +328,6 @@ function allow(text, perms, again) {
 var all = () => spans(records, seen);
 var current = () => all().find((s) => s.rec.key === picked);
 var STATUS = { running: "Running", waiting: "Waiting for you", idle: "Idle", finished: "Finished", stale: "Gone quiet" };
-var HARNESS = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor" };
 var projectName = (cwd) => placeOf(cwd, projects)?.name ?? folderName(cwd);
 function drawList() {
   const spansNow = all();
@@ -379,7 +382,7 @@ function drawDetail() {
   }
   const c = changesOf(s, reads);
   $(".s-title").textContent = title(s.rec);
-  $(".s-meta").textContent = [projectName(s.rec.cwd), c.read?.branch, HARNESS[s.rec.harness], STATUS[s.rec.status]].filter(Boolean).join(" \xB7 ");
+  $(".s-meta").textContent = [projectName(s.rec.cwd), c.read?.branch, agentName(s.rec.harness), STATUS[s.rec.status]].filter(Boolean).join(" \xB7 ");
   $(".s-window").textContent = `${s.known ? "From" : "From no later than"} ${clock(s.start)} to ${live(s.rec) ? "now" : clock(s.rec.lastEventAt)} (${length((live(s.rec) ? Date.now() : s.rec.lastEventAt) - s.start)})` + (c.read ? ` \xB7 read ${ago(c.read.at)}` : "");
   const busy = reading.has(s.rec.cwd);
   readBtn.disabled = busy;

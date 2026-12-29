@@ -19,14 +19,32 @@ export const STATUS_WORD: Record<Status, string> = {
 export const HARNESS_NAME: Record<HarnessId, string> = {
   "claude-code": "Claude Code",
   codex: "Codex",
-  cursor: "Cursor",
+  cursor: "Grok Build",
+  opencode: "OpenCode",
+  antigravity: "Antigravity",
 };
+
+/** An agent's name. One that a newer Lobby knows and this version doesn't goes by its id. */
+export function agentName(id: string): string {
+  return Object.hasOwn(HARNESS_NAME, id) ? HARNESS_NAME[id as HarnessId] : id;
+}
+
+const ENDS_FINISHED: readonly string[] = ["codex", "opencode"];
+const OPEN_FOR = 60 * 60_000;
+
+/**
+ * Codex and OpenCode only say that a turn ended, never that the session now waits for its next prompt, so Lobby has
+ * them as finished between two turns. For an hour after its last word such a session keeps its desk, idle.
+ */
+export function atDesks(records: readonly SessionRecord[], now = Date.now()): SessionRecord[] {
+  return records.map((s) => (s.status === "finished" && ENDS_FINISHED.includes(s.harness) && now - s.lastEventAt < OPEN_FOR ? { ...s, status: "idle" } : s));
+}
 
 const RANK: Record<Status, number> = { waiting: 0, running: 1, idle: 2, finished: 3, stale: 4 };
 
-/** The last part of a folder, which names the project. */
+/** The last part of a folder, which names the project. On Windows its parts are split by backslashes. */
 export function projectName(cwd: string): string {
-  const parts = cwd.split("/").filter(Boolean);
+  const parts = cwd.split(/^[A-Za-z]:|^\\\\/.test(cwd) ? /[\\/]/ : "/").filter(Boolean);
   return parts[parts.length - 1] ?? cwd;
 }
 

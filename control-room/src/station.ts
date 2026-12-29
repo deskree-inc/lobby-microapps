@@ -266,8 +266,9 @@ export class Station {
     const off = this.status === "stale";
     this.mats.eye.emissive.copy(off ? new Color(0x222222) : c);
     this.mats.tip.emissive.copy(off ? new Color(0x222222) : c);
-    this.mats.chest.color.copy(p.harness[this.harness]);
-    this.mats.chest.emissive.copy(p.harness[this.harness]);
+    const chest = p.harness[this.harness] ?? p.desk; // an agent this version doesn't know has a plain chest plate
+    this.mats.chest.color.copy(chest);
+    this.mats.chest.emissive.copy(chest);
     this.mats.body.color.copy(p.body).multiplyScalar(off ? 0.55 : this.status === "finished" ? 0.85 : 1);
     this.mats.frame.color.copy(this.selected ? p.selected : c);
     this.mats.frame.opacity = this.selected ? 0.9 : this.hovered ? 0.6 : 0.35;

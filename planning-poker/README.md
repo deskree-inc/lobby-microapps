@@ -27,7 +27,7 @@ the host for as long as the session lasts.
 In Lobby, open **+ › Community apps** and add Planning poker. It asks for one permission, Shared sessions, which
 hosting and joining need.
 
-**Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `list_estimates` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
+**Share tools with your agents** (`outside-tools`): lets your agent sessions on this computer (Claude Code, Codex, Grok Build, OpenCode or Antigravity) use its `list_estimates` tool, once Lobby's own switch for that agent (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
 ## Development
 

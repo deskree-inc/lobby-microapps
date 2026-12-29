@@ -72,6 +72,7 @@ const child = spawn(electron, [".", `--remote-debugging-port=${port}`], {
   cwd: lobbyApp, stdio: ["ignore", "pipe", "pipe"],
   env: { HOME: world.home, USER: os.userInfo().username, LANG: "en_US.UTF-8", PATH: `${world.bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
     LOBBY_USER_DATA: profile, LOBBY_CLAUDE_SETTINGS: path.join(profile, "claude-settings.json"), LOBBY_MICROAPPS_DIR: appsDir,
+    ...Object.fromEntries(["DISPLAY", "XAUTHORITY"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))), // (Linux: the screen to draw on)
     LOBBY_TEST_COMMAND_ANSWER: "run-once", LOBBY_TEST_COMMAND_ASKED: askedFile },
 });
 for (const s of [child.stdout, child.stderr]) s.on("data", (d) => lobbyOut.push(String(d)));
@@ -164,5 +165,5 @@ for (const r of results) {
   console.log(`${bad.length ? "FAIL" : " ok "}  ${r.id} ${r.version}${bad.length ? "\n        " + bad.map((c) => `${c.name}${c.detail ? `: ${c.detail}` : ""}`).join("\n        ") : ""}${r.notes.length ? "\n        note: " + r.notes.join("; ") : ""}`);
 }
 console.log(`\n${results.length - failed.length} of ${results.length} apps pass${crashed ? " (Lobby itself exited early)" : ""}.`);
-if (flag("keep")) console.log(`Kept ${tmp}`); else fs.rmSync(tmp, { recursive: true, force: true });
+if (flag("keep")) console.log(`Kept ${tmp}`); else fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 process.exit(failed.length || crashed ? 1 : 0);

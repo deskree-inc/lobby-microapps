@@ -65,7 +65,7 @@ test("a teammate's agent that clears ends the collision; leaving keeps only this
   await expect(page.locator(".hits")).toBeHidden();
   await expect(page.locator(".agent")).toHaveCount(3);
   await page.getByRole("button", { name: "End crew" }).click();
-  await expect(page.locator(".net-text")).toHaveText("This Mac only");
+  await expect(page.locator(".net-text")).toHaveText("This computer only");
   await expect(page.getByRole("button", { name: "Host a crew" })).toBeVisible();
   await expect(page.locator(".agent")).toHaveCount(1);
 });

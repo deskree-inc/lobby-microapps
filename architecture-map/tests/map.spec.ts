@@ -47,6 +47,15 @@ test("the Maps menu lists the six maps, and no flows", async ({ page }) => {
   await expect(page.locator(".c-menu .mi", { hasText: "Changes" }).locator(".k")).toHaveText("Reads git's log");
 });
 
+test("the projects can be narrowed to any one agent's", async ({ page }) => {
+  await page.goto("/page.html?agents");
+  await page.locator(".filter .c-selector").click();
+  await expect(page.locator(".filter .mi .name")).toHaveText(["All agents", "Claude Code", "Codex", "Grok Build", "OpenCode", "Antigravity"]);
+  await page.locator(".filter .mi", { hasText: "OpenCode" }).click();
+  await expect(page.locator(".list")).toContainText("clipdeck");
+  await expect(page.locator(".list")).not.toContainText("harborbook");
+});
+
 test("each map reads the first time, draws, and has its own panel", async ({ page }) => {
   await open(page);
   await expect(card(page)).toContainText("Rebuild");

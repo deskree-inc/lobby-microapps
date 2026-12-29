@@ -44,6 +44,9 @@ to tick one, so the only way to win is to do the work.
 | Estimated | An estimate is settled | Planning poker |
 | Stood up | A standup is held | Standup room |
 
+Every agent Lobby connects ticks the session squares. **Quick draw** is the exception: it needs an agent that says it
+waits for a permission, as Claude Code, Codex and OpenCode do. Grok Build and Antigravity don't.
+
 Session squares count only what Day bingo saw happen: a change while Lobby was closed, or while no Day bingo widget or
 page was open, is not counted. The other microapps are asked every few minutes (and at once when Handoff notes or
 Ask-me desk say something changed), and Crew radio's and Code city's events tick their squares the moment they come.
@@ -69,7 +72,7 @@ Ask-me desk say something changed), and Crew radio's and Code city's events tick
 - **Run on its own** (`background`): a look every 15 minutes while no widget or page is open, so time-of-day squares
   such as Under budget still tick. Off until you press **Keep score in the background**.
 - **Shared sessions**: to race a crew. Names come from teammates and are only ever shown as text.
-- **Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `get_card` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
+- **Share tools with your agents** (`outside-tools`): lets your agent sessions on this computer (Claude Code, Codex, Grok Build, OpenCode or Antigravity) use its `get_card` tool, once Lobby's own switch for that agent (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
 When the widget and the page are both open, only one of them keeps score (the page, else the widget, else the page
 Lobby loads unseen), so each square, bingo and notification is said once.

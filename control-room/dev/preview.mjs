@@ -2,7 +2,8 @@
 // design files under /_lobby/, and a stand-in for window.lobby. Nothing here is built into dist/. Run `npm run build`
 // first; LOBBY_DIR is Lobby's app folder, as for `npm run check` (default ../../lobby/apps/lobby). /page.html is the
 // page and /widget.html the widget (?size=medium draws it at that size).
-// The stand-in starts with a few made-up sessions. ?denied starts without the permission, ?empty with no sessions,
+// The stand-in starts with a few made-up sessions, of all five agents: only Claude's have a title, and Grok Build's and
+// Antigravity's never wait. ?denied starts without the permission, ?empty with no sessions,
 // ?many with 24, and ?live moves them between working, waiting and idle every few seconds. The tests change the
 // sessions with window.setSessions(records) and read what the page asked Lobby for from window.calls.
 import fs from "node:fs";
@@ -21,16 +22,16 @@ const MIN = 60000, now = Date.now();
 const P = (name) => "/Users/you/Projects/" + name;
 const SEED = [
   { key: "a", harness: "claude-code", sessionId: "a1", cwd: P("storefront"), title: "Checkout refactor", origin: "outside", status: "waiting", waitingTool: "Bash", lastEventAt: now - 2 * MIN },
-  { key: "b", harness: "claude-code", sessionId: "b1", cwd: P("storefront"), title: "Price cache tests", origin: "lobby", status: "running", lastEventAt: now - 10000 },
+  { key: "b", harness: "antigravity", sessionId: "b1", cwd: P("price-cache"), origin: "outside", status: "running", lastEventAt: now - 10000 },
   { key: "c", harness: "codex", sessionId: "c1", cwd: P("relay"), origin: "outside", status: "running", lastEventAt: now - 30000 },
-  { key: "d", harness: "cursor", sessionId: "d1", cwd: P("docs-site"), title: "Fix broken links", origin: "outside", status: "idle", lastEventAt: now - 25 * MIN },
-  { key: "e", harness: "claude-code", sessionId: "e1", cwd: P("clipdeck"), title: "Pin button", origin: "outside", status: "running", lastEventAt: now - 5000 },
-  { key: "f", harness: "codex", sessionId: "f1", cwd: P("mobile-app"), title: "Release notes", origin: "outside", status: "finished", lastEventAt: now - 90 * MIN },
+  { key: "d", harness: "cursor", sessionId: "d1", cwd: P("docs-site"), origin: "outside", status: "idle", lastEventAt: now - 25 * MIN },
+  { key: "e", harness: "opencode", sessionId: "e1", cwd: P("clipdeck"), origin: "outside", status: "running", lastEventAt: now - 5000 },
+  { key: "f", harness: "codex", sessionId: "f1", cwd: P("mobile-app"), origin: "outside", status: "finished", lastEventAt: now - 90 * MIN },
   { key: "g", harness: "claude-code", sessionId: "g1", cwd: P("infra"), origin: "outside", status: "waiting", waitingTool: "Edit", lastEventAt: now - 4 * MIN },
   { key: "h", harness: "claude-code", sessionId: "h1", cwd: P("blog"), origin: "outside", status: "stale", lastEventAt: now - 300 * MIN },
 ];
 const STATUSES = ["running", "running", "waiting", "idle"];
-const many = () => Array.from({ length: 24 }, (_, i) => ({ key: "m" + i, harness: ["claude-code", "codex", "cursor"][i % 3], sessionId: "m" + i, cwd: P("project-" + (i + 1)), origin: "outside", status: STATUSES[i % 4], waitingTool: i % 4 === 2 ? "Bash" : undefined, lastEventAt: now - i * MIN }));
+const many = () => Array.from({ length: 24 }, (_, i) => ({ key: "m" + i, harness: i % 4 === 2 ? ["claude-code", "codex", "opencode"][i % 3] : ["claude-code", "codex", "cursor", "opencode", "antigravity"][i % 5], sessionId: "m" + i, cwd: P("project-" + (i + 1)), origin: "outside", status: STATUSES[i % 4], waitingTool: i % 4 === 2 ? "Bash" : undefined, lastEventAt: now - i * MIN }));
 let granted = !q.has("denied");
 let records = q.has("empty") ? [] : q.has("many") ? many() : SEED;
 const listeners = new Set();

@@ -1,7 +1,7 @@
 {
   "id": "crew-radio",
   "name": "Crew radio",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Agents on every Mac in your crew say which files they are about to edit, and Crew radio flags the moment two of them meet.",
   "icon": "icon.svg",
   "page": "page.html",
@@ -92,7 +92,7 @@
     },
     {
       "name": "wait_until_clear",
-      "description": "Waits until no other agent has declared any of these paths, then answers, or answers when minutes run out with who is still there. Use it after declare_intent or who_is_touching reports a collision and your work can wait. While it waits, your other calls to Lobby's tools wait too.",
+      "description": "Waits until no other agent has declared any of these paths, then answers, or answers when minutes run out with who is still there. Use it after declare_intent or who_is_touching reports a collision and your work can wait. Call it only when you know your own limit for a tool call is longer than minutes; otherwise ask who_is_touching again every few minutes. While it waits, your other calls to Lobby's tools wait too.",
       "waits": true,
       "inputSchema": {
         "type": "object",

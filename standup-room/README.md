@@ -168,7 +168,7 @@ desk and Crew radio. Each of those four is optional: without one, its button say
 Transcription, the agent's voice, showing a screen, saving to a folder and planning the next standup need a Lobby newer
 than 0.1.12. On 0.1.12 the standup, the call and the tasks work, and those five do nothing.
 
-**Share tools with your agents** (`outside-tools`): lets Claude Code sessions on this computer use its `list_standups` tool, once Lobby's own switch (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
+**Share tools with your agents** (`outside-tools`): lets your agent sessions on this computer (Claude Code, Codex, Grok Build, OpenCode or Antigravity) use its `list_standups` tool, once Lobby's own switch for that agent (Settings › Agents) is on too. Off until you switch it on in Settings › Microapps.
 
 ## Development
 

@@ -4,14 +4,15 @@ Your agents leave you questions without stopping. When an agent hits a choice th
 block it, it asks here with `ask_person`, says what it will do meanwhile, and keeps working. You answer when you look,
 with one click on an option, a few words, or **Your call**. The agent picks the answer up with `get_answer` at its next
 break, and a session that starts later picks up what was left for its project. When an agent truly cannot go on
-without you, it asks with a `wait` and the one call returns with your answer.
+without you, it asks with a `wait` and holds until your answer is there.
 
 ## How to use it
 
-- **Share with my agents**, on the right of the page, asks Lobby to let Claude Code sessions on this computer use the
-  tools. They also need Lobby's own switch: Settings › Agents › **Agents that can use Lobby's tools** (in Lobby releases after
-  0.1.4). A session loads its tools when it starts, so start a new one after turning both on. In Claude Code the tools
-  are named `mcp__lobby__ask-me-desk__ask_person` and so on. Codex, Cursor and cloud sessions can't reach them yet.
+- **Share with my agents**, on the right of the page, asks Lobby to let agent sessions on this computer use the tools:
+  Claude Code, Codex, Grok Build, OpenCode or Antigravity. Each agent also needs its own switch: Settings › Agents ›
+  **Agents that can use Lobby's tools**. A session loads its tools when it starts, so start a new one after turning
+  both on. Agents name the tools their own way: `mcp__lobby__ask-me-desk__ask_person` in Claude Code and Codex,
+  `lobby_ask-me-desk__ask_person` in OpenCode. Cloud sessions can't reach them.
   Tasks started in Lobby can use them without any of this. Then copy the line under it into your agent's instructions,
   so it knows to ask here instead of stopping.
 - **The desk** lists every open question across projects, urgent first, then the one that has waited longest. Each
@@ -40,8 +41,10 @@ without you, it asks with a `wait` and the one call returns with your answer.
 
 `ask_person` and `get_answer` are tools that may wait for the person, so a call with a `wait` can last up to an hour.
 While it waits, the same session's other calls to Lobby's tools wait too, so agents should ask with no `wait` unless
-they really are stuck. An agent outside Lobby reaches them through Lobby's MCP server: set the harness's own MCP tool
-timeout to an hour or more if it has one.
+they really are stuck. OpenCode gives up on a tool call after one minute and
+Codex after five (OpenCode 1.19.6, Codex 0.180.0); Grok Build's and Antigravity's limits aren't known. So an agent that is stuck asks with a `wait` of 45 seconds, then calls
+`get_answer` with a `wait` of 45 until the answer is there; the question stays on the desk meanwhile. An agent whose
+own limit for a tool call you have raised can wait up to an hour in one call.
 
 ## Events
 

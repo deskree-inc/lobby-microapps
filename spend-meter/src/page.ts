@@ -117,7 +117,7 @@ function draw() {
   drawChart(now);
   drawTables(now);
   const missing = unpriced(snap.rows);
-  foot.textContent = "Costs are estimates at Anthropic's API list prices, cache writes and reads included. On a Claude plan you don't pay per token, so read them as how much work your agents did. Only Claude Code's logs on this Mac are counted, for the last 62 days."
+  foot.textContent = "Costs are estimates at Anthropic's API list prices, cache writes and reads included. On a Claude plan you don't pay per token, so read them as how much work your agents did. Only Claude Code's logs on this computer are counted, for the last 62 days: what Codex, Grok Build, OpenCode and Antigravity used isn't in these figures."
     + (missing.length ? ` No price is known for ${missing.join(", ")}; it counts as $0.` : "");
 }
 

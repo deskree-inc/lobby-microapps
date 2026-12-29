@@ -13,11 +13,23 @@ with their hands behind their heads; sessions that have gone quiet slump over, g
   project, folder, agent and when it was last heard from, with **Copy resume command** (Claude Code sessions: paste
   it in a terminal to pick the session up) and **Show folder**.
 - **Finished too** adds finished sessions and those gone quiet. The chest plate shows the agent: orange for Claude
-  Code, green for Codex, violet for Cursor.
+  Code, green for Codex, violet for Grok Build, pink for OpenCode, blue for Antigravity.
 - **The widget** has a square for each session at work, waving in amber while it needs you, and how many need you; at
   medium size it names them and the tool each waits on. Click it to open the room.
 
-At most 30 desks are drawn; any more sessions are in the list only. With reduced motion switched on in macOS, the
+## Which agents it works with
+
+Every agent connected in Lobby takes a desk: Claude Code, Codex, Grok Build, OpenCode and Antigravity. What Lobby
+hears from them differs:
+
+- **A hand up** needs the agent to say that it waits for a permission. Claude Code, Codex and OpenCode do. Grok Build
+  and Antigravity don't, so their robots never raise a hand.
+- **Codex and OpenCode** only say that a turn ended, not that the session waits for its next prompt. For an hour after
+  its last word such a session stays at its desk as idle; after that it is finished.
+- **Titles** come from Claude's desktop app only. Any other session goes by its project's name.
+- **Copy resume command** is there for Claude Code sessions only.
+
+At most 30 desks are drawn; any more sessions are in the list only. With reduced motion switched on in the system, the
 robots move gently and the view moves without flying.
 
 ## Permissions

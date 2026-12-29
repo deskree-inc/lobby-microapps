@@ -9,7 +9,8 @@ var KEEP_DONE = 60;
 var KEEP_PITS = 400;
 var emptyBook = () => ({ v: 1, runs: {}, done: [], pits: [] });
 var live = (r) => r.status === "running" || r.status === "waiting";
-var titleOf = (r) => (r.title?.trim() || "Untitled session").slice(0, 200);
+var AGENT = { "claude-code": "Claude Code", codex: "Codex", cursor: "Grok Build", opencode: "OpenCode", antigravity: "Antigravity" };
+var titleOf = (r) => (r.title?.trim() || `${Object.hasOwn(AGENT, r.harness) ? AGENT[r.harness] : r.harness} in ${folderName(r.cwd)}`).slice(0, 200);
 function step(book2, records, now, watching) {
   const b = { v: 1, runs: { ...book2.runs }, done: [...book2.done], pits: [...book2.pits] };
   const happened = [];
@@ -106,7 +107,7 @@ function clockFace(ms) {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${String(mm).padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
 }
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-var folderName = (folder) => folder.replace(/\/+$/, "").split("/").pop() || folder;
+var folderName = (folder) => (/^[A-Za-z]:|^\\\\/.test(folder) ? folder.replace(/\\/g, "/") : folder).replace(/\/+$/, "").split("/").pop() || folder;
 
 // src/race.ts
 var lobby = window.lobby;

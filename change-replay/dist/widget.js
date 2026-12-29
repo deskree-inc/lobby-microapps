@@ -62,6 +62,8 @@ function changesOf(span, reads) {
   const paths = /* @__PURE__ */ new Set([...all.map((f) => f.path), ...pending.map((p) => p.path)]);
   return { read, commits, pending, files: paths.size, ...lines(all) };
 }
+var slashes = (f) => (/^[A-Za-z]:|^\\\\/.test(f) ? f.replace(/\\/g, "/") : f).replace(/\/+$/, "");
+var inside = (cwd, folder) => slashes(cwd) === slashes(folder) || slashes(cwd).startsWith(slashes(folder) + "/");
 var sinceAway = (list, since) => list.filter((s) => since > 0 && s.rec.lastEventAt > since && !live(s.rec));
 function ago(t, now = Date.now()) {
   const m = Math.floor((now - t) / 6e4);
@@ -70,7 +72,9 @@ function ago(t, now = Date.now()) {
   if (m < 48 * 60) return `${Math.floor(m / 60)} h ago`;
   return `${Math.floor(m / 1440)} d ago`;
 }
-var title = (r) => r.title?.trim() || "Untitled session";
+var HARNESS = { "claude-code": "Claude Code", codex: "Codex", cursor: "Grok Build", opencode: "OpenCode", antigravity: "Antigravity" };
+var agentName = (id) => Object.hasOwn(HARNESS, id) ? HARNESS[id] : id;
+var title = (r) => r.title?.trim() || `${agentName(r.harness)} session`;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var MAX = 9e4;
 async function whatChanged(input) {
@@ -81,8 +85,8 @@ async function whatChanged(input) {
   const [seen, reads, sums] = await Promise.all([readSeen(), readReads(), readSummaries()]);
   let list = spans(feed.records, seen, now).filter((s) => s.rec.lastEventAt >= now - hours * HOUR || live(s.rec));
   if (input.folder) {
-    const f = input.folder.replace(/\/+$/, "");
-    list = list.filter((s) => s.rec.cwd === f || s.rec.cwd.startsWith(f + "/"));
+    const f = input.folder;
+    list = list.filter((s) => inside(s.rec.cwd, f));
   }
   const iso = (t) => new Date(t).toISOString();
   const sessions = list.slice(0, 40).map((s) => {

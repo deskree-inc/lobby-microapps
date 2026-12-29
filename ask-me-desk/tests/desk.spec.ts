@@ -111,7 +111,7 @@ test("with sessions on, each question says whether its session still runs", asyn
   await page.locator(".show-sessions").click();
   await expect(page.locator(".show-sessions")).toBeHidden();
   await expect(page.locator(".question", { hasText: "pinned items" }).locator(".q-live")).toHaveText("Session running");
-  await expect(page.locator(".question", { hasText: "currency" }).locator(".q-live")).toHaveText("No session open: the next one picks it up");
+  await expect(page.locator(".question", { hasText: "currency" }).locator(".q-live")).toHaveText("Session idle"); // Codex's turn has ended
   await page.locator(".share").click();
   expect(await page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toEqual(["sessions", "outside-tools"]);
 });

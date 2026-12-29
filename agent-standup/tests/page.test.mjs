@@ -40,7 +40,7 @@ await test("page groups today's sessions by project, latest first", async (page)
   const text = await page.locator(".text").inputValue();
   assert.match(text, /^Agent standup, /);
   assert.match(text, /clipdeck \(3 sessions: 1 waiting, 1 running, 1 finished\)/);
-  assert.match(text, /- Untitled session \(Cursor, finished\)/);
+  assert.match(text, /- Grok Build session \(finished, [^)]+\)/);
   assert.doesNotMatch(text, /Yesterday/);
   if (shots) await page.screenshot({ path: path.join(shots, "page.png"), fullPage: true });
 });
@@ -63,6 +63,26 @@ await test("summarize runs a read-only task on the project and keeps the answer"
   assert.doesNotMatch(text, /Reading the git log/);
   assert.equal(await page.locator(".project").first().getByRole("button", { name: "Summarize again" }).count(), 1);
   if (shots) await page.screenshot({ path: path.join(shots, "page-summary.png"), fullPage: true });
+});
+
+await test("an answer whose messages have no number still counts", async (page) => {
+  await page.goto(`${base}/page.html?nonumbers`);
+  const first = page.locator(".project").first();
+  await first.getByRole("button", { name: "Summarize" }).click();
+  await first.locator(".rewrite-field").waitFor();
+  assert.match(await page.locator(".text").inputValue(), /- Added pinned items to the history list/);
+  assert.equal(await first.locator(".error").count(), 0);
+  await first.locator(".rewrite-field").fill("Make it one line");
+  await first.getByRole("button", { name: "Rewrite" }).click();
+  await page.waitForFunction(() => document.querySelector(".project .points")?.textContent === "Pinned items, sync retries and picker tests.");
+});
+
+await test("every agent has its name, and a Windows folder is found in its project", async (page) => {
+  await page.goto(`${base}/page.html?agents`);
+  await page.waitForSelector(".project");
+  assert.deepEqual(await page.locator(".project h2").allTextContents(), ["shop"]);
+  assert.deepEqual(await page.locator(".session .harness").allTextContents(), ["Claude Code", "Codex", "Grok Build", "OpenCode", "Antigravity", "made-up-agent"]);
+  assert.match(await page.locator(".text").inputValue(), /- OpenCode session \(running, /);
 });
 
 await test("after a summary the same agent rewrites it as the person asks; a new summary closes the old session", async (page) => {

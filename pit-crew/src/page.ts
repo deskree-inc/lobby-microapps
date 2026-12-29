@@ -145,7 +145,7 @@ function drawPitWall(pitted: Run[], now: number) {
     copy.type = "button";
     copy.title = "Copies the command that opens this session in a terminal";
     copy.onclick = async () => { copy.textContent = (await lobby.sessions.copyResumeCommand(r.key).catch(() => false)) ? "Copied" : "Couldn't copy"; };
-    w.append(copy);
+    if (r.harness === "claude-code") w.append(copy); // Lobby has a resume command for Claude Code only
     wall.append(w);
   }
 }
@@ -276,11 +276,14 @@ async function openBet(r: Run) {
   const min = $<HTMLInputElement>(".g-min"), cost = $<HTMLInputElement>(".g-cost");
   for (const i of box.querySelectorAll("input")) i.value = "";
   min.disabled = !r.known;
-  hasSpend = !!(await spendOf(r.cwd));
+  // Spend meter counts Claude Code's use only, so another agent's run has no cost to settle a bet with.
+  const counted = r.harness === "claude-code";
+  hasSpend = counted && !!(await spendOf(r.cwd));
   cost.disabled = !hasSpend;
   const why: string[] = [];
   if (!r.known) why.push("Pit crew didn't see this run start, so you can't bet on its length.");
-  if (!hasSpend) why.push("To bet on cost, add Spend meter and read your usage there.");
+  if (!counted) why.push("You can bet on the cost of a Claude Code run only.");
+  else if (!hasSpend) why.push("To bet on cost, add Spend meter and read your usage there.");
   why.push("Points: 100 within a tenth, 60 within a quarter, 25 within a half.");
   $(".why").textContent = why.join(" ");
   (r.known ? min : $<HTMLInputElement>(".g-files")).focus();

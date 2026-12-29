@@ -353,11 +353,12 @@ var logBox = $(".log-decisions");
 var logStatus = $(".log-status");
 var showSessions = $(".show-sessions");
 var sessionsText = $(".sessions-text");
-var TIP = "When a choice is mine to make but need not stop you, ask it with ask-me-desk__ask_person (in Claude Code: mcp__lobby__ask-me-desk__ask_person) and keep working on your assumption. Call ask-me-desk__get_answer with the id at natural breaks and before you finish. When you start, call get_answer with your working directory to pick up answers left for you. Only when you cannot go on without the answer, give ask_person a wait in seconds.";
+var TIP = "When a choice is mine to make but need not stop you, ask it with ask-me-desk__ask_person (your own name for it may start with lobby_ or mcp__lobby__) and keep working on your assumption. Call ask-me-desk__get_answer with the id at natural breaks and before you finish. When you start, call get_answer with your working directory to pick up answers left for you. Only when you cannot go on without the answer, give ask_person a wait of 45 seconds, then call get_answer with a wait of 45 until the answer is there.";
 $(".tip").textContent = TIP;
 var questions = [];
 var filter = "";
 var sessions = null;
+var openStill = (r) => r.status === "finished" && (r.harness === "codex" || r.harness === "opencode") && Date.now() - r.lastEventAt < 60 * 6e4;
 var drafts = /* @__PURE__ */ new Map();
 var unfolded = /* @__PURE__ */ new Set();
 var drawn = "";
@@ -542,7 +543,7 @@ async function showLog() {
 async function readSessions() {
   try {
     const feed = await window.lobby.sessions.read();
-    sessions = feed.granted ? feed.records.map((r) => ({ cwd: r.cwd, status: r.status })) : null;
+    sessions = feed.granted ? feed.records.map((r) => ({ cwd: r.cwd, status: openStill(r) ? "idle" : r.status })) : null;
   } catch {
     sessions = null;
   }
@@ -563,7 +564,7 @@ $(".clear").addEventListener("click", () => {
 });
 $(".share").addEventListener("click", async () => {
   const yes = await window.lobby.permissions.request(["outside-tools"]);
-  setupStatus.textContent = yes ? "Shared. New Claude Code sessions can ask you here once Lobby's own switch is on in Settings \u203A Agents." : "Not shared. You can switch it on in Lobby's settings.";
+  setupStatus.textContent = yes ? "Shared. New sessions of an agent can ask you here once that agent's own switch is on in Settings \u203A Agents." : "Not shared. You can switch it on in Lobby's settings.";
 });
 showSessions.addEventListener("click", async () => {
   const yes = await window.lobby.permissions.request(["sessions"]);
@@ -588,7 +589,7 @@ if (typeof window.lobby.onWake === "function") window.lobby.onWake(() => {
   void remind().then(refresh);
 });
 window.lobby.sessions.onChange((feed) => {
-  sessions = feed.granted ? feed.records.map((r) => ({ cwd: r.cwd, status: r.status })) : null;
+  sessions = feed.granted ? feed.records.map((r) => ({ cwd: r.cwd, status: openStill(r) ? "idle" : r.status })) : null;
   showSessions.classList.toggle("hidden", sessions !== null);
   void refresh();
 });

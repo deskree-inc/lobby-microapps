@@ -52,6 +52,11 @@ esac
   const sessions = [
     { key: "claude-code:aaaa", harness: "claude-code", sessionId: "aaaa", cwd: repo, origin: "outside", status: "finished", lastEventAt: now - 10 * 60_000, title: "Add the shop pages" },
     { key: "claude-code:bbbb", harness: "claude-code", sessionId: "bbbb", cwd: plain, origin: "outside", status: "finished", lastEventAt: now - 3 * 3600_000, title: "Write the notes" },
+    // One of every other agent Lobby connects, as it has them: no title, and Codex's and OpenCode's finished between turns.
+    { key: "codex:cccc", harness: "codex", sessionId: "cccc", cwd: repo, origin: "outside", status: "finished", lastEventAt: now - 4 * 60_000 },
+    { key: "cursor:dddd", harness: "cursor", sessionId: "dddd", cwd: repo, origin: "outside", status: "idle", lastEventAt: now - 5 * 60_000 },
+    { key: "opencode:eeee", harness: "opencode", sessionId: "eeee", cwd: repo, origin: "outside", status: "finished", lastEventAt: now - 6 * 60_000 },
+    { key: "antigravity:ffff", harness: "antigravity", sessionId: "ffff", cwd: repo, origin: "outside", status: "idle", lastEventAt: now - 7 * 60_000 },
   ];
-  return { home, bin, repo, plain, sessions, projects: { folders: [plain, repo], agents: { [repo]: ["claude-code"], [plain]: ["claude-code"] } } };
+  return { home, bin, repo, plain, sessions, projects: { folders: [plain, repo], agents: { [repo]: ["claude-code", "codex", "cursor", "opencode", "antigravity"], [plain]: ["claude-code"] } } };
 }

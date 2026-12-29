@@ -175,7 +175,7 @@
     },
     {
       "path": "spend-meter/dist",
-      "about": "How much work your agents did, in tokens and in dollars at Anthropic's API prices: today, yesterday, the last 7 and 30 days, a bar per day, and the spend per project and per model. Spend meter adds up Claude Code's own logs on your Mac; nothing leaves it.\n\nSet a daily budget and watch it fill, and Spend meter can tell you in a notification when today passes it. On Home, its widget shows today's cost and the last 7 days. Agents can check the budget before big work with the get_spend tool.",
+      "about": "How much work your agents did, in tokens and in dollars at Anthropic's API prices: today, yesterday, the last 7 and 30 days, a bar per day, and the spend per project and per model. Spend meter adds up Claude Code's own logs on your computer; nothing leaves it. It counts Claude Code only, not your other agents, and works on a Mac or Linux.\n\nSet a daily budget and watch it fill, and Spend meter can tell you in a notification when today passes it. On Home, its widget shows today's cost and the last 7 days. Agents can check the budget before big work with the get_spend tool.",
       "screens": [
         "spend-meter/screens/1.jpg",
         "spend-meter/screens/2.jpg"
@@ -192,7 +192,7 @@
       ],
       "needs": [
         {
-          "text": "Claude Code, used on this computer"
+          "text": "Claude Code, used on this computer, a Mac or Linux"
         }
       ]
     },
@@ -221,7 +221,7 @@
     },
     {
       "path": "control-room/dist",
-      "about": "Your agent sessions as robots in a 3D room. Each one sits at a desk: typing while it works, a hand up and waving when it needs you, asleep when it is idle. Turn and zoom the room, and click a robot to see its project and folder, copy the command that resumes it, or show its folder.\n\nOn Home, its widget shows a square for each session at work and how many need you.",
+      "about": "Your agent sessions as robots in a 3D room. Each one sits at a desk: typing while it works, a hand up and waving when it needs you, asleep when it is idle. Turn and zoom the room, and click a robot to see its project and folder, or show its folder. It knows Claude Code, Codex, Grok Build, OpenCode and Antigravity; Grok Build and Antigravity don't say when they wait for you, so their robots never raise a hand.\n\nOn Home, its widget shows a square for each session at work and how many need you.",
       "screens": [
         "control-room/screens/1.jpg",
         "control-room/screens/2.jpg",
@@ -266,7 +266,7 @@
     },
     {
       "path": "ask-me-desk/dist",
-      "about": "Your agents leave you questions without stopping. When an agent hits a choice that is yours but need not block it, it asks with ask_person, says what it will do meanwhile, and keeps working. You answer from one list across every project with a click on an option, a few words, or Your call, and the agent picks it up with get_answer. An agent that truly cannot go on asks and waits, and gets your answer in the same call.\n\nA notification tells you when a question comes in, and a reminder when one has waited half an hour. Each answer is logged to Handoff notes as a decision, so the next session knows. On Home, its widget shows how many questions wait; at large size you answer the first two with one click.",
+      "about": "Your agents leave you questions without stopping. When an agent hits a choice that is yours but need not block it, it asks with ask_person, says what it will do meanwhile, and keeps working. You answer from one list across every project with a click on an option, a few words, or Your call, and the agent picks it up with get_answer. An agent that truly cannot go on waits for your answer.\n\nA notification tells you when a question comes in, and a reminder when one has waited half an hour. Each answer is logged to Handoff notes as a decision, so the next session knows. On Home, its widget shows how many questions wait; at large size you answer the first two with one click.",
       "screens": [
         "ask-me-desk/screens/1.jpg",
         "ask-me-desk/screens/2.jpg"
@@ -286,7 +286,7 @@
     },
     {
       "path": "crew-radio/dist",
-      "about": "Keep agents out of each other's way, across every Mac in your crew. Before an agent edits, it says which files with declare_intent, and asks who_is_touching before it edits more. When two agents reach for the same place, Crew radio flags it at once, on the page, in a notification and in the agent's answer, with that place's busiest files from Code city and open pull requests from PR radar that may touch it. An agent that can wait calls wait_until_clear and carries on once the place is free.\n\nHost a crew and share the invitation so teammates' agents hear yours; until then, the agents on your Mac hear each other. Other apps can hear each new collision as an event. On Home, its widget shows how many collisions there are, or how many agents are on air.",
+      "about": "Keep agents out of each other's way, across every Mac in your crew. Before an agent edits, it says which files with declare_intent, and asks who_is_touching before it edits more. When two agents reach for the same place, Crew radio flags it at once, on the page, in a notification and in the agent's answer, with that place's busiest files from Code city and open pull requests from PR radar that may touch it. An agent that can wait carries on once the place is free.\n\nHost a crew and share the invitation so teammates' agents hear yours; until then, the agents on your Mac hear each other. Other apps can hear each new collision as an event. On Home, its widget shows how many collisions there are, or how many agents are on air.",
       "screens": [
         "crew-radio/screens/1.jpg",
         "crew-radio/screens/2.jpg",
@@ -352,7 +352,7 @@
     },
     {
       "path": "pit-crew/dist",
-      "about": "Your agent sessions race as cars. Each one moves on its real work, a step for every changed line and 25 for a commit, read from its folder with your own git. When a session waits on you, its car pits and a stopwatch runs: how fast you answer is your score, with a medal for every stop and crew points for the day.\n\nBet on a run before it ends: how long it takes, how many files it touches, and what it costs, settled by git and by Spend meter. A finished run's branch looks for its pull request, and a merged one takes the chequered flag. On Home, its widget shows the stopwatch of the session waiting longest. Agents read the race with pit_board, and other microapps hear pit-in, pit-out and race-finished.",
+      "about": "Your agent sessions race as cars. Each one moves on its real work, a step for every changed line and 25 for a commit, read from its folder with your own git. When a session waits on you, its car pits and a stopwatch runs: how fast you answer is your score, with a medal for every stop and crew points for the day. Claude Code, Codex and OpenCode say when they wait for you; Grok Build and Antigravity don't, so their cars race but never pit.\n\nBet on a run before it ends: how long it takes, how many files it touches, and what it costs, settled by git and by Spend meter. A finished run's branch looks for its pull request, and a merged one takes the chequered flag. On Home, its widget shows the stopwatch of the session waiting longest. Agents read the race with pit_board, and other microapps hear pit-in, pit-out and race-finished.",
       "screens": [
         "pit-crew/screens/1.jpg",
         "pit-crew/screens/2.jpg"

@@ -34,7 +34,9 @@ export type Happening =
   | { type: "finish"; run: Run };
 
 export const live = (r: SessionRecord) => r.status === "running" || r.status === "waiting";
-const titleOf = (r: SessionRecord) => (r.title?.trim() || "Untitled session").slice(0, 200);
+// Only Claude's desktop app gives its sessions a title: any other car goes by its agent and its folder.
+const AGENT: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", cursor: "Grok Build", opencode: "OpenCode", antigravity: "Antigravity" };
+const titleOf = (r: SessionRecord) => (r.title?.trim() || `${Object.hasOwn(AGENT, r.harness) ? AGENT[r.harness] : r.harness} in ${folderName(r.cwd)}`).slice(0, 200);
 
 // Moves the book on to what the feed says now. watching: this frame saw the feed before, so a change in it happened
 // just now; false for the first feed a frame gets, when a change may have happened long before.
@@ -203,4 +205,4 @@ export function clockFace(ms: number): string {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${String(mm).padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
 }
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-export const folderName = (folder: string) => folder.replace(/\/+$/, "").split("/").pop() || folder;
+export const folderName = (folder: string) => (/^[A-Za-z]:|^\\\\/.test(folder) ? folder.replace(/\\/g, "/") : folder).replace(/\/+$/, "").split("/").pop() || folder;

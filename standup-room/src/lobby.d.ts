@@ -1,6 +1,6 @@
 // Generated from apps/lobby/src/shared/library.ts by `node apps/lobby/scripts/library-types.mjs`. Do not edit by hand.
 
-type HarnessId = "claude-code" | "codex" | "cursor";
+type HarnessId = "claude-code" | "codex" | "cursor" | "opencode" | "antigravity";
 type SessionStatus = "running" | "waiting" | "idle" | "finished" | "stale";
 interface SessionRecord {
     key: string;
@@ -189,10 +189,25 @@ type ServerStart = {
     ok: false;
     reason: "no-program" | "not-found" | "unreadable" | "self" | "off" | "declined";
 };
+/** A folder the manifest declares, as window.lobby.folders.list() gives it (ADR 0094). name: the picked folder's own name, never its path. */
+interface FolderInfo {
+    index: number;
+    purpose: string;
+    write: boolean;
+    ready: boolean;
+    name: string | null;
+}
+/** A file or folder directly inside a granted folder. size in bytes (0 for a folder); modified in ms since 1970. */
+interface FolderEntry {
+    name: string;
+    kind: "file" | "folder";
+    size: number;
+    modified: number;
+}
 /** window.lobby in a microapp's frame. */
 /** What the fingers on the trackpad did, as window.lobby.onTrackpad() reports it. */
 type TrackpadMoment = "touch" | "lift" | "glide" | "glide-end" | "pinch-end";
-/** Where speech to text stands for this microapp (ADR 0069). */
+/** Where speech to text stands for this microapp (ADR 0090). */
 type SpeechStatus = {
     state: "off" | "unavailable" | "missing" | "ready";
 } | {
@@ -217,6 +232,58 @@ interface SpeechSound {
     samples: Float32Array;
     rate: number;
 }
+/** A computer's system. */
+type DeskOs = "mac" | "windows" | "linux";
+/** A computer on this computer's desk. at: its square on the desk, where this computer is 0, 0, x grows to the right and y grows down; two computers whose squares share a side meet there. swap: Ctrl and ⌘ (or the Windows key) trade places for it. connected: it is reached now. able: its mouse and keyboard can be moved now. active: this computer's mouse and keyboard are on it now. */
+interface DeskComputer {
+    id: string;
+    name: string;
+    os: DeskOs;
+    at: {
+        x: number;
+        y: number;
+    };
+    swap: boolean;
+    connected: boolean;
+    able: boolean;
+    active: boolean;
+}
+/** Where sharing the mouse and keyboard stands (ADR 0095). "off": the desk switch is off. "unavailable": this Lobby or this computer cannot do it, with why. Names are other computers' own words, to show as plain text. */
+type DeskStatus = {
+    state: "off";
+} | {
+    state: "unavailable";
+    reason: string;
+    here: {
+        name: string;
+        os: DeskOs;
+    };
+} | {
+    state: "ready";
+    here: {
+        name: string;
+        os: DeskOs;
+    };
+    /** The person has sharing switched on. */
+    on: boolean;
+    /** What is copied goes between the computers. */
+    clipboard: boolean;
+    /** False where this computer can be moved by another one but cannot share its own mouse and keyboard. */
+    canBeMain: boolean;
+    /** The system has not let Lobby move the mouse and keyboard yet; openAccess() shows where. */
+    needsAccess: boolean;
+    /** Why sharing does not work although it is on. */
+    trouble?: string;
+    /** The computer whose mouse and keyboard this one follows, when it joined one. moving: they are on this computer now. */
+    main?: {
+        name: string;
+        os: DeskOs;
+        connected: boolean;
+        moving: boolean;
+    };
+    /** The computers that joined this one, up to 8. */
+    computers: DeskComputer[];
+};
 interface LobbyLibrary {
     sessions: {
         /** Reads the sessions and each harness's hook state; granted is false without the sessions permission. */
@@ -239,6 +306,32 @@ interface LobbyLibrary {
         /** Lists the keys saved. */
         keys(): Promise<string[]>;
     };
+    /** Files in the folders this microapp's lobby.json declares under "folders" (ADR 0094). The person picks each folder, and has a switch for it; a call on a folder not picked or switched off is refused. Paths are relative to the folder, with forward slashes: no leading "/", no "..", and no hidden name (one starting with "."). The page never learns the folder's path. Every call but list and pick rejects with the reason when it is refused. */
+    folders: {
+        /** The folders the manifest declares, in order: each one's index, purpose and write as declared, ready when the person picked it and its switch is on, and the picked folder's own name (never the path above it), or null. */
+        list(): Promise<FolderInfo[]>;
+        /** Opens the system's folder dialog for the folder at index, showing its purpose. A folder picked is stored and its switch turned on, in place of any folder picked before. Only right after the person clicks or presses a key in this frame. Resolves with the reason when nothing was picked. */
+        pick(index: number): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** What lies directly in dir ("" or left out: the folder itself), by name: files and folders only, hidden names and links left out, at most 2,000. size is in bytes (0 for a folder) and modified in ms since 1970. */
+        entries(index: number, dir?: string): Promise<FolderEntry[]>;
+        /** A file's contents, as UTF-8 text or, with encoding "base64", as base64. At most 10 MB. */
+        read(index: number, path: string, opts?: {
+            encoding?: "utf8" | "base64";
+        }): Promise<string>;
+        /** Writes a file, making any folder on the way; one already there is replaced whole, never left half-written. Needs the folder declared with write: true. At most 10 MB. */
+        write(index: number, path: string, data: string, opts?: {
+            encoding?: "utf8" | "base64";
+        }): Promise<void>;
+        /** Moves a file to the system's Trash, where the person can bring it back. Needs the folder declared with write: true. */
+        trash(index: number, path: string): Promise<void>;
+        /** Moves or renames a file inside the folder, making any folder on the way; refused when another file is already at to. Needs the folder declared with write: true. */
+        move(index: number, from: string, to: string): Promise<void>;
+    };
     /** Shows a notification, with this microapp's name as its title, under the notifications switch (ADR 0068). title is one line of 1 to 80 characters and body at most 240, both plain text. A click on it opens this microapp's page. At most 6 in ten minutes. Resolves with the reason when it was not shown. */
     notify(req: {
         title: string;
@@ -259,14 +352,6 @@ interface LobbyLibrary {
     openPage(): Promise<boolean>;
     /** Opens a folder in a Finder window: an absolute path, or one starting with "~/" for the person's home folder. Only right after the person clicks or presses a key in this frame, and only a folder: resolves to false for a file, a path that does not exist, or no click just before. A folder macOS treats as an app or a package is only selected in its parent, never opened. */
     showFolder(path: string): Promise<boolean>;
-    /** Files in the folder this microapp's lobby.json declares under "folders". The person picks it, and has a switch for it; a call on a folder not picked or switched off rejects. Absent on a Lobby from before folders. */
-    folders?: {
-        list(): Promise<{ index: number; purpose: string; write: boolean; ready: boolean; name: string | null }[]>;
-        pick(index: number): Promise<{ ok: true } | { ok: false; reason: string }>;
-        entries(index: number, dir?: string): Promise<{ name: string; kind: "file" | "folder"; size: number; modified: number }[]>;
-        read(index: number, path: string): Promise<string>;
-        write(index: number, path: string, data: string): Promise<void>;
-    };
     /** Opens the system's folder dialog and resolves to the folder the person picked: "~/..." inside their home folder, an absolute path anywhere else, or null when they cancel. Only right after the person clicks or presses a key in this frame; resolves to null without a dialog otherwise. */
     chooseFolder(): Promise<string | null>;
     /** Opens an https web page in the person's default browser. Only right after the person clicks or presses a key in this frame; resolves to false without opening anything otherwise, or for any other kind of address (http, file:, an app's own scheme, one with a name or password in it). */
@@ -350,11 +435,11 @@ interface LobbyLibrary {
             reason: string;
         }>;
     };
-    /** Speech turned into text on this Mac, with the speech permission (ADR 0069). The audio is whatever this page already has: its own microphone, or the voices of a call. Nothing is sent anywhere. Needs a Mac with Apple silicon and macOS 26. */
+    /** Speech turned into text on this Mac, with the speech permission (ADR 0090). The audio is whatever this page already has: its own microphone, or the voices of a call. Nothing is sent anywhere. Needs a Mac with Apple silicon and macOS 15 or later. */
     speech: {
-        /** "off": the switch is off. "unavailable": this Lobby or this Mac cannot do it. "missing": the model (about 270 MB) is not on this Mac yet. "downloading": it is being fetched. "ready": a stream can open. */
+        /** "off": the switch is off. "unavailable": this Lobby or this Mac cannot do it. "missing": Speech to text, a download Lobby keeps in Settings › Components, is not on this Mac. "downloading": it is being fetched. "ready": a stream can open. */
         status(): Promise<SpeechStatus>;
-        /** Downloads the model when it is missing. Only right after the person clicks or presses a key in this frame. Resolves when it is on this Mac. */
+        /** Asks for Speech to text when it is missing: Lobby's own sheet says what it costs, and it downloads only when the person says Download. Only right after the person clicks or presses a key in this frame. Resolves when it is on this Mac, or with why not ("Not downloaded." when they said no). */
         prepare(): Promise<{
             ok: true;
         } | {
@@ -389,9 +474,9 @@ interface LobbyLibrary {
             stream: number;
             reason: string;
         }) => void): () => void;
-        /** Where speaking stands, with the same states as status(), for the voice's own files (about 170 MB). */
+        /** Where speaking stands, with the same states as status(), for Agent voice, its own download. */
         voiceStatus(): Promise<SpeechStatus>;
-        /** Downloads the voice when it is missing. Only right after the person clicks or presses a key in this frame. Resolves when it is on this Mac. */
+        /** Asks for Agent voice when it is missing, as prepare() does for Speech to text. Only right after the person clicks or presses a key in this frame. Resolves when it is on this Mac, or with why not. */
         prepareVoice(): Promise<{
             ok: true;
         } | {
@@ -418,6 +503,80 @@ interface LobbyLibrary {
             ok: boolean;
             reason?: string;
         }) => void): () => void;
+    };
+    /** One mouse and keyboard for several computers on the same network, with the desk permission (ADR 0095). Lobby reads and moves them itself: a microapp sees where the computers sit and which are connected, never a key, a click, the clipboard, a pairing code or an address. Every call resolves with ok, or with why not. */
+    desk: {
+        status(): Promise<DeskStatus>;
+        /** Calls cb with the new status each time it changes. The function it returns stops the calls. */
+        onChange(cb: (status: DeskStatus) => void): () => void;
+        /** Adds a computer that will follow this one's mouse and keyboard: Lobby's own dialog shows a code to type there, and closes once it joined. Only right after the person clicks or presses a key in this frame. */
+        add(): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** Makes this computer follow another one's mouse and keyboard: Lobby's own dialog asks for the code shown there. Only right after the person clicks or presses a key in this frame. */
+        join(): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** Switches sharing on or off. Lobby remembers it. On only right after the person clicks or presses a key in this frame. */
+        turn(on: boolean): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** Puts a computer on another square, at most 8 from the middle in each direction; a computer already there trades places with it. */
+        place(id: string, at: {
+            x: number;
+            y: number;
+        }): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** Whether Ctrl and ⌘ (or the Windows key) trade places on a computer. On from the start between a Mac and another system. */
+        change(id: string, to: {
+            swap: boolean;
+        }): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** Forgets a computer, which then needs a new code to come back. Only right after the person clicks or presses a key in this frame. */
+        remove(id: string): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** Stops following the computer this one joined, and forgets it. Only right after the person clicks or presses a key in this frame. */
+        leave(): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** Whether what is copied goes with the pointer: text, or one picture, up to 8 MB. On from the start. */
+        setClipboard(on: boolean): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
+        /** Opens the system's settings where the person lets Lobby move the mouse and keyboard, while needsAccess is true. Only right after the person clicks or presses a key in this frame. */
+        openAccess(): Promise<{
+            ok: true;
+        } | {
+            ok: false;
+            reason: string;
+        }>;
     };
     /** Permissions this microapp's lobby.json declares. */
     permissions: {

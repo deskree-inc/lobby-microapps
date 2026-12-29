@@ -56,6 +56,8 @@ const ago = (t: number) => {
   const m = Math.round((Date.now() - t) / 60_000);
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
+// Codex and OpenCode only say that a turn ended, so Lobby has their open sessions as finished: for an hour they are open.
+const openStill = (r: SessionRecord) => r.status === "finished" && (r.harness === "codex" || r.harness === "opencode") && Date.now() - r.lastEventAt < 60 * 60_000;
 const titleOf = (r: SessionRecord) => r.title?.trim() || folderName(r.cwd);
 const calledIds = () => new Set(calls.map((c) => c.id));
 
@@ -147,7 +149,7 @@ async function shuffle(thenDeal = false): Promise<void> {
       if (p) problems.push(`${name}: ${p}`);
       continue;
     }
-    const live = recent.some((r) => r.cwd === folder && (r.status === "running" || r.status === "waiting" || r.status === "idle"));
+    const live = recent.some((r) => r.cwd === folder && (r.status === "running" || r.status === "waiting" || r.status === "idle" || openStill(r)));
     let work: { stdout: string } | null = null;
     if (live) {
       const w = await lobby.commands.run(workArgs(folder), { purpose: workPurpose(name), timeoutMs: 60_000 });
